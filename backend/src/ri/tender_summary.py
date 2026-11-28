@@ -5,9 +5,10 @@ the requirements the notice states, a fit note for The Codest, and the facts tha
 official field for them (lots, contract length, framework, price weight, languages, on-site work, re-tender and incumbent), plus who the buyer
 is (buyer_sector, from a fixed set). Advisory only: it never changes a notice, and the official notice stays the record and is always linked.
 
-Only notices that may be from our ICP are summarised (ri.tender_sector): banks, other financial services and the other ICP sectors, and the
-notices whose sector the rules could not tell, for which the model's buyer_sector decides. Notices the rules are sure are not ICP (the
-public bodies that publish almost every notice) are never sent to the model. A summary written before the facts were asked for (version 1)
+Summarised are the notices that may be from our ICP (ri.tender_sector): banks, other financial services and the other ICP sectors, and the
+notices whose sector the rules could not tell, for which the model's buyer_sector decides; and every software notice from our core markets
+(UK, DACH, Nordics, Poland) whoever the buyer, because the list's default view ("Worth a look") shows good-fit work from any buyer there and
+needs the fit check to do it. Notices the rules are sure are not ICP from outside our markets are never sent to the model. A summary written before the facts were asked for (version 1)
 is written again, for ICP notices only, within the same caps.
 
 Cost controls: every model call reserves Anthropic tokens first (jobs.modelcall.make_call); notices go in batches; banks, then other
@@ -111,15 +112,15 @@ _WEIGHTS = {"per-exa", "per-mid", "poi-exa", "poi-mid", "dec-exa", "dec-mid"}
 
 # ------------------------------------------------------------------------------------------------ which notices
 def _due_sql() -> tuple[str, list[Any]]:
-    """Open software tenders that may be from our ICP (the rules say so, or cannot tell) and have no current summary: never written, the
-    notice changed, written before the current version, or skipped a week ago or more."""
+    """Open software tenders that may be from our ICP (the rules say so, or cannot tell), or are from our core markets, and have no current
+    summary: never written, the notice changed, written before the current version, or skipped a week ago or more."""
     rel, args = open_relevant_sql("n")
     return (f"""{rel}
-          AND (n.buyer_sector = ANY(%s) OR n.sector_sure IS FALSE)
+          AND (n.buyer_sector = ANY(%s) OR n.sector_sure IS FALSE OR upper(coalesce(n.country, '')) = ANY(%s))
           AND (n.summary_basis IS DISTINCT FROM {BASIS}
                OR (n.summary IS NOT NULL AND n.summary_skipped IS NULL AND coalesce(n.summary->>'v', '1') <> %s)
                OR (n.summary_skipped IS NOT NULL AND n.summary_at < now() - make_interval(days => %s)))""",
-            [*args, list(ICP), str(SUMMARY_VERSION), RETRY_SKIPPED_DAYS])
+            [*args, list(ICP), CORE_CODES, str(SUMMARY_VERSION), RETRY_SKIPPED_DAYS])
 
 
 def pending(conn: Conn, limit: int = RUN_CAP, exclude: list[str] | tuple[str, ...] = ()) -> list[dict[str, Any]]:

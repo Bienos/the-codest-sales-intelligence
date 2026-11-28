@@ -395,3 +395,17 @@ a.tn-official:focus-visible, .tn-li-what > button:focus-visible, .tn-col-sort:fo
   .tn-li { padding: var(--space-3) var(--space-3) var(--space-4); }
   .tn-finder button.tn-icp-all, .tn-finder button.tn-chip-out { padding-inline: 8px; font-size: var(--fs-xs); }
 }
+
+/* the ready-made lists (Worth a look, Finance buyers, Everything) and whether the sources are working */
+.tn-lists { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 0 0 14px; }
+.tn-lists-tabs { display: flex; gap: 0; border: 2px solid var(--navy); }
+.tn-lists-tabs button { margin: 0; border: 0; border-right: 1px solid var(--line); min-height: 42px; padding: 0 16px; background: var(--white); color: var(--navy);
+  font: 600 var(--fs-md)/1 var(--font-body); text-transform: none; letter-spacing: normal; white-space: nowrap; }
+.tn-lists-tabs button:last-child { border-right: 0; }
+.tn-lists-tabs button[aria-pressed="true"] { background: var(--navy); color: var(--white); }
+.tn-health { margin: 0; display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--muted); }
+.tn-health-dots { display: inline-flex; gap: 3px; }
+.tn-health-dots i { width: 8px; height: 8px; background: var(--off); }
+.tn-health-dots i.on { background: var(--dot-ok); }
+.tn-health-dots i.bad { background: var(--orange); }
+@media (max-width: 640px) { .tn-lists-tabs { width: 100%; } .tn-lists-tabs button { flex: 1 0 auto; min-height: 44px; padding: 0 12px; } }

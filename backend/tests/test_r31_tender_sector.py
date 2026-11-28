@@ -196,17 +196,18 @@ def test_the_worth_it_facts_come_from_the_official_fields_then_the_summary(world
 
 
 # ------------------------------------------------------------------------------------------------ the summary job
-def test_the_summary_job_only_spends_on_icp_notices_and_lets_the_model_decide_unclear_ones(conn, env):
+def test_the_summary_job_spends_on_icp_and_our_markets_and_lets_the_model_decide_unclear_ones(conn, env):
     plenty_of_budget(conn)
     bank = notice(conn, "1-2026", "Kreissparkasse Köln", days=30)
     insurer = notice(conn, "2-2026", "Versicherungskammer Bayern", days=5)
     unclear = notice(conn, "3-2026", "Liseberg AB", days=6, country="SWE")
-    city = notice(conn, "4-2026", "Stadt Beispiel", days=4)
-    kk = notice(conn, "5-2026", "Techniker Krankenkasse", days=4)
+    home = notice(conn, "6-2026", "Stadt Kiel", days=10)                               # a public body in our markets: "Worth a look" needs its fit
+    city = notice(conn, "4-2026", "Ville d'Exemple", days=4, country="FRA")           # public bodies outside our markets: never sent
+    kk = notice(conn, "5-2026", "Caisse primaire d'assurance maladie", days=4, country="FRA")
     conn.commit()
-    assert {str(r["id"]) for r in ts.pending(conn)} == set()            # not classified yet: nothing is due
     sec.classify_open(conn)
-    assert [str(r["id"]) for r in ts.pending(conn)] == [bank, insurer, unclear]          # banks first, then financial services, then the unclear ones
+    # banks first, then financial services, then the unclear ones and the rest of our markets
+    assert [str(r["id"]) for r in ts.pending(conn)] == [bank, insurer, unclear, home]
     model = FakeModel()
     model_sector = {unclear: "public_sector"}
 
@@ -219,16 +220,17 @@ def test_the_summary_job_only_spends_on_icp_notices_and_lets_the_model_decide_un
                 i["buyer_sector"] = model_sector[i["id"]]
         return json.dumps({"items": items}), tin, tout, m
     out = ts.summarise(conn, call, run)
-    assert out["summarised"] == 3 and out["waiting"] == 0
+    assert out["summarised"] == 4 and out["waiting"] == 0
     seen = {i["id"] for b in model.batches for i in b}
-    assert seen == {bank, insurer, unclear} and city not in seen and kk not in seen           # public bodies never reach the model
+    assert seen == {bank, insurer, unclear, home} and city not in seen and kk not in seen     # public bodies outside our markets never reach the model
     rows = {str(r["id"]): r for r in conn.execute("select id, buyer_sector, sector_source, summary from procurement_notices")}
     assert rows[unclear]["buyer_sector"] == "not_icp" and rows[unclear]["sector_source"] == "model"
     assert rows[bank]["summary"]["v"] == ts.SUMMARY_VERSION and rows[city]["summary"] is None
     assert ts.summarise(conn, FakeModel(), run)["batches"] == 0                                # nothing left, and the unclear one is not asked again
-    # a summary written before the facts were asked for is written again, for ICP notices only
+    # a summary written before the facts were asked for is written again, for ICP notices and our markets only
     conn.execute("update procurement_notices set summary = summary - 'v' where id = any(%s::uuid[])", ([bank, unclear],))
-    assert [str(r["id"]) for r in ts.pending(conn)] == [bank]
+    conn.execute("update procurement_notices set summary = '{\"title_en\": \"x\"}'::jsonb, summary_basis = md5(concat_ws('|', title, scope)) where id = %s", (city,))
+    assert [str(r["id"]) for r in ts.pending(conn)] == [bank, unclear]
 
 
 def test_the_model_answer_carries_the_sector_and_the_worth_it_facts():
