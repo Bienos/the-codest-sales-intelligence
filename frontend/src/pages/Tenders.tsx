@@ -38,7 +38,7 @@ type Facets = {
 type Result = {
   items: Tender[]; has_more: boolean; page: number; facets: Facets; search?: { words: string; cpv: string[] };
   counts: { total: number; closing_this_week: number; closing_too_soon: number; other_regions: number; new: number; waiting_summary: number; icp: number };
-  sources: { source_id: string; display_name: string; status: string; last_success_at: string | null }[]; last_updated?: string | null; refreshing?: boolean;
+  sources: { source_id: string; display_name: string; status: string; last_success_at: string | null; health?: string }[]; last_updated?: string | null; refreshing?: boolean;
   summaries?: { waiting: number; running: boolean }; eur_rates?: { date: string; source: string };
 };
 type Refresh = { queued: string[]; already_waiting: string[]; not_switched_on: string[] };
@@ -54,7 +54,7 @@ const GROUP: Record<Group, [string, string]> = {
   payments: ["Payments and fintech", "Payment companies, card and transfer schemes, and makers of banking software."],
   lending: ["Lenders and investors", "Lenders, leasing companies, pension funds and asset managers."],
   markets: ["Central banks and markets", "Central banks, financial supervisors, exchanges and clearing houses. Often state-owned, but they buy banking-grade software."],
-  other: ["Other sectors", "Public bodies, utilities, hospitals, universities and companies outside finance. Outside our ICP: worth it only as a reference project."],
+  other: ["Other sectors", "Public bodies, utilities, hospitals, universities and companies outside finance. Outside our ICP: worth it when the work fits us, and as a reference project."],
 };
 const WHO_LINE = {
   icp: "Our ICP: banks first, then insurers, payments and fintech, lenders and investors, central banks and markets.",
@@ -91,6 +91,16 @@ const WORK_TYPES: [string, string][] = [
 ];
 const SUGGESTIONS = ["core banking", "data platform", "Sparkasse", "test automation", "72262000"];
 const FILTER_KEYS = ["q", "region", "country", "value", "within", "soon", "status", "fit", "work_type"];
+/** The three ready-made lists at the top. "Worth a look" is the default: every buyer, strong or possible fit, our markets. Banks and insurers
+ *  rarely have to publish public tenders, so a finance-only list is short; the fit check finds software work that suits us from any buyer. */
+type ListKey = "worth" | "finance" | "all";
+const LISTS: { key: ListKey; label: string; line: string; who: Who; fit: string }[] = [
+  { key: "worth", label: "Worth a look", who: "all", fit: "possible",
+    line: "Software tenders in our markets that the fit check rates strong or possible, from any buyer. Finance buyers come first." },
+  { key: "finance", label: "Finance buyers", who: "icp", fit: "",
+    line: "Our ICP: banks first, then insurers, payments and fintech, lenders and investors, central banks and markets." },
+  { key: "all", label: "Everything", who: "all", fit: "", line: "Every open tender for software and IT work, from every buyer. Our ICP comes first, then everyone else." },
+];
 const VIEW_KEY = "ri_tenders_layout";
 
 const KIND: Record<string, string> = {
@@ -477,7 +487,9 @@ export default function Tenders({ canRefresh = false }: { canRefresh?: boolean }
   const searchBox = useRef<HTMLInputElement>(null);
 
   const legacy = LEGACY_SECTOR[params.get("sector") ?? ""] ?? (params.get("sector") === "all" ? "all" : null);
-  const who: Who = WHO.includes(params.get("who") as Who) ? params.get("who") as Who : legacy ?? "icp";
+  const listKey: ListKey = LISTS.some((l) => l.key === params.get("list")) ? params.get("list") as ListKey : "worth";
+  const list = LISTS.find((l) => l.key === listKey)!;
+  const who: Who = WHO.includes(params.get("who") as Who) ? params.get("who") as Who : legacy ?? list.who;
   const page = Math.max(1, Number(params.get("page")) || 1);
   const region = REGIONS.some(([k]) => k === params.get("region")) ? params.get("region")! : OUR_MARKETS;
   const country = /^[A-Z]{2}$/.test(params.get("country") ?? "") ? params.get("country")! : "";
@@ -486,7 +498,10 @@ export default function Tenders({ canRefresh = false }: { canRefresh?: boolean }
   const within = WITHIN.includes(params.get("within") ?? "") ? params.get("within")! : "";
   const soon = params.get("soon") === "1";
   const status = STATUS.some(([k]) => k === params.get("status")) ? params.get("status")! : "";
-  const fit = ["strong", "possible"].includes(params.get("fit") ?? "") ? params.get("fit")! : "";
+  const fitParam = params.get("fit");
+  const fit = fitParam === "any" ? "" : ["strong", "possible"].includes(fitParam ?? "") ? fitParam! : list.fit;
+  // which ready-made list is showing: none once a buyer chip or the fit filter is changed by hand
+  const tab: ListKey | null = !params.has("who") && !params.has("fit") && !legacy ? listKey : null;
   const work = WORK_TYPES.some(([k]) => k === params.get("work_type")) ? params.get("work_type")! : "";
   const saved = readLayout();       // a phone starts on the compact list (cards are long on a small screen) until the person picks a layout
   const view = params.get("view") === "list" || (params.get("view") !== "cards" && (saved ? saved === "list" : phone)) ? "list" : "cards";
@@ -536,7 +551,8 @@ export default function Tenders({ canRefresh = false }: { canRefresh?: boolean }
     setPill(null);
     if (from) window.requestAnimationFrame(() => document.getElementById(`tn-pill-${from}`)?.focus());       // back to the filter's button
   };
-  const choose = (next: Who) => update({ who: next === "icp" ? "" : next });
+  const choose = (next: Who) => update({ who: next });
+  const openList = (k: ListKey) => { setParams(() => { const n = new URLSearchParams(); if (k !== "worth") n.set("list", k); if (qParam) n.set("q", qParam); return n; }); setPill(null); };
   const clearFilters = () => { update(Object.fromEntries(FILTER_KEYS.map((k) => [k, ""]))); setSearch(""); setPill(null); };
 
   // Search as you type (a short pause first), and at once on Enter.
@@ -578,8 +594,9 @@ export default function Tenders({ canRefresh = false }: { canRefresh?: boolean }
   const live = data?.sources.filter((s) => s.status === "active").length ?? 0;
   const done = refresh.done;
   const waitingSummaries = data?.summaries?.waiting ?? 0;
-  const activeCount = [qParam, region !== OUR_MARKETS, country, value, within, soon, status, fit, work].filter(Boolean).length;
-  const whoLine = who === "icp" || who === "all" ? WHO_LINE[who] : GROUP[who][1];
+  const activeCount = [qParam, region !== OUR_MARKETS, country, value, within, soon, status, fit !== list.fit, work].filter(Boolean).length;
+  const whoLine = tab ? list.line : who === "icp" || who === "all" ? WHO_LINE[who] : GROUP[who][1];
+  const sources = data?.sources ?? [];
   const fitCount = (k: string) => f ? (f.fit.strong ?? 0) + (k === "possible" ? f.fit.possible ?? 0 : 0) : undefined;
   const countries = f ? Object.entries(f.country).filter(([c]) => c).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])) : [];
   const whereValue = country ? countryName(country) ?? country : regionLabel(region);
@@ -603,10 +620,18 @@ export default function Tenders({ canRefresh = false }: { canRefresh?: boolean }
     {writing.done && <div className="okmsg" role="status">{writing.done.queued
       ? tr("Writing summaries for up to {} tenders now. They appear here as each batch finishes.", number(Math.min(writing.done.cap, writing.done.waiting)))
       : writing.done.already_running ? tr("Summaries are already being written. They appear here as each batch finishes.")
-        : tr("Every open tender from our ICP already has a summary.")}</div>}
+        : tr("Every open tender from our ICP and our markets already has a summary.")}</div>}
     <Err e={refresh.err} />
     <Err e={writing.err} />
 
+    <nav className="tn-lists" aria-label={tr("Ready-made lists")}>
+      <div className="tn-lists-tabs scroll-x">
+        {LISTS.map((l) => <button key={l.key} type="button" aria-pressed={tab === l.key} onClick={() => openList(l.key)}>{tr(l.label)}</button>)}
+      </div>
+      {sources.length > 0 && <p className="tn-health" title={sources.map((s) => `${s.display_name}: ${s.last_success_at ? fmtDateTime(s.last_success_at) : tr("never")}`).join("\n")}>
+        <span className="tn-health-dots" aria-hidden="true">{sources.map((s) => <i key={s.source_id} className={s.health === "healthy" ? "on" : s.health === "degraded" || s.health === "failed" ? "bad" : ""} />)}</span>
+        {tr("{} of {} sources working", sources.filter((s) => s.health === "healthy").length, sources.length)}{data?.last_updated ? ` · ${tr("last read {}", fmtDateTime(data.last_updated))}` : ""}</p>}
+    </nav>
     <section className="tn-finder" aria-label={tr("Find a tender")}>
       <form className="tn-search" role="search" onSubmit={(e) => { e.preventDefault(); update({ q: search.trim() }); }}>
         <svg className="tn-search-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5L21 21" /></svg>
@@ -684,7 +709,7 @@ export default function Tenders({ canRefresh = false }: { canRefresh?: boolean }
           on={!!fit || !!work} open={pill === "fit"} onOpen={setPill} wide>
           <p className="tn-pop-h">{tr("Fit for us")}</p>
           <div className="tn-choices">
-            <Choice on={!fit} onPick={() => pick({ fit: "" })}>{tr("Any fit")}</Choice>
+            <Choice on={!fit} onPick={() => pick({ fit: "any" })}>{tr("Any fit")}</Choice>
             <Choice on={fit === "strong"} count={fitCount("strong")} onPick={() => pick({ fit: "strong" })}>{tr("Strong fit only")}</Choice>
             <Choice on={fit === "possible"} count={fitCount("possible")} onPick={() => pick({ fit: "possible" })}>{tr("Possible or strong fit")}</Choice>
           </div>

@@ -6430,5 +6430,12 @@
   "Work is waiting longer than usual: check the worker is running and not out of AI budget.": "Praca czeka dłużej niż zwykle: sprawdź, czy worker działa i czy nie skończył się budżet AI.",
   "{} feeds behind": "Opóźnione źródła: {}",
   "1 feed behind": "Opóźnione źródło: 1",
-  "{} waiting, oldest {}": "Oczekuje: {}, najstarsze {}"
+  "{} waiting, oldest {}": "Oczekuje: {}, najstarsze {}",
+  "Finance buyers": "Kupujący z finansów",
+  "Ready-made lists": "Gotowe listy",
+  "Software tenders in our markets that the fit check rates strong or possible, from any buyer. Finance buyers come first.": "Przetargi na oprogramowanie na naszych rynkach, które ocena dopasowania uznaje za mocne lub możliwe, od dowolnego kupującego. Kupujący z finansów są pierwsi.",
+  "{} of {} sources working": "Działa {} z {} źródeł",
+  "last read {}": "ostatni odczyt {}",
+  "Every open tender from our ICP and our markets already has a summary.": "Każdy otwarty przetarg z naszego ICP i naszych rynków ma już podsumowanie.",
+  "Public bodies, utilities, hospitals, universities and companies outside finance. Outside our ICP: worth it when the work fits us, and as a reference project.": "Instytucje publiczne, przedsiębiorstwa użyteczności publicznej, szpitale, uczelnie i firmy spoza finansów. Poza naszym ICP: warte uwagi, gdy praca do nas pasuje, i jako projekt referencyjny."
 }

@@ -631,7 +631,7 @@ def register_feed(app: FastAPI) -> None:
                 out = open_tenders(conn, p, q=q, region=region, buyer=buyer, min_days=min_days, limit=limit, offset=(page - 1) * limit,
                                    fit=fit, work_type=work_type, max_days=max_days, min_value=min_value, sort=sort, sector=sector)
             summaries = {"waiting": count_pending(conn), "running": job_waiting(conn)}
-            sources = qa(conn, "SELECT s.source_id, s.display_name, s.status, h.last_success_at FROM sources s LEFT JOIN source_health h USING (source_id) "
+            sources = qa(conn, "SELECT s.source_id, s.display_name, s.status, h.last_success_at, coalesce(h.state, 'unconfigured') AS health FROM sources s LEFT JOIN source_health h USING (source_id) "
                                "WHERE s.source_family='procurement' AND s.collection_method='official_api' AND s.source_id = ANY(%s) ORDER BY s.display_name",
                          (list(TENDER_SOURCES),))
             # a check asked for in the last half hour that has not finished yet (an older one is not shown: no worker may be picking it up)
