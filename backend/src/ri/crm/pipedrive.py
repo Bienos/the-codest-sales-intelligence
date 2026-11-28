@@ -22,6 +22,7 @@ from ..approvals import ApprovalError, mark_done, mark_executing, validate_for_e
 from ..audit import audit
 from ..config import Settings
 from ..db import Conn, jb, q1, qa
+from ..heartbeat import beat
 from ..identity.resolver import resolve
 from ..sheets.client import ConnectorBlocked
 from ..sheets.parsers import normalize_domain
@@ -479,11 +480,15 @@ def sync_incremental(conn: Conn, reader: PipedriveReader, *, stages: dict[int, s
         conn.commit()
     try:          # calls, meetings and tasks: next step and last contact per deal. Its own step, so a problem here never stops the deal mirror
         out["activities"] = sync_activities(conn, reader)
+        beat(conn, "pipedrive_activities", {"read": out["activities"]})      # the last good read, for the freshness promises
+        conn.commit()
     except ConnectorBlocked:
         raise
     except Exception as exc:  # noqa: BLE001
         conn.rollback()
         out["activities_error"] = f"{type(exc).__name__}: {exc}"[:200]
+    beat(conn, "pipedrive_sync", {k: v for k, v in out.items() if isinstance(v, (int, str, bool))})      # deals read: the freshness promise counts from here
+    conn.commit()
     if open_seen:
         try:      # roles, people, monthly rate and billing start, when sellers price deals with products
             with conn.transaction():

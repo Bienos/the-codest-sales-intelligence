@@ -81,6 +81,11 @@ LANES: tuple[Lane, ...] = (
     Lane("billing_jobs_recovered", "Work stopped by AI credit", "Re-queues page checks that stopped when the AI account ran out of credit, once it works again."),
     Lane("reevaluated", "Opportunity re-check", "Re-scores opportunity cards whose programme changed."),
     Lane("score", "Account scores", "Recomputes the account scores used for sorting."),
+    Lane("freshness", "Data freshness promises",
+         "Every tick, checks how old each feed is against its promise (Pipedrive and Lemlist 2 hours, tenders 36 hours, findings a day) and tells Slack once when one falls behind or recovers."),
+    Lane("dead_letters_replayed", "Replay passing failures",
+         "Every half hour, replays background work that failed on a network, rate-limit or server error, at most three times for the same work in a week.",
+         1800, can_pause=True, main=True),
     Lane("discovery_plans", "Saved web searches", "Keeps the saved web searches in line with the rules and the priority account list.", HOUR, adjustable=True),
 )
 LANE = {lane.key: lane for lane in LANES}
@@ -133,7 +138,7 @@ def _figures(r: Any) -> dict[str, Any]:
     return {}
 
 
-PREFIXED_LANES = ("scan_rotation",)         # lanes whose result figures are named for the lane in the scheduler's output ("scan_rotation_queued"), so they cannot clash with another step's
+PREFIXED_LANES = ("scan_rotation", "freshness", "dead_letters_replayed")         # lanes whose result figures are named for the lane in the scheduler's output ("scan_rotation_queued"), so they cannot clash with another step's
 MORE_WORK = "system:more-work"      # a slow lane that stopped at its batch limit runs again at the next tick, not an hour later
 
 
@@ -448,4 +453,7 @@ def run_maintenance(conn: Conn, now: datetime | None = None) -> dict:
     step("billing_jobs_recovered", lambda: requeue_billing_failures(conn))
     step("reevaluated", lambda: evaluate_stale(conn, now))
     step("score", lambda: recompute_scores(conn, now))
+    from .freshness import lane as freshness_lane, replay_transient
+    step("dead_letters_replayed", lambda: replay_transient(conn, now))
+    step("freshness", lambda: freshness_lane(conn, now))      # last: sees what this tick did
     return out

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, fmtDate, post, put } from "../api";
 import { tr } from "../locale";
 import { Badge, Err, PageHeader, Skeleton, Tabs } from "../components/ui";
+import DataTrust from "../components/DataTrust";
 import "../styles/forecast.css";
 import { ArrivalsChart, FlowStrip, Predictor } from "./ForecastFlow";
 import { Categories, Quality, Revenue } from "./ForecastRevenue";
@@ -349,6 +350,7 @@ export default function Forecast({ canManage }: { canManage: boolean }) {
           {d.can?.sync && <button type="button" onClick={() => void sync()} disabled={!!busy || !d.sources?.pipedrive?.configured} title={d.sources?.pipedrive?.configured ? undefined : tr("Pipedrive is not connected")}>{busy === "sync" ? tr("Starting") : tr("Sync Pipedrive")}</button>}
         </div>} />
       {note && <p className="small fc-note-line" role="status">{note}</p>}
+      <DataTrust only={["pipedrive", "pipedrive_activities", "lemlist", "snapshots"]} />
       <Sources d={d} />
       {h.warnings.length > 0 && <div className="callout fc-warn">{h.warnings.map((w: string) => <p key={w} className="m-0">{tr(w)}</p>)}</div>}
 
