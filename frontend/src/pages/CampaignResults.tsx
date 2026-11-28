@@ -9,28 +9,55 @@ import { Badge, Empty, Err, Skeleton } from "../components/ui";
    open emails by themselves. The split by sender is shown to managers only. */
 
 const rate = (v: number | null | undefined) => (v == null ? "–" : `${(v * 100).toFixed(1)}%`);
-const BOUNCE: Record<string, string> = { warn: "Bounces over 2%", bad: "Bounces over 5%: check the list" };
+type Group = "campaign" | "step" | "sender";
+const MIN_LEADS = 20;      // below this a reply rate is mostly chance: such rows go last and do not set the bars' scale
 
+/** Reply rate as a bar and a percentage; the counts are in the tooltip. `top` is the best rate in the table, so the bars compare. */
+function Reply({ r, top }: { r: any; top: number }) {
+  const w = top > 0 && r.reply_rate ? Math.min(100, Math.max(3, (r.reply_rate / top) * 100)) : 0;
+  return <span className="cr-rate" title={tr("{} of {} leads replied", r.replied, r.leads)}>
+    <span className="cr-bar" aria-hidden="true"><i style={{ width: `${w}%` }} /></span><b>{rate(r.reply_rate)}</b></span>;
+}
+
+/** The bounce rate, coloured by how much it hurts delivery (amber 2 to 5%, red over 5%) instead of a warning on every row. */
 function Bounce({ r }: { r: any }) {
-  return <>{r.bounced} <span className="muted">({rate(r.bounce_rate)})</span>{r.bounce && r.bounce !== "ok" && <> <Badge kind={r.bounce === "bad" ? "bad" : "warn"}>{BOUNCE[r.bounce]}</Badge></>}</>;
+  return <span className={`cr-bounce is-${r.bounce || "ok"}`} title={tr("{} bounced", r.bounced)}>{rate(r.bounce_rate)}</span>;
 }
 
-function Row({ r, first }: { r: any; first: React.ReactNode }) {
-  return <tr><td>{first}</td><td className="num">{number(r.leads)}</td><td className="num">{number(r.sends)}</td>
-    <td className="num">{r.replied} <span className="muted">({rate(r.reply_rate)})</span></td><td className="num">{r.interested}</td>
-    <td><Bounce r={r} /></td><td className="num">{r.unsubscribed}</td></tr>;
+/** Reply rate per email in the sequence: shows which follow-up earns its place. */
+function StepChart({ steps }: { steps: any[] }) {
+  const shown = steps.filter((s) => s.step != null && s.leads > 0);
+  if (shown.length < 2) return null;
+  const top = Math.max(...shown.map((s) => s.reply_rate || 0));
+  return <figure className="cr-steps">
+    <figcaption className="fc-h3">{tr("Reply rate by email in the sequence")}</figcaption>
+    <div className="cr-steps-bars" role="img" aria-label={shown.map((s) => `${tr("Email {}", s.step)}: ${rate(s.reply_rate)}`).join(", ")}>
+      {shown.map((s) => <div key={s.step}><b>{rate(s.reply_rate)}</b><i style={{ height: `${top ? Math.max(4, (s.reply_rate / top) * 100) : 0}%` }} /><span>{tr("Email {}", s.step)}</span></div>)}
+    </div>
+  </figure>;
 }
-
-const HEAD = ["Leads", "Emails sent", "Replied", "Interested", "Bounced", "Opted out"];
 
 export function CampaignResults() {
   const [days, setDays] = useState(90);
+  const [group, setGroup] = useState<Group>("campaign");
   const [d, setD] = useState<any>(null);
   const [err, setErr] = useState<unknown>(null);
   useEffect(() => { setErr(null); api(`/api/campaign-results?days=${days}`).then(setD).catch(setErr); }, [days]);
   if (err && !d) return <Err e={err} />;
   if (!d) return <Skeleton rows={4} />;
   const t = d.total;
+  const raw: any[] = group === "step" ? d.steps : group === "sender" && d.senders ? d.senders : d.campaigns;
+  const big = (r: any) => r.leads >= MIN_LEADS;
+  const rows = group === "step" ? raw : [...raw].sort((a, b) => Number(big(b)) - Number(big(a)) || (b.reply_rate ?? -1) - (a.reply_rate ?? -1));
+  const top = Math.max(0, ...(rows.some(big) ? rows.filter(big) : rows).map((r) => r.reply_rate || 0));
+  // a column that is zero on every row says nothing: hide it and say so once under the table
+  const cols = { interested: rows.some((r) => r.interested > 0), unsubscribed: rows.some((r) => r.unsubscribed > 0), deals: d.campaigns.some((c: any) => c.deals > 0) };
+  const hidden = [!cols.interested && tr("interested"), !cols.unsubscribed && tr("opted out"), group === "campaign" && !cols.deals && tr("deals that followed")].filter(Boolean) as string[];
+  const label = (r: any) => group === "campaign"
+    ? <><b>{r.name}</b>{r.draft && <> <Badge>{"Draft in Lemlist"}</Badge></>}<br /><small className="muted">{r.first_sent ? tr("since {}", fmtDate(r.first_sent)) : ""}
+        {r.signal_campaign && <> · <Link to={`/campaigns/${r.signal_campaign.id}`}>{tr("from a signal campaign")}</Link></>}</small></>
+    : group === "step" ? (r.step == null ? <span className="muted">{tr("Step not recorded")}</span> : tr("Email {}", r.step))
+      : (r.email ? (r.name || r.email) : <span className="muted">{tr("Sender not recorded")}</span>);
   return <>
     <div className="row spread end cr-head">
       <p className="small muted m-0">{tr("Every Lemlist campaign, made here or in Lemlist. People are counted once: a lead is someone sent an email, a reply is a person who replied. Opens are left out because privacy tools open emails by themselves.")}</p>
@@ -44,36 +71,35 @@ export function CampaignResults() {
         <div className="fc-tile"><div className="fc-label">{tr("Bounced")}</div><div className="fc-val">{rate(t.bounce_rate)}</div><div className="fc-note">{t.bounce === "ok" ? tr("under 2%: fine") : tr("over 2% hurts delivery for every campaign on the same mailboxes")}</div></div>
         <div className="fc-tile"><div className="fc-label">{tr("Deals that followed")}</div><div className="fc-val">{d.deals_total}</div><div className="fc-note">{tr("created in Pipedrive at a contacted company after its first email")}</div></div>
       </div>
-      <h3 className="fc-h3">{tr("By campaign")}</h3>
-      <div className="table-wrap" tabIndex={0} role="region" aria-label={tr("Results by campaign")}>
-        <table className="fc-table cr-table"><thead><tr><th>{tr("Campaign")}</th>{HEAD.map((h) => <th key={h}>{tr(h)}</th>)}<th>{tr("Deals that followed")}</th></tr></thead>
-          <tbody>{d.campaigns.map((c: any) => <tr key={c.campaign_id ?? c.name}>
-            <td><b>{c.name}</b>{c.draft && <> <Badge>{"Draft in Lemlist"}</Badge></>}
-              <br /><small className="muted">{c.first_sent ? tr("since {}", fmtDate(c.first_sent)) : ""}{c.signal_campaign && <> · <Link to={`/campaigns/${c.signal_campaign.id}`}>{tr("from a signal campaign")}</Link></>}</small></td>
-            <td className="num">{number(c.leads)}</td><td className="num">{number(c.sends)}</td>
-            <td className="num">{c.replied} <span className="muted">({rate(c.reply_rate)})</span></td><td className="num">{c.interested}</td>
-            <td><Bounce r={c} /></td><td className="num">{c.unsubscribed}</td>
-            <td className="num">{c.deals}{c.won > 0 && <> <span className="muted">({tr("{} won", c.won)})</span></>}<br /><small className="muted">{tr("{} companies", c.companies)}</small></td>
-          </tr>)}</tbody>
-          <tfoot><Row r={t} first={tr("All campaigns")} /></tfoot>
-        </table>
+      {t.bounce === "bad" && <div className="callout fc-warn"><p className="m-0">{tr("Over 5% of emails bounced. That hurts delivery for every campaign on the same mailboxes: check the lists before the next send.")}</p></div>}
+      <div className="cr-body">
+        <div className="cr-main">
+          <div className="row spread cr-group">
+            <div className="cr-seg" role="group" aria-label={tr("Group the results by")}>
+              {(["campaign", "step", ...(d.senders ? ["sender"] : [])] as Group[]).map((k) => <button key={k} type="button" aria-pressed={group === k} onClick={() => setGroup(k)}>
+                {tr(k === "campaign" ? "By campaign" : k === "step" ? "By email step" : "By sender")}</button>)}
+            </div>
+          </div>
+          <div className="table-wrap" tabIndex={0} role="region" aria-label={tr("Campaign results")}>
+            <table className="fc-table cr-table"><thead><tr>
+              <th>{tr(group === "campaign" ? "Campaign" : group === "step" ? "Email" : "Sender")}</th><th className="num">{tr("Leads")}</th><th>{tr("Reply rate")}</th>
+              <th className="num">{tr("Bounced")}</th>{cols.interested && <th className="num">{tr("Interested")}</th>}{cols.unsubscribed && <th className="num">{tr("Opted out")}</th>}
+              {group === "campaign" && cols.deals && <th className="num">{tr("Deals that followed")}</th>}</tr></thead>
+              <tbody>{rows.map((r: any, i: number) => <tr key={i}>
+                <td>{label(r)}</td><td className="num">{number(r.leads)}{!big(r) && <><br /><small className="muted">{tr("too few to compare")}</small></>}</td><td><Reply r={r} top={top} /></td><td className="num"><Bounce r={r} /></td>
+                {cols.interested && <td className="num">{r.interested}</td>}{cols.unsubscribed && <td className="num">{r.unsubscribed}</td>}
+                {group === "campaign" && cols.deals && <td className="num">{r.deals}{r.won > 0 && <> <span className="muted">({tr("{} won", r.won)})</span></>}</td>}
+              </tr>)}</tbody>
+              <tfoot><tr><td>{tr("All campaigns")}</td><td className="num">{number(t.leads)}</td><td><Reply r={t} top={top} /></td><td className="num"><Bounce r={t} /></td>
+                {cols.interested && <td className="num">{t.interested}</td>}{cols.unsubscribed && <td className="num">{t.unsubscribed}</td>}
+                {group === "campaign" && cols.deals && <td className="num">{d.deals_total}</td>}</tr></tfoot>
+            </table>
+          </div>
+          {hidden.length > 0 && <p className="small muted">{tr("Not shown because none were recorded in this period: {}.", hidden.join(", "))}</p>}
+          {group === "sender" && <p className="small muted">{tr("Shown to managers only. Lemlist does not name the sender on every event, so some activity has no sender.")}</p>}
+        </div>
+        <StepChart steps={d.steps} />
       </div>
-      {d.steps.length > 0 && <>
-        <h3 className="fc-h3">{tr("By email in the sequence")}</h3>
-        {d.steps.every((s: any) => s.step == null || s.step === 1) && <p className="small muted">{tr("Only the first email has gone out so far; follow-ups show here as they are sent.")}</p>}
-        <div className="table-wrap" tabIndex={0} role="region" aria-label={tr("Results by email in the sequence")}>
-          <table className="fc-table cr-table"><thead><tr><th>{tr("Email")}</th>{HEAD.map((h) => <th key={h}>{tr(h)}</th>)}</tr></thead>
-            <tbody>{d.steps.map((s: any) => <Row key={String(s.step)} r={s} first={s.step == null ? <span className="muted">{tr("Step not recorded")}</span> : tr("Email {}", s.step)} />)}</tbody></table>
-        </div>
-      </>}
-      {d.senders && <>
-        <h3 className="fc-h3">{tr("By sender")}</h3>
-        <div className="table-wrap" tabIndex={0} role="region" aria-label={tr("Results by sender")}>
-          <table className="fc-table cr-table"><thead><tr><th>{tr("Sender")}</th>{HEAD.map((h) => <th key={h}>{tr(h)}</th>)}</tr></thead>
-            <tbody>{d.senders.map((s: any) => <Row key={s.email ?? "none"} r={s} first={s.email ? (s.name || s.email) : <span className="muted">{tr("Sender not recorded")}</span>} />)}</tbody></table>
-        </div>
-        <p className="small muted">{tr("Shown to managers only. Lemlist does not name the sender on every event, so some activity has no sender.")}</p>
-      </>}
     </>}
     <p className="small muted">{tr("As of {}. Lemlist activity is read every hour.", fmtDate(d.as_of))}</p>
   </>;

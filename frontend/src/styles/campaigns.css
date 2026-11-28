@@ -320,3 +320,30 @@
 .cr-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 0 0 14px; }
 .cr-table td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .cr-table td { vertical-align: top; }
+
+/* results: one table with a "group by", reply rate as bars, bounce coloured by severity, reply rate by step */
+.cr-body { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 20px; align-items: start; }
+.cr-main { min-width: 0; }
+.cr-group { margin: 4px 0 10px; }
+.cr-seg { display: inline-flex; border: 2px solid var(--navy); }
+.cr-seg button { margin: 0; border: 0; border-right: 1px solid var(--line); min-height: 40px; padding: 0 14px; background: var(--white); color: var(--navy);
+  font: 600 var(--fs-sm)/1 var(--font-body); text-transform: none; letter-spacing: normal; }
+.cr-seg button:last-child { border-right: 0; }
+.cr-seg button[aria-pressed="true"] { background: var(--navy); color: var(--white); }
+.cr-table th.num { text-align: right; }
+.cr-rate { display: grid; grid-template-columns: minmax(60px, 1fr) 52px; gap: 8px; align-items: center; min-width: 150px; }
+.cr-rate b { text-align: right; font-variant-numeric: tabular-nums; color: var(--navy); }
+.cr-bar { height: 8px; background: var(--tint-2); position: relative; }
+.cr-bar i { position: absolute; inset: 0 auto 0 0; background: var(--pink); }
+.cr-bounce { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--body); }
+.cr-bounce.is-warn { color: #9A4A06; }
+.cr-bounce.is-bad { color: var(--pink-solid); }
+.cr-steps { margin: 52px 0 0; padding: 14px; background: var(--white); border: 1px solid var(--line); }
+.cr-steps figcaption { margin: 0 0 10px; }
+.cr-steps-bars { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; height: 150px; align-items: end; border-bottom: 2px solid var(--navy); }
+.cr-steps-bars > div { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; position: relative; padding-bottom: 0; }
+.cr-steps-bars b { font: 800 var(--fs-xs)/1 var(--font-head); color: var(--navy); }
+.cr-steps-bars i { width: 70%; background: var(--purple); display: block; }
+.cr-steps-bars span { position: absolute; bottom: -22px; font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
+.cr-steps { padding-bottom: 34px; }
+@media (max-width: 980px) { .cr-body { grid-template-columns: minmax(0, 1fr); } .cr-steps { margin-top: 8px; } }
