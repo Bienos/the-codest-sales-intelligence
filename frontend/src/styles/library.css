@@ -102,3 +102,8 @@
 /* What sellers said about each kind of signal (the Was this useful? answers) */
 .lfeedback { border-left: 5px solid var(--purple); background: var(--tint-2); padding: 10px 14px; margin: 12px 0 16px; }
 .lfeedback h3 { margin: 0 0 4px; font-size: var(--fs-md); }
+/* What followed each signal (LibraryHub, Signals) */
+.lso-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); background: var(--white); }
+.lso-table th { text-align: left; font: 600 var(--fs-label)/1.2 var(--font-head); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.lso-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.lso-table td.num { text-align: right; font-variant-numeric: tabular-nums; }

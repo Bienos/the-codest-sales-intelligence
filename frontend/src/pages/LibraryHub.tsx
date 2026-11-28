@@ -23,6 +23,11 @@ function Signals({ q, setQ }: { q: string; setQ: (v: string) => void }) {
   const [votes, setVotes] = useState<any[]>([]);
   useEffect(() => { api("/api/feedback/by-rule?days=90").then((r) => setVotes(r.items ?? [])).catch(() => setVotes([])); }, []);
   const byRule = new Map<string, any>(votes.filter((v) => v.rule_id).map((v) => [v.rule_id, v]));
+  const [outc, setOutc] = useState<any>(null);
+  useEffect(() => { api("/api/signals/outcomes?days=365").then(setOutc).catch(() => setOutc(null)); }, []);
+  const followed = new Map<string, any>((outc?.rules ?? []).map((r: any) => [r.rule_id, r]));
+  /** "12 companies; written to at 4, 1 replied; 1 deal afterwards (0 won)." for one rule. */
+  const after = (o: any) => tr("{} companies; written to at {}, {} replied; {} with a deal afterwards ({} won)", number(o.companies), number(o.contacted), number(o.replied), number(o.with_deal), number(o.won));
   /** "3 of 4 found it useful. Against: out of date (1)." for one rule or kind of item. */
   const said = (v: any) => [tr("{} of {} found it useful", number(v.useful), number(v.votes)),
     ...(Object.keys(v.reasons ?? {}).length ? [tr("Against: {}", Object.entries(v.reasons).sort((x: any, y: any) => y[1] - x[1]).map(([k, n]) => `${reasonLabel(k).toLowerCase()} (${n})`).join(", "))] : [])].join(". ") + ".";
@@ -36,6 +41,17 @@ function Signals({ q, setQ }: { q: string; setQ: (v: string) => void }) {
         { label: "Signal group", value: group, onChange: setGroup, options: [["", tr("Every group")], ...d.groups.map((g: string) => [g, tr(g)] as [string, string])] },
         { label: "Status", value: status, onChange: setStatus, options: [["", tr("Any status")], ["active", tr("On: detected automatically")], ["defined_not_activated", tr("Not yet on")]] },
       ]} />
+      {outc && outc.rules.length > 0 && <section className="lfeedback" aria-labelledby="lso-h">
+        <h3 id="lso-h">{tr("What followed each signal, last 12 months")}</h3>
+        <p className="small muted mt-0">{tr("For the companies that showed each signal: whether we then wrote to someone there, whether they replied, and whether a Pipedrive deal was opened afterwards. Afterwards does not mean because of.")}
+          {outc.linked_share != null && <> {tr("{} of {} companies with a signal are linked to Pipedrive; deals can only be counted for those.", number(outc.in_crm), number(outc.companies))}</>}</p>
+        <div className="table-wrap" tabIndex={0} role="region" aria-label={tr("What followed each signal")}>
+          <table className="lso-table"><thead><tr><th>{tr("Signal")}</th><th>{tr("Companies")}</th><th>{tr("In Pipedrive")}</th><th>{tr("Written to")}</th><th>{tr("Replied")}</th><th>{tr("Deal afterwards")}</th><th>{tr("Won")}</th></tr></thead>
+            <tbody>{outc.rules.map((r: any) => <tr key={r.rule_id}><td><b>{r.rule_id}</b>{r.name ? <><br /><small className="muted">{r.name}</small></> : null}</td>
+              <td className="num">{number(r.companies)}</td><td className="num">{number(r.in_crm)}</td><td className="num">{number(r.contacted)}</td><td className="num">{number(r.replied)}</td>
+              <td className="num">{number(r.with_deal)}</td><td className="num">{number(r.won)}</td></tr>)}</tbody></table>
+        </div>
+      </section>}
       {votes.length > 0 && <section className="lfeedback" aria-labelledby="lfb-h">
         <h3 id="lfb-h">{tr("What sellers said, last 90 days")}</h3>
         <p className="small muted mt-0">{tr("From the Was this useful? answers on Today and Buying signals. Replies and meetings count for more than these answers.")}</p>
@@ -56,6 +72,7 @@ function Signals({ q, setQ }: { q: string; setQ: (v: string) => void }) {
                 ["Stays relevant for", <>{tr("{} days", s.fresh_for_days)}{s.window_note ? `. ${s.window_note}` : ""}</>],
                 ["Comes from", s.fed_by?.length ? s.fed_by.map((f: string) => <span key={f} className="pill">{f}</span>) : <span className="muted">{tr("No source connected yet")}</span>],
                 ["What sellers said", byRule.get(s.rule_id) ? said(byRule.get(s.rule_id)) : <span className="muted">{tr("No answers yet")}</span>],
+                ["What followed, 12 months", followed.get(s.rule_id) ? after(followed.get(s.rule_id)) : <span className="muted">{tr("No company showed it in the last 12 months")}</span>],
               ]} />
             </LRow>))}
         </LGroup>))}

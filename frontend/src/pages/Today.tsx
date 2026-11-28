@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import DataTrust from "../components/DataTrust";
 import { Link, useNavigate } from "react-router-dom";
 import { api, post } from "../api";
 import { counted, getLanguage, number, tr, useLanguage } from "../locale";
@@ -859,6 +860,7 @@ export default function Today({ canCampaign = false }: { canReview?: boolean; ca
       next={openToday[0] ? nameOf(openToday[0]) : null}
       sync={sync ? <SyncBar s={sync} busy={syncBusy} note={syncNote} onSync={() => void runSync()} /> : null} />
     <div className="page td-body">
+      <DataTrust only={["pipedrive", "lemlist", "tenders", "findings", "workbooks"]} />
       {err ? <Err e={err} onRetry={() => setRevision((n) => n + 1)} /> : !d ? <Skeleton rows={8} label={tr("Loading today's list")} /> : <>
         {!phone && weekEl}
         <Err e={markErr} />

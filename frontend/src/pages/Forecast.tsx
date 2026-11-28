@@ -2,10 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, fmtDate, post, put } from "../api";
 import { tr } from "../locale";
 import { Badge, Err, PageHeader, Skeleton, Tabs } from "../components/ui";
+import DataTrust from "../components/DataTrust";
 import "../styles/forecast.css";
 import { ArrivalsChart, FlowStrip, Predictor } from "./ForecastFlow";
 import { Categories, Quality, Revenue } from "./ForecastRevenue";
 import { Indicators, Movement } from "./ForecastWeekly";
+import { WinLoss } from "./ForecastWinLoss";
 
 // Revenue forecast (backend: ri/forecast). Every number on the page comes from GET /api/forecast; managers change the assumptions here.
 
@@ -337,7 +339,7 @@ export default function Forecast({ canManage }: { canManage: boolean }) {
   const b = d.result.buckets.slice(1) as any[];
   const openShare = y.mean > 0 ? b.reduce((a: number, q: any) => a + q.open, 0) / y.mean : 0;
   const tabs = [{ key: "revenue", label: tr("Revenue by month") }, { key: "quarters", label: tr("Deals won by quarter") },
-    { key: "indicators", label: tr("Leading indicators") }, { key: "movement", label: tr("Pipeline movement") },
+    { key: "indicators", label: tr("Leading indicators") }, { key: "movement", label: tr("Pipeline movement") }, { key: "winloss", label: tr("Win and loss") },
     { key: "categories", label: tr("Forecast categories") }, { key: "quality", label: tr("Data quality") }, { key: "funnel", label: tr("Funnel") }, { key: "drivers", label: tr("What moves it") },
     { key: "sources", label: tr("Sources") }, { key: "outbound", label: tr("Outbound") }, { key: "deals", label: tr("Deals and history") }, { key: "assumptions", label: tr("Assumptions") }];
   return (
@@ -348,6 +350,7 @@ export default function Forecast({ canManage }: { canManage: boolean }) {
           {d.can?.sync && <button type="button" onClick={() => void sync()} disabled={!!busy || !d.sources?.pipedrive?.configured} title={d.sources?.pipedrive?.configured ? undefined : tr("Pipedrive is not connected")}>{busy === "sync" ? tr("Starting") : tr("Sync Pipedrive")}</button>}
         </div>} />
       {note && <p className="small fc-note-line" role="status">{note}</p>}
+      <DataTrust only={["pipedrive", "pipedrive_activities", "lemlist", "snapshots"]} />
       <Sources d={d} />
       {h.warnings.length > 0 && <div className="callout fc-warn">{h.warnings.map((w: string) => <p key={w} className="m-0">{tr(w)}</p>)}</div>}
 
@@ -378,6 +381,7 @@ export default function Forecast({ canManage }: { canManage: boolean }) {
           {tab === "quality" && <Quality d={d} canManage={canManage} reload={() => void load(true)} />}
           {tab === "indicators" && <Indicators canManage={canManage} />}
           {tab === "movement" && <Movement pipedriveUrl={d.quality?.pipedrive_url} />}
+          {tab === "winloss" && <WinLoss pipedriveUrl={d.quality?.pipedrive_url} />}
           {tab === "quarters" && <>
             <div className="fc-legend">
               <span><i className="fc-sw fc-open-sw" />{tr("Open pipeline today")}</span><span><i className="fc-sw fc-new-sw" />{tr("Deals not yet created")}</span>
