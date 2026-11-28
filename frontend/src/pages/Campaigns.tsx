@@ -204,10 +204,7 @@ export function CampaignList() {
     </div>
     <HowItWorks />
     {data && <OutboundNotice configured={data.lemlist_configured} enabled={data.outbound_enabled} />}
-    <div className="cg-filter cr-views" role="group" aria-label={tr("What to show")}>
-      <button type="button" aria-pressed={view === "ours"} onClick={() => setParams({}, { replace: true })}>{tr("Our campaigns")}</button>
-      <button type="button" aria-pressed={view === "results"} onClick={() => setParams({ view: "results" }, { replace: true })}>{tr("Results in Lemlist")}</button>
-    </div>
+    {/* Our campaigns and Results in Lemlist are the Outreach section's tabs (App.tsx) */}
     {view === "results" ? <CampaignResults /> : err ? <Err e={err} /> : !data ? <Skeleton rows={3} /> : items.length === 0 ? <StartFromSignals /> : <>
       <div className="cg-filter scroll-x" role="group" aria-label={tr("Show campaigns by stage")}>
         {FILTERS.map((x) => { const n = items.filter((c) => x.match(c.stage)).length;
