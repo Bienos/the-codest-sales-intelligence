@@ -123,6 +123,21 @@ def upsert_interaction(conn: Conn, *, user_id: str, channel: str, external_id: s
     return bool(row and row["inserted"])
 
 
+IN_FLIGHT = ("scheduled", "retryable_failed", "claimed", "fetching", "parsing", "verifying", "committing")
+
+
+def queue_sync(conn: Conn, user_id: str, provider: str, *, manual: bool, by: str = "manual-connections") -> bool:
+    """Queue one sync of this person's connection now. One sync per person and provider at a time; a repeated press within the minute is
+    the same job. True when a new job was queued. `by` says which screen asked (the job's correlation id)."""
+    kind = SYNC_JOB[provider]
+    if q1(conn, "SELECT 1 FROM jobs WHERE kind=%s AND payload->>'user_id'=%s AND status = ANY(%s) LIMIT 1", (kind, user_id, list(IN_FLIGHT))):
+        return False
+    now = datetime.now(timezone.utc)
+    _, created = enqueue(conn, kind, {"user_id": user_id}, idempotency_key=f"usersync:{provider}:{user_id}:{'manual' if manual else 'first'}:{now:%Y%m%d%H%M}",
+                         max_attempts=2, correlation_id=by)
+    return created
+
+
 def schedule_syncs(conn: Conn, now: datetime | None = None, limit: int = 40) -> int:
     """Queue one sync job per due, connected Gmail or Lemlist connection (the background lane runs them). Idempotent per connection per hour."""
     now = now or datetime.now(timezone.utc)

@@ -343,3 +343,43 @@
   @keyframes td-up { from { transform: translateY(24px); opacity: .4; } to { transform: none; opacity: 1; } }
   .td-state-mark { animation: td-fill .45s ease-out; }
 }
+
+/* ---------- keeping the list current: when Lemlist and Gmail were last read, and "Sync now" ---------- */
+.td-sync { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-top: 12px; border-top: 1px solid var(--navy-line); }
+.td-sync-src { margin: 0; display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: var(--fs-sm); color: var(--on-navy); }
+.td-sync-s { display: inline-flex; align-items: center; gap: 7px; color: var(--on-navy); }
+.td-sync-s b { color: var(--white); font-weight: 600; }
+.td-sync-s i { width: 8px; height: 8px; flex: none; background: var(--dot-ok); }
+.td-sync-s.is-running i { background: var(--purple); animation: td-pulse 1.2s ease-in-out infinite; }
+.td-sync-s.is-bad i { background: var(--orange); }
+.td-sync-s.is-off i { background: transparent; border: 1.5px solid var(--on-navy-muted); }
+a.td-sync-s.is-off { color: var(--white); min-height: 32px; text-decoration: underline; text-decoration-color: var(--pink); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.td button.td-sync-btn { margin: 0 0 0 auto; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 14px; background: transparent;
+  color: var(--white); border: 2px solid var(--navy-outline); font: 600 var(--fs-md)/1.2 var(--font-body); text-transform: none; letter-spacing: normal; }
+.td button.td-sync-btn:hover:not(:disabled) { background: var(--navy-active); }
+.td button.td-sync-btn:disabled { opacity: .75; cursor: default; }
+.td-sync-btn > span { display: inline-flex; }
+.td-spin { animation: td-rot 1s linear infinite; }
+.td-sync-note { flex-basis: 100%; margin: 0; font-size: var(--fs-sm); color: var(--on-navy); text-align: right; }
+@keyframes td-rot { to { transform: rotate(360deg); } }
+@keyframes td-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .td-spin, .td-sync-s.is-running i { animation: none; } }
+
+/* a reply someone has already answered: ticked off without anyone pressing Done */
+.td-row.is-answered .td-row-state { color: var(--body); }
+
+/* the one-time prompt to connect Gmail */
+.td-nudge { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; margin: 0 16px 12px; padding: 12px 14px; background: var(--tint-2);
+  border: 1px dashed var(--purple); color: var(--navy); }
+.td-nudge b { font-weight: 600; line-height: 1.35; }
+.td-nudge p { margin: 4px 0 0; font-size: var(--fs-sm); color: var(--body); line-height: 1.45; }
+.td-nudge-ico { width: 32px; height: 32px; display: grid; place-items: center; background: var(--white); border: 1px solid var(--line); color: var(--navy); }
+.td-nudge p.td-nudge-acts { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 10px; }
+a.td-nudge-go { display: inline-flex; align-items: center; min-height: 40px; padding: 8px 14px; background: var(--pink-solid); color: var(--white); text-decoration: none; font-weight: 600; }
+a.td-nudge-go:hover { background: var(--pink-solid-hover); }
+
+@media (max-width: 860px) {
+  .td button.td-sync-btn { margin-left: 0; min-height: 44px; }
+  .td-sync-note { text-align: left; }
+  .td-nudge { margin-inline: 12px; }
+}

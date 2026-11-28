@@ -367,7 +367,7 @@ class _FrozenClock(datetime):
 
 
 def test_sync_now_queues_once_and_only_for_a_connected_lemlist_or_gmail(env, conn, monkeypatch):
-    monkeypatch.setattr("ri.api.connections_api.datetime", _FrozenClock)         # the "same minute" must not depend on when the test runs
+    monkeypatch.setattr("ri.connections.store.datetime", _FrozenClock)           # the "same minute" must not depend on when the test runs
     h = env["h"]("ann")
     assert env["c"].post("/api/me/connections/lemlist/sync", headers=h).status_code == 409                  # not connected
     assert env["c"].post("/api/me/connections/bluedot/sync", headers=h).status_code == 400
