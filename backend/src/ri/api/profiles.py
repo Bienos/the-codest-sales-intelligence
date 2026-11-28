@@ -7,6 +7,7 @@ starting it needs `research.request`, one run at a time per subject, a short coo
 """
 from __future__ import annotations
 
+import os
 import re
 import uuid
 from typing import Any, Literal
@@ -197,6 +198,25 @@ def relationship_facts(conn, oid: str) -> dict[str, Any]:
         "campaigns": [dict(c, id=str(c["id"])) for c in campaigns], "drafts": {"n": int(drafts["n"]), "approved": int(drafts["approved"])},
         "deals": {"open": open_deals, "won": won, "lost": int(crm["lost"]) if crm else 0, "linked": bool(crm)},
     }
+
+
+def account_deals(conn: Any, oid: str, limit: int = 25) -> list[dict[str, Any]]:
+    """The Pipedrive deals of the organisations linked to this account: open first (by close date), then the most recently closed. With each
+    open deal's next step and the last contact logged on it (Pipedrive activities)."""
+    rows = qa(conn, """
+        SELECT d.crm_id, d.title, d.status, d.stage_name, pl.name AS pipeline, d.value, d.currency, d.expected_close_date, d.won_time, d.lost_time,
+               d.lost_reason, u.name AS owner,
+               (SELECT min(a.due_at) FROM crm_activities a WHERE a.crm_deal_id = d.crm_id AND NOT a.done) AS next_step_at,
+               (SELECT a.subject FROM crm_activities a WHERE a.crm_deal_id = d.crm_id AND NOT a.done ORDER BY a.due_at NULLS LAST LIMIT 1) AS next_step,
+               (SELECT max(a.done_at) FROM crm_activities a WHERE a.crm_deal_id = d.crm_id AND a.done) AS last_contact_at
+        FROM crm_deals d JOIN crm_organizations c ON c.crm_id = d.crm_org_id
+        LEFT JOIN crm_pipelines pl ON pl.crm_id = d.pipeline_id LEFT JOIN crm_users u ON u.crm_id = d.owner_id
+        WHERE c.organization_id = %s
+        ORDER BY (d.status = 'open') DESC, CASE WHEN d.status = 'open' THEN d.expected_close_date END NULLS LAST,
+                 coalesce(d.won_time, d.lost_time, d.update_time) DESC NULLS LAST
+        LIMIT %s""", (oid, limit))
+    return [{**r, "value": float(r["value"]) if r["value"] is not None else None,
+             **{k: (r[k].isoformat() if r[k] else None) for k in ("expected_close_date", "won_time", "lost_time", "next_step_at", "last_contact_at")}} for r in rows]
 
 
 def _owner(conn, o: dict[str, Any]) -> dict[str, Any] | None:
@@ -431,7 +451,9 @@ def register_profiles(app: FastAPI) -> None:
             facts = relationship_facts(conn, str(o["id"]))
             full = q1(conn, "SELECT owner_user_id, owner_assigned_by, owner_assigned_at FROM organizations WHERE id=%s", (o["id"],))
             team = qa(conn, "SELECT id, display_name, email, role FROM users WHERE active AND role = ANY(%s) ORDER BY display_name", (list(ASSIGNABLE_ROLES),))
-            return {**facts, "owner": _owner(conn, full or {}), "can_edit": p.can("research.request"),
+            return {**facts, "deal_list": account_deals(conn, str(o["id"])),
+                    "pipedrive_url": f"https://{os.environ['PIPEDRIVE_DOMAIN']}.pipedrive.com" if os.environ.get("PIPEDRIVE_DOMAIN") else None,
+                    "owner": _owner(conn, full or {}), "can_edit": p.can("research.request"),
                     "can_assign_others": p.role in ("sales_manager", "admin"), "me": p.user_id,
                     "team": [dict(u, id=str(u["id"])) for u in team]}
 

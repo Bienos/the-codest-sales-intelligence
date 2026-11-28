@@ -299,14 +299,14 @@ def test_endpoints_follow_account_scope_and_permissions(conn, world):
     assert c.get(f"/api/accounts/{o['theirs']}/solutions", headers=h("bdm")).status_code == 404       # another rep's account
     assert c.get(f"/api/accounts/{o['theirs']}/solutions", headers=h("admin")).status_code == 200
     assert c.get(f"/api/accounts/{o['kestrel']}/solutions", headers=h("comp")).status_code == 403
-    assert c.get(f"/api/accounts/not-a-uuid/solutions", headers=h("bdm")).status_code == 404
+    assert c.get("/api/accounts/not-a-uuid/solutions", headers=h("bdm")).status_code == 404
     assert c.get(f"/api/accounts/{o['kestrel']}/solutions").status_code == 401
     r = c.get(f"/api/people/{p['ada']}/brief", headers=h("bdm"))
     assert r.status_code == 200 and set(r.json()) >= {"lens", "best_fit", "openers", "questions", "facts", "gaps", "avoid"}
     assert EMAIL.search(r.text) is None
     assert c.get(f"/api/people/{p['tom']}/brief", headers=h("bdm")).status_code == 404               # works at another rep's account
     assert c.get(f"/api/people/{p['ada']}/brief", headers=h("analyst")).status_code == 403           # no contacts.read
-    assert c.get(f"/api/people/00000000-0000-0000-0000-000000000000/brief", headers=h("bdm")).status_code == 404
+    assert c.get("/api/people/00000000-0000-0000-0000-000000000000/brief", headers=h("bdm")).status_code == 404
     a = q1(conn, "select count(*) n from audit_events where operation='pii_read' and record_id=%s and detail->>'view'='brief'", (p["ada"],))
     assert a["n"] == 1
 

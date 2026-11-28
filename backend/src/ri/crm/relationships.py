@@ -13,7 +13,6 @@ The note says what it was read from ("From Pipedrive: 1 won, 2 open, 0 lost deal
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from typing import Any
 
 from ..db import Conn, qa
 

@@ -312,7 +312,7 @@ def _store_meeting(conn: Conn, user_id: str, d: dict[str, Any], now: datetime) -
             "ORDER BY person_id, (valid_to IS NULL) DESC, observed_at DESC NULLS LAST", ([str(p["id"]) for p in usable],))}
     keys = [f"{mid}:{p['id']}" for p in usable]
     before = {r["external_id"]: r for r in qa(conn, "SELECT external_id, title, gist FROM contact_interactions WHERE user_id=%s AND channel='meeting' AND external_id = ANY(%s)", (user_id, keys))}
-    for p, key in zip(usable, keys):
+    for p, key in zip(usable, keys, strict=True):
         old = before.get(key) or {}
         new = store.upsert_interaction(conn, user_id=user_id, channel="meeting", external_id=key, occurred_at=occurred, visibility="team", person_id=str(p["id"]),
                                        organization_id=orgs.get(str(p["id"])), direction="both", title=m["title"] or old.get("title"), gist=m["summary"] or old.get("gist"),

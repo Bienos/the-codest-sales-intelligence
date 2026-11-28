@@ -56,5 +56,7 @@ def register_regulatory_calendar(app: FastAPI) -> None:
             raise HTTPException(422, f"the range must start before it ends and cover at most {ce.MAX_SPAN_DAYS} days")
         if not any(ce.allowed(p, x) for x in ce.LAYERS):
             raise HTTPException(403, "missing permission accounts.read")
+        import os
         with request.app.state.db.tx() as conn:
-            return ce.events(conn, p, start, end, asked, per_day=per_day)
+            return {**ce.events(conn, p, start, end, asked, per_day=per_day),
+                    "pipedrive_url": f"https://{os.environ['PIPEDRIVE_DOMAIN']}.pipedrive.com" if os.environ.get("PIPEDRIVE_DOMAIN") else None}

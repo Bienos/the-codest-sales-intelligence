@@ -303,7 +303,6 @@ def _useful(conn: Conn, start: datetime) -> dict[str, int | None]:
 
 
 def usage_insights(conn: Conn, settings: Any, now: datetime | None = None) -> dict[str, Any]:
-    from .. import usage
     now = now or datetime.now(timezone.utc)
     period = now.strftime("%Y-%m")
     start = datetime(now.year, now.month, 1, tzinfo=timezone.utc)
@@ -545,8 +544,8 @@ def source_checks(conn: Conn, *, source: str = "", status: str = "", since: str 
                     f"FROM monitoring_runs r LEFT JOIN sources s ON s.source_id = r.source_id WHERE {where} ORDER BY r.started_at DESC LIMIT %(limit)s OFFSET %(offset)s", params)
     total = (q1(conn, f"SELECT count(*) AS n FROM monitoring_runs r WHERE {where}", params) or {"n": 0})["n"]  # noqa: S608
     by_status = {r["status"]: int(r["n"]) for r in qa(conn, f"SELECT r.status, count(*) AS n FROM monitoring_runs r WHERE {base} GROUP BY 1", params)}  # noqa: S608
-    sources = qa(conn, f"SELECT r.source_id, s.display_name, count(*) AS n FROM monitoring_runs r LEFT JOIN sources s ON s.source_id = r.source_id "  # noqa: S608
-                       f"WHERE (%(iv)s::interval IS NULL OR r.started_at > now() - %(iv)s::interval) GROUP BY 1, 2 ORDER BY 2 NULLS LAST, 1", params)
+    sources = qa(conn, "SELECT r.source_id, s.display_name, count(*) AS n FROM monitoring_runs r LEFT JOIN sources s ON s.source_id = r.source_id "  # noqa: S608
+                       "WHERE (%(iv)s::interval IS NULL OR r.started_at > now() - %(iv)s::interval) GROUP BY 1, 2 ORDER BY 2 NULLS LAST, 1", params)
     return {"items": [dict(r, id=str(r["id"]), error=(re.sub(r"\s+", " ", r["error"])[:300] if r["error"] else None),
                            duration_s=round(float(r["duration_s"]), 1) if r["duration_s"] is not None else None) for r in rows],
             "total": int(total), "since": since if iv else "all", "by_status": by_status,

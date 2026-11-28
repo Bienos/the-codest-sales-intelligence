@@ -146,7 +146,7 @@ export default function Calendar() {
   const head = (
     <div className="page-head rc-head">
       <div className="eyebrow">{tr("Calendar")}</div><h1>{tr("Deadline calendar")}</h1>
-      <p className="sub">{tr("Dates to sell on: EU laws that give banks, payment firms and insurers a fixed date for IT work, and the closing dates of open tenders from buyers in our ICP.")}</p>
+      <p className="sub">{tr("Dates to sell on: EU laws that give banks, payment firms and insurers a fixed date for IT work, and the closing dates of open tenders from buyers in our ICP.")} {tr("Also our own dates from Pipedrive: meetings, when deals are expected to close, and when client contracts end.")}</p>
     </div>
   );
   if (err) return <>{head}<Err e={err} onRetry={reloadPage} /></>;
@@ -275,21 +275,50 @@ function ListView({ d, toggle }: { d: Cal; toggle: ReactNode }) {
   </div>;
 }
 
+/** One of our own dates as a card: a meeting, a deal expected to close, or a client contract ending; with links to the account and Pipedrive. */
+const OWN_TYPE: Record<OwnLayer, string> = { meetings: "Meeting", closes: "Deal closes", contracts: "Contract ends" };
+function OwnCard({ i, pipedriveUrl }: { i: OwnItem; pipedriveUrl?: string | null }) {
+  const pd = pipedriveUrl && (i.deal_id ? `${pipedriveUrl}/deal/${i.deal_id}` : null);
+  const time = i.layer === "meetings" && i.at ? new Intl.DateTimeFormat(loc(), { hour: "2-digit", minute: "2-digit" }).format(new Date(i.at)) : null;
+  return (
+    <li className={`ag-card ag-own ag-own-${i.layer}`}>
+      <p className="ag-top">
+        <span className="ag-type"><Mark layer={i.layer} />{tr(OWN_TYPE[i.layer])}</span>
+        {time && <span className="ag-left">{time}{i.done ? ` · ${tr("done")}` : ""}</span>}
+      </p>
+      {i.who && <p className="ag-buyer">{i.who}</p>}
+      <h4>{i.layer === "contracts" ? tr("Contract ends: renew or extend") : i.title}</h4>
+      {(i.detail || i.value || i.owner) && <p className="ag-meta">{[i.detail, ownMoney(i.value, i.currency), i.owner].filter(Boolean).join(" · ")}</p>}
+      <p className="ag-links">
+        {pd && <a href={pd} target="_blank" rel="noreferrer noopener">{tr("Open in Pipedrive")} ↗</a>}
+        {i.account && <Link to={`/accounts/${i.account.id}`}>{tr("Company page")}</Link>}
+        {i.layer === "contracts" && <Link to="/clients">{tr("Client book")}</Link>}
+      </p>
+    </li>
+  );
+}
+
 /* ======================================================================================= the month view */
 
-type Layer = "regulatory" | "tenders";
-const LAYERS: Layer[] = ["regulatory", "tenders"];
+type Layer = "regulatory" | "meetings" | "closes" | "contracts" | "tenders";
+const LAYERS: Layer[] = ["regulatory", "meetings", "closes", "contracts", "tenders"];
+type OwnLayer = "meetings" | "closes" | "contracts";
 type RegItem = Deadline & { layer: "regulatory" };
 type TenderItem = {
   layer: "tenders"; id: string; date: string; deadline: string; deadline_tz: string | null; days_left: number; title: string; title_pl?: string | null;
   title_original: string; buyer: string; account: { id: string; name: string } | null; country: string | null; url: string; source: string;
   value_eur: number | null; sector: string; kind: string | null; group: string; fit: string | null;
 };
-type DayItem = RegItem | TenderItem;
+/** Our own dates (meetings, deal close dates, client contract ends): one shape for the three. */
+type OwnItem = {
+  layer: OwnLayer; id: string; date: string; at: string | null; title: string; who: string | null; account: { id: string; name: string } | null;
+  owner: string | null; detail: string | null; deal_id: number | null; value?: number | null; currency?: string | null; done?: boolean;
+};
+type DayItem = RegItem | TenderItem | OwnItem;
 type Counts = Partial<Record<Layer, number>>;
 type Day = { date: string; counts: Counts; total: number; items: DayItem[]; more: number };
 type Events = { from: string; to: string; today: string; layers: Layer[]; unavailable: Layer[]; per_day: number; days: Day[];
-  months: Record<string, Counts>; totals: Counts; undated: RegItem[] };
+  months: Record<string, Counts>; totals: Counts; undated: RegItem[]; pipedrive_url?: string | null };
 
 const LAYERS_KEY = "ri_calendar_layers";
 const PER_DAY = 4;               // items per day the month asks for (the rest are counted)
@@ -297,9 +326,9 @@ const ALL_OF_A_DAY = 50;         // one day opened in full
 const readLayers = (): Record<Layer, boolean> => {
   try {
     const raw = JSON.parse(localStorage.getItem(LAYERS_KEY) ?? "null") as Partial<Record<Layer, boolean>> | null;
-    if (raw && typeof raw === "object") return { regulatory: raw.regulatory !== false, tenders: raw.tenders !== false };
+    if (raw && typeof raw === "object") return Object.fromEntries(LAYERS.map((l) => [l, raw[l] !== false])) as Record<Layer, boolean>;
   } catch { /* storage can be disabled */ }
-  return { regulatory: true, tenders: true };
+  return Object.fromEntries(LAYERS.map((l) => [l, true])) as Record<Layer, boolean>;
 };
 const saveLayers = (v: Record<Layer, boolean>) => { try { localStorage.setItem(LAYERS_KEY, JSON.stringify(v)); } catch { /* remembered for this visit only */ } };
 
@@ -329,11 +358,21 @@ const reducedMotion = () => !!window.matchMedia?.("(prefers-reduced-motion: redu
 
 const REG_WORDS: [[string, string], [string, string, string]] = [["regulatory deadline", "regulatory deadlines"], ["termin regulacyjny", "terminy regulacyjne", "terminów regulacyjnych"]];
 const TENDER_WORDS: [[string, string], [string, string, string]] = [["tender deadline", "tender deadlines"], ["termin przetargu", "terminy przetargów", "terminów przetargów"]];
-const WORDS: Record<Layer, [[string, string], [string, string, string]]> = { regulatory: REG_WORDS, tenders: TENDER_WORDS };
+const WORDS: Record<Layer, [[string, string], [string, string, string]]> = {
+  regulatory: REG_WORDS, tenders: TENDER_WORDS,
+  meetings: [["meeting", "meetings"], ["spotkanie", "spotkania", "spotkań"]],
+  closes: [["deal close date", "deal close dates"], ["data zamknięcia deala", "daty zamknięcia deali", "dat zamknięcia deali"]],
+  contracts: [["client contract end", "client contract ends"], ["koniec umowy klienta", "końce umów klientów", "końców umów klientów"]],
+};
+/** Each layer's switch: its name on the chip and, for screen readers, in full. */
+const CHIP: Record<Layer, [string, string]> = {
+  regulatory: ["Regulatory", "Regulatory deadlines"], tenders: ["Tenders", "Tender deadlines"], meetings: ["Meetings", "Our meetings"],
+  closes: ["Close dates", "Expected close dates of open deals"], contracts: ["Contract ends", "Client contract ends"],
+};
 /** "1 regulatory deadline and 3 tender deadlines" for the layers switched on; "" when there is nothing. */
 function countsText(c: Counts, on: (l: Layer) => boolean): string {
   const parts = LAYERS.filter((l) => on(l) && (c[l] ?? 0) > 0).map((l) => counted(c[l] ?? 0, ...WORDS[l]));
-  return parts.length === 2 ? tr("{} and {}", parts[0], parts[1]) : parts[0] ?? "";
+  return parts.length >= 2 ? tr("{} and {}", parts.slice(0, -1).join(", "), parts[parts.length - 1]) : parts[0] ?? "";
 }
 
 /** Who is buying, in the tender list's own words (same labels as the Open tenders page). */
@@ -363,16 +402,25 @@ function buyerShort(name: string): string {
   return s || name;
 }
 
-/** A layer's marker: a diamond for a regulatory deadline (hollow while it still has to be confirmed), a triangle for a tender. Never colour alone. */
+/** A layer's marker, a shape of its own: a diamond for a regulatory deadline (hollow while it still has to be confirmed), a triangle for a
+ *  tender, a circle for a meeting, a square for a deal's close date, a hexagon for a client's contract end. Never colour alone. */
+const SHAPE: Record<Layer, string> = {
+  regulatory: "M6 .9 11.1 6 6 11.1.9 6Z", tenders: "M6 1.3 11.2 10.7H.8Z", meetings: "M6 1.2a4.8 4.8 0 1 0 0 9.6 4.8 4.8 0 1 0 0-9.6Z",
+  closes: "M1.8 1.8h8.4v8.4H1.8Z", contracts: "M3.4 1.5h5.2L11.2 6l-2.6 4.5H3.4L.8 6Z",
+};
 function Mark({ layer, hollow = false }: { layer: Layer; hollow?: boolean }) {
   return (
     <svg className={`cm-mark cm-mark-${layer}${hollow ? " is-hollow" : ""}`} viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false">
-      {layer === "regulatory" ? <path d="M6 .9 11.1 6 6 11.1.9 6Z" /> : <path d="M6 1.3 11.2 10.7H.8Z" />}
+      <path d={SHAPE[layer]} />
     </svg>
   );
 }
+const isOwn = (i: DayItem): i is OwnItem => i.layer === "meetings" || i.layer === "closes" || i.layer === "contracts";
+const ownMoney = (v?: number | null, cur?: string | null) => (v ? `${v >= 1e3 ? `${Math.round(v / 1e3)}k` : Math.round(v)} ${cur ?? ""}`.trim() : null);
+/** One line about our own date, for the tooltip and the card. */
+const ownLine = (i: OwnItem) => [i.layer === "contracts" ? null : i.title, i.detail, ownMoney(i.value, i.currency), i.owner].filter(Boolean).join(" · ");
 const hollowOf = (i: DayItem) => i.layer === "regulatory" && !i.past && i.certainty !== "adopted";
-const pillText = (i: DayItem) => (i.layer === "regulatory" ? shortOf(i) : buyerShort(i.buyer));
+const pillText = (i: DayItem) => (i.layer === "regulatory" ? shortOf(i) : i.layer === "tenders" ? buyerShort(i.buyer) : buyerShort(i.who ?? i.title));
 const itemKey = (i: DayItem) => `${i.layer}-${i.id}`;
 
 function MonthView({ cal, toggle }: { cal: Cal; toggle: ReactNode }) {
@@ -547,13 +595,14 @@ function MonthView({ cal, toggle }: { cal: Cal; toggle: ReactNode }) {
             <span className="cm-sep" aria-hidden="true" />
             <span>{tr("Next up")}:</span>{" "}
             <button type="button" className="linkish cm-next" onClick={() => choose(nextUp)}>
-              {dayFmt(nextUp, { day: "numeric", month: "short" }).replace(/\.$/, "")}, {nextItem.layer === "tenders" ? nextItem.buyer : shortOf(nextItem)}</button>{" "}
+              {dayFmt(nextUp, { day: "numeric", month: "short" }).replace(/\.$/, "")}, {nextItem.layer === "tenders" ? nextItem.buyer : isOwn(nextItem) ? (nextItem.who ?? nextItem.title) : shortOf(nextItem)}</button>{" "}
             {nextUp >= today && <span className="cm-in">({inText(daysBetween(today, nextUp))})</span>}
           </span>}
         </>;
 
   const cardsOf = (s: string, items: DayItem[]) => items.map((i) => i.layer === "regulatory"
     ? <RegCard key={itemKey(i)} d={i} kinds={cal.kinds} idKey={`${s}-${i.id}`} open={open === `${s}-${i.id}`} onToggle={() => setOpen(open === `${s}-${i.id}` ? null : `${s}-${i.id}`)} />
+    : isOwn(i) ? <OwnCard key={itemKey(i)} i={i} pipedriveUrl={data?.pipedrive_url} />
     : <TenderCard key={itemKey(i)} t={i} today={today} />);
 
   return (
@@ -580,7 +629,7 @@ function MonthView({ cal, toggle }: { cal: Cal; toggle: ReactNode }) {
                   return <li key={k}><button type="button" aria-current={k === month ? "true" : undefined} className={k === thisMonth ? "is-now" : undefined}
                     aria-label={`${cap(dayFmt(`${k}-01`, { month: "long", year: "numeric" }))}${what ? `: ${what}` : ""}`} onClick={() => { go(k); pickBtn.current?.focus(); }}>
                     <span>{cap(dayFmt(`${k}-01`, { month: "short" })).replace(/\.$/, "")}</span>
-                    <span className="cm-mm">{on("regulatory") && (c.regulatory ?? 0) > 0 && <Mark layer="regulatory" />}{on("tenders") && (c.tenders ?? 0) > 0 && <Mark layer="tenders" />}</span>
+                    <span className="cm-mm">{LAYERS.filter((l) => on(l) && (c[l] ?? 0) > 0).map((l) => <Mark key={l} layer={l} />)}</span>
                   </button></li>;
                 })}
               </ol>
@@ -591,10 +640,10 @@ function MonthView({ cal, toggle }: { cal: Cal; toggle: ReactNode }) {
           <div className="cm-chips" role="group" aria-label={tr("Show on the calendar")}>
             {LAYERS.filter((l) => allowed.includes(l)).map((l) => (
               <button key={l} type="button" className={`cm-chip cm-chip-${l}`} aria-pressed={layers[l]} onClick={() => toggleLayer(l)}
-                aria-label={`${l === "regulatory" ? tr("Regulatory deadlines") : tr("Tender deadlines")}${data ? `: ${tr("{} this month", inMonth[l] ?? 0)}` : ""}`}>
+                aria-label={`${tr(CHIP[l][1])}${data ? `: ${tr("{} this month", inMonth[l] ?? 0)}` : ""}`}>
                 <span className="cm-chip-box" aria-hidden="true" />
                 <Mark layer={l} />
-                <span className="cm-chip-t" aria-hidden="true">{l === "regulatory" ? tr("Regulatory") : tr("Tenders")}</span>
+                <span className="cm-chip-t" aria-hidden="true">{tr(CHIP[l][0])}</span>
                 {data && <b aria-hidden="true">{number(inMonth[l] ?? 0)}</b>}
               </button>
             ))}
@@ -640,8 +689,8 @@ function MonthView({ cal, toggle }: { cal: Cal; toggle: ReactNode }) {
                         {v.items.map((i) => (
                           <span key={itemKey(i)} className="cm-tip-i">
                             <Mark layer={i.layer} hollow={hollowOf(i)} />
-                            <span><b>{i.layer === "regulatory" ? shortOf(i) : i.buyer}</b>
-                              <span>{i.layer === "regulatory" ? `${pick(i.title, i.title_pl)} · ${accountsCount(i)}` : [pick(i.title, i.title_pl), i.value_eur != null ? tr("about {}", euros(i.value_eur)) : null].filter(Boolean).join(" · ")}</span></span>
+                            <span><b>{i.layer === "regulatory" ? shortOf(i) : i.layer === "tenders" ? i.buyer : (i.who ?? i.title)}</b>
+                              <span>{i.layer === "regulatory" ? `${pick(i.title, i.title_pl)} · ${accountsCount(i)}` : i.layer === "tenders" ? [pick(i.title, i.title_pl), i.value_eur != null ? tr("about {}", euros(i.value_eur)) : null].filter(Boolean).join(" · ") : ownLine(i)}</span></span>
                           </span>
                         ))}
                         {v.more > 0 && <span className="cm-tip-more">{tr("and {} more", v.more)}</span>}

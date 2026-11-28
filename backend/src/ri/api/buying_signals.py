@@ -41,7 +41,6 @@ present; without it the field is ``None`` and the page leaves the column out.
 from __future__ import annotations
 
 import logging
-import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -399,7 +398,7 @@ def _collect(conn: Conn, p: Principal, *, days: int, region: str, q: str) -> tup
                     "summary_en": r["summary_en"], "summary_pl": r["summary_pl"], "happened": r["happened"], "fit": r["fit"], "tender": None,
                     "evidence": {"quote": r["excerpt"], "translation": r["translation"], "url": r["url"], "source": r["source_name"], "published_at": r["published_at"]},
                     "organization_id": r["organization_id"],
-                    **dict(zip(("why", "why_pl", "why_specific"), _why(r["rule_id"], r["fit"])))})
+                    **dict(zip(("why", "why_pl", "why_specific"), _why(r["rule_id"], r["fit"]), strict=True))})
 
     if any(i["rule_id"] == "SRC-01" for i in raw) and "SRC-01" not in meta:
         rows = qa(conn, "SELECT id, signal, grp, ordinal, who_to_contact FROM legacy_signals WHERE id='SRC-01'")

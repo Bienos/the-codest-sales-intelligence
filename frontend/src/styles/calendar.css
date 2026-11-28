@@ -317,3 +317,17 @@ button.linkish.ag-toggle { display: inline-flex; align-items: center; gap: 4px; 
   .cm-pick svg, .ag-toggle svg { transition: none; }
   .cm-day button .cm-tip { animation: none !important; }
 }
+
+/* ====================================================================== our own dates (meetings, close dates, contract ends) */
+.cm-mark-meetings path { fill: var(--dot-ok); stroke: var(--navy); }
+.cm-mark-closes path { fill: var(--pink); stroke: var(--navy); }
+.cm-mark-contracts path { fill: var(--orange); stroke: var(--navy); }
+.cm-pill-meetings { background: var(--ok-tint); color: var(--navy); box-shadow: inset 3px 0 0 var(--dot-ok); }
+.cm-pill-closes { background: #FDE6F0; color: var(--navy); box-shadow: inset 3px 0 0 var(--pink); }
+.cm-pill-contracts { background: var(--tint-3); color: var(--navy); box-shadow: inset 3px 0 0 var(--orange); }
+.cm-chip-meetings[aria-pressed="true"] { background: var(--ok-tint); border-color: var(--dot-ok); color: var(--navy); }
+.cm-chip-closes[aria-pressed="true"] { background: #FDE6F0; border-color: var(--pink); color: var(--navy); }
+.cm-chip-contracts[aria-pressed="true"] { background: var(--tint-3); border-color: var(--orange); color: var(--navy); }
+.cm-chip-meetings[aria-pressed="true"] .cm-chip-box, .cm-chip-closes[aria-pressed="true"] .cm-chip-box, .cm-chip-contracts[aria-pressed="true"] .cm-chip-box { border-color: var(--navy); background: var(--navy); }
+.cm-chip-meetings[aria-pressed="true"] b, .cm-chip-closes[aria-pressed="true"] b, .cm-chip-contracts[aria-pressed="true"] b { background: var(--white); }
+.ag-own-meetings { border-left-color: var(--dot-ok); } .ag-own-closes { border-left-color: var(--pink); } .ag-own-contracts { border-left-color: var(--orange); }

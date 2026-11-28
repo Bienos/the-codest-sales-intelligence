@@ -27,14 +27,14 @@ import json
 import os
 import re
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from html import unescape
 from typing import Any, Callable
 from urllib.parse import quote, urljoin, urlparse
 
 from . import competitors as ct
 from .competitor_watch import Fetch, candidate, due, last_run, remember
-from .db import Conn, jb, qa
+from .db import Conn, jb
 
 Post = Callable[[str, dict[str, Any]], str]
 UA_NOTE = "Mozilla/5.0 (compatible; CodestResearch/1.0)"
@@ -187,7 +187,7 @@ def sitemaps(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetim
 def feed_items(xml: str) -> list[dict[str, str]]:
     items = []
     for block in re.findall(r"<(?:item|entry)\b.*?</(?:item|entry)>", xml, re.S | re.I)[:60]:
-        def tag(name: str) -> str:
+        def tag(name: str, block: str = block) -> str:
             m = re.search(rf"<{name}\b[^>]*>(.*?)</{name}>", block, re.S | re.I)
             v = m.group(1) if m else ""
             v = re.sub(r"<!\[CDATA\[(.*?)\]\]>", r"\1", v, flags=re.S)

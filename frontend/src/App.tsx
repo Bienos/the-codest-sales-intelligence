@@ -22,6 +22,7 @@ import BuyingSignals, { IconSignals } from "./pages/BuyingSignals";
 import { CampaignDetail, CampaignList, NewCampaign } from "./pages/Campaigns";
 import Forecast, { IconForecast } from "./pages/Forecast";
 import Clients, { IconClients } from "./pages/Clients";
+import Renewals, { IconRenewals } from "./pages/Renewals";
 import Competitors from "./pages/Competitors";
 import Assistant from "./pages/Assistant";
 import ConnectAuthorize from "./pages/ConnectAuthorize";
@@ -129,6 +130,7 @@ export default function App() {
           {can("draft.create") && link("/campaigns", tr("Campaigns"), IconCampaign)}
           {can("explorer.read") && link("/feed", tr("All findings"), IconFeed)}
           {(can("today.read") || can("explorer.read")) && link("/tenders", tr("Open tenders"), IconTender)}
+          {can("accounts.read") && link("/renewals", tr("Renewals"), IconRenewals)}
           {can("accounts.read") && link("/calendar", tr("Calendar"), IconCalendar)}
           {can("forecast.read") && link("/forecast", tr("Forecast"), IconForecast)}
           {can("forecast.read") && link("/clients", tr("Client book"), IconClients)}
@@ -169,7 +171,7 @@ export default function App() {
           <Route path="/connections" element={<div className="page"><Connections /></div>} />
           <Route path="/assistant" element={<div className="page"><Assistant email={me.email} /></div>} />
           <Route path="/feed" element={<div className="page"><Feed /></div>} />
-          <Route path="/renewals" element={<Navigate to="/accounts" replace />} />
+          <Route path="/renewals" element={<div className="page"><Renewals canAdd={can("research.request")} /></div>} />
           <Route path="/search" element={<div className="page"><Search /></div>} />
           <Route path="/library" element={<div className="page"><LibraryHub /></div>} />
           <Route path="/knowledge/:doc?" element={<Knowledge />} />

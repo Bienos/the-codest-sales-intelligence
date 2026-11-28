@@ -55,7 +55,7 @@ def test_a_range_holds_only_its_own_days_in_both_layers(api, conn):
     r = get(c, "admin", h, start, end)
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["layers"] == ["regulatory", "tenders"] and body["unavailable"] == [] and body["from"] == start.isoformat()
+    assert body["layers"] == ["regulatory", "meetings", "closes", "contracts", "tenders"] and body["unavailable"] == [] and body["from"] == start.isoformat()
     assert tender_ids(body) == {near, linked}
     assert all(start.isoformat() <= d["date"] <= end.isoformat() for d in body["days"])
     day = next(d for d in body["days"] if any(i["id"] == linked for i in d["items"]))

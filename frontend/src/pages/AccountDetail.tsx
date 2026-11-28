@@ -393,7 +393,32 @@ function RelationshipPanel({ rel, orgId, onSaved, onOwner }: { rel: any; orgId: 
       {rel.drafts.n > 0 && <li>{tr("{} outreach drafts written, {} approved.", rel.drafts.n, rel.drafts.approved)}</li>}
       {rel.deals.linked && <li>{tr("Deals: {} open, {} won, {} lost.", rel.deals.open, rel.deals.won, rel.deals.lost)}</li>}
     </ul>
+    {rel.deal_list?.length > 0 && <DealList deals={rel.deal_list} pipedriveUrl={rel.pipedrive_url} />}
   </section>;
+}
+
+const dealMoney = (v: number | null, cur: string | null) => {
+  if (!v) return null;
+  const a = Math.abs(v), n = a >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : a >= 1e3 ? `${Math.round(v / 1e3)}k` : String(Math.round(v));
+  return `${n} ${cur ?? ""}`.trim();
+};
+
+/** This account's Pipedrive deals: open ones first with their stage, close date and next step, then what was won or lost. */
+function DealList({ deals, pipedriveUrl }: { deals: any[]; pipedriveUrl?: string | null }) {
+  return <div className="ac-deals">
+    <h3 className="ac-deals-h">{tr("Deals in Pipedrive")}</h3>
+    <ul>{deals.map((d) => {
+      const value = dealMoney(d.value, d.currency);
+      const where = d.status === "won" ? tr("Won {}", fmtDate(d.won_time)) : d.status === "lost" ? tr("Lost {}", fmtDate(d.lost_time)) + (d.lost_reason ? `: ${d.lost_reason}` : "")
+        : [d.pipeline, d.stage_name].filter(Boolean).join(", ");
+      return <li key={d.crm_id} className={`ac-deal is-${d.status}`}>
+        <b>{pipedriveUrl ? <a href={`${pipedriveUrl}/deal/${d.crm_id}`} target="_blank" rel="noreferrer">{d.title}</a> : d.title}</b>
+        <span className="small muted">{[where, value, d.status === "open" && d.expected_close_date ? tr("closes {}", fmtDate(d.expected_close_date)) : null, d.owner].filter(Boolean).join(" · ")}</span>
+        {d.status === "open" && <span className="small">{d.next_step_at ? tr("Next: {}, {}", d.next_step || tr("activity"), fmtDate(d.next_step_at)) : <span className="ac-deal-warn">{tr("No next step in Pipedrive")}</span>}
+          {d.last_contact_at ? ` · ${tr("last contact {}", fmtDate(d.last_contact_at))}` : ""}</span>}
+      </li>;
+    })}</ul>
+  </div>;
 }
 
 /** Why a person has initials instead of a photo after research (the research records one plain state; nothing else about the picture is kept). */

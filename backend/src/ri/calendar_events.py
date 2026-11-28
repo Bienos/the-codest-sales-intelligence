@@ -7,6 +7,13 @@
   exactly as Today reads them), on the day the notice gives in its own time zone. Only open tenders: once a deadline passes, the tender
   leaves the calendar.
 
+* ``meetings``: meetings in Pipedrive (activities of type meeting, on the day they are due or were held) and meetings from connected
+  calendars (contact_interactions, channel meeting).
+* ``closes``: the expected close date of open Pipedrive deals.
+* ``contracts``: the contract end of client organisations in Pipedrive (the "Contract end" field).
+  These three are our own work: a person sees their own (their Pipedrive user, or their own connected calendar); those who read the
+  forecast (managers, administrators) see everyone's. Days are counted in Warsaw time.
+
 Row scope is the one of the page each layer comes from: a deadline's account counts and names follow ``org_scope_sql`` (as on
 GET /api/regulatory-calendar), and a tender linked to an account the person may not see is left out (open_tenders applies the tenders
 page's rule). Each layer also needs the permission of its page: ``accounts.read`` for deadlines, ``today.read`` or ``explorer.read`` for
@@ -26,7 +33,9 @@ from . import regulatory_calendar as rc
 from .access import Principal, org_scope_sql
 from .db import Conn
 
-LAYERS = ("regulatory", "tenders")
+LAYERS = ("regulatory", "meetings", "closes", "contracts", "tenders")
+OWN_LAYERS = ("meetings", "closes", "contracts")
+LOCAL = ZoneInfo("Europe/Warsaw")
 PER_DAY = 4                # items per day in a month (the rest are counted: "+5 more")
 MAX_PER_DAY = 50           # one day opened in full
 MAX_SPAN_DAYS = 400        # a month grid is 42 days; a year strip asks for one year of counts
@@ -36,9 +45,69 @@ _OFFSET = re.compile(r"^(?:UTC|GMT)?\s*([+-])(\d{1,2}):?(\d{2})?$", re.I)
 
 def allowed(p: Principal, layer: str) -> bool:
     """The permission of the page a layer comes from."""
-    if layer == "regulatory":
+    if layer in ("regulatory", *OWN_LAYERS):
         return p.can("accounts.read")
     return p.can("today.read") or p.can("explorer.read")
+
+
+def _mine(p: Principal, col: str) -> tuple[str, list[Any]]:
+    """Our own work: everyone's for those who read the forecast, else the person's own Pipedrive records (none without a Pipedrive user)."""
+    if p.can("forecast.read"):
+        return "TRUE", []
+    if p.pipedrive_user_id is None:
+        return "FALSE", []
+    return f"{col} = %s", [p.pipedrive_user_id]
+
+
+def _local_day(t: datetime) -> date:
+    return (t if t.tzinfo else t.replace(tzinfo=timezone.utc)).astimezone(LOCAL).date()
+
+
+def _own(conn: Conn, p: Principal, start: date, end: date, layers: list[str]) -> list[dict[str, Any]]:
+    """Meetings, deal close dates and client contract ends in the range, as small calendar items of one shape."""
+    lo = datetime(start.year, start.month, start.day, tzinfo=LOCAL)
+    hi = datetime(end.year, end.month, end.day, tzinfo=LOCAL) + timedelta(days=1)
+    out: list[dict[str, Any]] = []
+    if "meetings" in layers:
+        w, a = _mine(p, "a.owner_id")
+        for r in conn.execute(f"""
+                SELECT a.crm_id, a.subject, a.done, coalesce(a.due_at, a.done_at) AS at, u.name AS owner, d.crm_id AS deal_id, d.title AS deal,
+                       coalesce(c.name, dc.name) AS org, coalesce(c.organization_id, dc.organization_id) AS account_id
+                FROM crm_activities a LEFT JOIN crm_deals d ON d.crm_id = a.crm_deal_id
+                LEFT JOIN crm_organizations c ON c.crm_id = a.crm_org_id LEFT JOIN crm_organizations dc ON dc.crm_id = d.crm_org_id
+                LEFT JOIN crm_users u ON u.crm_id = a.owner_id
+                WHERE a.type = 'meeting' AND coalesce(a.due_at, a.done_at) >= %s AND coalesce(a.due_at, a.done_at) < %s AND {w}
+                ORDER BY 4""", (lo, hi, *a)).fetchall():
+            out.append({"layer": "meetings", "id": f"pd-{r['crm_id']}", "date": _local_day(r["at"]).isoformat(), "at": r["at"].isoformat(),
+                        "title": r["subject"] or "Meeting", "who": r["org"], "account": {"id": str(r["account_id"]), "name": r["org"]} if r["account_id"] else None,
+                        "owner": r["owner"], "detail": r["deal"], "deal_id": r["deal_id"], "done": bool(r["done"])})
+        cw, ca = ("TRUE", []) if p.can("forecast.read") else ("ci.user_id = %s", [p.user_id])
+        for r in conn.execute(f"""
+                SELECT ci.id, ci.title, ci.occurred_at AS at, o.id AS account_id, o.display_name AS org
+                FROM contact_interactions ci LEFT JOIN organizations o ON o.id = ci.organization_id
+                WHERE ci.channel = 'meeting' AND ci.occurred_at >= %s AND ci.occurred_at < %s AND {cw}""", (lo, hi, *ca)).fetchall():
+            out.append({"layer": "meetings", "id": f"cal-{r['id']}", "date": _local_day(r["at"]).isoformat(), "at": r["at"].isoformat(),
+                        "title": r["title"] or "Meeting", "who": r["org"], "account": {"id": str(r["account_id"]), "name": r["org"]} if r["account_id"] else None,
+                        "owner": None, "detail": None, "deal_id": None, "done": r["at"] < datetime.now(timezone.utc)})
+    if "closes" in layers:
+        w, a = _mine(p, "d.owner_id")
+        for r in conn.execute(f"""
+                SELECT d.crm_id, d.title, d.expected_close_date AS day, d.stage_name, d.value, d.currency, u.name AS owner, c.name AS org, c.organization_id AS account_id
+                FROM crm_deals d LEFT JOIN crm_organizations c ON c.crm_id = d.crm_org_id LEFT JOIN crm_users u ON u.crm_id = d.owner_id
+                WHERE d.status = 'open' AND d.expected_close_date BETWEEN %s AND %s AND {w}
+                ORDER BY d.value DESC NULLS LAST""", (start, end, *a)).fetchall():
+            out.append({"layer": "closes", "id": f"deal-{r['crm_id']}", "date": r["day"].isoformat(), "at": None, "title": r["title"], "who": r["org"],
+                        "account": {"id": str(r["account_id"]), "name": r["org"]} if r["account_id"] else None, "owner": r["owner"],
+                        "detail": r["stage_name"], "deal_id": r["crm_id"], "value": float(r["value"]) if r["value"] else None, "currency": r["currency"]})
+    if "contracts" in layers:
+        w, a = _mine(p, "c.owner_id")
+        for r in conn.execute(f"""
+                SELECT c.crm_id, c.name, c.contract_end AS day, c.owner_name, c.organization_id AS account_id
+                FROM crm_organizations c WHERE c.contract_end BETWEEN %s AND %s AND {w}""", (start, end, *a)).fetchall():
+            out.append({"layer": "contracts", "id": f"org-{r['crm_id']}", "date": r["day"].isoformat(), "at": None, "title": r["name"], "who": r["name"],
+                        "account": {"id": str(r["account_id"]), "name": r["name"]} if r["account_id"] else None, "owner": r["owner_name"],
+                        "detail": None, "deal_id": None, "org_crm_id": r["crm_id"]})
+    return out
 
 
 def notice_day(deadline: datetime, tz: str | None) -> date:
@@ -121,6 +190,9 @@ def events(conn: Conn, p: Principal, start: date, end: date, layers: list[str] |
     if "regulatory" in shown:
         dated, undated = _regulatory(conn, p, start, end, now, cal)
         found += dated
+    own = [x for x in OWN_LAYERS if x in shown]
+    if own:                                           # our own dates come before the many tenders of a day
+        found += _own(conn, p, start, end, own)
     if "tenders" in shown:
         found += _tenders(conn, p, start, end)
     by_day: dict[str, list[dict[str, Any]]] = {}

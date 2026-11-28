@@ -690,3 +690,10 @@ a.ac-cite:hover { border-color: var(--purple); color: var(--navy); background: v
 
 /* Held back by the country's email rules (rules/email_rules.yaml) */
 .callout.warn { border-left-color: var(--orange); background: var(--tint-3); color: var(--navy); }
+/* This account's Pipedrive deals (AccountDetail DealList) */
+.ac-deals { margin-top: 12px; }
+.ac-deals-h { font: 700 var(--fs-label)/1.2 var(--font-head); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 4px; }
+.ac-deals ul { list-style: none; margin: 0; padding: 0; }
+.ac-deal { display: grid; gap: 2px; padding: 8px 0; border-top: 1px solid var(--line); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.ac-deal.is-lost b, .ac-deal.is-lost b a { color: var(--muted); }
+.ac-deal-warn::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; background: var(--dot-warn); }

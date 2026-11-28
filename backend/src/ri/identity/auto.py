@@ -48,7 +48,7 @@ _EXTRA_LEGAL = {"eg", "aor", "ev", "kgaa", "mbh", "ohg", "sarl", "srl", "sl", "s
 _GENERIC = {"group", "groupe", "gruppe", "holding", "holdings", "the", "and", "&", "company", "companies", "konzern"}
 # regional savings and cooperative banks: the same word, a different place = a different institution
 _REGIONAL = {"sparkasse", "kreissparkasse", "stadtsparkasse", "volksbank", "raiffeisenbank", "raiffeisenkasse", "vr", "sparda", "psd", "kantonalbank",
-             "sparebank", "sparbank", "sparbanken", "bausparkasse", "landesbank", "volksbanken", "spardabank", "kreissparkasse", "regionalbank", "andelskasse"}
+             "sparebank", "sparbank", "sparbanken", "bausparkasse", "landesbank", "volksbanken", "spardabank", "regionalbank", "andelskasse"}
 # results that describe a company but are not its own website
 _NOT_OFFICIAL = {"linkedin.com", "wikipedia.org", "bloomberg.com", "crunchbase.com", "facebook.com", "twitter.com", "x.com", "youtube.com", "dnb.com",
                  "zoominfo.com", "northdata.com", "northdata.de", "gov.uk", "opencorporates.com", "glassdoor.com", "indeed.com", "instagram.com",
