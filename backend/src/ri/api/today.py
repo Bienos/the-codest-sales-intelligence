@@ -28,6 +28,11 @@ The answer:
 Each call records a ``today_viewed`` product event; that is how "since your last visit" is known. ``POST /api/today/brief/items``
 records "done", "not now", "undo" or "opened" (the person followed the item's link) for one item (product event ``today_item``), which is
 also the tracking of what was acted on.
+
+A reply leaves the list by itself once someone has written back to that person since: from a connected Gmail, from this app, or from
+Lemlist's inbox. Answered today, it shows in ``done_today`` as "answered", with how and by whom; an "undo" ("Still waiting") after the
+answer puts it back. ``sync`` says when Lemlist and the person's Gmail were last read; ``POST /api/today/sync`` ("Sync now") reads both
+now instead of at the next hourly run, at most once every two minutes per person (product event ``today_sync``).
 """
 from __future__ import annotations
 
@@ -44,6 +49,7 @@ from pydantic import BaseModel, Field
 
 from ..access import Principal, org_scope_sql
 from ..audit import audit
+from ..connections.store import IN_FLIGHT
 from ..db import Conn, jb, q1, qa
 from ..target_market import target_region, target_sql
 from .auth import require
@@ -72,6 +78,8 @@ FOLLOW_TYPES = ("emailsOpened", "emailsClicked")
 # someone who answered, bounced or asked to stop is not a follow-up
 STOP_TYPES = (*REPLY_TYPES, "emailsBounced", "emailsUnsubscribed", "emailsNotInterested", "notInterested")
 KINDS = ("reply", "tender", "signal", "follow_up")
+SYNC_COOLDOWN_S = 120   # "Sync now" at most once in this many seconds per person: the syncs the last press started are still on their way
+SYNC_RUNNING_FOR = timedelta(minutes=30)   # a sync job older than this that never finished no longer counts as running (it would block the button)
 _PRIORITY = {"P1": 0, "P2": 1, "P3": 2}
 _WB_STRENGTH = {"high": 3, "medium": 2}
 _MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), start=1)}
@@ -264,6 +272,47 @@ def _replies(conn: Conn, p: Principal, since: datetime) -> list[dict[str, Any]]:
     return out
 
 
+def _answers(conn: Conn, p: Principal, replies: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """For each person whose reply is on Today: the latest email we sent them after that reply, wherever the platform can see it. That
+    is an email a colleague wrote to them from their connected Gmail (not one they were only copied on), an answer sent from this app,
+    or an email sent in Lemlist outside any campaign (an answer from Lemlist's inbox; the app's own answers come back that way too).
+    A reply answered this way no longer waits on anyone's list. Colleagues learn only that someone answered, who and when, never the
+    words: the rule every contact_interactions row follows."""
+    if not replies:
+        return {}
+    rows = qa(conn, """
+        WITH r(person_id, at) AS (SELECT * FROM unnest(%s::uuid[], %s::timestamptz[]))
+        SELECT DISTINCT ON (r.person_id) r.person_id::text AS person_id, x.at, x.via,
+               coalesce(u.id, ue.id)::text AS user_id, coalesce(u.display_name, ue.display_name) AS name
+        FROM r CROSS JOIN LATERAL (
+            SELECT ci.occurred_at AS at, 'gmail' AS via, ci.user_id, NULL::text AS email FROM contact_interactions ci
+             WHERE ci.person_id = r.person_id AND ci.channel = 'email' AND ci.direction = 'out' AND ci.occurred_at > r.at
+            UNION ALL
+            SELECT coalesce(lr.sent_at, lr.created_at), 'app', NULL, lr.created_by FROM lemlist_replies lr
+             WHERE lr.person_id = r.person_id AND lr.status = 'sent' AND coalesce(lr.sent_at, lr.created_at) > r.at
+            UNION ALL
+            SELECT la.happened_at, 'lemlist', NULL, la.send_user_email FROM lemlist_activities la
+             WHERE la.person_id = r.person_id AND la.type = 'emailsSent' AND la.campaign_id IS NULL AND la.happened_at > r.at
+        ) x
+        LEFT JOIN users u ON u.id = x.user_id
+        LEFT JOIN users ue ON x.user_id IS NULL AND lower(ue.email) = lower(x.email)
+        ORDER BY r.person_id, x.at DESC""", ([r["person_id"] for r in replies], [r["at"] for r in replies]))
+    out = {}
+    for r in rows:
+        mine = r["user_id"] == p.user_id
+        out[r["person_id"]] = {"at": r["at"], "via": r["via"], "by_you": mine, "by": None if mine else (_clean(r["name"]) or None)}
+    return out
+
+
+def _reopened(conn: Conn, p: Principal, keys: list[str]) -> dict[str, datetime]:
+    """When the person last put each of these items back on the list ("Still waiting" on a reply the platform took as answered)."""
+    if not keys:
+        return {}
+    rows = qa(conn, "SELECT detail->>'key' AS key, max(at) AS at FROM product_events WHERE user_id=%s AND event='today_item' "
+                    "AND detail->>'outcome'='undo' AND detail->>'key' = ANY(%s) GROUP BY 1", (p.user_id, keys))
+    return {r["key"]: r["at"] for r in rows}
+
+
 def _follow_ups(conn: Conn, p: Principal, now: datetime) -> list[dict[str, Any]]:
     """People who clicked a link in our email, or opened it at least twice, in the last week, and never answered, bounced or asked to
     stop: worth a short personal follow-up. Newest first, one line per person."""
@@ -432,7 +481,7 @@ def _next_up(conn: Conn, targets: dict[str, dict[str, Any]], skip: set[str], con
 
 # ------------------------------------------------------------------ the brief
 
-def brief(conn: Conn, p: Principal, *, now: datetime | None = None) -> dict[str, Any]:
+def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: Any = None) -> dict[str, Any]:
     from ..outbound.signal_campaigns import ANGLES, DEFAULT_ANGLE
 
     now = now or datetime.now(timezone.utc)
@@ -452,20 +501,34 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None) -> dict[str,
     # 1. replies: the person is waiting for an answer
     if contacts:
         from ..outbound.replies import latest_replies
-        answered = _replies(conn, p, now - timedelta(days=max(REPLY_DAYS, (now - since).days + 1)))
-        said = latest_replies(conn, [r["person_id"] for r in answered])     # what they wrote, and whether it can be answered from here
-        for r in answered:
+        replies = _replies(conn, p, now - timedelta(days=max(REPLY_DAYS, (now - since).days + 1)))
+        said = latest_replies(conn, [r["person_id"] for r in replies])     # what they wrote, and whether it can be answered from here
+        handled = _answers(conn, p, replies)                                # answered since, in Gmail, from here or in Lemlist
+        reopened = _reopened(conn, p, [f"reply:{r['person_id']}:{r['at']:%Y%m%d}" for r in replies])
+        marked = {d["key"] for d in done_today}
+        start_of_day = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        for r in replies:
             o = targets.get(r["oid"]) or (q1(conn, "SELECT id::text AS id, display_name AS name, country_code AS country, logo_url, list_priority, list_score, "
                                                    "relationship, 0 AS people, 0 AS people_with_email FROM organizations WHERE id=%s", (r["oid"],)) if r["oid"] else None)
             key = f"reply:{r['person_id']}:{r['at']:%Y%m%d}"
             item = {"key": key, "kind": "reply", "organization": _org(o, contacts), "title": r["campaign_name"], "text": None,
                     "happened": r["at"], "person": {"id": r["person_id"], "name": r["full_name"], "title": r["title"]}, "strength": 3,
                     "reply": said.get(r["person_id"])}
-            if r["at"] >= now - timedelta(days=REPLY_DAYS):
+            ans = handled.get(r["person_id"])
+            if ans and not (key in reopened and reopened[key] > ans["at"]):
+                # answered since: off the list without anyone pressing Done. Answered today, it counts as done today, so the progress
+                # says so and the list does not refill. "Still waiting" (an undo) after the answer puts it back.
+                if ans["at"] >= start_of_day and key not in marked and key not in hidden:
+                    org = item["organization"] or {}
+                    done_today.append({"key": key, "outcome": "answered", "kind": "reply", "slot": "today", "organization_id": org.get("id"),
+                                       "logo_url": org.get("logo_url"), "label": org.get("name") or r["full_name"], "at": ans["at"],
+                                       "answer": {**ans, "person": r["full_name"]}})
+            elif r["at"] >= now - timedelta(days=REPLY_DAYS):
                 candidates.append({**item, "rank": (0, -r["at"].timestamp())})
             if r["at"] >= since:
                 news.append({"key": key, "kind": "reply", "at": r["at"], "organization": item["organization"], "person": item["person"],
                              "text": r["campaign_name"]})
+        done_today.sort(key=lambda d: d["at"])
         # people who clicked or kept opening our email and have not answered: a short personal follow-up
         for r in _follow_ups(conn, p, now):
             o = targets.get(r["oid"]) if r["oid"] else None
@@ -653,7 +716,8 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None) -> dict[str,
     return {"generated_at": now, "name": first or None, "since": since, "last_visit": last_visit,
             "actions": actions, "done_today": done_today, "queue": queue, "more_actions": len(rest), "hidden": len(hidden),
             "week": week, "new": fresh[:NEW_LIMIT], "new_total": len(fresh),
-            "glance": glance, "next_up": _next_up(conn, targets, companies, contacts) if len(actions) < 3 else []}
+            "glance": glance, "next_up": _next_up(conn, targets, companies, contacts) if len(actions) < 3 else [],
+            "sync": sync_status(conn, p, settings, now) if settings is not None else None}
 
 
 def _ts(v: Any) -> float:
@@ -667,6 +731,53 @@ def _ts(v: Any) -> float:
         except ValueError:
             return 0.0
     return 0.0
+
+
+# ------------------------------------------------------------------ keeping it current: "Sync now"
+
+def sync_status(conn: Conn, p: Principal, settings: Any, now: datetime | None = None) -> dict[str, Any]:
+    """Where the page's data stands: when Lemlist (the company's campaigns) and this person's own Gmail were last read, whether a read is
+    on its way, and when "Sync now" can be pressed again."""
+    now = now or datetime.now(timezone.utc)
+    lem = q1(conn, """SELECT max(updated_at) FILTER (WHERE status='completed') AS last_at,
+                             coalesce(bool_or(status = ANY(%s) AND created_at > %s), false) AS running
+                      FROM jobs WHERE kind='lemlist_sync'""", (list(IN_FLIGHT), now - SYNC_RUNNING_FOR)) or {}
+    gm = q1(conn, "SELECT status, last_sync_at, last_error IS NOT NULL AS failing FROM user_connections WHERE user_id=%s AND provider='gmail'",
+            (p.user_id,))
+    gm_running = q1(conn, "SELECT 1 FROM jobs WHERE kind='gmail_sync' AND payload->>'user_id'=%s AND status = ANY(%s) AND created_at > %s LIMIT 1",
+                    (p.user_id, list(IN_FLIGHT), now - SYNC_RUNNING_FOR))
+    pressed = q1(conn, "SELECT max(at) AS at FROM product_events WHERE user_id=%s AND event='today_sync' AND at > %s",
+                 (p.user_id, now - timedelta(seconds=SYNC_COOLDOWN_S)))
+    connected = bool(gm) and gm["status"] in ("connected", "needs_attention")
+    return {"lemlist": {"configured": bool(getattr(settings, "lemlist_api_key", None)), "last_at": lem.get("last_at"), "running": bool(lem.get("running"))},
+            "gmail": {"connected": connected, "needs_attention": connected and (gm["status"] == "needs_attention" or bool(gm["failing"])),
+                      "last_at": gm["last_sync_at"] if gm else None, "running": bool(gm_running)},
+            "next_at": pressed["at"] + timedelta(seconds=SYNC_COOLDOWN_S) if pressed and pressed["at"] else None}
+
+
+def sync_now(conn: Conn, p: Principal, settings: Any, now: datetime | None = None) -> dict[str, Any]:
+    """Read Lemlist and this person's Gmail now instead of at the next hourly run: queues the company's Lemlist read and the person's own
+    Gmail sync (each only if it is set up and not already on its way), at most once every SYNC_COOLDOWN_S seconds per person. Nothing
+    is sent anywhere; both reads are the same jobs the hourly schedule runs."""
+    from .. import vault
+    from ..connections import store
+    from ..jobs.queue import enqueue
+    now = now or datetime.now(timezone.utc)
+    st = sync_status(conn, p, settings, now)
+    if st["next_at"] and st["next_at"] > now:
+        return {"queued": [], "wait_s": int((st["next_at"] - now).total_seconds()) + 1, "status": st}
+    queued = []
+    if st["lemlist"]["configured"] and not st["lemlist"]["running"]:
+        window = now.replace(second=0, microsecond=0) - timedelta(minutes=now.minute % 2)      # two presses in the same two minutes: one job
+        _, created = enqueue(conn, "lemlist_sync", {"by": p.email}, idempotency_key=f"lemlist_sync:today:{window:%Y%m%d%H%M}", max_attempts=2,
+                             correlation_id="today-sync")
+        if created:
+            queued.append("lemlist")
+    if st["gmail"]["connected"] and not st["gmail"]["running"] and vault.available(getattr(settings, "vault_key", None)):
+        if store.queue_sync(conn, p.user_id, "gmail", manual=True, by="today-sync"):
+            queued.append("gmail")
+    conn.execute("INSERT INTO product_events(user_id, event, detail) VALUES (%s,'today_sync',%s)", (p.user_id, jb({"queued": queued})))
+    return {"queued": queued, "wait_s": 0, "status": sync_status(conn, p, settings, now)}
 
 
 class ItemIn(BaseModel):
@@ -684,7 +795,20 @@ def register_today(app: FastAPI) -> None:
     @app.get("/api/today/brief")
     def today_brief(request: Request, p: Principal = Depends(require("today.read"))):
         with request.app.state.db.tx() as conn:
-            return brief(conn, p)
+            return brief(conn, p, settings=request.app.state.settings)
+
+    @app.get("/api/today/sync")
+    def today_sync_status(request: Request, p: Principal = Depends(require("today.read"))):
+        """When Lemlist and your Gmail were last read, and whether a read is on its way (the page asks while a sync runs)."""
+        with request.app.state.db.tx() as conn:
+            return sync_status(conn, p, request.app.state.settings)
+
+    @app.post("/api/today/sync")
+    def today_sync(request: Request, p: Principal = Depends(require("today.read"))):
+        """"Sync now": read Lemlist and your own Gmail now. Answers with what was queued and the new status; a second press within
+        two minutes queues nothing and says how long to wait."""
+        with request.app.state.db.tx() as conn:
+            return sync_now(conn, p, request.app.state.settings)
 
     @app.post("/api/today/brief/items")
     def today_item(body: ItemIn, request: Request, p: Principal = Depends(require("today.read"))):

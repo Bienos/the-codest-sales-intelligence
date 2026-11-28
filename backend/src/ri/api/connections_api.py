@@ -8,7 +8,6 @@ from __future__ import annotations
 import json
 import os
 import re
-from datetime import datetime, timezone
 from typing import Any
 
 import httpx
@@ -21,13 +20,11 @@ from ..audit import audit
 from ..config import Settings
 from ..connections import bluedot, lemlist_sync, store
 from ..db import q1
-from ..jobs.queue import enqueue
 from ..outbound.lemlist import LemlistError
 from .auth import principal_dep
 
 VIEW_FIELDS = ("provider", "status", "account_label", "connected_at", "last_sync_at", "last_error", "settings", "has_webhook", "stored")
 NAMES = {"gmail": "Gmail", "lemlist": "Lemlist", "bluedot": "Bluedot"}
-IN_FLIGHT = ("scheduled", "retryable_failed", "claimed", "fetching", "parsing", "verifying", "committing")
 MAX_WEBHOOK_BYTES = 1_000_000
 NO_VAULT = "Personal connections are not switched on yet: the server has no key to keep credentials safe (an administrator sets RI_VAULT_KEY)."
 
@@ -68,14 +65,9 @@ def _vault_ready(settings: Settings) -> bool:
 
 
 def _queue_sync(conn, user_id: str, provider: str, *, manual: bool) -> bool:
-    """One sync per person and provider at a time; a repeated press within the minute is the same job."""
-    kind = store.SYNC_JOB[provider]
-    if q1(conn, "SELECT 1 FROM jobs WHERE kind=%s AND payload->>'user_id'=%s AND status = ANY(%s) LIMIT 1", (kind, user_id, list(IN_FLIGHT))):
-        return False
-    now = datetime.now(timezone.utc)
-    _, created = enqueue(conn, kind, {"user_id": user_id}, idempotency_key=f"usersync:{provider}:{user_id}:{'manual' if manual else 'first'}:{now:%Y%m%d%H%M}",
-                         max_attempts=2, correlation_id="manual-connections")
-    return created
+    """One sync per person and provider at a time; a repeated press within the minute is the same job (the rule lives in the store, so
+    the Today page's Sync button follows it too)."""
+    return store.queue_sync(conn, user_id, provider, manual=manual)
 
 
 def _revoke_gmail(settings: Settings, token: str | None) -> None:

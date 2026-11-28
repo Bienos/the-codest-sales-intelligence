@@ -28,7 +28,13 @@ type Action = {
   contacts: Contact[]; fit: Fit | null; regulation?: boolean;
   reply?: ReplyInfo | null;           // a reply item: what they wrote and whether it can be answered from here
 };
-type Done = { key: string; outcome: Mark; kind: Kind; slot: Slot; organization_id: string | null; label: string | null; at: string; logo_url?: string | null };
+/** How a reply was answered when nobody pressed Done: from a connected Gmail, from this app, or from Lemlist's inbox. */
+type Answer = { via: "gmail" | "app" | "lemlist"; at: string; by_you: boolean; by: string | null; person: string | null };
+type Done = { key: string; outcome: Mark | "answered"; kind: Kind; slot: Slot; organization_id: string | null; label: string | null; at: string;
+  logo_url?: string | null; answer?: Answer | null };
+type SyncStatus = { lemlist: { configured: boolean; last_at: string | null; running: boolean };
+  gmail: { connected: boolean; needs_attention: boolean; last_at: string | null; running: boolean }; next_at: string | null };
+type SyncResult = { queued: ("lemlist" | "gmail")[]; wait_s: number; status: SyncStatus };
 type NewKind = "signal" | "tender" | "reply" | "campaign";
 type NewItem = {
   key: string; kind: NewKind; at: string; organization?: Org | null; buyer?: string | null; text?: string | null; url?: string | null;
@@ -41,12 +47,16 @@ type Brief = {
   more_actions: number; hidden: number; new: NewItem[]; new_total: number;
   week: { start: string; days: number; deadlines: Deadline[]; new: Record<NewKind, number> };
   next_up: { organization: Org; next_step: string | null; signal: string | null }[];
+  sync?: SyncStatus | null;
 };
 type Mark = "done" | "later";
 type Slot = "today" | "next";
 type Why = "reply" | "deadline" | "strong" | "signal" | "follow_up";
 
 const PHONE = "(max-width: 860px)";
+const SYNC_POLL_MS = 4000;
+const SYNC_POLL_FOR_MS = 180_000;       // after this the page stops asking; the list catches up on the next visit
+const NUDGE_KEY = "ri_today_gmail_nudge";
 const NEW_SHOWN = 8;
 const DEADLINES_SHOWN = 6;
 const RELATIONSHIP: Record<string, string> = { client: "Client", past_client: "Past client", in_talks: "In talks" };
@@ -81,6 +91,27 @@ function ago(v?: string | null): string {
   if (d < 14) return tr("{} days ago", d);
   return tr("{} weeks ago", Math.round(d / 7));
 }
+/** "just now", "12 min ago", "3 h ago", then days: for when Lemlist and Gmail were last read. */
+function agoShort(v?: string | null): string {
+  if (!v) return tr("not read yet");
+  const m = Math.floor((Date.now() - new Date(v).getTime()) / 60_000);
+  if (isNaN(m)) return "";
+  if (m < 1) return tr("just now");
+  if (m < 60) return tr("{} min ago", m);
+  if (m < 24 * 60) return tr("{} h ago", Math.floor(m / 60));
+  return ago(v);
+}
+function clock(v: string): string {
+  const d = new Date(v);
+  return isNaN(d.getTime()) ? "" : d.toLocaleTimeString(loc(), { hour: "2-digit", minute: "2-digit" });
+}
+const ANSWERED_YOU: Record<Answer["via"], string> = { gmail: "You answered in Gmail at {}", app: "You answered from here at {}", lemlist: "You answered in Lemlist at {}" };
+const ANSWERED_THEM: Record<Answer["via"], string> = { gmail: "{} answered in Gmail at {}", app: "{} answered from here at {}", lemlist: "{} answered in Lemlist at {}" };
+function answeredLine(a: Answer): string {
+  if (a.by_you) return tr(ANSWERED_YOU[a.via], clock(a.at));
+  if (a.by) return tr(ANSWERED_THEM[a.via], a.by, clock(a.at));
+  return tr("Answered in Lemlist at {}", clock(a.at));
+}
 function inDays(n?: number | null): string {
   if (n == null) return "";
   return n <= 0 ? tr("today") : n === 1 ? tr("tomorrow") : tr("in {} days", n);
@@ -110,6 +141,8 @@ const ICON = {
   check: <Svg><path d="M5 12l5 5 9-10" /></Svg>,
   chevron: <Svg><path d="M6 9l6 6 6-6" /></Svg>,
   back: <Svg><path d="M15 5l-7 7 7 7" /></Svg>,
+  sync: <Svg><path d="M20 12a8 8 0 01-14 5.3M4 12a8 8 0 0114-5.3M18 3v4h-4M6 21v-4h4" /></Svg>,
+  mail: <Svg><rect x="3" y="5" width="18" height="14" /><path d="M3 7l9 6 9-6" /></Svg>,
 };
 const whyOf = (a: Pick<Action, "kind" | "strength">): Why =>
   a.kind === "reply" ? "reply" : a.kind === "tender" ? "deadline" : a.kind === "follow_up" ? "follow_up" : a.strength >= 3 ? "strong" : "signal";
@@ -241,8 +274,8 @@ function MoreMenu({ items }: { items: { label: string; to?: string; href?: strin
 }
 
 /* ------------------------------------------------------------------ the header: the day at a glance, and progress */
-function Header({ name, segments, done, total, next }: { name: string | null; segments: { key: string; w: Why; done: boolean; label: string }[];
-  done: number; total: number; next: string | null }) {
+function Header({ name, segments, done, total, next, sync }: { name: string | null; segments: { key: string; w: Why; done: boolean; label: string }[];
+  done: number; total: number; next: string | null; sync?: React.ReactNode }) {
   const today = new Date().toLocaleDateString(loc(), { weekday: "long", day: "numeric", month: "long" });
   return <header className="td-top">
     <div className="page td-top-in">
@@ -260,8 +293,29 @@ function Header({ name, segments, done, total, next }: { name: string | null; se
           <span>{next ? tr("Next: {}", next) : done === total ? tr("Nice work. The list fills again tomorrow.") : ""}</span>
         </p>
       </div>}
+      {sync}
     </div>
   </header>;
+}
+
+/* ------------------------------------------------------------------ keeping the list current: when Lemlist and Gmail were last read, and "Sync now" */
+function SyncBar({ s, busy, note, onSync }: { s: SyncStatus; busy: boolean; note: string; onSync: () => void }) {
+  const running = s.lemlist.running || s.gmail.running;
+  const waiting = Boolean(s.next_at && new Date(s.next_at).getTime() > Date.now());
+  return <div className="td-sync">
+    <p className="td-sync-src" aria-live="polite">
+      {s.lemlist.configured && <span className={`td-sync-s${s.lemlist.running ? " is-running" : ""}`}>
+        <i aria-hidden="true" />{tr("Lemlist")} <b>{s.lemlist.running ? tr("reading now") : agoShort(s.lemlist.last_at)}</b></span>}
+      {s.gmail.connected
+        ? <span className={`td-sync-s${s.gmail.running ? " is-running" : ""}${s.gmail.needs_attention ? " is-bad" : ""}`}>
+            <i aria-hidden="true" />{tr("Your Gmail")} <b>{s.gmail.needs_attention ? tr("needs reconnecting") : s.gmail.running ? tr("reading now") : agoShort(s.gmail.last_at)}</b></span>
+        : <Link className="td-sync-s is-off" to="/connections#cn-gmail"><i aria-hidden="true" />{tr("Gmail not connected")}</Link>}
+    </p>
+    <button type="button" className="td-sync-btn" onClick={onSync} disabled={busy || running || waiting} aria-busy={busy || running}>
+      <span className={busy || running ? "td-spin" : undefined}>{ICON.sync}</span>{busy || running ? tr("Syncing") : tr("Sync now")}
+    </button>
+    {note && <p className="td-sync-note" role="status">{note}</p>}
+  </div>;
 }
 
 /* ------------------------------------------------------------------ the week strip: deadlines on a timeline, and what is new */
@@ -408,16 +462,34 @@ function Row({ a, rank, selected, onSelect }: { a: Action; rank: number; selecte
   </li>;
 }
 
-function DoneRow({ label, kind, outcome, logo, onUndo }: { label: string; kind: Kind; outcome: Mark; logo?: string | null; onUndo: () => void }) {
-  return <li className={`td-row is-done td-w-${whyOf({ kind, strength: 3 })}`}>
+function DoneRow({ label, kind, outcome, logo, answer, onUndo }: { label: string; kind: Kind; outcome: Mark | "answered"; logo?: string | null;
+  answer?: Answer | null; onUndo: () => void }) {
+  const answered = outcome === "answered" && answer;
+  const who = answered && answer.person ? answer.person : label;      // an answered reply is about a person: the company is in the mark
+  return <li className={`td-row is-done td-w-${whyOf({ kind, strength: 3 })}${answered ? " is-answered" : ""}`}>
     <span className="td-rank td-rank-done" aria-hidden="true">{ICON.check}</span>
     <Mono name={label} size="sm" logo={logo} />
     <span className="td-row-main">
-      <span className="td-row-name">{label}</span>
-      <span className="td-row-state">{outcome === "done" ? tr("Done") : tr("Not now, back in 3 days")}</span>
+      <span className="td-row-name">{who}</span>
+      <span className="td-row-state">{answered ? answeredLine(answer) : outcome === "done" ? tr("Done") : tr("Not now, back in 3 days")}</span>
     </span>
-    <button type="button" className="td-btn td-btn-quiet td-undo" onClick={onUndo} aria-label={tr("Undo for {}", label)}>{tr("Undo")}</button>
+    {answered
+      ? <button type="button" className="td-btn td-btn-quiet td-undo" onClick={onUndo} aria-label={tr("Still waiting for an answer: put {} back on the list", who)}>{tr("Still waiting")}</button>
+      : <button type="button" className="td-btn td-btn-quiet td-undo" onClick={onUndo} aria-label={tr("Undo for {}", label)}>{tr("Undo")}</button>}
   </li>;
+}
+
+/** Shown when the person has replies to deal with but no Gmail connected: with it, an answer sent from Gmail ticks the reply off here. */
+function GmailNudge({ onClose }: { onClose: () => void }) {
+  return <div className="td-nudge" role="note">
+    <span className="td-nudge-ico" aria-hidden="true">{ICON.mail}</span>
+    <div>
+      <b>{tr("Connect Gmail so replies you answer there are ticked off here")}</b>
+      <p>{tr("Read-only. It only looks up people already in the app, and keeps the subject, the date and Gmail's short preview, never the whole email.")}</p>
+      <p className="td-nudge-acts"><Link className="td-nudge-go" to="/connections#cn-gmail">{tr("Connect Gmail")}</Link>
+        <button type="button" className="td-btn td-btn-quiet" onClick={onClose}>{tr("Not now")}</button></p>
+    </div>
+  </div>;
 }
 
 /* ------------------------------------------------------------------ the brief for the selected item */
@@ -604,12 +676,17 @@ export default function Today({ canCampaign = false }: { canReview?: boolean; ca
   const [sheet, setSheet] = useState(false);
   const [newKind, setNewKind] = useState<NewKind | null>(null);
   const [phone, setPhone] = useState(() => typeof window !== "undefined" && window.matchMedia?.(PHONE).matches);
+  const [sync, setSync] = useState<SyncStatus | null>(null);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncNote, setSyncNote] = useState("");
+  const [nudge, setNudge] = useState(() => { try { return localStorage.getItem(NUDGE_KEY) !== "off"; } catch { return true; } });
+  const pollRef = useRef<number | null>(null);
 
   useEffect(() => {
     const request = new AbortController();
     setErr(null);
     api<Brief>("/api/today/brief", { signal: request.signal })
-      .then((data) => { if (!request.signal.aborted) { setD(data); setMarks({}); setUndone(new Set()); } })
+      .then((data) => { if (!request.signal.aborted) { setD(data); setMarks({}); setUndone(new Set()); if (data.sync) setSync(data.sync); } })
       .catch((error) => { if (!request.signal.aborted) setErr(error); });
     return () => request.abort();
   }, [revision]);
@@ -620,6 +697,48 @@ export default function Today({ canCampaign = false }: { canReview?: boolean; ca
     mq.addEventListener("change", on);
     return () => mq.removeEventListener("change", on);
   }, []);
+
+  useEffect(() => () => { if (pollRef.current) window.clearTimeout(pollRef.current); }, []);
+
+  // "Sync now": read Lemlist and the person's own Gmail now, follow the two reads, then load the list again
+  const runSync = async () => {
+    if (pollRef.current) window.clearTimeout(pollRef.current);
+    setSyncBusy(true); setSyncNote("");
+    try {
+      const r = await post<SyncResult>("/api/today/sync");
+      setSync(r.status);
+      if (r.wait_s > 0) {
+        setSyncNote(tr("The last sync is still on its way. Try again in {} seconds.", r.wait_s));
+        setSyncBusy(false);
+        return;
+      }
+      if (r.queued.length === 0) {
+        setSyncNote(r.status.lemlist.configured || r.status.gmail.connected ? tr("Already reading. The list updates when it finishes.")
+          : tr("Neither Lemlist nor your Gmail is connected, so there is nothing to read."));
+        setSyncBusy(false);
+        setRevision((n) => n + 1);
+        return;
+      }
+      const started = Date.now();
+      const tick = async () => {
+        let still = false;
+        try {
+          const s = await api<SyncStatus>("/api/today/sync");
+          setSync(s);
+          still = s.lemlist.running || s.gmail.running;
+        } catch { /* keep the last status: the list still reloads below */ }
+        if (still && Date.now() - started < SYNC_POLL_FOR_MS) { pollRef.current = window.setTimeout(tick, SYNC_POLL_MS); return; }
+        setSyncNote(still ? tr("Still reading. The list updates on your next visit.") : tr("Up to date."));
+        setSyncBusy(false);
+        setRevision((n) => n + 1);
+      };
+      pollRef.current = window.setTimeout(tick, SYNC_POLL_MS);
+    } catch (e) {
+      setMarkErr(e);
+      setSyncBusy(false);
+    }
+  };
+  const closeNudge = () => { setNudge(false); try { localStorage.setItem(NUDGE_KEY, "off"); } catch { /* this visit only */ } };
 
   const actions = d?.actions ?? [];
   const queue = d?.queue ?? [];
@@ -728,6 +847,7 @@ export default function Today({ canCampaign = false }: { canReview?: boolean; ca
     return i >= 0 ? i + 1 + serverDone.filter((x) => x.slot === "today").length : total + queue.findIndex((x) => x.key === a.key) + 1;
   };
   const extraDone = serverDone.filter((x) => x.slot === "next");
+  const hasReplies = [...actions, ...queue].some((a) => a.kind === "reply") || serverDone.some((x) => x.kind === "reply");
 
   // on a phone the list comes first (it is the job of the page); the deadlines and what is new follow it
   const weekEl = d ? <>
@@ -737,7 +857,8 @@ export default function Today({ canCampaign = false }: { canReview?: boolean; ca
 
   return <div className="td">
     <Header name={d?.name ?? null} segments={segments} done={doneTodayCount} total={total}
-      next={openToday[0] ? nameOf(openToday[0]) : null} />
+      next={openToday[0] ? nameOf(openToday[0]) : null}
+      sync={sync ? <SyncBar s={sync} busy={syncBusy} note={syncNote} onSync={() => void runSync()} /> : null} />
     <div className="page td-body">
       <DataTrust only={["pipedrive", "lemlist", "tenders", "findings", "workbooks"]} />
       {err ? <Err e={err} onRetry={() => setRevision((n) => n + 1)} /> : !d ? <Skeleton rows={8} label={tr("Loading today's list")} /> : <>
@@ -750,10 +871,11 @@ export default function Today({ canCampaign = false }: { canReview?: boolean; ca
               <span>{openToday.length ? tr("{} left", openToday.length) : total ? tr("All done") : ""}</span>
             </div>
             <p className="td-note">{tr("Most urgent first: replies, close deadlines, then the strongest fresh news.")}</p>
+            {nudge && sync && !sync.gmail.connected && hasReplies && <GmailNudge onClose={closeNudge} />}
             {total === 0 && actions.length === 0
               ? <p className="td-q-empty">{tr("Nothing on the list today.")}</p>
               : <ol className="td-q">
-                  {serverDone.filter((x) => x.slot === "today").map((x) => <DoneRow key={x.key} label={x.label ?? tr("Item")} kind={x.kind} outcome={x.outcome} logo={x.logo_url} onUndo={() => onUndoServer(x)} />)}
+                  {serverDone.filter((x) => x.slot === "today").map((x) => <DoneRow key={x.key} label={x.label ?? tr("Item")} kind={x.kind} outcome={x.outcome} logo={x.logo_url} answer={x.answer} onUndo={() => onUndoServer(x)} />)}
                   {actions.map((a) => marks[a.key]
                     ? <DoneRow key={a.key} label={nameOf(a)} kind={a.kind} outcome={marks[a.key]} logo={a.organization?.logo_url} onUndo={() => onUndoLocal(a)} />
                     : <Row key={a.key} a={a} rank={rankOf(a)} selected={current?.key === a.key} onSelect={() => select(a.key)} />)}
@@ -763,7 +885,7 @@ export default function Today({ canCampaign = false }: { canReview?: boolean; ca
                 {ICON.chevron}<span>{tr("Up next")}</span><small>{tr("{} more, if you have time", openNext.length)}</small>
               </button>
               {showNext && <ol className="td-q td-q-next" id="td-next-list">
-                {extraDone.map((x) => <DoneRow key={x.key} label={x.label ?? tr("Item")} kind={x.kind} outcome={x.outcome} logo={x.logo_url} onUndo={() => onUndoServer(x)} />)}
+                {extraDone.map((x) => <DoneRow key={x.key} label={x.label ?? tr("Item")} kind={x.kind} outcome={x.outcome} logo={x.logo_url} answer={x.answer} onUndo={() => onUndoServer(x)} />)}
                 {queue.map((a) => marks[a.key]
                   ? <DoneRow key={a.key} label={nameOf(a)} kind={a.kind} outcome={marks[a.key]} logo={a.organization?.logo_url} onUndo={() => onUndoLocal(a)} />
                   : <Row key={a.key} a={a} rank={rankOf(a)} selected={current?.key === a.key} onSelect={() => select(a.key)} />)}
