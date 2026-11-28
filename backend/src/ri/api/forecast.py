@@ -121,6 +121,17 @@ def register(app: FastAPI) -> None:
             return {**movement(conn, f, make_convert(cur, fx), now - timedelta(days=days), now=now), "days": days, "currency": cur,
                     "stages": [x.name for x in f.stages]}
 
+    @app.get("/api/forecast/win-loss")
+    def get_win_loss(request: Request, months: int = Query(24, ge=3, le=60), p: Principal = Depends(require("forecast.read"))):
+        """Deals won and lost in the last `months`: how far they got, why they were lost, by source and owner (forecast/winloss.py)."""
+        from ..forecast.service import make_convert
+        from ..forecast.winloss import win_loss
+        with request.app.state.db.tx() as conn:
+            f, st = _funnel(conn, request)
+            cur = (st["currency"] or "EUR").upper()
+            fx = {k.upper(): float(v) for k, v in (st["fx_to_eur"] or {}).items() if v}
+            return {**win_loss(conn, f, make_convert(cur, fx), months=months), "currency": cur}
+
     @app.post("/api/forecast/pipedrive-fields")
     def setup_fields(request: Request, p: Principal = Depends(require("forecast.manage"))):
         """Create (or find) the forecast's deal and organisation fields in Pipedrive. Adds fields only; never changes or removes one."""
