@@ -9,6 +9,7 @@ import { Feedback, canRate } from "../components/Feedback";
 import type { ReplyInfo } from "../components/Replies";
 import { countryName } from "./targetMarket";
 import "../styles/today.css";
+import "../styles/today-v3.css";
 
 /** Today: a work cockpit. A short ranked list of who to contact today (left) and the brief for the one you picked (right): what
  *  happened, who to write to, the opening line and one next step. Above it, tender deadlines for the next two weeks and what is new. */
@@ -280,7 +281,7 @@ function Header({ name, segments, done, total, next, sync }: { name: string | nu
     <div className="page td-top-in">
       <div className="td-hello">
         <p className="td-today">{today}</p>
-        <h1>{name ? `${greeting()}, ${name}` : greeting()}</h1>
+        <h1>{(() => { const t = name ? `${greeting()}, ${name}` : greeting(); const i = t.lastIndexOf(" "); return i > 0 ? <>{t.slice(0, i)} <em>{t.slice(i + 1)}</em></> : t; })()}</h1>
         <p className="td-purpose">{tr("Who to contact today, and why. Pick one, act on it, mark it done.")}</p>
       </div>
       {total > 0 && <div className="td-progress">
