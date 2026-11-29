@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import DataTrust from "../components/DataTrust";
 import { Link, useNavigate } from "react-router-dom";
 import { api, post } from "../api";
 import { counted, getLanguage, number, tr, useLanguage } from "../locale";
@@ -296,6 +295,22 @@ function Header({ name, segments, done, total, next, sync }: { name: string | nu
       {sync}
     </div>
   </header>;
+}
+
+/* ------------------------------------------------------------------ the day at a glance: four numbers above the list */
+function Glance({ left, replies, tenders, done, total }: { left: number; replies: number; tenders: number; done: number; total: number }) {
+  const tiles: { k: string; label: string; n: number; note: string; to?: string; lead?: boolean }[] = [
+    { k: "left", label: tr("To do today"), n: left, note: left ? tr("Most urgent first") : total ? tr("All done") : tr("Nothing urgent"), lead: true },
+    { k: "replies", label: tr("Replies waiting"), n: replies, note: replies ? tr("People who answered your outreach") : tr("Nobody is waiting for an answer") },
+    { k: "tenders", label: tr("Tenders closing"), n: tenders, note: tr("In the next two weeks"), to: "/tenders" },
+    { k: "done", label: tr("Done today"), n: done, note: total ? tr("{} of {} on today's list", done, total) : tr("Nothing on the list yet") },
+  ];
+  return <section className="td-glance" aria-label={tr("Today at a glance")}>
+    {tiles.map((t) => {
+      const body = <><span className="td-g-l">{t.label}</span><b className="td-g-n">{number(t.n)}</b><span className="td-g-s">{t.note}</span></>;
+      return t.to ? <Link key={t.k} to={t.to} className="td-g">{body}</Link> : <div key={t.k} className={`td-g${t.lead ? " is-lead" : ""}`}>{body}</div>;
+    })}
+  </section>;
 }
 
 /* ------------------------------------------------------------------ keeping the list current: when Lemlist and Gmail were last read, and "Sync now" */
@@ -755,6 +770,9 @@ export default function Today({ canCampaign = false }: { canReview?: boolean; ca
     if (d && !current && !phone) setSelected(openToday[0]?.key ?? null);
   }, [d, current, phone, openToday]);
 
+  // the sidebar's count beside Today follows the list as items are marked
+  useEffect(() => { if (d) window.dispatchEvent(new CustomEvent("ri:today-left", { detail: openToday.length })); }, [d, openToday.length]);
+
   const slotOf = (key: string): Slot => (queue.some((a) => a.key === key) ? "next" : "today");
   const select = useCallback((key: string, slot?: Slot, focus = false) => {
     if (slot === "next") setShowNext(true);
@@ -860,8 +878,9 @@ export default function Today({ canCampaign = false }: { canReview?: boolean; ca
       next={openToday[0] ? nameOf(openToday[0]) : null}
       sync={sync ? <SyncBar s={sync} busy={syncBusy} note={syncNote} onSync={() => void runSync()} /> : null} />
     <div className="page td-body">
-      <DataTrust only={["pipedrive", "lemlist", "tenders", "findings", "workbooks"]} />
       {err ? <Err e={err} onRetry={() => setRevision((n) => n + 1)} /> : !d ? <Skeleton rows={8} label={tr("Loading today's list")} /> : <>
+        <Glance left={openToday.length} replies={[...openToday, ...openNext].filter((a) => a.kind === "reply").length}
+          tenders={d.week.deadlines.length} done={doneTodayCount} total={total} />
         {!phone && weekEl}
         <Err e={markErr} />
         <div className="td-work">

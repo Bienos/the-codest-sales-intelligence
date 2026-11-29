@@ -235,3 +235,46 @@
 .fw-water-table { display: none; } .fw-water-table td.num { text-align: right; font-variant-numeric: tabular-nums; } .fw-row-total td { font-weight: 700; }
 @media (max-width: 600px) { .fw-water-wrap, .fw-legend { display: none; } .fw-water-table { display: table; width: 100%; } }
 .wl-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 0 0 14px; }
+
+/* ---------- redesign: one status line, the headline first, grouped views ---------- */
+.fc-actions { gap: 12px; }
+.fc-actions button.fc-btn { min-height: 44px; padding: 0 16px; margin: 0; font: 600 var(--fs-md)/1 var(--font-body); letter-spacing: normal; text-transform: none;
+  background: var(--white); color: var(--navy); border: 1px solid var(--navy); }
+.fc-actions button.fc-btn::before, .fc-actions button.fc-btn::after { display: none; }
+.fc-actions button.fc-btn:hover:not(:disabled) { background: var(--tint-1); }
+.fc-actions button.fc-btn.is-primary { background: var(--pink-solid); border-color: var(--pink-solid); color: var(--white); }
+.fc-actions button.fc-btn.is-primary:hover:not(:disabled) { background: var(--pink-solid-hover); border-color: var(--pink-solid-hover); }
+
+.fc-status { background: var(--white); border: 1px solid var(--line); border-left: 3px solid var(--dot-ok); margin-bottom: 18px; }
+.fc-status.is-bad { border-left-color: var(--dot-bad); } .fc-status.is-warn { border-left-color: var(--dot-warn); } .fc-status.is-info { border-left-color: var(--dot-info); }
+.fc-status-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 11px 16px; font-size: var(--fs-md); }
+.fc-status-line strong { color: var(--navy); font-weight: 600; }
+.fc-status-i { display: inline-flex; align-items: center; gap: 6px; color: var(--body); }
+.fc-dot { display: inline-block; flex: none; width: 8px; height: 8px; background: var(--off); }
+.fc-dot.is-bad { background: var(--dot-bad); } .fc-dot.is-warn { background: var(--dot-warn); } .fc-dot.is-info { background: var(--dot-info); }
+.fc-status-more { margin-left: auto; }
+.fc-status .fc-sources { padding: 0 16px 12px; margin: 0; }
+.fc-status-w { margin: 0; padding: 0 16px 14px 34px; font-size: var(--fs-sm); display: grid; gap: 4px; }
+
+@media (min-width: 861px) { .fc-summary { grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); } }
+.fc-hero .fc-big { font-size: clamp(48px, 6vw, 72px); }
+
+.fc-tabs { padding: 0; }
+.fc-views { display: flex; flex-wrap: wrap; gap: 10px 32px; padding: 14px 20px 0; border-bottom: 1px solid var(--line); }
+.fc-vgroup { display: grid; gap: 2px; min-width: 0; }
+.fc-vlabel { font: 800 var(--fs-label)/1.2 var(--font-head); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); padding-left: 10px; }
+.fc-vrow { display: flex; flex-wrap: wrap; }
+.fc-views button { min-height: 40px; margin: 0; padding: 0 10px; background: none; border: 0; border-bottom: 3px solid transparent; box-shadow: none; color: var(--body);
+  font: 400 var(--fs-md)/1 var(--font-body); letter-spacing: normal; text-transform: none; }
+.fc-views button::before, .fc-views button::after { display: none; }
+.fc-views button:hover { background: var(--tint-1); color: var(--navy); }
+.fc-views button[aria-pressed="true"] { border-bottom-color: var(--pink); color: var(--navy); font-weight: 600; }
+.fc-view { padding: 20px 24px 24px; }
+@media (max-width: 860px) {
+  .fc-views { flex-wrap: nowrap; overflow-x: auto; gap: 24px; padding: 10px var(--gutter) 0; scrollbar-width: none; }
+  .fc-vgroup { flex: none; }
+  .fc-vrow { flex-wrap: nowrap; }
+  .fc-views button { min-height: 44px; white-space: nowrap; }
+  .fc-view { padding: 16px; }
+  .fc-status-more { margin-left: 0; }
+}

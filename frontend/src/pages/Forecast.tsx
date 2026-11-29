@@ -1,8 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, fmtDate, post, put } from "../api";
 import { tr } from "../locale";
-import { Badge, Err, PageHeader, Skeleton, Tabs } from "../components/ui";
-import DataTrust from "../components/DataTrust";
+import { Badge, Err, PageHeader, Skeleton } from "../components/ui";
 import "../styles/forecast.css";
 import { ArrivalsChart, FlowStrip, Predictor } from "./ForecastFlow";
 import { Categories, Quality, Revenue } from "./ForecastRevenue";
@@ -247,8 +246,8 @@ function ago(iso?: string | null): string {
 const hoursSince = (iso?: string | null) => (iso ? (Date.now() - new Date(iso).getTime()) / 3600000 : Infinity);
 
 /** Is the forecast fed? One card per source: a status dot, what happened last, and what to do when it is not fine. */
-function Sources({ d }: { d: any }) {
-  const s = d.sources; if (!s) return null;
+function sourceCards(d: any) {
+  const s = d.sources; if (!s) return [];
   const pdOk = s.pipedrive.configured && hoursSince(s.pipedrive.last_sync) < 2;
   const hist = s.history, done = hist.deals > 0 && hist.read >= hist.deals;
   const cards: { k: string; title: string; kind: string; status: string; main: string; sub: string; bar?: number }[] = [
@@ -261,16 +260,55 @@ function Sources({ d }: { d: any }) {
     { k: "lem", title: "lemlist", kind: !s.lemlist.configured ? "bad" : hoursSince(s.lemlist.last_activity) < 26 ? "ok" : "warn", status: !s.lemlist.configured ? tr("Not connected") : hoursSince(s.lemlist.last_activity) < 26 ? tr("Up to date") : tr("Quiet"),
       main: tr("Last activity {}", ago(s.lemlist.last_activity)), sub: tr("Sends, replies and bounces, read every hour") },
   ];
-  return (
-    <section className="fc-sources" aria-label={tr("Where the numbers come from")}>
-      {cards.map((c) => <div key={c.k} className={`fc-src ${c.kind}`}>
-        <div className="fc-src-h"><span>{c.title}</span><Badge kind={c.kind}>{c.status}</Badge></div>
-        <div className="fc-src-m">{c.main}</div>
-        {c.bar != null && <div className="fc-src-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(c.bar * 100)}><i style={{ width: `${c.bar * 100}%` }} /></div>}
-        <div className="fc-src-s">{c.sub}</div>
-      </div>)}
-    </section>
-  );
+  return cards;
+}
+
+/** Where the numbers come from, as one line: what needs attention (sources not connected or behind, and the data warnings), with the
+ *  four source cards and the warnings in full when opened. One green line when all is well. */
+function Status({ d }: { d: any }) {
+  const [open, setOpen] = useState(false);
+  const cards = sourceCards(d);
+  const warnings: string[] = d.health?.warnings ?? [];
+  const issues = [...cards.filter((c) => c.kind === "bad" || c.kind === "warn").map((c) => ({ k: c.k, kind: c.kind, text: `${c.title}: ${c.status.toLowerCase()}` })),
+    ...cards.filter((c) => c.kind === "info" && c.k === "hist").map((c) => ({ k: c.k, kind: "info", text: `${c.title}: ${c.main}` })),
+    ...warnings.map((w, i) => ({ k: `w${i}`, kind: "info", text: tr(w) }))];
+  if (!cards.length && !warnings.length) return null;
+  const level = issues.some((i) => i.kind === "bad") ? "bad" : issues.some((i) => i.kind === "warn") ? "warn" : issues.length ? "info" : "ok";
+  return <section className={`fc-status is-${level}`} aria-label={tr("Where the numbers come from")}>
+    <div className="fc-status-line">
+      <strong>{issues.length === 0 ? tr("All sources are current") : issues.length === 1 ? tr("1 input needs attention, so the range is wider than it should be")
+        : tr("{} inputs need attention, so the range is wider than it should be", issues.length)}</strong>
+      {!open && issues.slice(0, 4).map((i) => <span key={i.k} className="fc-status-i"><i className={`fc-dot is-${i.kind}`} aria-hidden="true" />{i.text}</span>)}
+      <button type="button" className="linklike fc-status-more" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? tr("Hide details") : tr("Details")}</button>
+    </div>
+    {open && <>
+      <div className="fc-sources">
+        {cards.map((c) => <div key={c.k} className={`fc-src ${c.kind}`}>
+          <div className="fc-src-h"><span>{c.title}</span><Badge kind={c.kind}>{c.status}</Badge></div>
+          <div className="fc-src-m">{c.main}</div>
+          {c.bar != null && <div className="fc-src-bar" role="progressbar" aria-label={c.title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(c.bar * 100)}><i style={{ width: `${c.bar * 100}%` }} /></div>}
+          <div className="fc-src-s">{c.sub}</div>
+        </div>)}
+      </div>
+      {warnings.length > 0 && <ul className="fc-status-w">{warnings.map((w) => <li key={w}>{tr(w)}</li>)}</ul>}
+    </>}
+  </section>;
+}
+
+/** The detail views, grouped so the thirteen of them are easy to scan. Buttons that show one view at a time. */
+const VIEW_GROUPS: { label: string; items: { key: string; label: string }[] }[] = [
+  { label: "Outlook", items: [{ key: "revenue", label: "Revenue by month" }, { key: "quarters", label: "Deals won by quarter" }, { key: "categories", label: "Forecast categories" }] },
+  { label: "Pipeline", items: [{ key: "indicators", label: "Leading indicators" }, { key: "movement", label: "Pipeline movement" }, { key: "funnel", label: "Funnel" }, { key: "winloss", label: "Win and loss" }] },
+  { label: "How it is built", items: [{ key: "drivers", label: "What moves it" }, { key: "sources", label: "Sources" }, { key: "outbound", label: "Outbound" },
+    { key: "deals", label: "Deals and history" }, { key: "quality", label: "Data quality" }, { key: "assumptions", label: "Assumptions" }] },
+];
+function Views({ value, onChange }: { value: string; onChange: (k: string) => void }) {
+  return <nav className="fc-views" aria-label={tr("Forecast details")}>
+    {VIEW_GROUPS.map((g) => <div key={g.label} className="fc-vgroup" role="group" aria-label={tr(g.label)}>
+      <div className="fc-vlabel" aria-hidden="true">{tr(g.label)}</div>
+      <div className="fc-vrow">{g.items.map((i) => <button key={i.key} type="button" aria-pressed={value === i.key} onClick={() => onChange(i.key)}>{tr(i.label)}</button>)}</div>
+    </div>)}
+  </nav>;
 }
 
 function PipelineFlow({ o }: { o: any }) {
@@ -338,21 +376,15 @@ export default function Forecast({ canManage }: { canManage: boolean }) {
   const y = d.result.year, chance = d.result.chance_of_target, h = d.health;
   const b = d.result.buckets.slice(1) as any[];
   const openShare = y.mean > 0 ? b.reduce((a: number, q: any) => a + q.open, 0) / y.mean : 0;
-  const tabs = [{ key: "revenue", label: tr("Revenue by month") }, { key: "quarters", label: tr("Deals won by quarter") },
-    { key: "indicators", label: tr("Leading indicators") }, { key: "movement", label: tr("Pipeline movement") }, { key: "winloss", label: tr("Win and loss") },
-    { key: "categories", label: tr("Forecast categories") }, { key: "quality", label: tr("Data quality") }, { key: "funnel", label: tr("Funnel") }, { key: "drivers", label: tr("What moves it") },
-    { key: "sources", label: tr("Sources") }, { key: "outbound", label: tr("Outbound") }, { key: "deals", label: tr("Deals and history") }, { key: "assumptions", label: tr("Assumptions") }];
   return (
     <>
       <PageHeader eyebrow="Revenue" title="Forecast" sub={tr("Closed-won revenue for {}: the open Pipedrive pipeline plus the deals outbound and inbound should bring, played out {} times.", d.year, String(d.runs))}
         right={<div className="row fc-actions">
-          <button type="button" onClick={() => void recalc()} disabled={!!busy}>{busy === "recalc" ? tr("Recalculating") : tr("Recalculate now")}</button>
-          {d.can?.sync && <button type="button" onClick={() => void sync()} disabled={!!busy || !d.sources?.pipedrive?.configured} title={d.sources?.pipedrive?.configured ? undefined : tr("Pipedrive is not connected")}>{busy === "sync" ? tr("Starting") : tr("Sync Pipedrive")}</button>}
+          {d.can?.sync && <button type="button" className="fc-btn" onClick={() => void sync()} disabled={!!busy || !d.sources?.pipedrive?.configured} title={d.sources?.pipedrive?.configured ? undefined : tr("Pipedrive is not connected")}>{busy === "sync" ? tr("Starting") : tr("Sync Pipedrive")}</button>}
+          <button type="button" className="fc-btn is-primary" onClick={() => void recalc()} disabled={!!busy}>{busy === "recalc" ? tr("Recalculating") : tr("Recalculate now")}</button>
         </div>} />
       {note && <p className="small fc-note-line" role="status">{note}</p>}
-      <DataTrust only={["pipedrive", "pipedrive_activities", "lemlist", "snapshots"]} />
-      <Sources d={d} />
-      {h.warnings.length > 0 && <div className="callout fc-warn">{h.warnings.map((w: string) => <p key={w} className="m-0">{tr(w)}</p>)}</div>}
+      <Status d={d} />
 
       <section className="fc-summary" aria-labelledby="fc-hero-l">
         <div className="card fc-hero">
@@ -374,8 +406,9 @@ export default function Forecast({ canManage }: { canManage: boolean }) {
 
       {d.outlook && !d.outlook.error && <PipelineFlow o={d.outlook} />}
 
-      <div className="card fc-tabs">
-        <Tabs label="Forecast details" items={tabs} value={tab} onChange={setTab}>
+      <section className="card fc-tabs" aria-label={tr("Forecast details")}>
+        <Views value={tab} onChange={setTab} />
+        <div className="fc-view">
           {tab === "revenue" && <Revenue d={d} onEdit={canManage ? () => setTab("assumptions") : undefined} />}
           {tab === "categories" && <Categories d={d} canManage={canManage} reload={() => void load(true)} />}
           {tab === "quality" && <Quality d={d} canManage={canManage} reload={() => void load(true)} />}
@@ -421,8 +454,8 @@ export default function Forecast({ canManage }: { canManage: boolean }) {
             <p className="small muted mt-0">{tr("Deals in the data: {}, with history: {}, history read from Pipedrive: {}.", h.deals, h.deals_with_history, h.deals_backfilled)} {h.first_event_at && tr("History since {}.", fmtDate(h.first_event_at))}</p>
             {canManage ? <Assumptions d={d} onSaved={setD} /> : <p className="small">{tr("Sales managers and administrators can change these assumptions.")}</p>}
           </>}
-        </Tabs>
-      </div>
+        </div>
+      </section>
     </>
   );
 }

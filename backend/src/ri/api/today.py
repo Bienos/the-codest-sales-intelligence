@@ -40,6 +40,7 @@ import hashlib
 import importlib
 import logging
 import re
+import time
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 from urllib.parse import urlsplit
@@ -791,7 +792,36 @@ class ItemIn(BaseModel):
     slot: str | None = Field(default=None, pattern="^(today|next)$")
 
 
+# ------------------------------------------------------------------ the counts beside the sidebar's links
+
+NAV_TTL_S = 120
+_nav_cache: dict[str, tuple[float, dict[str, int]]] = {}
+
+
+def nav_counts(conn: Conn, p: Principal, settings: Any = None) -> dict[str, int]:
+    """What the sidebar shows beside Today, Buying signals and Open tenders: the items left on today's list, the buying signals new since
+    the last visit, and the tenders closing in the next two weeks. Read from the same brief the Today page shows, in a transaction that is
+    rolled back, so asking does not count as a visit (which would move where "new" starts)."""
+    out = brief(conn, p, settings=settings)
+    conn.rollback()
+    week = out.get("week") or {}
+    return {"today": len(out.get("actions") or []), "signals": int((week.get("new") or {}).get("signal") or 0),
+            "tenders": len(week.get("deadlines") or [])}
+
+
 def register_today(app: FastAPI) -> None:
+    @app.get("/api/nav/counts")
+    def counts(request: Request, p: Principal = Depends(require("today.read"))):
+        """The sidebar's counts, kept for two minutes per person (marking an item on Today clears them)."""
+        key, now = str(p.user_id), time.monotonic()
+        hit = _nav_cache.get(key)
+        if hit and now - hit[0] < NAV_TTL_S:
+            return hit[1]
+        with request.app.state.db.tx() as conn:
+            value = nav_counts(conn, p, request.app.state.settings)
+        _nav_cache[key] = (now, value)
+        return value
+
     @app.get("/api/today/brief")
     def today_brief(request: Request, p: Principal = Depends(require("today.read"))):
         with request.app.state.db.tx() as conn:
@@ -826,4 +856,5 @@ def register_today(app: FastAPI) -> None:
                                                                                     ("kind", body.kind), ("slot", body.slot)) if v}}
             conn.execute("INSERT INTO product_events(user_id, event, organization_id, detail) VALUES (%s,'today_item',%s,%s)",
                          (p.user_id, org, jb(detail)))
+            _nav_cache.pop(str(p.user_id), None)
             return {"ok": True, "key": body.key, "outcome": body.outcome}
