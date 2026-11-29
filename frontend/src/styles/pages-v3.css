@@ -344,3 +344,11 @@
   .main .tn-pill.is-on > button .tn-pill-k { color: #C9CBE8; }
   .main .tn-finder { border-radius: 22px; }
 }
+
+/* Forecast detail tabs: the grid track grew to the chart's width (640px) on phones, cutting tiles, notes and the legend; keep it to the card
+   and let only the chart scroll sideways */
+.main .fc-view { grid-template-columns: minmax(0, 1fr); }
+.main .fc-view > * { min-width: 0; }
+.main .fc-view .fc-kv > span { border-radius: 16px; border-color: var(--v3-edge); }
+.main .fc-view .callout { border-radius: 14px; }
+.main .fc-view svg { max-width: 100%; }

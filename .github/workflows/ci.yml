@@ -30,3 +30,40 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: 22}
       - run: cd frontend && npm ci && npm run build
+  ui:
+    # opens every screen on a desktop and an iPhone with sample data and fails on page errors, blocked resources, content cut at the
+    # edge, unreadable controls and a sign-in block wider than its column; screenshots are kept as an artifact
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres@localhost:5432/postgres
+      RI_ENV: development
+      RI_AUTH_MODE: dev
+      RI_DEV_AUTH_SECRET: ui-check-only-not-a-real-secret-0000
+      RI_PIPEDRIVE_PIPELINE_ID: "2"
+      PIPEDRIVE_DOMAIN: example
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: pip install -e "backend[dev]"
+      - run: cd frontend && npm ci && npm run build && npx playwright install --with-deps chromium
+      - run: python -m ri.cli migrate && python -m ri.cli seed && python frontend/visual/seed_sample.py
+      - run: |
+          PORT=8765 nohup python -m ri.cli serve > server.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf localhost:8765/healthz && break; sleep 1; done
+      - run: |
+          export TOKEN=$(python -c "import os; from ri.api.auth import make_dev_token; print(make_dev_token(os.environ['RI_DEV_AUTH_SECRET'], 'ui-check@thecodest.co'))")
+          cd frontend && BASE=http://localhost:8765 npm run check:ui
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: ui-check, path: frontend/visual/out, retention-days: 14}
