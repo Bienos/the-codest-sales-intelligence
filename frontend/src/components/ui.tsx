@@ -78,7 +78,7 @@ export function useLogo(url?: string | null): { ok: boolean; img: ReactNode } {
 
 export const PageHeader = ({ eyebrow, title, sub, right }: { eyebrow?: string; title: string; sub?: ReactNode; right?: ReactNode }) => (
   <div className="page-head row spread end">
-    <div>{eyebrow && <div className="eyebrow">{tr(eyebrow)}</div>}<h1>{tr(title)}</h1>{sub && <p className="sub">{typeof sub === "string" ? tr(sub) : sub}</p>}</div>{right}
+    <div>{eyebrow && <div className="eyebrow">{tr(eyebrow)}</div>}<h1>{(() => { const t = tr(title), i = t.lastIndexOf(" "); return i > 0 ? <>{t.slice(0, i)} <em>{t.slice(i + 1)}</em></> : t; })()}</h1>{sub && <p className="sub">{typeof sub === "string" ? tr(sub) : sub}</p>}</div>{right}
   </div>
 );
 

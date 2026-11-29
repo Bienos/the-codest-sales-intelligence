@@ -1,0 +1,88 @@
+/* v3: the sign-in page's look for every screen inside the app (.main). Lavender ground with a soft aurora, Instrument Serif page titles
+   with the last word in pink-to-purple italic, Inter Tight text, JetBrains Mono labels, rounded white cards with soft shadows,
+   pill buttons, tabs and chips. Loaded last; page-specific files can still refine. The sidebar and the sign-in page are outside .main. */
+.main { --v3-edge: rgba(13, 18, 76, .08); --v3-soft: #4A4F7C; --v3-dim: #8487AE; --v3-card: rgba(255, 255, 255, .86);
+  --v3-shadow: 0 1px 0 #fff inset, 0 24px 48px -34px rgba(13, 18, 76, .3);
+  position: relative; isolation: isolate; min-height: 100vh; font-family: "Inter Tight", var(--font-body);
+  background: radial-gradient(60vw 46vw at 0% -8%, #ECE3FF 0, transparent 60%), radial-gradient(48vw 38vw at 106% 6%, #FFE3F0 0, transparent 60%),
+    radial-gradient(60vw 50vw at 40% 112%, #E3E9FF 0, transparent 60%), #F7F5FC; background-attachment: fixed; }
+.main::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background-image: linear-gradient(rgba(13, 18, 76, .035) 1px, transparent 1px), linear-gradient(90deg, rgba(13, 18, 76, .035) 1px, transparent 1px);
+  background-size: 72px 72px; -webkit-mask-image: linear-gradient(#000, transparent 480px); mask-image: linear-gradient(#000, transparent 480px); }
+
+/* titles */
+.main .page-head { margin: 8px 0 26px; }
+.main .page-head .eyebrow, .main .eyebrow { font: 500 11px/1.4 "JetBrains Mono", ui-monospace, monospace; letter-spacing: .14em; text-transform: uppercase; color: var(--v3-dim); }
+.main .page-head h1, .main h1 { font: 400 clamp(42px, 4.6vw, 68px)/1 "Instrument Serif", Georgia, serif; letter-spacing: -.015em; text-transform: none; color: var(--navy); }
+.main h1 em, .main h2 em { font-style: italic; background: linear-gradient(100deg, #F2096E 10%, #C2189A 50%, #8A4FE0); -webkit-background-clip: text; background-clip: text; color: transparent; padding-right: .06em; }
+.main .page-head .sub { color: var(--v3-soft); font-size: 16.5px; font-weight: 300; line-height: 1.55; }
+.main h2, .main .section-title, .main .card > h2:first-child, .main .card > h3:first-child {
+  font: 400 clamp(24px, 2.2vw, 32px)/1.08 "Instrument Serif", Georgia, serif; letter-spacing: -.01em; text-transform: none; color: var(--navy); }
+.main h3, .main h4 { font-family: "Inter Tight", var(--font-body); font-weight: 600; letter-spacing: 0; text-transform: none; }
+
+/* surfaces */
+.main .card, .main .fc-tile, .main .panel, .main .box { border-radius: 20px; border: 1px solid var(--v3-edge); background: var(--v3-card); box-shadow: var(--v3-shadow); }
+.main .card.flush { overflow: hidden; }
+.main .fc-tile .fc-label { font: 500 11px/1.4 "JetBrains Mono", monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--v3-dim); }
+.main .fc-tile .fc-val { font: 300 44px/1 "Inter Tight", sans-serif; letter-spacing: -.04em; color: var(--navy); }
+.main .cl-tiles > .fc-tile:nth-child(2), .main .cr-tiles > .fc-tile:nth-child(2) { box-shadow: 0 30px 60px -30px rgba(13, 18, 76, .7); }
+.main .cl-tiles > .fc-tile:nth-child(2) .fc-label, .main .cr-tiles > .fc-tile:nth-child(2) .fc-label { color: #FF7AB4; }
+.main .stat .n { font-family: "Inter Tight", sans-serif; font-weight: 300; letter-spacing: -.03em; }
+
+/* buttons, inputs, chips, badges */
+.main button, .main .btn { border-radius: 999px; font-family: "Inter Tight", var(--font-body); }
+.main button:not(.primary):not(.ghost):not(.linkish):not([role="tab"]), .main a.btn:not(.primary) { border-color: var(--v3-edge); background: #fff; }
+.main button:not(.primary):not(.ghost):not(.linkish):not([role="tab"]):hover, .main a.btn:not(.primary):hover { border-color: rgba(138, 79, 224, .45); background: #FAF8FF; }
+.main button.primary, .main a.btn.primary { background: var(--navy); border-color: var(--navy); color: #fff; box-shadow: 0 14px 30px -14px rgba(13, 18, 76, .65), 0 0 0 5px rgba(242, 9, 110, .08); }
+.main button.primary:hover, .main a.btn.primary:hover { background: #F2096E; border-color: #F2096E; }
+.main input:not([type="checkbox"]):not([type="radio"]), .main select, .main textarea { border-radius: 12px; border-color: var(--v3-edge); background: #fff; }
+.main textarea { border-radius: 14px; }
+.main .chip, .main .badge { border-radius: 999px; }
+.main .chip { border-color: var(--v3-edge); }
+.main .chip[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); }
+
+/* tabs as a segmented pill */
+.main .tabs, .main .ct-tabs { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; border: 1px solid var(--v3-edge); border-radius: 999px; background: rgba(255, 255, 255, .8); box-shadow: var(--v3-shadow); }
+.main .tabs button, .main .tabs a, .main .ct-tabs a { border: 0; border-radius: 999px; margin: 0; padding: 9px 16px; background: transparent; box-shadow: none; }
+.main .tabs button:hover, .main .tabs a:hover, .main .ct-tabs a:hover { background: #F4EEFF; }
+.main .tabs button[aria-selected="true"], .main .tabs a.active, .main .ct-tabs a.active { background: var(--navy); color: #fff; }
+
+/* tables */
+.main table { background: transparent; }
+.main th { font: 500 10.5px/1.3 "JetBrains Mono", monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--v3-dim); }
+.main tbody tr:hover > td { background: #FAF8FF; }
+.main .card > table, .main .tbl-wrap, .main .table-wrap { border-radius: 16px; }
+
+/* empty states */
+.main .empty { border-radius: 20px; border: 1px dashed rgba(138, 79, 224, .35); background: rgba(255, 255, 255, .6); }
+.main details > summary { border-radius: 12px; }
+
+/* page panels that draw their own frame: same rounded white surface (found by an audit of every screen) */
+.main :is(.acc-switch, .acc-how-body, .acc-tools-panel, .bs-how-body, .bs-fresh-box, .bs-pulse, .bs-tools, .cg-how, .cg-empty, .tn-finder, .tn-icp,
+  .cm-sum, .cm-agenda, .plc-src, .syncsrc, .plc-head, .fx-steps, .fx-tools, .fb, .fx-card, .lfilter, .hw-art, .hw-cost, .hw-free, .hw-word,
+  .cn-points, .cn-card, .es-card, .es-paste, .cn-secret) {
+  border-radius: 20px; border-color: var(--v3-edge); background: var(--v3-card); box-shadow: var(--v3-shadow); }
+.main :is(.cm-sum, .es-paste, .cn-secret, .acc-switch, .tn-lists-tabs) { border-radius: 14px; box-shadow: none; }
+.main .tn-lists-tabs { border-color: var(--v3-edge); background: rgba(255, 255, 255, .8); overflow: hidden; }
+/* lists and tables that sit straight on the page: rounded frame, rows keep their lines */
+.main :is(.acc-list, .bs-table, .plc-list, .cm-grid) { border-radius: 20px; border-color: var(--v3-edge); background: var(--v3-card); box-shadow: var(--v3-shadow); overflow: hidden; }
+.main table.bs-table { border-collapse: separate; border-spacing: 0; }
+.main details.lrow { border-radius: 16px; border-color: var(--v3-edge); background: var(--v3-card); margin-bottom: 8px; }
+.main .hw-big { font-family: "Instrument Serif", Georgia, serif; font-weight: 400; }
+/* empty-state titles in the serif */
+.main .cg-empty > b, .main .acc-empty b, .main .fx-empty > b, .main .empty b { font: 400 24px/1.1 "Instrument Serif", Georgia, serif; text-transform: none; letter-spacing: 0; color: var(--navy); }
+
+/* Forecast: rounded tiles and panels, thin Inter Tight numbers, the navy headline without the hard pink offset */
+.main :is(.fc-status, .fc-tile2, .pl-tile, .pl-panel) { border-radius: 20px; border-color: var(--v3-edge); background: var(--v3-card); box-shadow: var(--v3-shadow); }
+.main .pl-tile.pl-answer { background: linear-gradient(140deg, #0D124C 30%, #3A1F7A); border-color: transparent; }
+.main .pl-tile.pl-warn { background: linear-gradient(140deg, #FFF5F8, #fff); }
+.main .fc-tnum, .main .pl-big { font-family: "Inter Tight", sans-serif !important; font-weight: 300 !important; letter-spacing: -.04em; }
+.main .fc-hero2 { border-radius: 24px; box-shadow: 0 40px 80px -40px rgba(13, 18, 76, .75); overflow: hidden; }
+.main .fc-hero2 { background: linear-gradient(140deg, #0D124C 35%, #2E1F78); }
+.main .fc-big2 { font-family: "Inter Tight", sans-serif; font-weight: 300; letter-spacing: -.045em; }
+.main .fc-kick { font-family: "JetBrains Mono", monospace; font-weight: 500; }
+.main .fc-range2 .track, .main .fc-range2 .band { border-radius: 999px; }
+.main .pl-seg { border-radius: 999px; overflow: hidden; padding: 3px; background: #fff; border: 1px solid var(--v3-edge); }
+.main .pl-seg button { border-radius: 999px; border: 0; }
+@media (max-width: 860px) { .main .tabs, .main .ct-tabs { display: flex; border-radius: 18px; } .main .page-head h1, .main h1 { font-size: 40px; } }
+.main { overflow-x: clip; }
