@@ -221,7 +221,13 @@
 .main .ac-hero button.primary:hover { background: #F2096E; border-color: #F2096E; color: #fff; }
 .main .ac-hero button:disabled { opacity: .55; }
 .main .ac-hero .mono, .main .ac-hero .monogram, .main .ac-hero [class*="mono-lg"] { border-radius: 16px; }
-.main .ac-links a, .main .ac-links .tier-badge, .main .ac-links .rel { border-radius: 999px; }
+.main .ac-links a, .main .ac-links .rel { border-radius: 999px; }
+/* the tier runs to two or three lines (name, then why): a rounded card, not a pill whose round ends cut the words */
+.main .ac-links .tier-badge { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 2px 8px; max-width: 100%; box-sizing: border-box;
+  padding: 9px 14px; border-radius: 14px; background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .2); line-height: 1.3; }
+.main .ac-links .tier-badge small { grid-column: 1 / -1; font-size: 13px; line-height: 1.35; }
+.main .ac-links .rel-badge { border-radius: 10px; padding: 6px 12px; }
+@media (max-width: 700px) { .main .ac-co .ac-links .tier-badge { grid-column: 1 / -1; justify-self: stretch; } }
 .main .ac-glance { gap: 10px; padding-block: 12px 16px; margin-inline: 0; border-top: 0; }
 .main .ac-glance .glance { border-radius: 16px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .1); }
 .main .ac-glance .glance:hover { background: rgba(255, 255, 255, .12); }
