@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { setToken, startSession } from "../api";
 import { LanguageSwitcher, tr, useLanguage } from "../locale";
 import { Brand } from "../components/ui";
+import { Features, HeroScene, Showcase } from "./LandingParts";
 
 export type Notice = { kind: "denied" | "expired"; email?: string } | null;
 declare global { interface Window { google?: any } }
@@ -75,154 +76,6 @@ function AuthCard({ onDone, notice, cfg, cfgErr }: { onDone: () => void; notice:
 }
 
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-/* ---------- hero background: the watch grid ---------- */
-/* The same square dots as the map at the bottom of the page. Signal cells light up around the copy and the card, and each
-   sends a pulse that steps along the grid, cell by cell, into one pink cell beside the sign-in card: many signals, one place,
-   sign in here. Cells and routes follow the real layout and never cross the text or the card. */
-const GRID = 24;                  // px between dots: must match .dots in landing.css
-const CYCLE = 8, DWELL = 0.4, STEP = 0.11, ARRIVE = 4;   // seconds: one round, a signal's flash before its pulse leaves, one cell of travel, when the first pulse lands
-type Box = { l: number; t: number; r: number; b: number };
-type Pt = [number, number];
-type Hit = { x: number; y: number; next?: boolean };
-type Cell = Hit & { route?: Pt[] };   // route: the corners from this cell to the pink one
-
-/** Where signals appear: in the open space around the copy and the card, never under the text. */
-function hitCells(w: number, h: number, card: Box, text: Box, link: Box): Hit[] {
-  if (w <= 980) {
-    const ny = card.t - 20;
-    const out: Hit[] = [{ x: card.r - 24, y: ny, next: true }, { x: w * 0.06, y: ny }, { x: Math.max(link.r + 48, w * 0.72), y: (link.t + link.b) / 2 },
-      { x: w * 0.86, y: text.t / 2 }, { x: w * 0.2, y: (card.b + h) / 2 }, { x: w * 0.64, y: (card.b + h) / 2 }];
-    if (w - card.r > 120) out.push({ x: (card.r + w) / 2, y: card.t + (card.b - card.t) * 0.3 }, { x: card.r + (w - card.r) * 0.7, y: card.t + (card.b - card.t) * 0.78 });
-    return out;
-  }
-  const gl = text.r + 36, gr = card.l - 36, gx = (f: number) => gl + (gr - gl) * f, cw = card.r - card.l, mid = (card.t + card.b) / 2;
-  const out: Hit[] = [{ x: card.l - 36, y: mid, next: true }, { x: card.l + cw * 0.2, y: card.t * 0.5 }, { x: card.l + cw * 0.76, y: card.t * 0.28 },
-    { x: card.l + cw * 0.58, y: (card.b + h) / 2 }, { x: text.l / 2, y: h * 0.88 }];
-  if (gr - gl > 60) out.push({ x: gx(0.25), y: h * 0.15 }, { x: gx(0.7), y: h * 0.33 }, { x: gx(0.2), y: h * 0.7 }, { x: gx(0.65), y: h * 0.9 });
-  if (gr - gl > 150) out.push({ x: card.l - 108, y: mid - 72 }, { x: card.l - 156, y: mid + 48 }, { x: card.l - 60, y: mid + 120 });   // a few more near the next step
-  if (w - card.r > 60) out.push({ x: (card.r + w) / 2, y: card.t + (card.b - card.t) * 0.62 });
-  return out;
-}
-
-/** A grid route with one turn that keeps clear of the text and the card; none if both ways are blocked.
-    `across` first runs along the row and enters the pink cell from above or below; otherwise it enters along the pink cell's row. */
-function routeTo(s: Hit, p: Hit, walls: Box[], across: boolean): Pt[] | undefined {
-  const clear = (a: Pt, b: Pt) => !walls.some((w) => Math.min(a[0], b[0]) < w.r + 8 && Math.max(a[0], b[0]) > w.l - 8 && Math.min(a[1], b[1]) < w.b + 8 && Math.max(a[1], b[1]) > w.t - 8);
-  const turns: Pt[] = [[p.x, s.y], [s.x, p.y]];
-  for (const turn of across ? turns : turns.reverse()) {
-    if (clear([s.x, s.y], turn) && clear(turn, [p.x, p.y])) return ([[s.x, s.y], turn, [p.x, p.y]] as Pt[]).filter((q, i, a) => i === 0 || q[0] !== a[i - 1][0] || q[1] !== a[i - 1][1]);
-  }
-}
-
-/** Every grid cell along a route, start and end included. */
-function routeCells(r: Pt[]): Pt[] {
-  const out: Pt[] = [r[0]];
-  for (let i = 1; i < r.length; i++) {
-    const [x0, y0] = r[i - 1], [x1, y1] = r[i], n = Math.round((Math.abs(x1 - x0) + Math.abs(y1 - y0)) / GRID);
-    for (let k = 1; k <= n; k++) out.push([x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n]);
-  }
-  return out;
-}
-
-function WatchGrid() {
-  const ref = useRef<HTMLDivElement>(null);
-  const anims = useRef<Animation[]>([]);
-  const still = reducedMotion();
-  const [cells, setCells] = useState<Cell[]>([]);
-  const [live, setLive] = useState(true);
-  useEffect(() => {
-    const hero = ref.current?.parentElement; if (!hero) return;
-    const box = (sel: string): Box => {          // offsets, not client rects: the card slides in, and that must not move the cells
-      const n = hero.querySelector<HTMLElement>(sel); let l = 0, t = 0;
-      for (let e: HTMLElement | null = n; e && e !== hero; e = e.offsetParent as HTMLElement | null) { l += e.offsetLeft; t += e.offsetTop; }
-      return n ? { l, t, r: l + n.offsetWidth, b: t + n.offsetHeight } : { l: -99, t: -99, r: -99, b: -99 };
-    };
-    const snap = (v: number) => Math.round((v - GRID / 2) / GRID) * GRID + GRID / 2;
-    const place = () => {
-      const w = hero.clientWidth, h = hero.clientHeight; if (!w) return;
-      const h1 = box(".land-copy h1"), p = box(".land-copy p"), eyebrow = box(".land-copy .eyebrow"), card = box("#signin"), link = box(".land-copy-actions a"), watch = box(".watching");
-      const text = { l: Math.min(h1.l, p.l), t: h1.t, r: Math.max(h1.r, p.r), b: p.b };
-      const placed: Cell[] = [];
-      hitCells(w, h, card, text, link).forEach((c) => {
-        const x = snap(c.x), y = snap(c.y);
-        if (x < 0 || y < 0 || x > w || y > h || placed.some((o) => Math.abs(o.x - x) < GRID * 2 && Math.abs(o.y - y) < GRID * 2)) return;   // keep cells apart
-        placed.push({ ...c, x, y });
-      });
-      const next = placed.find((c) => c.next);
-      const walls = [card, text, eyebrow, link, { ...watch, r: watch.l + Math.min(watch.r - watch.l, 300) }];   // the watching line is at most ~300px wide; its box is wider
-      if (next) placed.forEach((c, i) => { if (!c.next) c.route = routeTo(c, next, walls, i % 2 === 1); });   // alternate, so pulses arrive from several sides
-      setCells(placed);
-    };
-    place();
-    const ro = "ResizeObserver" in window ? new ResizeObserver(place) : null;
-    [hero, hero.querySelector(".land-copy"), hero.querySelector("#signin")].forEach((n) => n && ro?.observe(n));
-    const io = "IntersectionObserver" in window ? new IntersectionObserver((es) => setLive(es[0].isIntersecting)) : null;
-    io?.observe(hero);
-    return () => { ro?.disconnect(); io?.disconnect(); };
-  }, []);
-  /* The choreography, on the compositor (Web Animations, transform and opacity only). Rebuilt when the layout changes. */
-  useEffect(() => {
-    const root = ref.current; if (!root || still || !("animate" in root)) return;
-    const routed = cells.filter((c) => c.route), out: Animation[] = [];
-    const run = (el: Element | null, frames: Keyframe[], delay: number, fill: FillMode = "backwards") => {
-      if (el) out.push(el.animate(frames, { duration: CYCLE * 1000, delay: delay * 1000, iterations: Infinity, fill }));
-    };
-    routed.forEach((c, i) => {
-      const r = c.route!, lens = r.slice(1).map((q, j) => Math.round((Math.abs(q[0] - r[j][0]) + Math.abs(q[1] - r[j][1])) / GRID));
-      const cellsToGo = lens.reduce((a, b) => a + b, 0), step = Math.min(STEP, (0.78 * CYCLE - DWELL) / cellsToGo);   // long routes hop a little faster
-      const t0 = ARRIVE + i * 0.3 - DWELL - cellsToGo * step;     // leave so that all pulses land within a few beats of each other
-      const tr = (q: Pt) => `translate(${q[0] - r[0][0]}px, ${q[1] - r[0][1]}px)`;
-      let at = DWELL / CYCLE + 0.001;
-      const keys: [number, Pt, string?][] = [];
-      lens.forEach((n, j) => { keys.push([at, r[j], `steps(${n}, end)`]); at += (n * step) / CYCLE; });   // hop cell by cell
-      const end = r[r.length - 1];
-      root.querySelectorAll(`[data-pulse="${i}"]`).forEach((el, k) => {     // the head, then a trail one, two and three cells behind
-        const o = [1, 0.85, 0.55, 0.3][k];
-        run(el, [{ offset: 0, opacity: 0, transform: tr(r[0]) }, { offset: DWELL / CYCLE, opacity: 0, transform: tr(r[0]) },
-          ...keys.map(([offset, q, easing]) => ({ offset, opacity: o, transform: tr(q), easing })),
-          { offset: at, opacity: o, transform: tr(end) }, { offset: at + 0.002, opacity: 0, transform: tr(end) }, { offset: 1, opacity: 0, transform: tr(end) }], t0 + k * step);
-      });
-      run(root.querySelector(`[data-sig="${i}"]`), [{ offset: 0, opacity: 1, transform: "scale(1.8)" }, { offset: 0.03, opacity: 1, transform: "none" },
-        { offset: 0.6, opacity: 0.9, transform: "none" }, { offset: 1, opacity: 0.45, transform: "none" }], t0, "none");
-      run(root.querySelector(`[data-sig="${i}"] span`), [{ offset: 0, opacity: 0.9, transform: "none", easing: "cubic-bezier(.2,.7,.2,1)" }, { offset: 0.12, opacity: 0, transform: "scale(4.5)" },
-        { offset: 1, opacity: 0, transform: "scale(4.5)" }], t0);
-      run(root.querySelector(`[data-arrive="${i}"]`), [{ offset: 0, opacity: 0, transform: "none" }, { offset: at, opacity: 0, transform: "none" },
-        { offset: at + 0.002, opacity: 1, transform: "scale(2)", easing: "ease-out" }, { offset: at + 0.06, opacity: 0, transform: "none" }, { offset: 1, opacity: 0, transform: "none" }], t0);
-      run(root.querySelector(`[data-arrive="${i}"] + .wgrid-ring`), [{ offset: 0, opacity: 0, transform: "none" }, { offset: at, opacity: 0, transform: "none" },
-        { offset: at + 0.002, opacity: 0.9, transform: "none", easing: "cubic-bezier(.2,.7,.2,1)" }, { offset: Math.min(at + 0.15, 1), opacity: 0, transform: "scale(5)" }, { offset: 1, opacity: 0, transform: "scale(5)" }], t0);
-    });
-    const glow = root.querySelector(".wgrid-glow");     // the grid around the pink cell brightens as the pulses land, then settles
-    if (glow && routed.length) {
-      const base = parseFloat(getComputedStyle(glow).opacity) || 0.5, peak = Math.min(1, base * 1.8), last = Math.min(0.97, (ARRIVE + routed.length * 0.3) / CYCLE);
-      run(glow, [{ offset: 0, opacity: base * 1.3 }, { offset: 0.2, opacity: base }, { offset: ARRIVE / CYCLE, opacity: base }, { offset: last, opacity: peak }, { offset: 1, opacity: base * 1.3 }], 0);
-    }
-    anims.current = out;
-    return () => { out.forEach((a) => a.cancel()); anims.current = []; };
-  }, [cells, still]);
-  useEffect(() => { anims.current.forEach((a) => (live ? a.play() : a.pause())); }, [live, cells]);
-  const next = cells.find((c) => c.next), routed = cells.filter((c) => c.route);
-  const trace = routed.flatMap((c) => routeCells(c.route!).slice(1, -1)).map(([x, y]) => `M${x - 2} ${y - 2}h4v4h-4z`).join("");
-  return (
-    <div className="wgrid" ref={ref} aria-hidden="true" data-live={live} style={{ ["--nx" as any]: `${next?.x ?? 0}px`, ["--ny" as any]: `${next?.y ?? 0}px` }}>
-      {next && <div className="wgrid-glow" />}
-      <svg className="wgrid-trace"><path d={trace} /></svg>
-      {cells.filter((c) => !c.route).map((c, i) => <i key={`s${i}`} className={`wgrid-hit${c.next ? " wgrid-next" : ""}`} style={{ left: c.x, top: c.y }}>{c.next && <span className="wgrid-ring" />}</i>)}
-      {routed.map((c, i) => {
-        const path = routeCells(c.route!), at = Math.round(path.length * 0.62);      // with reduced motion each pulse is shown part-way, still heading in
-        return [
-          <i key={`h${i}`} data-sig={i} className="wgrid-hit" style={{ left: c.x, top: c.y }}><span className="wgrid-ring" /></i>,
-          ...[0, 1, 2, 3].map((k) => {
-            const q = path[Math.max(0, at - k)];
-            return <i key={`p${i}-${k}`} data-pulse={i} className={`wgrid-pulse wgrid-pulse-${k}`} style={{ left: c.x, top: c.y, transform: still ? `translate(${q[0] - c.x}px, ${q[1] - c.y}px)` : undefined }} />;
-          }),
-          next && <i key={`a${i}`} data-arrive={i} className="wgrid-flash" style={{ left: next.x, top: next.y }} />,
-          next && <i key={`r${i}`} className="wgrid-ring wgrid-ring-next" style={{ left: next.x, top: next.y }} />,
-        ];
-      })}
-    </div>
-  );
-}
 
 /* ---------- closing map: example signals light up the markets we sell into, and one becomes the next step ---------- */
 /* Square-dot Europe, one dot per cell, from Natural Earth (public domain), run-length encoded row by row.
@@ -315,11 +168,6 @@ function Ticker() {
   );
 }
 
-/** The real number is always in the page: nothing here waits for a scroll event to appear. */
-function CountUp({ to, label }: { to: number; label: string }) {
-  return <div className="fact-c"><b>{to}</b><span>{label}</span></div>;
-}
-
 /* ---------- the live demo: made-up signals get checked, tested and turned into one next step ---------- */
 const PHASES = [
   { k: "Arrives", d: "Three raw signals land. They are leads, not findings." },
@@ -380,36 +228,6 @@ function Demo() {
   );
 }
 
-/* ---------- scroll-drawn timeline ---------- */
-const STEPS = [
-  { t: "Watch", d: "Public tenders, trade news, company websites, job ads, web search and your own account lists are read regularly." },
-  { t: "Verify", d: "Every claim is tied to a word-for-word quote on the original page. No quote, no signal." },
-  { t: "Group", d: "Coverage of the same announcement counts once. Related events join into one programme." },
-  { t: "Test", d: "Seven gates ask what is proven and what is still unknown, including whether demand is external." },
-  { t: "Recommend", d: "One next step with an objective, an owner, a trigger and a stop condition." },
-  { t: "Approve", d: "Drafts and CRM changes wait for a second person. Nothing is sent from the system." },
-];
-
-function Timeline() {
-  const ref = useRef<HTMLOListElement>(null);
-  useEffect(() => {
-    const el = ref.current; if (!el) return; let raf = 0;
-    const upd = () => {
-      const r = el.getBoundingClientRect(), vh = window.innerHeight;
-      el.style.setProperty("--p", String(Math.min(1, Math.max(0, (vh * 0.62 - r.top) / r.height))));
-      Array.from(el.children).forEach((c) => c.classList.toggle("lit", c.getBoundingClientRect().top < vh * 0.64));
-    };
-    const on = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(upd); };
-    upd(); window.addEventListener("scroll", on, { passive: true }); window.addEventListener("resize", on);
-    return () => { cancelAnimationFrame(raf); window.removeEventListener("scroll", on); window.removeEventListener("resize", on); };
-  }, []);
-  return (
-    <ol className="tl" ref={ref}>
-      {STEPS.map((s, i) => <li key={s.t}><span className="tl-n">{String(i + 1).padStart(2, "0")}</span><div><h3>{tr(s.t)}</h3><p>{tr(s.d)}</p></div></li>)}
-    </ol>
-  );
-}
-
 export default function Landing({ onDone, notice }: { onDone: () => void; notice: Notice }) {
   const [cfg, setCfg] = useState<Cfg>(null);
   const [cfgErr, setCfgErr] = useState("");
@@ -427,20 +245,35 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
 
       <section className="land-hero" ref={hero} onPointerMove={onMove}>
         <div className="dots" aria-hidden="true" /><div className="dots lit" aria-hidden="true" />
-        <WatchGrid />
         <div className="land-hero-in">
           <div className="land-copy">
-            <div className="eyebrow">{tr("Revenue intelligence")}</div>
-            <h1>{tr("Find the next engineering opportunity")}</h1>
-            <p>{tr("See open RFPs and buying signals from banks and financial services firms. Check the original source, then decide what to do next.")}</p>
-            <div className="land-copy-actions"><a href="#demo">{tr("See how it works")} ↓</a></div>
-            <Watching />
+            <div className="eyebrow">{tr("Revenue intelligence")} · The Codest</div>
+            <h1>{tr("Know who to call, why, and what it is worth")}</h1>
+            <p>{tr("Buying signals, tenders, campaigns, the forecast and competitors in one place. Every claim is checked against its original source.")}</p>
+            <AuthCard onDone={onDone} notice={notice} cfg={cfg} cfgErr={cfgErr} />
+            <div className="land-copy-actions"><a href="#features">{tr("What you can do")} ↓</a><Watching /></div>
           </div>
-          <AuthCard onDone={onDone} notice={notice} cfg={cfg} cfgErr={cfgErr} />
+          <HeroScene />
         </div>
       </section></div>
 
       <Ticker />
+
+      <section className="land-sec" id="features" aria-labelledby="features-h">
+        <div className="land-wrap">
+          <div className="eyebrow">{tr("What you can do")}</div>
+          <h2 id="features-h">{tr("Six places, one sales day")}</h2>
+          <Features />
+        </div>
+      </section>
+
+      <section className="land-sec land-show" aria-labelledby="show-h">
+        <div className="land-wrap">
+          <div className="eyebrow">{tr("Inside the product")}</div>
+          <h2 id="show-h">{tr("What it looks like when you sign in")}</h2>
+          <Showcase />
+        </div>
+      </section>
 
       <section className="land-sec land-tint" id="demo" aria-labelledby="demo-h">
         <div className="land-wrap">
@@ -450,22 +283,7 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
         </div>
       </section>
 
-      <section className="land-sec land-how" aria-labelledby="how">
-        <div className="land-wrap land-split">
-          <div className="land-stick">
-            <div className="eyebrow">{tr("How it works")}</div>
-            <h2 id="how">{tr("From noise to one next step")}</h2>
-            <div className="facts-c">
-              <CountUp to={64} label={tr("signal rules")} />
-              <CountUp to={7} label={tr("gates every card passes")} />
-              <CountUp to={1} label={tr("next step, never a list")} />
-            </div>
-          </div>
-          <Timeline />
-        </div>
-      </section>
-
-      <section className="land-sec land-tint" aria-labelledby="honest">
+      <section className="land-sec" aria-labelledby="honest">
         <div className="land-wrap">
           <div className="eyebrow">{tr("How it stays honest")}</div>
           <h2 id="honest">{tr("What it will not do")}</h2>
