@@ -279,7 +279,8 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
             match, margs = all_like("concat_ws(' ', o.display_name, o.canonical_domain)", toks) if toks else ("TRUE", [])
             return {"items": [dict(r, id=str(r["id"])) for r in qa(conn,
                 f"SELECT o.id, o.display_name, o.country_code, o.segment, o.in_master_list, o.employees_estimate, o.employees_basis, o.employees_uncertain, c.owner_id AS crm_owner_id, "   # noqa: S608
-                f"(SELECT count(*) FROM initiatives i WHERE i.owner_org_id=o.id AND i.status='active') AS initiatives FROM organizations o LEFT JOIN crm_organizations c ON c.organization_id=o.id AND c.link_status='linked' "
+                f"(SELECT count(*) FROM initiatives i WHERE i.owner_org_id=o.id AND i.status='active') AS initiatives FROM organizations o LEFT JOIN LATERAL (SELECT c.owner_id FROM crm_organizations c WHERE c.organization_id=o.id AND c.link_status='linked' "
+                f"ORDER BY c.owner_id IS NULL, c.synced_at DESC NULLS LAST LIMIT 1) c ON TRUE "
                 f"WHERE ({where}) AND ({match}) ORDER BY o.in_master_list DESC, o.display_name LIMIT %s", [*params, *margs, limit])]}
 
     @app.get("/api/accounts/{oid}")

@@ -15,7 +15,7 @@ from ..db import q1, qa
 from ..jobs.queue import enqueue
 from ..market import region_for
 from ..outbound import email_rules
-from ..people import SYSTEM_LABEL, email_state, engagement
+from ..people import SYSTEM_LABEL, current_person_sql, email_state, engagement
 from ..signals.seller import leading_signals
 from .auth import require
 from .profiles import LIST_KEYS, committee_group, title_seniority
@@ -47,8 +47,9 @@ def people_rows(conn, p: Principal, q: str = "") -> list[dict[str, Any]]:
         JOIN LATERAL (SELECT * FROM employment e WHERE e.person_id=pe.id ORDER BY (e.valid_to IS NULL) DESC, e.observed_at DESC NULLS LAST LIMIT 1) e ON TRUE
         JOIN organizations o ON o.id=e.organization_id
         LEFT JOIN account_scores s ON s.organization_id=o.id
-        LEFT JOIN crm_organizations c ON c.organization_id=o.id AND c.link_status='linked'
-        WHERE pe.erased_at IS NULL AND ({where}) AND ({match})""", [*params, *margs])        # noqa: S608
+        LEFT JOIN LATERAL (SELECT c.owner_id, c.open_deals_count FROM crm_organizations c WHERE c.organization_id=o.id AND c.link_status='linked'
+                           ORDER BY c.owner_id IS NULL, c.open_deals_count DESC NULLS LAST, c.synced_at DESC NULLS LAST LIMIT 1) c ON TRUE
+        WHERE pe.erased_at IS NULL AND {current_person_sql("pe")} AND ({where}) AND ({match})""", [*params, *margs])        # noqa: S608
     from ..people import ACTIVITY_STATUS
     out = []
     for r in rows:

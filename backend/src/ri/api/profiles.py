@@ -20,7 +20,7 @@ from ..audit import audit
 from ..db import q1, qa
 from ..enrichment.exa_people import seniority as seniority_from_title
 from ..jobs.queue import enqueue
-from ..people import ACTIVITY_STATUS, SYSTEM_LABEL, email_state, engagement
+from ..people import ACTIVITY_STATUS, SYSTEM_LABEL, current_person_sql, email_state, engagement
 from ..research.exa_search import configured
 from .auth import require
 
@@ -229,7 +229,7 @@ def _owner(conn, o: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def account_people(conn, oid: str) -> list[dict[str, Any]]:
-    rows = qa(conn, """
+    rows = qa(conn, f"""
         SELECT DISTINCT ON (pe.id) pe.id, pe.full_name, pe.linkedin_url, pe.photo_url, pe.work_email, pe.email_verification_status, pe.suppressed, pe.suppression_reason,
                e.title, e.buyer_lane, e.verification_status AS role_status, e.evidence_url, e.source_link_id IS NOT NULL AS from_sheets,
                (SELECT coalesce(jsonb_agg(jsonb_build_object('system', ps.system, 'detail', ps.detail) ORDER BY ps.first_seen_at), '[]'::jsonb)
@@ -239,7 +239,7 @@ def account_people(conn, oid: str) -> list[dict[str, Any]]:
                (SELECT max(la.happened_at) FROM lemlist_activities la WHERE la.person_id=pe.id) AS last_activity_at,
                (SELECT max(pp.finished_at) FROM person_profiles pp WHERE pp.person_id=pe.id AND pp.status='done') AS researched_at
         FROM employment e JOIN people pe ON pe.id=e.person_id
-        WHERE e.organization_id=%s AND pe.erased_at IS NULL
+        WHERE e.organization_id=%s AND pe.erased_at IS NULL AND {current_person_sql("pe")}
         ORDER BY pe.id, (e.valid_to IS NULL) DESC, e.observed_at DESC NULLS LAST""", (oid,))
     out = []
     for r in rows:
