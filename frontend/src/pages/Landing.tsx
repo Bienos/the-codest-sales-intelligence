@@ -27,19 +27,22 @@ function useGoogleButtons(cfg: Cfg, onDone: () => void, setErr: (e: string) => v
       }
       document.querySelectorAll<HTMLElement>(".lp .lp-g-slot").forEach((slot) => {
         slot.replaceChildren();
-        const width = Math.max(220, Math.min(320, Math.floor(slot.getBoundingClientRect().width || 300)));
+        const width = Math.max(200, Math.min(360, Math.floor(slot.clientWidth || 280)));     // never wider than the space it has, or Google's button is cut
         window.google.accounts.id.renderButton(slot, { theme: slot.dataset.theme || "filled_black", size: "large", text: "continue_with", shape: "pill", logo_alignment: "left", width, locale });
       });
       setReady(true);
     };
-    if (window.google?.accounts?.id) { render(); return () => { active = false; }; }
+    let t = 0;
+    const onResize = () => { clearTimeout(t); t = window.setTimeout(() => { if (window.google?.accounts?.id) render(); }, 250); };
+    window.addEventListener("resize", onResize);
+    if (window.google?.accounts?.id) { render(); return () => { active = false; window.removeEventListener("resize", onResize); }; }
     const script = document.createElement("script");
     script.src = "https://accounts.google.com/gsi/client";
     script.async = true;
     script.onload = render;
     script.onerror = () => { if (active) setErr(tr("Google Sign-In could not be loaded.")); };
     document.head.appendChild(script);
-    return () => { active = false; script.remove(); };
+    return () => { active = false; window.removeEventListener("resize", onResize); script.remove(); };
   }, [cfg, locale]);
   return ready;
 }

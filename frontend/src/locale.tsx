@@ -1,10 +1,17 @@
 import { useSyncExternalStore } from "react";
-import polish from "./locales/pl.json";
 
 export type Language = "en" | "pl";
 
 const storageKey = "ri_language";
-const messages: Record<string, string> = polish;
+let messages: Record<string, string> = {};
+let loaded: Promise<void> | null = null;
+
+/** The Polish strings are a separate file (most of the app's text): fetched in parallel and cached between releases. */
+export function loadMessages(): Promise<void> {
+  if (language !== "pl") return Promise.resolve();
+  loaded ??= import("./locales/pl.json").then((m) => { messages = m.default as Record<string, string>; applyDocumentLanguage(); subscribers.forEach((listener) => listener()); });
+  return loaded;
+}
 const subscribers = new Set<() => void>();
 
 function initialLanguage(): Language {
@@ -63,8 +70,10 @@ export function LanguageSwitcher() {
     if (current === next) return;
     language = next;
     try { localStorage.setItem(storageKey, next); } catch { /* still works for this visit */ }
-    applyDocumentLanguage();
-    subscribers.forEach((listener) => listener());
+    void loadMessages().then(() => {
+      applyDocumentLanguage();
+      subscribers.forEach((listener) => listener());
+    });
   }
 
   return (

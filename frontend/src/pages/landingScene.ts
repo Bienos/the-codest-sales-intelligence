@@ -52,11 +52,14 @@ export function startScene(root: HTMLElement): () => void {
     var st=Math.min(3,Math.floor(ps)),fr=ps-st;if(ps>=4){st=3;fr=1}
     var act=Math.min(4,Math.round(pr));if(act!==lastAct){lastAct=act;chs.forEach(function(c,i){c.classList.toggle('lp-in',i===act)})}
     mx+=(tmx-mx)*.04;my+=(tmy-my)*.04;
-    var tcx=mob?W/2:W*.665,tcy=mob?(ps<.6?70+R*1.12:H*.3):H*.52;
-    cx=cx==null?tcx:cx+(tcx-cx)*.05;cy=cy==null?tcy:cy+(tcy-cy)*.05;
+    var tcx=mob?W/2:W*.665,tcy=H*.52,fade=1;
+    if(mob){ // phone: the hero sphere scrolls away with the headline (never under the text), fades, and the next shape fades in at a fixed spot
+      var kk=sm((pr-.4)/.5);tcy=(70+R*1.12-pr*H)*(1-kk)+H*.3*kk;
+      fade=pr<.12?1:pr<.5?1-(pr-.12)/.38:pr<.85?(pr-.5)/.35:1;fade=Math.max(0,Math.min(1,fade));}
+    cx=cx==null?tcx:cx+(tcx-cx)*.05;cy=mob||cy==null?tcy:cy+(tcy-cy)*.05;
     rot+=still?0:dt*(.16-.1*sm(ps-2.5));
     var rY=rot+mx*.7,rX=-.32+my*.4+.22*sm(ps-2.2),C=[Math.cos(rY),Math.sin(rY),Math.cos(rX),Math.sin(rX)];
-    ctx.clearRect(0,0,W,H);
+    ctx.globalAlpha=1;ctx.clearRect(0,0,W,H);ctx.globalAlpha=fade;
     // soft halo behind the form
     var core=sm((ps-2.4)/1.4),g=ctx.createRadialGradient(cx,cy,0,cx,cy,R*1.25);
     g.addColorStop(0,'rgba(242,9,110,'+(.05+.16*core)+')');g.addColorStop(.45,'rgba(184,125,255,'+(.1+.05*core)+')');g.addColorStop(1,'rgba(247,245,252,0)');

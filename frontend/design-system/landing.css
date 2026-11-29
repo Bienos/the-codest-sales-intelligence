@@ -296,3 +296,8 @@
 @media (max-width: 900px) { .lp .lp-hero { justify-content: flex-start; } }
 .lp .lp-logo svg.lp-mark { width: 26px; height: 26px; flex: none; }
 .lp .lp-logo svg.lp-mark::before, .lp .lp-logo svg.lp-mark::after { content: none; }
+/* the sign-in block fills its column so Google can size its button to the real space (it was measured at 0 and cut on phones) */
+.lp .lp-si { width: 100%; max-width: 380px; }
+.lp .lp-g-slot { width: 100%; }
+.lp .lp-end .lp-si { margin-inline: 0; }
+@media (max-width: 900px) { .lp .lp-end .lp-si { margin-inline: auto; } }
