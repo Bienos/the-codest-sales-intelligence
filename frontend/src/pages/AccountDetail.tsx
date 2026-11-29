@@ -141,7 +141,7 @@ export function Timeline({ items }: { items: { date?: string | null; title: Reac
 }
 
 /* ------------------------------------------------------------------ research states: invite, running, failed */
-const COMPANY_STEPS: [keyof typeof Ic, string][] = [["web", "Their website"], ["news", "News from the last 12 months"], ["partner", "Partners and vendors"], ["hiring", "Engineering hiring"], ["spark", "A profile with a link behind every line"]];
+const COMPANY_STEPS: [keyof typeof Ic, string][] = [["web", "Their website"], ["news", "News from the last 12 months"], ["partner", "Partners and vendors"], ["hiring", "Engineering hiring"], ["people", "Decision makers"], ["layers", "Their suppliers"], ["spark", "A profile with a link behind every line"]];
 const PERSON_STEPS: [keyof typeof Ic, string][] = [["linkedin", "LinkedIn profile"], ["mic", "Talks, articles and interviews"], ["news", "News that names them"], ["spark", "A profile with a link behind every line"]];
 
 /** Turns the stored error into what a seller can do about it; the raw text stays in a details element for administrators. */
@@ -932,32 +932,53 @@ function FindPeople({ orgId, company, onAdded }: { orgId: string; company: strin
   const [open, setOpen] = useState(false);
   const load = () => api(`/api/accounts/${orgId}/people-search`).then(setS).catch(setErr);
   useEffect(() => { load(); }, [orgId]);
+  useEffect(() => {          // a company research also starts this search: pick it up at once
+    const go = (e: Event) => { if ((e as CustomEvent<string>).detail === orgId) { setOpen(true); load(); } };
+    window.addEventListener("ri:people-search", go);
+    return () => window.removeEventListener("ri:people-search", go);
+  }, [orgId]);
   usePoll(Boolean(s?.running), load, 4000);
   if (!s) return err ? <Err e={err} /> : null;
   const run = async () => { setErr(null); setBusy("run"); try { await post(`/api/accounts/${orgId}/people-search`); setOpen(true); await load(); } catch (e) { setErr(e); } finally { setBusy(""); } };
   const act = async (id: string, what: "add" | "dismiss") => {
     setErr(null); setBusy(id);
-    try { await post(`/api/people-candidates/${id}/${what}`); await load(); if (what === "add") onAdded(); } catch (e) { setErr(e); } finally { setBusy(""); }
+    try { await post(`/api/people-candidates/${id}/${what}`); setOpen(false); await load(); if (what === "add") onAdded(); } catch (e) { setErr(e); } finally { setBusy(""); }
+  };
+  const all = async (what: "add-all" | "dismiss-all") => {
+    setErr(null); setBusy(what);
+    try { await post(`/api/accounts/${orgId}/people-candidates/${what}`); setOpen(false); await load(); if (what === "add-all") onAdded(); } catch (e) { setErr(e); } finally { setBusy(""); }
   };
   const found = s.items.filter((c: any) => c.status === "found");
   const known = s.items.filter((c: any) => c.status !== "found");
   const last = s.search;
+  // nothing waiting for a decision: the panel folds into one line, so it does not stay open on the page for nothing
+  const folded = !found.length && !s.running && last && last.status !== "failed" && !open;
+  if (folded) return <section className="fp fp-folded" aria-labelledby="find-h">
+    <span className="fp-ic" aria-hidden="true"><Ic.people /></span>
+    <p className="fp-line"><b id="find-h">{tr("Decision makers")}</b>
+      <span>{last.status === "done" ? tr("Last search {}: {} found, {} already in your people list.", fmtDateTime(last.finished_at), last.found, known.length) : tr("Searching…")}</span></p>
+    {s.can_run && <button type="button" className="ghost" disabled={Boolean(busy) || !s.setup.ready} onClick={run}>{tr("Search again")}</button>}
+    <Err e={err} />
+  </section>;
   return <section className="fp" aria-labelledby="find-h">
     <div className="fp-head">
       <span className="fp-ic" aria-hidden="true"><Ic.search /></span>
       <div className="fp-intro">
         <h2 id="find-h">{tr("Find decision makers with Exa")}</h2>
-        <p>{tr("Searches LinkedIn, then the company's own pages and news, for technology, engineering, delivery, data, payments and procurement leaders at {}. You choose who to add.", company)}</p>
+        {!last && <p>{tr("Searches LinkedIn, then the company's own pages and news, for technology, engineering, delivery, data, payments and procurement leaders at {}. You choose who to add.", company)}</p>}
+        {last?.status === "done" && !s.running && <p>{tr("Last search {}: {} found, {} new, {} already in your people list.", fmtDateTime(last.finished_at), last.found, last.new_candidates, last.already_known)}</p>}
       </div>
-      {s.can_run && <button type="button" className={found.length ? "" : "primary"} disabled={Boolean(busy) || s.running || !s.setup.ready} onClick={run}>{last ? tr("Search again") : tr("Find decision makers")}</button>}
+      {s.can_run && !found.length && <button type="button" className="primary" disabled={Boolean(busy) || s.running || !s.setup.ready} onClick={run}>{last ? tr("Search again") : tr("Find decision makers")}</button>}
     </div>
     {!s.setup.ready && <p className="ac-setup mt-2 mb-0">{tr("Finding people with Exa is not switched on yet: an administrator can turn it on.")}</p>}
     {s.running && <div className="fp-run" role="status"><span className="ac-pulse" />{tr("Searching LinkedIn and the web for the buying group. Up to a minute.")}</div>}
     {last?.status === "failed" && !s.running && <div className="rs-fail-inline" role="alert"><Ic.alert /><div><b>{tr("The search did not finish.")}</b> {tr(failReason(last.error))}
       {last.error && <details className="rs-why"><summary>{tr("Error details for administrators")}</summary><code>{last.error}</code></details>}</div></div>}
-    {last?.status === "done" && <p className="fp-last">{tr("Last search {}: {} found, {} new, {} already in your people list.", fmtDateTime(last.finished_at), last.found, last.new_candidates, last.already_known)}
-      {last.skipped > 0 && <> {tr("{} more profiles named {} but were set aside: not a deciding role, or they work elsewhere now.", last.skipped, company)}</>}
-      {last.error && <> {tr(last.error)}</>}</p>}
+    {found.length > 0 && <div className="fp-bulk">
+      <span>{found.length === 1 ? tr("1 person waiting for your decision") : tr("{} people waiting for your decision", found.length)}</span>
+      <button type="button" className="primary" disabled={Boolean(busy)} onClick={() => all("add-all")}>{found.length === 1 ? tr("Add") : tr("Add all {}", found.length)}</button>
+      <button type="button" className="ghost" disabled={Boolean(busy)} onClick={() => all("dismiss-all")}>{tr("Dismiss all")}</button>
+    </div>}
     <Err e={err} />
     {found.length > 0 && <ul className="fp-grid" aria-label={tr("People found")}>{found.map((c: any) => <li key={c.id} className="fp-card">
       <div className="pp-top">
@@ -1507,7 +1528,11 @@ export function Account({ me }: { me: { permissions: string[] } }) {
   const fit = fitPoints(a, lp, c);
   const startResearch = async () => {
     setResearchErr(null); setResearchBusy(true);
-    try { await post(`/api/accounts/${id}/research`); await loadResearch(); } catch (e) { setResearchErr(e); } finally { setResearchBusy(false); }
+    try {
+      await post(`/api/accounts/${id}/research`);
+      await Promise.all([loadResearch(), loadVendors()]);
+      window.dispatchEvent(new CustomEvent("ri:people-search", { detail: id }));      // the decision-maker search started with it
+    } catch (e) { setResearchErr(e); } finally { setResearchBusy(false); }
   };
   const startVendors = async () => {
     setVendorsErr(null); setVendorsBusy(true);

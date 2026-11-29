@@ -118,6 +118,28 @@ def _run_row(r: dict[str, Any] | None) -> dict[str, Any] | None:
     return out
 
 
+
+PEOPLE_FRESH_DAYS = 14            # a people search that found someone within this many days is not repeated by a company research
+
+
+def _research_extras(conn, p: Principal, org_id: str) -> dict[str, bool]:
+    """Starts the decision-maker search and the supplier research that go with a company research, skipping each when one is running or
+    recent. Audited under their own operations (not in RESEARCH_OPS), so the daily limit counts the whole research once."""
+    also = {"people": False, "vendors": False}
+    if p.can("contacts.read") and not q1(conn, "SELECT 1 FROM people_searches WHERE organization_id=%s AND (status IN ('queued','running') AND created_at > now() - interval '15 minutes' "
+                                               "OR status='done' AND found > 0 AND finished_at > now() - make_interval(days => %s))", (org_id, PEOPLE_FRESH_DAYS)):
+        sid = str(conn.execute("INSERT INTO people_searches(organization_id, requested_by) VALUES (%s,%s) RETURNING id", (org_id, p.email)).fetchone()["id"])   # type: ignore[index]
+        enqueue(conn, "people_search", {"search_id": sid}, idempotency_key=f"people_search:{sid}", max_attempts=1)
+        audit(conn, actor=p.email, operation="exa_people_search_with_research", record_type="organization", record_id=org_id, detail={"search_id": sid})
+        also["people"] = True
+    if not q1(conn, "SELECT 1 FROM account_vendor_intel WHERE organization_id=%s AND (status IN ('queued','running') AND created_at > now() - interval '15 minutes' "
+                    "OR status='done' AND finished_at > now() - make_interval(mins => %s))", (org_id, COOLDOWN_MINUTES)):
+        vid = str(conn.execute("INSERT INTO account_vendor_intel(organization_id, requested_by) VALUES (%s,%s) RETURNING id", (org_id, p.email)).fetchone()["id"])   # type: ignore[index]
+        enqueue(conn, "vendor_intel", {"profile_id": vid}, idempotency_key=f"vendor_intel:{vid}", max_attempts=1)
+        audit(conn, actor=p.email, operation="exa_vendor_research_with_research", record_type="organization", record_id=org_id, detail={"profile_id": vid})
+        also["vendors"] = True
+    return also
+
 def _research_state(conn, table: str, col: str, rid: str, setup: dict[str, Any]) -> dict[str, Any]:
     cols = "id, status, content, sources, searches, exa_cost_usd, model, dropped, error, requested_by, created_at, finished_at"
     latest = q1(conn, f"SELECT {cols} FROM {table} WHERE {col}=%s ORDER BY created_at DESC LIMIT 1", (rid,))      # noqa: S608 - fixed identifiers
@@ -282,10 +304,13 @@ def register_profiles(app: FastAPI) -> None:
 
     @app.post("/api/accounts/{oid}/research")
     def start_company_research(oid: str, request: Request, p: Principal = Depends(require("research.request"))):
+        """One research: the company profile, and with it the decision makers and the suppliers, unless those ran recently or are running.
+        The extra two count as part of this one research against the daily limit."""
         with tx(request) as conn:
             o = _visible_org(conn, p, oid)
-            return _start_research(conn, p, table="account_profiles", col="organization_id", rid=str(o["id"]), org_id=str(o["id"]), kind="account_profile",
-                                   op="exa_company_research", record_type="organization", setup=_setup(request, conn))
+            out = _start_research(conn, p, table="account_profiles", col="organization_id", rid=str(o["id"]), org_id=str(o["id"]), kind="account_profile",
+                                  op="exa_company_research", record_type="organization", setup=_setup(request, conn))
+            return {**out, "also": _research_extras(conn, p, str(o["id"]))}
 
     # ------------------------------------------------------------------ suppliers: who they buy from, and what is happening with it
     @app.get("/api/accounts/{oid}/vendors")
@@ -369,6 +394,28 @@ def register_profiles(app: FastAPI) -> None:
                 raise HTTPException(409, str(exc)) from exc
             audit(conn, actor=p.email, operation="person_added_from_exa", record_type="person", record_id=r["person_id"], detail={"candidate_id": str(c["id"]), "created": r["created"]})
             return r
+
+    @app.post("/api/accounts/{oid}/people-candidates/{what}")
+    def decide_all_candidates(oid: str, what: Literal["add-all", "dismiss-all"], request: Request, p: Principal = Depends(require("contacts.read"))):
+        """Everyone found and still waiting at this company, in one go: add them all to people, or dismiss the rest. Those that cannot be
+        added (for example one already added from another search a moment ago) are counted, not fatal."""
+        from ..enrichment.exa_people import add_candidate as add
+        with tx(request) as conn:
+            o = _visible_org(conn, p, oid)
+            waiting = qa(conn, "SELECT id FROM people_candidates WHERE organization_id=%s AND status='found'", (o["id"],))
+            if what == "dismiss-all":
+                conn.execute("UPDATE people_candidates SET status='dismissed', decided_by=%s, updated_at=now() WHERE organization_id=%s AND status='found'", (p.email, o["id"]))
+                return {"dismissed": len(waiting)}
+            added, failed = 0, 0
+            for c in waiting:
+                try:
+                    r = add(conn, str(c["id"]), by=p.email)
+                except LookupError:
+                    failed += 1
+                    continue
+                added += 1
+                audit(conn, actor=p.email, operation="person_added_from_exa", record_type="person", record_id=r["person_id"], detail={"candidate_id": str(c["id"]), "created": r["created"], "bulk": True})
+            return {"added": added, "failed": failed}
 
     @app.post("/api/people-candidates/{cid}/dismiss")
     def dismiss_candidate(cid: str, request: Request, p: Principal = Depends(require("contacts.read"))):

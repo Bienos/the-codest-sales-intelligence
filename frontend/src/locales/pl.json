@@ -6771,5 +6771,12 @@
   "No Pipedrive stages synced yet: the funnel uses placeholder stage names and every rate is a prior.": "Etapy z Pipedrive nie są jeszcze zsynchronizowane: lejek używa tymczasowych nazw etapów, a każdy wskaźnik to założenie wstępne.",
   "{} of {} deals have no Pipedrive history read yet: run backfill-deal-history.": "{} z {} szans nie ma jeszcze wczytanej historii z Pipedrive: uruchom backfill-deal-history.",
   "No exchange rate for {}: those deal values are counted as they are. Add a rate under Assumptions.": "Brak kursu wymiany dla {}: te wartości szans liczymy bez przeliczenia. Dodaj kurs w Założeniach.",
-  "{} of {} open deals have no value in Pipedrive; the forecast gives each the average deal value.": "{} z {} otwartych szans nie ma wartości w Pipedrive; prognoza przyjmuje dla nich średnią wartość szansy."
+  "{} of {} open deals have no value in Pipedrive; the forecast gives each the average deal value.": "{} z {} otwartych szans nie ma wartości w Pipedrive; prognoza przyjmuje dla nich średnią wartość szansy.",
+  "Their suppliers": "Ich dostawcy",
+  "Last search {}: {} found, {} already in your people list.": "Ostatnie wyszukiwanie {}: znaleziono {}, już w Twojej liście osób: {}.",
+  "Searching…": "Szukam…",
+  "1 person waiting for your decision": "1 osoba czeka na Twoją decyzję",
+  "{} people waiting for your decision": "Osoby czekające na Twoją decyzję: {}",
+  "Add all {}": "Dodaj wszystkich ({})",
+  "Dismiss all": "Odrzuć wszystkich"
 }
