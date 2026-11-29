@@ -422,7 +422,7 @@ export default function Forecast({ canManage }: { canManage: boolean }) {
         </div>
       </section>
 
-      {d.outlook && !d.outlook.error && <PipelineSection o={d.outlook} />}
+      {d.outlook && !d.outlook.error && <PipelineSection o={d.outlook} won={d.won_so_far} year={d.year} />}
 
       <ChartPaints />
       <section className="card fc-tabs" aria-label={tr("Forecast details")}>
