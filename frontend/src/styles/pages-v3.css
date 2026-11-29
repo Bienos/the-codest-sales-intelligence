@@ -207,3 +207,67 @@
 .main .ri-invite { border-radius: 16px; border-color: rgba(138, 79, 224, .35); background: linear-gradient(120deg, #F7F3FF, #fff); }
 .main .ac-panel > h2, .main .ac-sheet > h2, .main .sb h2, .main .wn h2 { font: 400 clamp(26px, 2.4vw, 34px)/1.05 "Instrument Serif", Georgia, serif; }
 .main .ac-panel h2::before, .main .ac-sheet h2::before { border-radius: 3px; }
+
+/* ================= Campaign wizard: a pill step bar, soft cards, a navy summary with a glow ================= */
+.main .cg-wiz-bar { gap: 6px; padding: 6px; border: 1px solid var(--v3-edge); border-radius: 999px; background: rgba(255, 255, 255, .85); box-shadow: var(--v3-shadow); }
+.main .cg-wz { border-left: 0; border-radius: 999px; overflow: hidden; }
+.main .cg-wz button, .main .cg-wz-in { min-block-size: 44px; padding: 6px 14px 6px 8px; border-radius: 999px; }
+.main .cg-wz-n { border-radius: 999px; font: 600 12px "Inter Tight", sans-serif; }
+.main .cg-wz.at { background: var(--navy); box-shadow: 0 10px 24px -12px rgba(13, 18, 76, .6); }
+.main .cg-wz.at .cg-wz-n { background: #F2096E; border-color: #F2096E; color: #fff; }
+.main .cg-wiz-main, .main .cg-wiz-side, .main .cg-wiz > aside { border-radius: 22px; border-color: var(--v3-edge); box-shadow: var(--v3-shadow); }
+.main .cg-wiz > aside, .main .cg-wiz-side { background: radial-gradient(300px 200px at 100% 0%, rgba(184, 125, 255, .3), transparent 70%), linear-gradient(150deg, #0D124C 40%, #1E1B66); overflow: hidden; }
+.main .cg-wiz-main h2 { font: 400 clamp(26px, 2.4vw, 34px)/1.1 "Instrument Serif", Georgia, serif; }
+.main .cg-sigopt { border-radius: 16px; border-color: var(--v3-edge); transition: border-color .15s, box-shadow .15s; }
+.main .cg-sigopt:hover { border-color: rgba(138, 79, 224, .45); box-shadow: var(--v3-shadow); }
+.main .cg-sigopt.on { border-color: rgba(138, 79, 224, .45); background: #F4EEFF; box-shadow: inset 4px 0 0 #F2096E; }
+.main .cg-how ol > li > span:first-child, .main .cg-how [class*="-n"] { border-radius: 8px; }
+
+/* ================= Calendar: rounded month, event pills, a clear today ================= */
+.main .cm-grid { border-radius: 22px; overflow: hidden; }
+.main .cm-wd > div { border-bottom: 1px solid var(--v3-edge); font: 500 10.5px "JetBrains Mono", monospace; letter-spacing: .1em; color: var(--v3-dim); }
+.main .cm-day { border-color: var(--v3-edge); }
+.main .cm-day.is-weekend button { background: rgba(244, 238, 255, .35); }
+.main .cm-day.is-other button { background: rgba(13, 18, 76, .025); }
+.main .cm-day button:hover, .main .cm-day.heat-2 button:hover, .main .cm-day.heat-3 button:hover { background: #F7F2FF; }
+.main .cm-day.heat-2 button::before, .main .cm-day.heat-3 button::before { left: 8px; right: 8px; top: 4px; border-radius: 999px; background: linear-gradient(90deg, #8A4FE0, #F2096E); }
+.main .cm-num { border-radius: 999px; font: 600 13px "Inter Tight", sans-serif; }
+.main .cm-day.is-today .cm-num { background: #F2096E; color: #fff; box-shadow: 0 6px 14px -6px rgba(242, 9, 110, .7); }
+.main .cm-day.is-today button { box-shadow: inset 0 0 0 1.5px rgba(242, 9, 110, .45); border-radius: 0; }
+.main .cm-pill { border-radius: 8px; }
+.main .cm-chip { border-radius: 999px; }
+.main .cm-chip b { border-radius: 999px; }
+.main .cm-chip-box { border-radius: 4px; }
+.main .cm-agenda { border-radius: 22px; overflow: hidden; }
+.main .ag-date-in { border-radius: 12px; }
+.main .ag-date-in.is-today { background: #F2096E; border-color: #F2096E; }
+.main .cm-sum { border-radius: 14px; }
+
+/* ================= Search results ================= */
+.main li.hit { border: 1px solid var(--v3-edge); border-left: 1px solid var(--v3-edge); border-radius: 16px; background: var(--v3-card); box-shadow: var(--v3-shadow);
+  position: relative; transition: transform .15s, border-color .15s; }
+.main li.hit::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 0 3px 3px 0; background: linear-gradient(#8A4FE0, #F2096E); }
+.main li.hit:hover { transform: translateY(-1px); border-color: rgba(138, 79, 224, .4); }
+.main li.hit .mono { border-radius: 10px; }
+.main form[role="search"] input, .main .search-form input { border-radius: 999px; padding-inline: 20px; }
+
+/* ================= One pattern for errors, notes and empty states ================= */
+.main .err { border-left: 0; border-radius: 16px; padding: 14px 18px 14px 44px; position: relative; background: linear-gradient(120deg, #FFF1F6, #FFF8FB); box-shadow: inset 0 0 0 1px rgba(242, 9, 110, .2); }
+.main .err::before { content: "!"; position: absolute; left: 14px; top: 13px; width: 20px; height: 20px; border-radius: 999px; display: grid; place-items: center;
+  background: #F2096E; color: #fff; font: 700 12px/1 "Inter Tight", sans-serif; }
+.main .err details summary { font-size: 13px; color: var(--v3-soft); }
+.main .okmsg { border-left: 0; border-radius: 16px; padding: 12px 16px; box-shadow: inset 0 0 0 1px rgba(30, 163, 107, .25); }
+.main .empty { padding: 44px 24px; display: grid; justify-items: center; gap: 8px; position: relative; }
+.main .empty::before { content: ""; width: 34px; height: 34px; border-radius: 10px; margin-bottom: 6px;
+  background: linear-gradient(135deg, #F2096E, #C2189A); box-shadow: 10px -10px 0 -6px #fff, 10px -10px 0 -4px #B87DFF; }
+
+/* ================= Gentle entry: page title and the first cards rise in once per page view ================= */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes v3-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  .main .page > .page-head, .main .page > :is(.as, .td) > .page-head, .main .td-top-in, .main .ac-hero, .main .hw-hero { animation: v3-rise .5s cubic-bezier(.2, .8, .2, 1) both; }
+  .main :is(.td-glance > *, .cl-tiles > *, .cr-tiles > *, .plc-stats > a, .ct-kpis2 > *, .as-empty li, .fc-hero2, .pl-tiles > *) { animation: v3-rise .55s cubic-bezier(.2, .8, .2, 1) both; }
+  .main :is(.td-glance, .cl-tiles, .cr-tiles, .plc-stats, .ct-kpis2, .as-empty ul, .pl-tiles) > :nth-child(2) { animation-delay: .05s; }
+  .main :is(.td-glance, .cl-tiles, .cr-tiles, .plc-stats, .ct-kpis2, .as-empty ul, .pl-tiles) > :nth-child(3) { animation-delay: .1s; }
+  .main :is(.td-glance, .cl-tiles, .cr-tiles, .plc-stats, .ct-kpis2, .as-empty ul, .pl-tiles) > :nth-child(n+4) { animation-delay: .15s; }
+  .main .tabs button, .main .tabs a, .main .ct-tabs a { transition: background .2s, color .2s; }
+}
