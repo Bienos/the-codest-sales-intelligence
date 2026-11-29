@@ -47,7 +47,7 @@
 
 /* empty states: a softer box, the title as a sentence */
 :where(.main) .empty { border: 1px dashed #B9BCE3; background: var(--white); padding: 36px 20px; }
-:where(.main) .empty b { font: 900 var(--fs-lg)/1.3 var(--font-head); text-transform: none; letter-spacing: 0; }
+.main .empty b, .main .empty strong { font: 900 var(--fs-lg)/1.3 var(--font-head); text-transform: none; letter-spacing: 0; }
 
 /* People: each number with a bar showing its share of everyone */
 .plc-stats a { position: relative; }
@@ -56,3 +56,6 @@
 .plc-stats a:nth-child(1) .plc-share i { background: var(--purple); }
 .plc-stats a:nth-child(3) .plc-share i { background: var(--pink); }
 .plc-stats a:nth-child(4) .plc-share i { background: #B9BCE3; }
+
+/* the pages' own empty-state titles read as sentences too */
+.main .acc-empty b, .main .cg-empty > b, .main .fx-empty > b { font: 900 var(--fs-lg)/1.3 var(--font-head); text-transform: none; letter-spacing: 0; color: var(--navy); }
