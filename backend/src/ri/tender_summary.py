@@ -492,7 +492,8 @@ Call = Callable[[str, str], Awaitable[tuple[str, int, int, str]]]
 
 def _summarise_rows(conn: Conn, call: Call, run: Callable[[Any], Any], rows: list[dict[str, Any]], details: dict[str, dict[str, Any]]) -> dict[str, Any]:
     """One model call for these notices. An empty answer, or notices missing from the answer, are retried in smaller batches and finally one
-    at a time; a notice that still gets no usable answer is marked and skipped."""
+    at a time; an answer cut off at the output limit is asked again in two halves; a notice that still gets no usable answer is marked and
+    skipped."""
     out: dict[str, Any] = {"summarised": 0, "skipped": 0, "calls": 1, "tokens": 0}
 
     def merge(one: dict[str, Any]) -> None:
@@ -511,12 +512,18 @@ def _summarise_rows(conn: Conn, call: Call, run: Callable[[Any], Any], rows: lis
     try:
         text, tin, tout, model = run(call(SYSTEM, json.dumps({"items": items}, ensure_ascii=False, default=str)))
     except ValueError as exc:
-        if not str(exc).startswith("empty model output"):
+        cut = "cut off at the length limit" in str(exc)
+        if not (cut or str(exc).startswith("empty model output")):
             raise
         if len(rows) == 1:
             _skip(conn, rows[0], str(exc), details.get(str(rows[0]["id"])))
             return {**out, "skipped": 1}
-        again(rows)
+        if cut:                  # the batch's answer did not fit the output limit: ask again in two halves (it used to fail the whole run)
+            half = (len(rows) + 1) // 2
+            merge(_summarise_rows(conn, call, run, rows[:half], details))
+            merge(_summarise_rows(conn, call, run, rows[half:], details))
+        else:
+            again(rows)
         return out
     out["tokens"], out["model"] = tin + tout, model
     by_id = {str(r["id"]): r for r in rows}

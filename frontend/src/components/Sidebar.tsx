@@ -147,11 +147,14 @@ function Feeds({ rail, admin }: { rail: boolean; admin: boolean }) {
     document.addEventListener("mousedown", away); document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
   }, [open]);
-  const bad = (items ?? []).filter((i) => i.state === "late" || i.state === "failing");
+  // failed background tasks are not a data source and only an administrator can retry them: sellers are not told about them
+  const bad = (items ?? []).filter((i) => (i.state === "late" || i.state === "failing") && (admin || i.key !== "failed_jobs"));
   if (!items || bad.length === 0) return null;
   const state = bad.some((i) => i.state === "failing") ? "failing" : "late";
-  const text = bad.length === 1 ? tr("1 feed behind") : tr("{} feeds behind", bad.length);
-  const names = bad.slice(0, 2).map((i) => tr(i.label)).join(", ") + (bad.length > 2 ? ` +${bad.length - 2}` : "");
+  const feeds = bad.filter((i) => i.key !== "failed_jobs"), jobs = bad.length > feeds.length;
+  const text = feeds.length === 0 ? tr("Some background tasks failed") : feeds.length === 1 ? tr("1 feed behind") : tr("{} feeds behind", feeds.length);
+  const names = feeds.length === 0 ? tr("Retry or dismiss them in Data health")
+    : feeds.slice(0, 2).map((i) => tr(i.label)).join(", ") + (feeds.length > 2 ? ` +${feeds.length - 2}` : "") + (jobs ? ` · ${tr("failed tasks")}` : "");
   return <div className="snav-feeds" ref={box}>
     <button type="button" className={`snav-feeds-btn snav-${state}`} aria-expanded={open} aria-controls="snav-feeds-list" onClick={() => setOpen((v) => !v)}
       title={rail ? `${text}: ${names}` : undefined}>

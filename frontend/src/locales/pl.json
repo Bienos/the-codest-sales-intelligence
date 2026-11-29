@@ -6758,5 +6758,8 @@
   "You know more about the client than the competition.": "Wiesz o kliencie więcej niż konkurencja.",
   "You know more about the client ": "Wiesz o kliencie ",
   " than the competition.": " niż konkurencja.",
-  "Where the data comes from": "Skąd są te dane"
+  "Where the data comes from": "Skąd są te dane",
+  "Some background tasks failed": "Część zadań w tle się nie udała",
+  "Retry or dismiss them in Data health": "Ponów je lub odrzuć w Stanie danych",
+  "failed tasks": "nieudane zadania"
 }
