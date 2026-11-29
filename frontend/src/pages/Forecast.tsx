@@ -321,8 +321,8 @@ function PipelineFlow({ o }: { o: any }) {
         <p className="small muted m-0">{tr("Each stage: deals open there now and how many should arrive in the next 90 days. Between stages: the share that moves on. Click two stages to predict between them.")}</p></div></div>
       <FlowStrip o={o} pair={pair} setPair={pick} />
       <div className="ff-two">
-        <div className="ff-panel"><h3 className="fc-h3 mt-0">{tr("Predict between two stages")}</h3><Predictor o={o} pair={pair} setPair={pick} /></div>
-        <div className="ff-panel"><h3 className="fc-h3 mt-0">{tr("Month by month: actual and expected")}</h3><ArrivalsChart o={o} stage={stage} setStage={setStage} /></div>
+        <div className="ff-panel"><h3 className="ff-h3">{tr("Ask the funnel")}</h3><Predictor o={o} pair={pair} setPair={pick} /></div>
+        <div className="ff-panel"><h3 className="ff-h3">{tr("Month by month: actual and expected")}</h3><ArrivalsChart o={o} stage={stage} setStage={setStage} /></div>
       </div>
     </section>
   );

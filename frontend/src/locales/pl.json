@@ -6559,5 +6559,17 @@
   "{} tier 1 · {} tier 2 · {} tier 3": "{} grupa 1 · {} grupa 2 · {} grupa 3",
   "{} weighted of {} open": "{} ważone z {} otwartych",
   "{} won so far of about {}": "wygrane dotąd {} z około {}",
-  "{}: The Codest {}, tier 1 median {}": "{}: The Codest {}, mediana grupy 1 {}"
+  "{}: The Codest {}, tier 1 median {}": "{}: The Codest {}, mediana grupy 1 {}",
+  "= share of decided deals that move on to the next stage; ▲ ▼ = better or worse lately than the long-run rate": "= odsetek rozstrzygniętych szans, które przechodzą do następnego etapu; ▲ ▼ = ostatnio lepiej lub gorzej niż długoterminowo",
+  "Ask the funnel": "Zapytaj lejek",
+  "Average of the last full months": "Średnia z ostatnich pełnych miesięcy",
+  "Deals open now": "Szanse otwarte teraz",
+  "Expected to arrive in 90 days (8 in 10 runs fall in the bar, the line is most likely)": "Oczekiwane w ciągu 90 dni (8 na 10 symulacji mieści się w pasku, kreska to najbardziej prawdopodobna wartość)",
+  "Now": "Teraz",
+  "Of the deals that reach a stage, how many go on to a later one?": "Ile z szans, które docierają do etapu, dochodzi do późniejszego?",
+  "average {}": "średnia {}",
+  "deal open now": "szansa otwarta teraz",
+  "deals open now": "szanse otwarte teraz",
+  "expected in 90 days": "oczekiwane w 90 dni",
+  "should be won in the next 90 days": "powinno zostać wygranych w ciągu 90 dni"
 }
