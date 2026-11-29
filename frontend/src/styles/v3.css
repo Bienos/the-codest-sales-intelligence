@@ -114,3 +114,8 @@
 .snav-pulse i { border-radius: 3px; }
 .snav-avatar { border-radius: 10px; }
 .snav .snav-menu > button, .snav .snav-me { border-radius: 14px; }
+
+/* the old square heading face (Iosevka) is used by ~280 page rules; inside the app it becomes Inter Tight, so every label,
+   number and heading matches the new look without touching each rule */
+.main { --font-head: "Inter Tight", "Fira Sans", system-ui, sans-serif; }
+.main :is(h1, h2, h3, h4, b, strong, .head) { font-synthesis: none; }
