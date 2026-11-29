@@ -81,6 +81,14 @@ export default function Competitors() {
             <span><i className="ct-gr estimate" />{tr("Estimate: our judgement")}</span>
             <span className="ct-age stale">{tr("older than 18 months")}</span>
           </span>
+          <details className="ct-legend-d"><summary>{tr("Where the data comes from")}</summary>
+          <span className="ct-legend ct-legend-in">
+            <span><i className="ct-gr official" />{tr("Official: their own site or filing")}</span>
+            <span><i className="ct-gr reported" />{tr("Reported: press, rankings, review sites")}</span>
+            <span><i className="ct-gr estimate" />{tr("Estimate: our judgement")}</span>
+            <span className="ct-age stale">{tr("older than 18 months")}</span>
+          </span>
+          </details>
         </div>
       </div>
       <nav className="ct-tabs" aria-label={tr("Views")}>
@@ -105,7 +113,7 @@ const ProfileLink = ({ c, children }: { c: Comp; children?: ReactNode }) => <Lin
 
 /* ------------------------------------------------------------------ Briefing */
 const TREND: Record<string, [string, string]> = { up: ["▲", "Growing"], down: ["▼", "Shrinking"], flat: ["■", "Flat"] };
-function Trend({ t }: { t?: string }) { const x = t ? TREND[t] : null; return x ? <span className={`ct-trend ${t}`}>{x[0]} {tr(x[1])}</span> : <span className="ct-trend none">{tr("Not known")}</span>; }
+function Trend({ t, quiet }: { t?: string; quiet?: boolean }) { const x = t ? TREND[t] : null; return x ? <span className={`ct-trend ${t}`}>{x[0]} {tr(x[1])}</span> : quiet ? null : <span className="ct-trend none">{tr("Not known")}</span>; }
 function Overlap({ o, big }: { o: any; big?: boolean }) {
   if (!o) return null;
   const parts: [string, number, number, string][] = [["k1", o.buyers, 30, "Same buyers"], ["k2", o.selling, 30, "Same way of selling"], ["k3", o.markets, 20, "Same markets"], ["k4", o.size, 20, "Similar size"]];
@@ -119,6 +127,8 @@ function Overlap({ o, big }: { o: any; big?: boolean }) {
 function Briefing({ d, asOf }: Ctx) {
   const [open, setOpen] = useState<number | null>(null);
   const [ranges, setRanges] = useState(false);
+  const [allMoves, setAllMoves] = useState(false);
+  const [allIns, setAllIns] = useState(false);
   const moves12 = d.competitors.flatMap((c: Comp) => c.moves.map((m: Move) => ({ ...m, c }))).filter((m: any) => (monthsOld(m.date, asOf) ?? 99) <= 12);
   const recent = moves12.slice().sort((a: any, b: any) => b.impact - a.impact || String(b.date).localeCompare(String(a.date))).slice(0, 6);
   const t1 = d.competitors.filter((c: Comp) => c.tier === 1).sort((a: Comp, b: Comp) => b.overlap.total - a.overlap.total);
@@ -170,7 +180,7 @@ function Briefing({ d, asOf }: Ctx) {
             <span className="who"><ProfileLink c={c} /><span className="xs muted">{c.archetype}</span></span>
             <Overlap o={c.overlap} />
             <b className="sc">{c.overlap.total}</b>
-            <Trend t={c.revenue?.trend} />
+            <Trend t={c.revenue?.trend} quiet />
           </li>)}</ol>
         </div>
         <div className="card ct-card2"><div className="ct-row spread"><h3 className="ct-h2">{tr("Who is moving")}</h3><Link className="small" to="/competitors/moves">{tr("All moves")}</Link></div>
@@ -180,21 +190,23 @@ function Briefing({ d, asOf }: Ctx) {
       </div>
 
       <div className="card ct-card2"><div className="ct-row spread"><h3 className="ct-h2">{tr("Biggest moves, and what they mean for us")}</h3><Link className="small" to="/competitors/moves">{tr("All moves")}</Link></div>
-        <div className="ct-mcards">{recent.map((m: any) => <article key={m.id} className={`ct-mcard imp${m.impact}`}>
+        <div className={`ct-mcards${allMoves ? "" : " ct-clip"}`}>{recent.map((m: any) => <article key={m.id} className={`ct-mcard imp${m.impact}`}>
           <div className="ct-row spread"><ProfileLink c={m.c}><b>{m.c.name}</b></ProfileLink><span className="xs muted">{fmtD(m.date)}</span></div>
           <p className="what">{m.headline}</p>
           {m.sowhat && <p className="so"><b>{tr("For us:")}</b> {m.sowhat}</p>}
           <Src f={{ source: m.source, grade: m.grade }} asOf={asOf} />
         </article>)}</div>
+        {recent.length > 3 && <button type="button" className="ct-more ct-more-ph" aria-expanded={allMoves} onClick={() => setAllMoves((v) => !v)}>{allMoves ? tr("Show fewer") : tr("Show {} more", recent.length - 3)}</button>}
       </div>
 
       <div className="card ct-card2"><h3 className="ct-h2">{tr("What the evidence says")}</h3>
-        <div className="ct-insights">{d.briefing.map((x: any, i: number) => <article key={i} className="ct-ins">
+        <div className={`ct-insights${allIns ? "" : " ct-clip"}`}>{d.briefing.map((x: any, i: number) => <article key={i} className="ct-ins">
           <div className="ct-ins-h"><span className="n">{i + 1}</span><h4>{x.title}</h4></div>
           <p className="ct-ins-act"><b>{tr("For us:")}</b> {x.action}</p>
           <button type="button" className="ct-more" aria-expanded={open === i} onClick={() => setOpen(open === i ? null : i)}>{open === i ? tr("Hide the evidence") : tr("Show the evidence")}</button>
           {open === i && <p className="small ct-ins-ev">{x.text}</p>}
         </article>)}</div>
+        {d.briefing.length > 3 && <button type="button" className="ct-more ct-more-ph" aria-expanded={allIns} onClick={() => setAllIns((v) => !v)}>{allIns ? tr("Show fewer") : tr("Show {} more", d.briefing.length - 3)}</button>}
       </div>
     </section>
   );

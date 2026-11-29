@@ -418,3 +418,18 @@
   .main .ct-mcards { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .main .ct-mcard { padding: 14px 14px 14px 18px; }
 }
+
+/* Competitors: the sources legend folds behind "Where the data comes from" on a phone; a tapped mark's move opens under its own row;
+   on a phone the move cards and evidence show three at a time. */
+.ct-legend-d { display: none; }
+.cv-mtip.cv-mtip-row { grid-column: 1 / -1; margin: 6px 0 10px; border-radius: 10px; }
+.ct-more-ph { display: none; }
+@media (max-width: 700px) {
+  .ct-meta > .ct-legend { display: none; }
+  .ct-legend-d { display: block; width: 100%; }
+  .ct-legend-d > summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; color: var(--navy); list-style: none; text-decoration: underline; text-decoration-color: var(--pink); text-underline-offset: 3px; }
+  .ct-legend-d > summary::-webkit-details-marker { display: none; }
+  .ct-legend-d > .ct-legend { margin-top: 8px; display: grid; gap: 6px; }
+  .ct-clip > :nth-child(n+4) { display: none; }
+  .ct-more-ph { display: inline-flex; margin-top: 12px; }
+}

@@ -219,7 +219,7 @@ const KIND: Record<string, string> = { ma_buy: "grow", funding: "grow", market: 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export function Momentum({ d, limit = 12 }: { d: any; limit?: number }) {
-  const [tip, setTip] = useState<string>("");
+  const [tip, setTipState] = useState<{ key: string; text: string } | null>(null);
   const a = String(d.asOf || "").match(/^(\d{4})-(\d{2})/);
   if (!a) return null;
   const end = +a[1] * 12 + (+a[2] - 1);
@@ -235,14 +235,14 @@ export function Momentum({ d, limit = 12 }: { d: any; limit?: number }) {
       <div className="cv-mgrid" style={{ gridTemplateColumns: `minmax(120px, 180px) repeat(12, minmax(22px, 1fr))` }}>
         <span />
         {months.map((m, i) => <span key={m} className={`cv-mh${(11 - i) % 3 ? " cv-mh-minor" : ""}`}>{tr(MON[m % 12])}{m % 12 === 0 ? ` ${Math.floor(m / 12)}` : ""}</span>)}
-        {firms.map(({ c, mv }: any) => <Row key={c.key} c={c} mv={mv} months={months} idx={idx} setTip={setTip} />)}
+        {firms.map(({ c, mv }: any) => <Row key={c.key} c={c} mv={mv} months={months} idx={idx} setTip={(text) => setTipState({ key: c.key, text })} tip={tip && tip.key === c.key ? tip.text : ""} />)}
       </div>
-      <p className="small cv-mtip" aria-live="polite">{tip || <span className="muted">{tr("Point at a mark to read the move.")}</span>}</p>
+      {!tip && <p className="small cv-mtip"><span className="muted">{tr("Point at a mark to read the move.")}</span></p>}
     </div>
   );
 }
 
-function Row({ c, mv, months, idx, setTip }: { c: Comp; mv: any[]; months: number[]; idx: (s: string) => number | null; setTip: (s: string) => void }) {
+function Row({ c, mv, months, idx, setTip, tip }: { c: Comp; mv: any[]; months: number[]; idx: (s: string) => number | null; setTip: (s: string) => void; tip: string }) {
   return <>
     <Link className="cv-mn" to={`/competitors/profile/${c.key}`}>{c.name}<span className="xs muted"> T{c.tier}</span></Link>
     {months.map((m) => {
@@ -253,5 +253,6 @@ function Row({ c, mv, months, idx, setTip }: { c: Comp; mv: any[]; months: numbe
           onMouseEnter={() => setTip(text)} onFocus={() => setTip(text)} onClick={() => setTip(text)} />;
       })}</span>;
     })}
+    {tip && <p className="small cv-mtip cv-mtip-row" aria-live="polite">{tip}</p>}
   </>;
 }
