@@ -352,3 +352,12 @@
 .main .fc-view .fc-kv > span { border-radius: 16px; border-color: var(--v3-edge); }
 .main .fc-view .callout { border-radius: 14px; }
 .main .fc-view svg { max-width: 100%; }
+
+/* calendar on a phone: the five layer switches as one row of full-width pills that scrolls sideways, instead of five squeezed
+   circles with their names written over each other */
+@container cal (max-width: 599px) {
+  .main .cm-chips { display: flex; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 2px 28px 2px 2px; margin: -2px;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+  .main .cm-chips::-webkit-scrollbar { display: none; }
+  .main .cm-chip { flex: none; white-space: nowrap; padding: 0 14px 0 12px; }
+}

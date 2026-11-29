@@ -1,6 +1,6 @@
 // UI checks: open every screen as a signed-in admin, on a desktop and on an iPhone, and fail on the kinds of breakage we have shipped
 // before: a page error or blocked resource, the page wider than the screen, a control whose text cannot be read against what is
-// behind it, and a sign-in block wider than its column (Google's button was cut). Screenshots of every screen land in visual/out/
+// behind it or spills out of it, a long block with a fixed background (black on iPhone), and a sign-in block wider than its column (Google's button was cut). Screenshots of every screen land in visual/out/
 // with an index.html, so a person can look through them too.
 //
 // Usage: BASE=http://localhost:8765 TOKEN=<dev token> node visual/check.mjs
@@ -43,6 +43,33 @@ function unreadable(min) {
   return bad;
 }
 
+// runs in the page: controls whose own text spills out of them (labels written over each other), and long blocks painted with
+// "background-attachment: fixed", which iPhone Safari shows black (it made the calendar unreadable on a phone)
+function spills() {
+  const bad = [];
+  for (const el of document.querySelectorAll(".main button, .main a.btn, .main .chip, .main [role=tab]")) {
+    const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+    if (!(el.innerText || "").trim() || r.width < 2 || r.height < 2 || cs.visibility === "hidden" || cs.overflowX !== "visible") continue;
+    // measure the words themselves, not pins, tooltips or arrows placed outside on purpose
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let worst = 0;
+    for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+      const host = t.parentElement;
+      if (!t.textContent.trim() || host.closest(".sr, .sr-only, .visually-hidden") || ["absolute", "fixed"].includes(getComputedStyle(host).position)) continue;
+      const range = document.createRange(); range.selectNodeContents(t);
+      for (const q of range.getClientRects()) worst = Math.max(worst, q.right - r.right, r.left - q.left);
+    }
+    if (worst > 2) bad.push(`text spills out of "${el.innerText.trim().replace(/\s+/g, " ").slice(0, 30)}" by ${Math.round(worst)}px`);
+    if (bad.length >= 3) break;
+  }
+  for (const el of document.querySelectorAll("body, body *")) {
+    if (getComputedStyle(el).backgroundAttachment.includes("fixed") && el.getBoundingClientRect().height > innerHeight * 1.2) {
+      bad.push(`${el.tagName.toLowerCase()}.${String(el.className).split(" ")[0]} uses a fixed background (black on iPhone)`); break;
+    }
+  }
+  return bad;
+}
+
 const failures = [], shots = [];
 const browser = await chromium.launch();
 for (const [view, opts] of Object.entries(VIEWS)) {
@@ -72,6 +99,7 @@ for (const [view, opts] of Object.entries(VIEWS)) {
     });
     for (const c of cut) failures.push(`${view} ${path}: cut off: ${c}`);
     for (const b of await page.evaluate(unreadable, MIN_CONTRAST)) failures.push(`${view} ${path}: unreadable control ${b}`);
+    for (const b of await page.evaluate(spills)) failures.push(`${view} ${path}: ${b}`);
     for (const e of errors) failures.push(`${view} ${path}: ${e}`);
     errors = [];
   };
