@@ -31,8 +31,13 @@ RANK = {"pushed": 0, "replied": 1, "not_interested": 2, "interested": 3, "bounce
 def plan_contacts(conn: Conn, org_id: str, *, resume_draft: str | None = None) -> dict[str, Any]:
     """Who at this company can be emailed, and why not for the rest. The country rule (rules/email_rules.yaml) is applied last: someone with a
     usable address in a country where cold email needs consent, and no consent recorded, is listed under `consent_needed`, never `eligible`."""
-    rows = qa(conn, "SELECT p.id, p.full_name, p.work_email, p.email_verification_status AS st, p.suppressed, p.erased_at, p.email_consent_at, e.title, e.buyer_lane "
-                    "FROM employment e JOIN people p ON p.id=e.person_id WHERE e.organization_id=%s ORDER BY p.full_name", (org_id,))
+    # one row per person: someone with two roles at the company (a promotion, a second record) is one contact, with the current role
+    rows = qa(conn, """SELECT * FROM (
+                         SELECT DISTINCT ON (p.id) p.id, p.full_name, p.work_email, p.email_verification_status AS st, p.suppressed, p.erased_at,
+                                p.email_consent_at, e.title, e.buyer_lane
+                         FROM employment e JOIN people p ON p.id=e.person_id WHERE e.organization_id=%s
+                         ORDER BY p.id, (e.valid_to IS NULL) DESC, e.valid_to DESC NULLS FIRST, e.valid_from DESC NULLS LAST) x
+                       ORDER BY full_name""", (org_id,))
     blocked_emails = {r["e"] for r in qa(conn, "SELECT lower(trim(email)) AS e FROM outbound_enrolments WHERE status IN ('unsubscribed','bounced')")}
     enrolled_emails = {r["e"] for r in qa(conn, """SELECT lower(trim(email)) AS e FROM outbound_enrolments
                       WHERE status <> 'failed' AND campaign_draft_id IS DISTINCT FROM %s::uuid""", (resume_draft,))}

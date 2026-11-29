@@ -14,6 +14,7 @@ from ri.crm import pipedrive as pd
 from ri.db import Database, q1
 from ri.ingest.process import finish_event
 from ri.outbound import signal_campaigns as sc
+from ri.outbound.enrol import plan_contacts
 from ri.people import apply_lemlist_activity, sync_lemlist
 from ri.scoring import recompute_scores
 from ri.signals.baseline import import_baseline
@@ -220,3 +221,21 @@ def test_signal_campaign_needs_a_manager_then_pushes_to_lemlist_once(conn, marke
     assert q1(conn, "select status from outbound_enrolments where lower(email)='ada@kestrel.example'")["status"] == "replied"
     lst = c.get("/api/signal-campaigns", headers=h("bdm")).json()["items"][0]
     assert lst["status"] == "pushed" and lst["replies"] == 1
+
+
+def test_a_person_with_two_roles_at_the_company_is_one_contact(conn, market):
+    """Production error (29 Nov 2026): a second employment row for the same person and company made the audience insert the person twice and
+    the unique index refused it, so creating the campaign failed. The person is now one contact, with the current role."""
+    cto = market["p"]["cto"]
+    conn.execute("update employment set valid_to = current_date - 30 where person_id=%s", (cto,))
+    conn.execute("insert into employment(person_id, organization_id, title, valid_from) values (%s,%s,'Chief Executive Officer', current_date - 29)",
+                 (cto, market["o"]["open"]))
+    plan = plan_contacts(conn, market["o"]["open"])
+    ids = [c["id"] for c in plan["eligible"]]
+    assert ids.count(cto) == 1 and next(c for c in plan["eligible"] if c["id"] == cto)["title"] == "Chief Executive Officer"
+    p = principal(conn, "bdm@x")
+    cid = str(conn.execute("insert into signal_campaigns(name, rule_ids, filters, steps, created_by) values ('t', %s, %s, %s, 'bdm@x') returning id",
+                           (["COM-01", "PRG-06"], json.dumps({"days": 90, "per_account": 2}), json.dumps(sc.DEFAULT_STEPS))).fetchone()["id"])
+    sc.build_audience(conn, cid, p)                                               # used to raise UniqueViolation
+    n = conn.execute("select count(*) n from signal_campaign_members where campaign_id=%s and person_id=%s", (cid, cto)).fetchone()["n"]
+    assert n == 1
