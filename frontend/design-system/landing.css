@@ -289,3 +289,8 @@
 .lp .lp-sky i:nth-child(3) { background: radial-gradient(circle, rgba(217,225,255,.95) 0, rgba(217,225,255,.4) 35%, transparent 66%); }
 .lp .lp-sky::after { animation: none; }
 .lp * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+/* the animation layer is fixed to the screen (sticky is unreliable in iOS Safari) and shown only while the story is on screen */
+.lp .lp-field { position: fixed; inset: 0; height: auto; z-index: 1; pointer-events: none; transition: opacity .45s ease, visibility .45s; }
+.lp .lp-field.lp-off { opacity: 0; visibility: hidden; }
+.lp .lp-chapters { margin-top: 0; }
+@media (max-width: 900px) { .lp .lp-hero { justify-content: flex-start; } }

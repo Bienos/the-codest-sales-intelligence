@@ -8,7 +8,7 @@ import { tr } from "../locale";
 
 export function startScene(root: HTMLElement): () => void {
 
-  var cv=root.querySelector('#lp-cv'),ctx=cv.getContext('2d'),scr=root.querySelector('#lp-scrolly'),dots=root.querySelectorAll('#lp-prog i');var raf=0,alive=true,lastAct=-1,chs=[].slice.call(root.querySelectorAll('.lp-chapters > .lp-ch'));
+  var cv=root.querySelector('#lp-cv'),ctx=cv.getContext('2d'),scr=root.querySelector('#lp-scrolly'),dots=root.querySelectorAll('#lp-prog i');var raf=0,alive=true,field=root.querySelector('.lp-field'),hero=root.querySelector('.lp-hero'),lastAct=-1,chs=[].slice.call(root.querySelectorAll('.lp-chapters > .lp-ch'));
   var still=matchMedia('(prefers-reduced-motion: reduce)').matches,mob=innerWidth<900;
   var N=mob?1500:3000,P=[],W,H,dpr,R,cx=null,cy=null;
   function h(n){var x=Math.sin(n*12.9898+78.233)*43758.5453;return x-Math.floor(x)}
@@ -32,15 +32,19 @@ export function startScene(root: HTMLElement): () => void {
   var TYPES=[{n:tr('Tender'),en:tr('TENDERS'),c:[242,9,110]},{n:tr('Hiring'),en:tr('HIRING'),c:[138,79,224]},{n:tr('Funding'),en:tr('FUNDING'),c:[255,122,180]},{n:tr('New leadership'),en:tr('LEADERSHIP'),c:[47,56,160]}];
   function sig(p){return p.r<.07}function typeOf(p){return TYPES[Math.floor(p.k*4)%4]}
   function col(st,p){if(st===0)return sig(p)?typeOf(p).c:(p.r<.3?[170,150,225]:[120,124,170]);if(st===1)return p.r<.035?[242,9,110]:[138,79,224];if(st===2)return p.cl===2?[242,9,110]:(p.cl%2?[13,18,76]:[138,79,224]);if(st===3)return[13,18,76];return[242,9,110]}
-  function size(){dpr=Math.min(2,devicePixelRatio||1);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);mob=W<900;R=mob?Math.min(W*.3,H*.2):Math.min(W*.27,H*.42)}
+  function size(){dpr=Math.min(2,devicePixelRatio||1);W=cv.clientWidth||innerWidth;H=cv.clientHeight||innerHeight;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);mob=W<900;R=mob?Math.min(W*.3,H*.19):Math.min(W*.27,H*.42);
+    // on a phone the sphere sits above the headline: leave exactly its height free so they never overlap
+    if(hero)hero.style.paddingTop=mob?Math.round(70+R*2.25+28)+'px':'';}
   function sm(x){x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)}
-  function prog(){var r=scr.getBoundingClientRect();return Math.min(4,Math.max(0,-r.top/innerHeight))}
+  function prog(){var r=scr.getBoundingClientRect(),vh=innerHeight||H;if(field){var on=r.top<vh*.5&&r.bottom>vh*.55;if(on!==fieldOn){fieldOn=on;field.classList.toggle('lp-off',!on)}}return Math.min(4,Math.max(0,-r.top/vh))}
+  var fieldOn=true;
   var mx=0,my=0,tmx=0,tmy=0;function onMove(e){tmx=e.clientX/innerWidth-.5;tmy=e.clientY/innerHeight-.5}addEventListener('pointermove',onMove);
   var flares=[],CITIES=[tr('London'),tr('Vienna'),tr('Warsaw'),'Oslo','Berlin','Bergen',tr('Zurich'),tr('Stockholm')],CNT=[318,1204,96,41];var iv=setInterval(function(){CNT[Math.random()*4|0]++},900);
   var TAG_I=[];P.forEach(function(p,i){if(p.r<.035&&TAG_I.length<40&&p.q>.5)TAG_I.push(i)});TAG_I=TAG_I.filter(function(_,i){return i%6===0});
   var burstOn=0,burstT=0,pulses=[],shock=0,last=-1,T0=performance.now(),rot=0,prevT=0,prSm=0;
   function proj(X,Y,Z,c){var x1=X*c[0]-Z*c[1],z1=X*c[1]+Z*c[0],y1=Y*c[2]-z1*c[3],z2=Y*c[3]+z1*c[2],pz=1/(1+z2*.42);return[cx+x1*R*pz,cy+y1*R*pz,z2,pz]}
-  function frame(now){
+  function frame(now){try{draw(now)}catch(e){if(!frame.err){frame.err=1;console.error('landing scene',e)}}if(alive)raf=requestAnimationFrame(frame)}
+  function draw(now){
     var t=(now-T0)/1000,dt=Math.min(.05,t-prevT);prevT=t;
     var pr=prog();prSm+=(pr-prSm)*(1-Math.pow(.84,dt*60));
     // in sync with the text: each shape forms while its chapter scrolls in and is complete when the chapter is centred, then holds
@@ -48,7 +52,7 @@ export function startScene(root: HTMLElement): () => void {
     var st=Math.min(3,Math.floor(ps)),fr=ps-st;if(ps>=4){st=3;fr=1}
     var act=Math.min(4,Math.round(pr));if(act!==lastAct){lastAct=act;chs.forEach(function(c,i){c.classList.toggle('lp-in',i===act)})}
     mx+=(tmx-mx)*.04;my+=(tmy-my)*.04;
-    var tcx=mob?W/2:W*.665,tcy=mob?(ps<.6?76+R*1.08:H*.3):H*.52;
+    var tcx=mob?W/2:W*.665,tcy=mob?(ps<.6?70+R*1.12:H*.3):H*.52;
     cx=cx==null?tcx:cx+(tcx-cx)*.05;cy=cy==null?tcy:cy+(tcy-cy)*.05;
     rot+=still?0:dt*(.16-.1*sm(ps-2.5));
     var rY=rot+mx*.7,rX=-.32+my*.4+.22*sm(ps-2.2),C=[Math.cos(rY),Math.sin(rY),Math.cos(rX),Math.sin(rX)];
@@ -114,7 +118,7 @@ export function startScene(root: HTMLElement): () => void {
       var fa=1-ps/.8;ctx.font='600 11px "Inter Tight",sans-serif';
       flares.forEach(function(f){f.t+=dt;var p3=P[f.i],q3=proj(p3.x,p3.y,p3.z,C),T3=typeOf(p3),k=Math.min(1,f.t/.25)*Math.max(0,Math.min(1,(3.2-f.t)/.5))*fa;if(k<=0)return;
         var rr=6+((f.t*1.4)%1)*22;ctx.strokeStyle='rgba('+T3.c+','+(k*(1-((f.t*1.4)%1)))+')';ctx.lineWidth=1.5;ctx.strokeRect(q3[0]-rr/2,q3[1]-rr/2,rr,rr);
-        var txt=T3.n+' · '+f.city,tw=ctx.measureText(txt).width+22,lx=q3[0]+14,ly=q3[1]-26;if(lx+tw>W-8)lx=q3[0]-14-tw;lx=Math.max(8,lx);ly=Math.max(8,ly);
+        var txt=T3.n+' · '+f.city,tw=ctx.measureText(txt).width+22,lx=q3[0]+14,ly=q3[1]-26;if(lx+tw>W-8)lx=q3[0]-14-tw;lx=Math.max(8,lx);ly=Math.max(mob?64:8,ly);if(mob&&ly>cy+R*.9)ly=cy+R*.9;
         ctx.fillStyle='rgba(255,255,255,'+(.96*k)+')';ctx.fillRect(lx,ly,tw,22);ctx.fillStyle='rgba('+T3.c+','+k+')';ctx.fillRect(lx,ly,4,22);
         ctx.fillStyle='rgba(13,18,76,'+k+')';ctx.fillText(txt,lx+12,ly+15);
         ctx.strokeStyle='rgba('+T3.c+','+(.6*k)+')';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(q3[0],q3[1]);ctx.lineTo(lx<q3[0]?lx+tw:lx,ly+11);ctx.stroke()});
@@ -150,7 +154,6 @@ export function startScene(root: HTMLElement): () => void {
       for(var w=0;w<2;w++){var phw=(ph+w*.5)%1;ctx.strokeStyle='rgba(242,9,110,'+((1-phw)*.45*oneK)+')';ctx.lineWidth=1;var rr=S*.7+phw*R*.9;ctx.strokeRect(cx-rr,cy-rr,rr*2,rr*2)}
     }
     var cur=Math.round(pr);dots.forEach(function(d,i){d.classList.toggle('lp-on',i===cur)});
-    if(alive)raf=requestAnimationFrame(frame);
   }
   function glow(e){var b=e.currentTarget,r=b.getBoundingClientRect();b.style.setProperty('--x',(e.clientX-r.left)+'px');b.style.setProperty('--y',(e.clientY-r.top)+'px')}
   var cards=root.querySelectorAll('.lp-b');cards.forEach(function(b){b.addEventListener('pointermove',glow)});

@@ -6,5 +6,5 @@ const api = process.env.RI_API ?? "http://localhost:8000";      // RI_API=http:/
 export default defineConfig({
   plugins: [react()],
   server: { proxy: { "/api": api, "/webhooks": api } },
-  build: { sourcemap: false },
+  build: { sourcemap: false, assetsInlineLimit: (file: string) => (/\.(woff2?|ttf|otf)$/.test(file) ? false : undefined) },     // fonts as files: the CSP allows font-src 'self' only
 });
