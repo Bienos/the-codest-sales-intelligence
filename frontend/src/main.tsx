@@ -22,6 +22,7 @@ import "./styles.css";
 import "./styles/pages-v3.css";
 import "./styles/phone-fixes.css";
 import "./styles/signals-calendar-v4.css";
+import "./styles/revenue-v4.css";
 
 // wait for the Polish strings before the first paint, so nobody sees English flash first
 void loadMessages().finally(() => createRoot(document.getElementById("root")!).render(<React.StrictMode><BrowserRouter><App /></BrowserRouter></React.StrictMode>));

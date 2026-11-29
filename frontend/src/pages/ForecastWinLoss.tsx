@@ -1,24 +1,20 @@
 import { useEffect, useState } from "react";
 import { api, fmtDate } from "../api";
-import { tr } from "../locale";
+import { counted, tr } from "../locale";
+import { money, share as pct } from "./revenueFormat";
 import { Badge, Err, Skeleton } from "../components/ui";
 
 /* Win and loss (backend: ri/forecast/winloss.py, GET /api/forecast/win-loss). How far closed deals got is read from their stage history,
    so a deal parked before it was marked lost still shows where it really stopped. */
 
-const money = (v: number | null | undefined) => {
-  if (v == null || !isFinite(v)) return "–";
-  const a = Math.abs(v);
-  return a >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : a >= 1e3 ? `${Math.round(v / 1e3)}k` : String(Math.round(v));
-};
-const pct = (v: number | null | undefined) => (v == null ? "–" : `${Math.round(v * 100)}%`);
 const GROUP: Record<string, { label: string; kind: string }> = {
   fit: { label: "Not a fit", kind: "" }, sales: { label: "Sales loss", kind: "warn" }, no_reply: { label: "No response", kind: "" }, none: { label: "No reason given", kind: "bad" },
 };
 
 function Split({ rows, first, label, cur }: { rows: any[]; first: string; label: string; cur: string }) {
+  if (!rows.length) return <p className="small muted fc-empty">{tr("No deals were won or lost in this period.")}</p>;
   return <div className="table-wrap" tabIndex={0} role="region" aria-label={tr(label)}>
-    <table className="fc-table fw-table"><thead><tr><th>{tr(first)}</th><th>{tr("Won")}</th><th>{tr("Lost")}</th><th>{tr("Win rate")}</th><th>{tr("From SQL on")}</th><th>{tr("Won value")}</th></tr></thead>
+    <table className="fc-table fw-table"><thead><tr><th>{tr(first)}</th><th className="num">{tr("Won")}</th><th className="num">{tr("Lost")}</th><th className="num">{tr("Win rate")}</th><th className="num">{tr("From SQL on")}</th><th className="num">{tr("Won value")}</th></tr></thead>
       <tbody>{rows.map((r) => <tr key={r.name}><td>{tr(r.name)}</td><td className="num">{r.won}</td><td className="num">{r.lost}</td><td className="num">{pct(r.win_rate)}</td>
         <td className="num">{pct(r.sales_win_rate)}</td><td className="num">{r.won_value ? `${money(r.won_value)} ${cur}` : "–"}</td></tr>)}</tbody></table>
   </div>;
@@ -55,7 +51,7 @@ export function WinLoss({ pipedriveUrl }: { pipedriveUrl?: string | null }) {
       <h3 className="fc-h3">{tr("Why deals were lost")}</h3>
       <p className="rv-chips">{Object.entries(d.reason_groups).filter(([, n]) => (n as number) > 0).map(([g, n]) => <Badge key={g} kind={GROUP[g].kind}>{`${tr(GROUP[g].label)}: ${n}`}</Badge>)}</p>
       {d.reasons.length > 0 && <ul className="fc-aging">{d.reasons.map((r: any) => <li key={r.reason}><b>{r.reason}</b>
-        <span className="small muted">{r.n === 1 ? tr("1 deal") : tr("{} deals", r.n)}{r.late ? ` · ${tr("{} after {}", r.late, d.sql_stage)}` : ""} · {tr(GROUP[r.group].label)}</span></li>)}</ul>}
+        <span className="small muted">{counted(r.n, ["deal", "deals"], ["deal", "deale", "deali"])}{r.late ? ` · ${tr("{} after {}", r.late, d.sql_stage)}` : ""} · {tr(GROUP[r.group].label)}</span></li>)}</ul>}
       {d.reason_groups.none > 0 && <p className="small">{tr("{} lost deals have no reason. A fixed list of lost reasons in Pipedrive (Forecast, Data quality, How to make Pipedrive ask for these) makes this section reliable.", d.reason_groups.none)}</p>}
 
       <h3 className="fc-h3">{tr("By lead source")}</h3>
@@ -66,6 +62,7 @@ export function WinLoss({ pipedriveUrl }: { pipedriveUrl?: string | null }) {
         : tr("No competitor is recorded on any of these deals, so who we lose to cannot be shown yet.")}</p>
 
       <h3 className="fc-h3">{tr("Recently closed")}</h3>
+      {d.recent.length === 0 && <p className="small muted fc-empty">{tr("No deal was closed in this period.")}</p>}
       <ul className="fc-aging">{d.recent.map((r: any) => <li key={r.crm_id}>
         <b>{pipedriveUrl ? <a href={`${pipedriveUrl}/deal/${r.crm_id}`} target="_blank" rel="noreferrer">{r.title}</a> : r.title}{r.org ? ` · ${r.org}` : ""}</b>
         <span className="small muted">{r.closed ? fmtDate(r.closed) : ""}{r.reached_name ? ` · ${tr("got to {}", r.reached_name)}` : ""}{r.days != null ? ` · ${tr("{} days", r.days)}` : ""}{r.value ? ` · ${money(r.value)} ${d.currency}` : ""}{r.owner ? ` · ${r.owner}` : ""}</span>

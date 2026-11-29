@@ -1,5 +1,6 @@
-import { useMemo, useRef, useState } from "react";
-import { tr } from "../locale";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { plural, tr } from "../locale";
+import { amount, money } from "./revenueFormat";
 import { Predictor } from "./ForecastFlow";
 
 /* The pipeline section of Forecast (backend: ri/forecast/outlook.py, d.outlook). Four answers first (what we should win, what is open, the
@@ -8,6 +9,7 @@ import { Predictor } from "./ForecastFlow";
    in the next 90 days. */
 
 type O = any;
+const dealsWord = (n: number) => plural(n, ["deal", "deals"], ["szansa", "szanse", "szans"]);
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const pc = (v: number | null | undefined) => (v == null ? "–" : `${Math.round(v * 100)}%`);
 const short = (name: string) => name.split(/\s*\/\s*/)[0];
@@ -46,7 +48,6 @@ function Spark({ vals, label }: { vals: number[]; label: string }) {
 
 function Tiles({ o, stage, won, year }: { o: O; stage: number; won: { n: number; value: number }; year: number }) {
   const st = o.stages as any[];
-  const months: string[] = o.actuals.months || [];
   const open = st.reduce((t, s) => t + (s.open || 0), 0);
   const most = st.reduce((m, s) => (s.open > (m?.open ?? -1) ? s : m), null as any);
   const wonMonthly: number[] = o.actuals.counts[st.length] || [];
@@ -60,14 +61,13 @@ function Tiles({ o, stage, won, year }: { o: O; stage: number; won: { n: number;
   const thisMonth = counts[counts.length - 1] ?? 0, lastMonth = counts[counts.length - 2] ?? 0;
   const full = counts.slice(0, -1), avg = full.length ? full.reduce((a, b) => a + b, 0) / full.length : 0;
   const stageName = stage < st.length ? short(st[stage].name) : tr("Won");
-  const money = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${Math.round(v / 1e3)}k` : String(Math.round(v)));
   const colors = ["#9A9DC2", "#0D124C", "#5C619E", "#B87DFF", "#E4D3FF", "#FFB3AB"];
   let sx = 0;
   return (
     <div className="pl-tiles">
       <div className="pl-tile pl-answer">
         <span className="pl-lab">{tr("Won in the last 12 months")}</span>
-        <span className="pl-big">{won12}<small>{won12 === 1 ? tr("deal") : tr("deals")}</small></span>
+        <span className="pl-big">{won12}<small>{dealsWord(won12)}</small></span>
         <div className="pl-ans-spark">{wonMonthly.length > 1 && <svg viewBox="0 0 200 34" width="100%" height="34" role="img" aria-label={tr("Wins by month: {}", wonMonthly.join(", "))}>
           {wonMonthly.map((v, i) => { const t = Math.max(1, ...wonMonthly), w = 200 / wonMonthly.length; const h = Math.max(2, (v / t) * 30);
             return <rect key={i} x={i * w + 1} y={32 - h} width={w - 3} height={h} fill={i === wonMonthly.length - 1 ? "#FF5C9D" : "rgba(255,255,255,.55)"} />; })}
@@ -76,7 +76,7 @@ function Tiles({ o, stage, won, year }: { o: O; stage: number; won: { n: number;
       </div>
       <div className="pl-tile">
         <span className="pl-lab">{tr("Open in the funnel now")}</span>
-        <span className="pl-big">{open}<small>{tr("deals")}</small></span>
+        <span className="pl-big">{open}<small>{dealsWord(open)}</small></span>
         <div className="pl-micro">
           {open > 0 && <svg viewBox="0 0 200 30" width="100%" height="30" role="img" aria-label={st.map((s) => `${s.name} ${s.open}`).join(", ")}>
             {st.map((s, i) => { if (!s.open) return null; const w = (s.open / open) * 200 - 2; const r = <g key={i}><rect x={sx} y="2" width={Math.max(1, w)} height="14" fill={colors[i % colors.length]} />{w > 22 && <text x={sx + 3} y="28" className="pl-mini-t">{s.open}</text>}</g>; sx += w + 2; return r; })}
@@ -96,10 +96,10 @@ function Tiles({ o, stage, won, year }: { o: O; stage: number; won: { n: number;
       </div>
       <div className="pl-tile">
         <span className="pl-lab">{tr("Reached {} this month", stageName)}</span>
-        <span className="pl-big">{thisMonth}<small>{thisMonth === 1 ? tr("deal") : tr("deals")}</small></span>
+        <span className="pl-big">{thisMonth}<small>{dealsWord(thisMonth)}</small></span>
         <div className="pl-micro">
           <Spark vals={counts} label={tr("Deals reaching {} by month: {}", stageName, counts.join(", "))} />
-          <span className="pl-sub">{tr("Last month {} · usually {} a month", lastMonth, Math.round(avg * 10) / 10)}{months.length ? "" : ""}</span>
+          <span className="pl-sub">{tr("Last month {} · usually {} a month", lastMonth, amount(avg))}</span>
         </div>
       </div>
     </div>
@@ -134,7 +134,7 @@ function Flow({ o, mode }: { o: O; mode: "100" | "now" }) {
   const hs = hover != null && hover < st.length ? st[hover] : null;
   return (
     <div className="pl-chartbox" ref={box}>
-      <svg className={`pl-chart${hover != null ? " dim" : ""}`} viewBox="0 0 1180 400" role="group" aria-label={tr("Deals flowing through the funnel stages")}>
+      <svg className={`pl-chart pl-flowsvg${hover != null ? " dim" : ""}`} viewBox={`0 0 1180 ${real ? 340 : 400}`} role="group" aria-label={tr("Deals flowing through the funnel stages")}>
         <defs>
           <linearGradient id="plBar" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#2A3079" /><stop offset=".5" stopColor="#0D124C" /><stop offset="1" stopColor="#2A3079" /></linearGradient>
           <linearGradient id="plLost" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#FFD3CE" /><stop offset="1" stopColor="#FFB3AB" /></linearGradient>
@@ -196,11 +196,50 @@ function Flow({ o, mode }: { o: O; mode: "100" | "now" }) {
   );
 }
 
+/* ------------------------------------------------------------------ the same flow on a phone: a funnel read top to bottom */
+/** The wide funnel cannot be read at phone width, so a phone gets the stages as rows: each stage's deals as a centred bar (the rows
+ *  narrow like a funnel), and between two stages the share that moves on, with the biggest leak marked. */
+function FlowList({ o, mode }: { o: O; mode: "100" | "now" }) {
+  const st = o.stages as any[];
+  const real = mode === "now";
+  const won12 = ((o.actuals.counts[st.length] || []) as number[]).reduce((a, b) => a + b, 0);
+  const vals = real ? [...st.map((s) => s.open || 0), won12] : st.reduce((c: number[], s) => [...c, c[c.length - 1] * s.conv], [100]);
+  const rateOf = (s: any) => (real ? measuredOf(s) : s.conv);
+  const leakI = st.reduce((w, s, i) => (rateOf(s) != null && (w < 0 || rateOf(s)! < rateOf(st[w])!) ? i : w), -1);
+  const top = Math.max(1, ...(real ? vals.slice(0, -1) : vals));
+  return (
+    <ol className="pl-flist" aria-label={tr("Deals flowing through the funnel stages")}>
+      {vals.map((v, i) => {
+        const isWon = i === vals.length - 1, s = st[i];
+        const w = Math.max(6, Math.min(100, (v / top) * 100));
+        const rate = !isWon ? rateOf(s) : null, worst = i === leakI;
+        const lost = !isWon && !real ? Math.round(v - vals[i + 1]) : 0;
+        return <li key={i} className={isWon ? "is-won" : undefined}>
+          <div className="pl-fstage">
+            <span className="nm">{isWon ? tr("Won") : short(s.name)}</span>
+            <b>{amount(Math.round(v))}</b>
+            <small>{isWon ? (real ? tr("last 12 months") : tr("of 100")) : real ? (s.open === 1 ? tr("deal open") : tr("deals open")) : tr("{} open now", s.open)}</small>
+          </div>
+          <div className="pl-fbar" aria-hidden="true"><i style={{ width: `${w}%` }} /></div>
+          {!isWon && <div className={`pl-fstep${worst ? " worst" : ""}`}>
+            <span className="pill">{rate == null ? "–" : pc(rate)}</span>
+            <span>{rate == null ? tr("Too few decided deals to measure this step yet") : real ? tr("moved on, of {} decided deals", s.decided) : tr("move on")}
+              {lost > 0 && <> · <span className="lost">−{lost} {tr("lost")}</span></>}{worst && <> · <b>{tr("biggest leak")}</b></>}</span>
+          </div>}
+        </li>;
+      })}
+    </ol>
+  );
+}
+
 /* ------------------------------------------------------------------ the monthly trend for one stage */
 function Trend({ o, stage, setStage }: { o: O; stage: number; setStage: (i: number) => void }) {
   const st = o.stages as any[];
   const names = [...st.map((s) => short(s.name)), tr("Won")];
   const counts: number[] = o.actuals.counts[stage] || [];
+  // on a narrow screen the chart scrolls sideways: start at the right end, where the latest months and the forecast are
+  const scroller = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { const el = scroller.current; if (el && el.scrollWidth > el.clientWidth) el.scrollLeft = el.scrollWidth; }, [stage]);
   const months: string[] = o.actuals.months || [];
   const proj = (stage < st.length ? st[stage].arrivals : o.won.arrivals).by_window as any[];
   const nA = counts.length, nS = nA + proj.length;
@@ -219,7 +258,7 @@ function Trend({ o, stage, setStage }: { o: O; stage: number; setStage: (i: numb
     <div className="pl-stages" role="tablist" aria-label={tr("Stage")}>
       {names.map((x, i) => <button key={i} type="button" role="tab" aria-selected={i === stage} onClick={() => setStage(i)}>{x}</button>)}
     </div>
-    <div className="pl-chartbox">
+    <div className="pl-chartbox pl-trendbox" ref={scroller}>
       <svg className="pl-chart pl-trend" viewBox="0 0 760 280" role="img" aria-label={tr("Deals entering {} by month, and the forecast for the next three 30-day windows", names[stage])}>
         <defs>
           <linearGradient id="plArea" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#5C619E" stopOpacity=".28" /><stop offset="1" stopColor="#5C619E" stopOpacity="0" /></linearGradient>
@@ -237,12 +276,12 @@ function Trend({ o, stage, setStage }: { o: O; stage: number; setStage: (i: numb
         {P.map(([px, py], i) => <g key={i}><circle cx={px} cy={py} r="4" fill="#FFFFFF" stroke="#0D124C" strokeWidth="2.5" />{counts[i] > 0 && <text x={px} y={py - 10} textAnchor="middle" className="pl-n11">{counts[i]}</text>}</g>)}
         {F.slice(1).map(([px, py], k) => <g key={k}><circle cx={px} cy={py} r="5" fill="#FFFFFF" stroke="#F2096E" strokeWidth="3" /><text x={px} y={py - 10} textAnchor="middle" className="pl-n12 pl-pinkf">{Math.round(proj[k].p50)}</text></g>)}
         <text x={tx + 8} y="24" className="pl-tag">{tr("FORECAST")}</text>
-        <text x={X0} y={y(avg) - 7} className="pl-avg">{tr("usual: about {} a month", Math.round(avg * 10) / 10)}</text>
+        <text x={X0} y={y(avg) - 7} className="pl-avg">{tr("usual: about {} a month", amount(avg))}</text>
         {months.map((m, i) => <text key={m} x={X0 + i * step} y="260" textAnchor="middle" className="pl-axis">{lab(m)}</text>)}
         {[tr("+30 d"), tr("+60 d"), tr("+90 d")].map((m, k) => <text key={m} x={X0 + (nA + k) * step} y="260" textAnchor="middle" className="pl-axis pl-pinkf">{m}</text>)}
       </svg>
     </div>
-    {jump >= 3 && <div className="pl-flag"><b>!</b><span>{tr("The next 30 days expect about {} into {}, against about {} a month so far. Check the rates under Assumptions before planning on it.", Math.round(proj[0].p50), names[stage], Math.round(avg * 10) / 10)}</span></div>}
+    {jump >= 3 && <div className="pl-flag"><b>!</b><span>{tr("The next 30 days expect about {} into {}, against about {} a month so far. Check the rates under Assumptions before planning on it.", Math.round(proj[0].p50), names[stage], amount(avg))}</span></div>}
   </>;
 }
 
@@ -283,6 +322,7 @@ export default function PipelineSection({ o, won, year }: { o: O; won: { n: numb
             : tr("Deals open in each stage in Pipedrive right now. On the bands: the share that moved on, measured from decided deals.")}</p></div>
           <div className="pl-keys"><span><i className="k-go" />{mode === "now" ? tr("Open now") : tr("Moving on")}</span>{mode === "100" && <span><i className="k-lost" />{tr("Lost at that step")}</span>}<span><i className="k-won" />{tr("Won")}</span></div></div>
         <Flow o={o} mode={mode} />
+        <FlowList o={o} mode={mode} />
       </div>
       <div className="pl-row">
         <div className="pl-panel">

@@ -6780,5 +6780,16 @@
   "1 person waiting for your decision": "1 osoba czeka na Twoją decyzję",
   "{} people waiting for your decision": "Osoby czekające na Twoją decyzję: {}",
   "Add all {}": "Dodaj wszystkich ({})",
-  "Dismiss all": "Odrzuć wszystkich"
+  "Dismiss all": "Odrzuć wszystkich",
+  "Nothing more recorded for this client.": "Nic więcej nie zapisano dla tego klienta.",
+  "{} of all": "{} całości",
+  "No deals from the last two years to compare yet.": "Brak deali z ostatnich dwóch lat do porównania.",
+  "{} of them in {}": "z tego {} w {}",
+  "No open deal has a forecast category yet.": "Żaden otwarty deal nie ma jeszcze kategorii prognozy.",
+  "No open deals to check yet.": "Brak otwartych deali do sprawdzenia.",
+  "Nothing is invoiced from running client work yet.": "Z bieżącej pracy dla klientów nic jeszcze nie jest fakturowane.",
+  "No deal was closed in this period.": "W tym okresie nie zamknięto żadnego deala.",
+  "No deals were won or lost in this period.": "W tym okresie żaden deal nie został wygrany ani przegrany.",
+  "no value": "brak wartości",
+  "Rate in use": "W użyciu"
 }

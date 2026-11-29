@@ -1,0 +1,210 @@
+/* Revenue pages (Forecast and its views, Client book): one look for every table, tile grid and the funnel. Loaded last, so it wins
+   over forecast.css, clients.css and the v2/v3 layers without !important where it can. */
+
+.main { --rv-edge: rgba(13, 18, 76, .08); --rv-line: rgba(13, 18, 76, .07); --rv-head: #F7F6FC; --rv-hover: #FAF8FF; --rv-dim: #8487AE; --rv-soft: #4A4F7C; }
+
+/* ------------------------------------------------------------------ tables */
+.main :is(.fc-view, .cl-wrap, .fc-two) .table-wrap, .main .cl-wrap {
+  position: relative; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--rv-edge); border-radius: 18px; background-color: #fff; box-shadow: 0 1px 0 #fff inset, 0 18px 40px -32px rgba(13, 18, 76, .35);
+  margin: 2px 0 6px;
+}
+.main .fc-table { width: 100%; border-collapse: separate; border-spacing: 0; font: 400 14px/1.4 "Inter Tight", var(--font-body); color: var(--navy); }
+.main .fc-table caption { caption-side: top; text-align: left; padding: 12px 16px 0; }
+.main .fc-table thead th {
+  position: relative; padding: 12px 14px 10px; background: var(--rv-head); border-bottom: 1px solid var(--rv-edge);
+  font: 500 10.5px/1.3 "JetBrains Mono", ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--rv-dim);
+  white-space: nowrap; vertical-align: bottom; text-align: right;
+}
+.main .fc-table td { padding: 13px 14px; border-bottom: 1px solid var(--rv-line); vertical-align: top; text-align: right; font-variant-numeric: tabular-nums lining-nums; }
+.main .fc-table tbody tr:last-child > td { border-bottom: 0; }
+.main .fc-table :is(th, td):first-child { text-align: left; padding-left: 18px; }
+.main .fc-table :is(th, td):last-child { padding-right: 18px; }
+.main .fc-table :is(th, td).num { text-align: right; white-space: nowrap; }
+.main .fc-table :is(th, td).txt { text-align: left; }
+.main .fc-table td:first-child { min-width: 140px; font-weight: 500; }
+.main .fc-table td small, .main .fc-table td .fc-cell-sub { display: block; margin-top: 3px; font-size: 12px; font-weight: 400; line-height: 1.35; color: var(--rv-dim); }
+.main .fc-table td .fc-cell-main { font-weight: 600; }
+.main .fc-table td .muted { color: var(--rv-dim); }
+.main .fc-table tbody tr:hover > td { background: var(--rv-hover); }
+.main .fc-table tfoot td { padding: 13px 14px; background: var(--rv-head); border-top: 1px solid var(--rv-edge); border-bottom: 0; font-weight: 700; }
+.main .fc-table tfoot td:first-child { padding-left: 18px; }
+.main .fc-table input { min-width: 76px; max-width: 96px; text-align: right; font-variant-numeric: tabular-nums; }
+.main .fc-table .badge { white-space: nowrap; }
+.main .fc-view .fc-empty, .main .fc-two .fc-empty { margin: 2px 0 6px; padding: 14px 16px; border: 1px dashed rgba(13, 18, 76, .14); border-radius: 14px; background: rgba(255, 255, 255, .6); }
+
+/* the sticky first column, so the row's name stays in view while the numbers scroll (only matters when the table is wider than its box) */
+.main .fc-view .table-wrap .fc-table :is(th, td):first-child { position: sticky; left: 0; z-index: 1; }
+.main .fc-view .table-wrap .fc-table td:first-child { background: #fff; }
+.main .fc-view .table-wrap .fc-table thead th:first-child { background: var(--rv-head); z-index: 2; }
+.main .fc-view .table-wrap .fc-table tfoot td:first-child { background: var(--rv-head); }
+.main .fc-view .table-wrap .fc-table tbody tr:hover > td:first-child { background: var(--rv-hover); }
+
+@media (max-width: 720px) {
+  .main .fc-table { font-size: 13.5px; }
+  .main .fc-table thead th { padding: 10px 12px 9px; }
+  .main .fc-table td, .main .fc-table tfoot td { padding: 11px 12px; }
+  .main .fc-table :is(th, td):first-child, .main .fc-table tfoot td:first-child { padding-left: 14px; }
+  .main .fc-table :is(th, td):last-child { padding-right: 14px; }
+  .main .fc-table td:first-child { min-width: 118px; max-width: 150px; }
+  /* a shadow on the sticky column's edge says "there is more to the right" */
+  .main .fc-view .table-wrap .fc-table :is(th, td):first-child { box-shadow: 1px 0 0 var(--rv-edge), 8px 0 12px -10px rgba(13, 18, 76, .35); }
+}
+
+/* the stage assumptions: long headers wrap above their inputs instead of pushing them off to the right */
+.main .fc-stages thead th { white-space: normal; min-width: 92px; line-height: 1.35; }
+.main .fc-stages td:not(:first-child) { white-space: nowrap; }
+.main .fc-stages td input { width: 84px; }
+
+/* ------------------------------------------------------------------ tiles: the same card, number and label on every tile row */
+.main .fc-tile .fc-val small, .main .fc-view .fc-val small { font: 500 13px/1.2 "Inter Tight", var(--font-body); letter-spacing: 0; color: var(--rv-dim); margin-left: 2px; white-space: nowrap; }
+.main :is(.cl-tiles, .wl-tiles) { gap: 12px; }
+.main :is(.cl-tiles, .wl-tiles) .fc-note { line-height: 1.4; }
+.main .wl-tiles .fc-tile:first-child .fc-val small { color: #C9CBEA; }
+.main .fc-view .fc-dl > div { border-radius: 16px; border-color: var(--rv-edge); }
+.main .fc-view .fc-kv > span { min-width: 0; }
+
+@media (max-width: 720px) {
+  .main :is(.cl-tiles, .wl-tiles) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .main :is(.cl-tiles, .wl-tiles) > .fc-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .main :is(.cl-tiles, .wl-tiles) .fc-tile { padding: 14px 15px; border-radius: 18px; gap: 4px; }
+  .main :is(.cl-tiles, .wl-tiles) .fc-tile .fc-label { font-size: 9.5px; letter-spacing: .08em; }
+  .main :is(.cl-tiles, .wl-tiles) .fc-tile .fc-val { font-size: 34px; margin: 2px 0; }
+  .main :is(.cl-tiles, .wl-tiles) .fc-tile .fc-note { font-size: 12px; }
+  .main .fc-view .fc-kv { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .main .fc-view .fc-kv > span:first-child { grid-column: 1 / -1; }
+  .main .fc-view .fc-kv > span:last-child:nth-child(even) { grid-column: 1 / -1; }
+  .main .fc-view .fc-kv > span { padding: 13px 14px; font-size: 12.5px; }
+  .main .fc-view .fc-kv b { font-size: 26px; }
+  .main .fc-view .fc-dl { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+}
+
+/* ------------------------------------------------------------------ Client book */
+.main .cl-filter { gap: 8px; margin: 10px 0 14px; }
+.main .cl-filter button { border-radius: 999px; min-block-size: 38px; padding: 0 14px; border-color: var(--rv-edge); background: #fff; font: 600 13.5px/1 "Inter Tight", var(--font-body); }
+.main .cl-filter button b { font: 500 12px/1 "JetBrains Mono", monospace; color: var(--rv-dim); min-width: 18px; padding: 3px 6px; border-radius: 999px; background: var(--rv-head); text-align: center; }
+.main .cl-filter button[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+.main .cl-filter button[aria-pressed="true"] b { background: rgba(255, 255, 255, .16); color: #fff; }
+.main .cl-table td { vertical-align: top; }
+.main .cl-table :is(th, td):not(.num) { text-align: left; }
+.main .cl-table td.num b { font-weight: 600; }
+.main .cl-table .cl-who { min-width: 190px; }
+@media (min-width: 721px) {
+  .main .cl-table thead th:first-child { width: 170px; }
+  .main .cl-table .cl-who { min-width: 160px; }
+  .main .cl-table :is(th, td) { padding-left: 10px; padding-right: 10px; }
+  .main .cl-table :is(th, td):first-child { padding-left: 18px; }
+  .main .cl-table :is(th, td):last-child { padding-right: 16px; }
+  .main .cl-table .cl-flags { min-width: 150px; }
+  .main .cl-table .cl-flags .badge { white-space: normal; text-align: left; }
+}
+.main .cl-table .cl-who small { margin-top: 4px; }
+.main .cl-name { font: 600 15px/1.3 "Inter Tight", var(--font-body); color: var(--navy); border-bottom: 0; text-decoration: underline; text-decoration-color: rgba(13, 18, 76, .25); text-underline-offset: 3px; }
+.main .cl-name:hover { text-decoration-color: var(--pink); }
+.main .cl-name[aria-expanded="true"] { color: var(--pink); }
+.main .cl-table .cl-flags .rv-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.main .cl-soon { font-weight: 600; }
+.main .cl-soon::before { border-radius: 50%; vertical-align: 1px; }
+.main .cl-table tr.is-open > td { background: var(--rv-hover); border-bottom-color: transparent; }
+.main .cl-detail td { background: var(--rv-hover); padding: 4px 18px 16px; text-align: left; font-size: 13.5px; }
+.main .cl-detail b { display: block; font: 500 10.5px/1.3 "JetBrains Mono", monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--rv-dim); margin-top: 10px; }
+.main .cl-detail ul { margin: 4px 0 4px; padding-left: 18px; }
+
+/* a phone gets one card per client instead of an eight-column table */
+@media (max-width: 720px) {
+  .main .cl-wrap { overflow: visible; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+  .main .cl-table, .main .cl-table tbody { display: block; }
+  .main .cl-table thead { display: none; }
+  .main .cl-table tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; padding: 16px; margin: 0 0 10px;
+    border: 1px solid var(--rv-edge); border-radius: 18px; background: #fff; box-shadow: 0 1px 0 #fff inset, 0 18px 40px -32px rgba(13, 18, 76, .35); }
+  .main .cl-table tbody tr:hover > td, .main .cl-table tr.is-open > td { background: transparent; }
+  .main .cl-table td { display: block; padding: 0 !important; border: 0; min-width: 0; max-width: none; text-align: left !important; white-space: normal; }
+  .main .cl-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 3px;
+    font: 500 9.5px/1.3 "JetBrains Mono", ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--rv-dim); }
+  .main .cl-table td.cl-who { grid-column: 1 / -1; max-width: none;padding-bottom: 10px !important; border-bottom: 1px solid var(--rv-line); }
+  .main .cl-table td.cl-flags { grid-column: 1 / -1; }
+  .main .cl-table td.cl-none { display: none; }
+  .main .cl-table td.num b { font-size: 17px; }
+  .main .cl-table tr.is-open { border-bottom-left-radius: 0; border-bottom-right-radius: 0; margin-bottom: 0; border-bottom-color: transparent; }
+  .main .cl-table tr.cl-detail { display: block; margin: 0 0 10px; padding: 0 16px 14px; border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; background: var(--rv-hover); }
+  .main .cl-table tr.cl-detail td { background: transparent; }
+  .main .cl-filter { flex-wrap: nowrap; }
+}
+
+/* ------------------------------------------------------------------ Leading indicators: a card per indicator on a phone */
+.main .fw-ind .fw-sparkcell { width: 150px; }
+.main .fw-ind .fw-goalcell { white-space: nowrap; }
+.main .fw-ind .fw-goalcell .badge { margin-left: 6px; }
+@media (max-width: 720px) {
+  .main .fc-view .table-wrap:has(.fw-ind) { overflow: visible; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+  .main .fw-ind, .main .fw-ind tbody { display: block; }
+  .main .fw-ind thead { display: none; }
+  .main .fw-ind tbody tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 8px; padding: 14px 15px; margin: 0 0 10px;
+    border: 1px solid var(--rv-edge); border-radius: 18px; background: #fff; }
+  .main .fw-ind tbody tr:hover > td { background: transparent; }
+  .main .fw-ind td { display: block; padding: 0 !important; border: 0; min-width: 0 !important; max-width: none !important; position: static !important; box-shadow: none !important; background: transparent !important; text-align: left !important; }
+  .main .fw-ind td:first-child { grid-column: 1 / 3; align-self: center; }
+  .main .fw-ind td.fw-sparkcell { grid-column: 3 / -1; width: auto; justify-self: end; align-self: center; }
+  .main .fw-ind td.fw-sparkcell svg { width: 132px; max-width: 100%; height: auto; }
+  .main .fw-ind td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 2px;
+    font: 500 9px/1.25 "JetBrains Mono", ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--rv-dim); }
+  .main .fw-ind td.num { font-size: 16px; font-weight: 600; white-space: normal; }
+  .main .fw-ind td.num::before { min-height: 2.5em; }
+  .main .fw-ind td.fw-goalcell { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-top: 10px !important; border-top: 1px solid var(--rv-line); font-size: 14px; }
+  .main .fw-ind td.fw-goalcell { flex-wrap: nowrap; }
+  .main .fw-ind td.fw-goalcell::before { flex: 1 1 50px; margin: 0; font-size: 9.5px; }
+  .main .fw-ind td.fw-goalcell input { width: 70px; min-width: 0; max-width: 70px; }
+  .main .fw-ind td.fw-goalcell .badge { margin: 0; }
+}
+
+/* ------------------------------------------------------------------ the funnel (Forecast, Pipeline): desktop chart, phone rows */
+.main .pl-flist { display: none; }
+@media (max-width: 640px) {
+  .main .pl-chartbox:has(.pl-flowsvg) { display: none; }
+  .main .pl-flist { display: grid; gap: 0; list-style: none; margin: 6px 0 0; padding: 0; }
+  .main .pl-flist li { display: grid; gap: 7px; }
+  .main .pl-fstage { display: flex; align-items: baseline; gap: 8px; }
+  .main .pl-fstage .nm { flex: 1; min-width: 0; font: 600 14px/1.3 "Inter Tight", var(--font-body); color: var(--navy); overflow-wrap: anywhere; }
+  .main .pl-fstage b { font: 300 26px/1 "Inter Tight", var(--font-body); letter-spacing: -.03em; color: var(--navy); font-variant-numeric: tabular-nums; }
+  .main .pl-fstage small { font-size: 11.5px; color: var(--rv-dim); min-width: 74px; }
+  .main .pl-fbar { display: flex; justify-content: center; height: 16px; border-radius: 999px; background: #F3F2FA; }
+  .main .pl-fbar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #3B4190, #0D124C 50%, #3B4190); }
+  .main .pl-flist li.is-won .pl-fstage b { color: var(--pink); font-weight: 400; }
+  .main .pl-flist li.is-won .pl-fbar i { background: linear-gradient(90deg, #FF8DBA, #F2096E 50%, #FF8DBA); box-shadow: 0 6px 16px -6px rgba(242, 9, 110, .6); }
+  .main .pl-fstep { display: flex; align-items: center; gap: 10px; margin: 4px 0 12px 14px; padding: 4px 0 4px 14px; border-left: 2px dashed rgba(184, 125, 255, .6); font-size: 12px; line-height: 1.35; color: var(--rv-soft); }
+  .main .pl-fstep .pill { flex: none; min-width: 48px; padding: 4px 9px; border-radius: 999px; border: 1px solid rgba(13, 18, 76, .2); background: #fff; text-align: center; font: 700 12.5px/1.2 "Inter Tight", var(--font-body); color: var(--navy); font-variant-numeric: tabular-nums; }
+  .main .pl-fstep .lost { color: #E0483D; }
+  .main .pl-fstep.worst { border-left-color: #FF584D; }
+  .main .pl-fstep.worst .pill { border: 2px solid #FF584D; color: #E0483D; }
+  .main .pl-fstep.worst b { color: #E0483D; }
+}
+
+/* the pipeline answer tiles: two to a row on a phone, the dark one across the top */
+@media (max-width: 560px) {
+  .main .pl-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .main .pl-tiles > .pl-answer, .main .pl-tiles > :last-child:nth-child(even) { grid-column: 1 / -1; }
+  .main .pl-tile { padding: 14px 15px; border-radius: 18px; }
+  .main .pl-tile:not(.pl-answer) .pl-big { font-size: 36px; }
+  .main .pl-tile .pl-lab { font-size: 12px; }
+  .main .pl-tile .pl-sub { font-size: 12px; }
+}
+
+/* ------------------------------------------------------------------ the HTML funnel in the Funnel view */
+.main .fc-funnel { border: 1px solid var(--rv-edge); border-radius: 18px; background: #fff; padding: 6px 18px; }
+.main .fc-frow { border-bottom-color: var(--rv-line); padding: 12px 0; }
+.main .fc-frow:last-child { border-bottom: 0; }
+.main .fc-fbar { border-radius: 999px; background: #F3F2FA; overflow: hidden; }
+.main .fc-fbar i { border-radius: 999px; }
+.main .fc-fname { font-weight: 500; color: var(--navy); }
+.main .fc-fname .small { margin-top: 2px; font-weight: 400; }
+@media (max-width: 520px) {
+  .main .fc-funnel { padding: 4px 14px; }
+  .main .fc-frow { gap: 6px 10px; }
+}
+
+/* bars in the source and check lists: rounded like the rest */
+.main .fc-sb .tr, .main .fc-sb .tr i, .main .fc-view .fc-src-bar, .main .fc-view .fc-src-bar i { border-radius: 999px; }
+.main .fc-sb .tr { overflow: hidden; }
+
+/* lists of deals under the tables: a little more air between rows */
+.main .fc-view .fc-aging li { padding: 10px 0; }
