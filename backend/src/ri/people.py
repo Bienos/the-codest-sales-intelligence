@@ -21,6 +21,22 @@ FREE_MAIL = {"gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.
              "gmx.de", "gmx.net", "web.de", "wp.pl", "onet.pl", "o2.pl", "interia.pl"}
 
 
+def current_person_sql(alias: str = "pe") -> str:
+    """WHERE fragment that leaves out contacts only the retired spreadsheet tabs still knew about. When the lead workbook moved to one
+    MASTER CONTACTS tab, the old tabs (BUYER CONTACTS, Contacts, research queues) went to ARCHIVE, but the people read from them stayed:
+    about a thousand names with no email, in no current list, Pipedrive, Lemlist or Exa result, and never contacted. They are kept in the
+    database (nothing is deleted) and come back the moment any current source or any outreach mentions them again."""
+    a = alias
+    return (f"(NOT EXISTS (SELECT 1 FROM person_sources ps WHERE ps.person_id={a}.id) "
+            f"OR EXISTS (SELECT 1 FROM person_sources ps WHERE ps.person_id={a}.id AND (ps.system<>'sheets' OR ps.detail<>'{{}}'::jsonb)) "
+            f"OR EXISTS (SELECT 1 FROM contact_candidates cc WHERE cc.person_id={a}.id) "
+            f"OR EXISTS (SELECT 1 FROM crm_persons cp WHERE cp.person_id={a}.id) "
+            f"OR EXISTS (SELECT 1 FROM outbound_enrolments oe WHERE oe.person_id={a}.id) "
+            f"OR EXISTS (SELECT 1 FROM lemlist_activities la WHERE la.person_id={a}.id) "
+            f"OR EXISTS (SELECT 1 FROM signal_campaign_members m WHERE m.person_id={a}.id) "
+            f"OR {a}.email_consent_at IS NOT NULL)")
+
+
 def record_source(conn: Conn, person_id: str, system: str, external_id: str = "", detail: dict[str, Any] | None = None) -> None:
     conn.execute("INSERT INTO person_sources(person_id, system, external_id, detail) VALUES (%s,%s,%s,%s) "
                  "ON CONFLICT (person_id, system, external_id) DO UPDATE SET last_seen_at=now(), detail=person_sources.detail || EXCLUDED.detail",
