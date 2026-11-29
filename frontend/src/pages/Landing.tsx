@@ -1,315 +1,179 @@
 import { useEffect, useRef, useState } from "react";
 import { setToken, startSession } from "../api";
 import { LanguageSwitcher, tr, useLanguage } from "../locale";
-import { Brand } from "../components/ui";
-import { Features, HeroScene, Showcase } from "./LandingParts";
+import { startMark, startScene } from "./landingScene";
 
 export type Notice = { kind: "denied" | "expired"; email?: string } | null;
 declare global { interface Window { google?: any } }
 
 type Cfg = { google_client_id?: string | null; env?: string; allowed_domain?: string | null } | null;
 
-function AuthCard({ onDone, notice, cfg, cfgErr }: { onDone: () => void; notice: Notice; cfg: Cfg; cfgErr: string }) {
+/* Sign-in: Google renders its own button into every `.g-slot` on the page (hero and closing band).
+   In development, without a Google client id, a signed development token can be pasted instead. */
+function useGoogleButtons(cfg: Cfg, onDone: () => void, setErr: (e: string) => void, setSigning: (b: boolean) => void) {
   const locale = useLanguage();
-  const initializedClient = useRef<string>();
-  const [t, setT] = useState("");
-  const [err, setErr] = useState(cfgErr);
-  useEffect(() => setErr(cfgErr), [cfgErr]);
+  const initialized = useRef<string>();
   const [ready, setReady] = useState(false);
-  const [signing, setSigning] = useState(false);
-  const [slow, setSlow] = useState(false);
-  useEffect(() => { const timer = setTimeout(() => setSlow(true), 6000); return () => clearTimeout(timer); }, []);
   useEffect(() => {
     if (!cfg?.google_client_id) return;
     let active = true;
-    const googleButton = document.getElementById("g-btn");
-    const renderButton = () => {
-      if (!active || !googleButton) return;
-      if (initializedClient.current !== cfg.google_client_id) {
+    const render = () => {
+      if (!active) return;
+      if (initialized.current !== cfg.google_client_id) {
         window.google.accounts.id.initialize({ client_id: cfg.google_client_id, ...(cfg.allowed_domain ? { hd: cfg.allowed_domain } : {}), ux_mode: "popup", itp_support: true,
           callback: async (r: any) => { setSigning(true); setToken(r.credential); await startSession(); onDone(); } });
-        initializedClient.current = cfg.google_client_id ?? undefined;
+        initialized.current = cfg.google_client_id ?? undefined;
       }
-      googleButton.replaceChildren();
-      const width = Math.max(200, Math.min(380, Math.floor(googleButton.getBoundingClientRect().width || 300)));      // fill the card, within Google's limits
-      window.google.accounts.id.renderButton(googleButton, { theme: "filled_blue", size: "large", text: "continue_with", shape: "rectangular", logo_alignment: "left", width, locale });
-      const top = document.getElementById("g-btn-top");             // the same sign-in at the top of the page: one click, no scrolling
-      if (top) {
-        top.replaceChildren();
-        window.google.accounts.id.renderButton(top, { theme: "outline", size: "large", text: "signin", shape: "rectangular", logo_alignment: "left", locale });
-      }
+      document.querySelectorAll<HTMLElement>(".lp .lp-g-slot").forEach((slot) => {
+        slot.replaceChildren();
+        const width = Math.max(220, Math.min(320, Math.floor(slot.getBoundingClientRect().width || 300)));
+        window.google.accounts.id.renderButton(slot, { theme: slot.dataset.theme || "filled_black", size: "large", text: "continue_with", shape: "pill", logo_alignment: "left", width, locale });
+      });
       setReady(true);
     };
-    if (window.google?.accounts?.id) {
-      renderButton();
-      return () => { active = false; };
-    }
+    if (window.google?.accounts?.id) { render(); return () => { active = false; }; }
     const script = document.createElement("script");
     script.src = "https://accounts.google.com/gsi/client";
     script.async = true;
-    script.onload = renderButton;
+    script.onload = render;
     script.onerror = () => { if (active) setErr(tr("Google Sign-In could not be loaded.")); };
     document.head.appendChild(script);
     return () => { active = false; script.remove(); };
   }, [cfg, locale]);
+  return ready;
+}
+
+function SignIn({ cfg, ready, err, signing, notice, onDone, theme }: {
+  cfg: Cfg; ready: boolean; err: string; signing: boolean; notice?: Notice; onDone: () => void; theme: "filled_black" | "outline";
+}) {
+  const [t, setT] = useState("");
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { const timer = setTimeout(() => setSlow(true), 6000); return () => clearTimeout(timer); }, []);
   return (
-    <div className="auth-card" id="signin">
-      <div className="eyebrow">{tr("Sign in")}</div>
-      <h2>{tr("Sign in to your workspace")}</h2>
-      <p className="sub mt-0 mb-3">{cfg?.allowed_domain ? tr("Use your {} Google account.", "@" + cfg.allowed_domain) : tr("Use your work Google account.")}</p>
-      {notice?.kind === "denied" && <div className="err" role="alert"><b>{notice.email ?? tr("This Google account")}{" " + tr("has not been given access.")}</b><br />{tr("Ask an administrator to add you, then sign in again. If you have more than one Google account, choose your work account.")}</div>}
-      {notice?.kind === "expired" && <div className="okmsg" role="status">{tr("Your session ended. Sign in again to continue.")}</div>}
+    <div className="lp-si">
+      {notice?.kind === "denied" && <div className="lp-si-msg lp-err" role="alert"><b>{notice.email ?? tr("This Google account")}{" " + tr("has not been given access.")}</b><br />{tr("Ask an administrator to add you, then sign in again. If you have more than one Google account, choose your work account.")}</div>}
+      {notice?.kind === "expired" && <div className="lp-si-msg lp-ok" role="status">{tr("Your session ended. Sign in again to continue.")}</div>}
       {cfg?.google_client_id ? <>
-          <div id="g-btn" className={`g-btn${ready ? " ready" : ""}`} aria-busy={!ready} />
-          {!ready && !err && <div className="g-btn-wait small muted" role="status">{tr("Loading Google sign-in")}</div>}
-          {signing && <div className="okmsg" role="status">{tr("Signing you in")}</div>}
-          {!ready && slow && !err && <p className="small muted mt-2 mb-0">{tr("If the Google button does not appear, allow pop-ups and third-party sign-in for this site, or try another browser.")}</p>}
+          <div className="lp-g-slot" data-theme={theme} aria-busy={!ready} />
+          {!ready && !err && <div className="lp-si-wait" role="status">{tr("Loading Google sign-in")}</div>}
+          {signing && <div className="lp-si-msg lp-ok" role="status">{tr("Signing you in")}</div>}
+          {!ready && slow && !err && <p className="lp-si-wait">{tr("If the Google button does not appear, allow pop-ups and third-party sign-in for this site, or try another browser.")}</p>}
         </> :
-        cfg && cfg.env !== "production" ? <><p className="sub mt-0 mb-3">{tr("Development environment. Paste a signed development token.")}</p>
-          <input aria-label={tr("Development token")} type="password" value={t} onChange={(e) => setT(e.target.value)} placeholder={tr("Development token")} style={{ width: "100%", marginBottom: 14 }} />
-          <button className="primary" onClick={() => { setToken(t); onDone(); }}>{tr("Continue")}</button></> :
-        cfg ? <div className="err">{tr("Sign-in is not configured. An administrator must set RI_GOOGLE_CLIENT_ID.")}</div> : <span className="muted">{tr("Loading")}</span>}
-      {err && <div className="err" role="alert">{tr(err)}</div>}
-      <p className="small muted mt-4 mb-0">{tr("Access is limited to people an administrator has added.")}</p>
+        cfg && cfg.env !== "production" ? <form className="lp-si-dev" onSubmit={(e) => { e.preventDefault(); setToken(t); onDone(); }}>
+            <input aria-label={tr("Development token")} type="password" value={t} onChange={(e) => setT(e.target.value)} placeholder={tr("Development token")} />
+            <button type="submit">{tr("Continue")}</button>
+          </form> :
+        cfg ? <div className="lp-si-msg lp-err">{tr("Sign-in is not configured. An administrator must set RI_GOOGLE_CLIENT_ID.")}</div> : <span className="lp-si-wait">{tr("Loading")}</span>}
+      {err && <div className="lp-si-msg lp-err" role="alert">{tr(err)}</div>}
     </div>
   );
 }
 
-const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-/* ---------- closing map: example signals light up the markets we sell into, and one becomes the next step ---------- */
-/* Square-dot Europe, one dot per cell, from Natural Earth (public domain), run-length encoded row by row.
-   _ sea, o other land, u UK, d DACH, n Nordics, p Poland. */
-const MAP_COLS = 64, MAP_ROWS = 66;
-const MAP_RLE = "39_11n14o/40_12n12o/38_14n11o/36_n_14n4o/38_14n6o/37_16n6o/37_17n5o3_2o/36_18n6o2_2o/36_11n_6n6o/36_10n3_6n9o/35_10n5_5n9o/36_9n4_7n8o/34_12n2_8n8o/33_12n3_10n6o/33_12n2_11n6o/31_n2_9n3_12n6o/31_12n3_11n7o/29_13n4_11n7o/27_15n4_10n8o/27_15n5_9n8o/27_14n6_8n9o/27_15n5_6n6_5o/26_16n6_4n4_8o/26_17n2_o_n8_8o/26_18n7_13o/26_18n6_14o/9_u2_3u11_18n5_o_13o/8_u3_2u13_5n2_8n7_o_13o/8_2u_2u14_4n3_8n10_12o/9_u_5u12_2n4_8n10_12o/10_6u19_7n2_n4_2o_12o/10_5u17_n2_7n2_n3_16o/10_4u16_3n3_6n6_16o/6_o4_4u16_2n3_5n7_16o/5_2o2u2_4u15_4n2_5n8_15o/3_o_4u_5u15_3n2_n_2n10_15o/2_5o2u3_3u15_3n_2n_2n10_15o/2_6o4_4u14_2n_n13_17o/2_6o5_4u14_d2_n8_2p2_6p11o/2_6o4_5u13_3d3_2d3_12p11o/_6o3_7u14_3d_4d15p10o/5o_o3_7u9_o_d_9d15p10o/9_10u6_3o11d14p11o/8_11u5_4o11d15p10o/10_9u4_5o12d14p10o/9_9u5_4o13d14p10o/8_10u4_4o14d15p9o/9_u9_7o14d15p9o/18_8o13d2o14p9o/18_8o11d6o11p10o/12_o3_10o10d11o7p10o/7_o_o2_14o10d11opop3op10o/7_19o11d27o/7_22o9d3od22o/9_19o16d20o/10_18o17d19o/11_17o15d21o/11_16o17d20o/12_14o17d21o/12_13o8d4o4d23o/12_14o5d33o/12_52o/11_25o2_26o/o10_25o3_25o/4o7_25o5_23o/8o2_19o_6o6_22o";
-let mapPaths: Record<string, string> | null = null;
-function mapDots() {
-  if (mapPaths) return mapPaths;
-  const parts: Record<string, string[]> = {};
-  MAP_RLE.split("/").forEach((row, y) => {
-    const re = /(\d*)(\D)/g; let m: RegExpExecArray | null; let x = 0;
-    while ((m = re.exec(row))) {
-      const n = Number(m[1] || 1), k = m[2];
-      if (k !== "_") for (let i = 0; i < n; i++) (parts[k] = parts[k] || []).push(`M${x + i + 0.27} ${y + 0.27}h.46v.46h-.46z`);
-      x += n;
-    }
-  });
-  mapPaths = Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v.join("")]));
-  return mapPaths;
-}
-/** Made-up signals, one per market; positions are map cells, `at` is where the card sits (`sm` on phones). The last one becomes the next step. */
-const PINGS: { m: string; x: number; y: number; at: string; sm?: string; kind: string; who: string }[] = [
-  { m: "u", x: 15.9, y: 45.5, at: "b", kind: "New technology leader", who: "Example Insurance plc, London" },
-  { m: "n", x: 26.6, y: 23.5, at: "l", kind: "Funding round", who: "Example Pay AS, Bergen" },
-  { m: "p", x: 49.8, y: 43.9, at: "r", sm: "t", kind: "Hiring several engineers", who: "Example Fintech S.A., Warsaw" },
-  { m: "d", x: 43.2, y: 55.1, at: "r", sm: "b", kind: "Core banking replacement", who: "Example Bank AG, Vienna" },
+const GATES = [
+  { k: "01 · Proof", s: "quote at the source", h: ["First, ", "proof."], p: "Every signal carries a sentence, word for word, from the source page. Rumours, reprints and guesses drop out before anyone sees them.", n: "1 403", u: ["of 4 812 events", "have a quote"] },
+  { k: "02 · Context", s: "one programme", h: ["One company, ", "one", " story."], p: "A system replacement, hiring and a tender at the same bank are one programme, not three separate alerts.", n: "212", u: ["programmes", "at clients"] },
+  { k: "03 · Selection", s: "seven gates", h: ["Seven questions before anything ", "reaches you."], p: "Is it proven? Are they looking for an outside team? Is it our league? Only what passes them all lands on your list.", n: "64", u: ["passed", "every gate"] },
 ];
-const MAP_DONE = PINGS.length + 1;                          // every signal in, the last one resolved
-const MAP_WAIT = [700, 1200, 1200, 1200, 1500, 6500, 700];  // per step; the last step fades out before the loop restarts
-
-function SignalMap() {
-  const ref = useRef<HTMLDivElement>(null);
-  const still = reducedMotion();
-  const [step, setStep] = useState(still ? MAP_DONE : 0);
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    const el = ref.current; if (!el || !("IntersectionObserver" in window)) { setVisible(true); return; }
-    const io = new IntersectionObserver((es) => setVisible(es[0].isIntersecting), { threshold: 0.3 });
-    io.observe(el); return () => io.disconnect();
-  }, []);
-  useEffect(() => {
-    if (still || !visible) return;
-    const t = setTimeout(() => setStep((s) => (s + 1) % MAP_WAIT.length), MAP_WAIT[step]);
-    return () => clearTimeout(t);
-  }, [step, visible, still]);
-  const dots = mapDots(), out = step > MAP_DONE;
-  return (
-    <div className={`smap${out ? " smap-out" : ""}`} ref={ref} data-live={visible && !still} role="img"
-      aria-label={tr("Map of Europe with example signals in the UK, DACH, the Nordics and Poland. One of them, a core banking replacement, becomes the next step.")}>
-      <svg viewBox={`0 0 ${MAP_COLS} ${MAP_ROWS}`} aria-hidden="true">
-        <path className="smap-land" d={dots.o} />
-        {PINGS.map((p, i) => <path key={p.m} className={`smap-mk${step > i && !out ? " smap-lit" : ""}`} d={dots[p.m]} />)}
-      </svg>
-      <span className="smap-tag" aria-hidden="true">{tr("Example data, not real")}</span>
-      {PINGS.map((p, i) => {
-        const last = i === PINGS.length - 1;
-        return (
-          <div key={p.m} aria-hidden="true" style={{ left: `${(p.x / MAP_COLS) * 100}%`, top: `${(p.y / MAP_ROWS) * 100}%` }}
-            className={`smap-ping smap-${p.at}${p.sm ? ` smap-sm-${p.sm}` : ""}${last ? " smap-last" : ""}${step > i ? " smap-on" : ""}${step >= MAP_DONE ? (last ? " smap-pick" : " smap-dim") : ""}`}>
-            <i className="smap-pm" />
-            <div className="smap-card"><b>{tr(p.kind)}</b><span>{tr(p.who)}</span>
-              {last && <div className="smap-next"><small>{tr("Next step")}</small>{tr("Ask who will staff the migration")}</div>}
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-const WATCHING = ["public tenders", "trade news", "company newsrooms", "job ads", "web search", "vendor news", "regulators", "your account lists"];
-
-/** One word at a time: what the platform is watching. Static when motion is reduced. */
-function Watching() {
-  const [i, setI] = useState(0);
-  useEffect(() => { if (reducedMotion()) return; const t = setInterval(() => setI((x) => (x + 1) % WATCHING.length), 2300); return () => clearInterval(t); }, []);
-  return <div className="watching" aria-label={tr("Watching {}", WATCHING.map((name) => tr(name)).join(", "))}><span className="watching-k">{tr("Watching")}</span><span key={i} className="watching-w" aria-hidden="true">{tr(WATCHING[i])}</span></div>;
-}
-
-const SOURCES = ["Public tenders", "Trade and fintech news", "Company newsrooms", "Job ads", "Web search", "Vendor announcements", "Regulators", "Your account lists"];
-
-function Ticker() {
-  return (
-    <div className="ticker" aria-label={tr("Sources the platform reads")}>
-      <div className="ticker-track" aria-hidden="true">
-        {[0, 1].map((k) => <div className="ticker-set" key={k}>{SOURCES.map((x) => <span key={x + k}>{tr(x)}</span>)}</div>)}
-      </div>
-    </div>
-  );
-}
-
-/* ---------- the live demo: made-up signals get checked, tested and turned into one next step ---------- */
-const PHASES = [
-  { k: "Arrives", d: "Three raw signals land. They are leads, not findings." },
-  { k: "Checked", d: "Each one is read against the original page. The platform looks for a word-for-word quote." },
-  { k: "Verdict", d: "No quote, no signal. The first one drops out. The other two keep their quote as evidence." },
-  { k: "Seven gates", d: "What is proven, what is unknown and what is blocked, one gate at a time." },
-  { k: "One next step", d: "A single action with an owner, a trigger and a stop condition. A second person approves it." },
-];
-const GATES: [string, string][] = [["G1", "pass"], ["G2", "pass"], ["G3", "pass"], ["G4", "unknown"], ["G5", "fail"], ["G6", "unknown"], ["G7", "unknown"]];
-const DURATIONS = [2300, 2400, 2600, 3300, 4600];
-
-function Demo() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [phase, setPhase] = useState(reducedMotion() ? 4 : 0);
-  const [auto, setAuto] = useState(!reducedMotion());
-  const [visible, setVisible] = useState(false);
-  const [gap, setGap] = useState(false);
-  useEffect(() => {
-    const el = ref.current; if (!el || !("IntersectionObserver" in window)) { setVisible(true); return; }
-    const io = new IntersectionObserver((es) => setVisible(es[0].isIntersecting), { threshold: 0.35 });
-    io.observe(el); return () => io.disconnect();
-  }, []);
-  useEffect(() => {
-    if (!auto || !visible) return;
-    const t = setTimeout(() => { if (phase < 4) setPhase(phase + 1); else { setGap(true); setTimeout(() => { setGap(false); setPhase(0); }, 900); } }, DURATIONS[phase]);
-    return () => clearTimeout(t);
-  }, [phase, auto, visible]);
-  useEffect(() => {      // on a phone the steps are a sideways strip: keep the active one in view (without moving the page)
-    const ol = ref.current?.querySelector<HTMLElement>(".demo-steps"); const on = ol?.querySelector<HTMLElement>("button.on")?.parentElement;
-    if (ol && on && ol.scrollWidth > ol.clientWidth) ol.scrollTo({ left: on.offsetLeft - 16, behavior: "smooth" });
-  }, [phase]);
-  const cls = gap ? "ph-gap" : Array.from({ length: phase + 1 }, (_, i) => `ph${i}`).join(" ");
-  const pick = (i: number) => { setAuto(false); setGap(false); setPhase(i); };
-  return (
-    <div className="demo" ref={ref} data-auto={auto && visible}>
-      <ol className="demo-steps" aria-label={tr("Steps")}>
-        {PHASES.map((p, i) => (
-          <li key={p.k}><button className={i === phase && !gap ? "on" : ""} style={{ ["--dur" as any]: `${DURATIONS[i]}ms` }} aria-current={i === phase ? "step" : undefined} onClick={() => pick(i)}>
-            <span className="demo-n">{String(i + 1).padStart(2, "0")}</span><span><b>{tr(p.k)}</b><small>{tr(p.d)}</small></span></button></li>))}
-        <li className="demo-ctl"><button className="ghost" onClick={() => { setAuto(true); setGap(false); setPhase(0); }}>{auto ? tr("Restart") : tr("Play again")}</button></li>
-      </ol>
-      <div className={`stage ${cls}`} role="img" aria-label={tr("Animated example with made-up data: three signals are checked against their original pages, one is dropped for having no quote, the others are tested against seven gates and become one next step.")}>
-        <div className="stage-top"><span className="badge info">{tr("Example data, not real")}</span><span className="stage-phase">{tr(PHASES[gap ? 0 : phase].k)}</span></div>
-        <div className="scan" aria-hidden="true" />
-        <div className="sigs">
-          <div className="sig bad"><div className="sig-t">{tr("Forum post says a bank is “thinking about” a new core")}</div><div className="sig-s">{tr("Forum post, no original page")}</div>
-            <div className="sig-q"><span className="stamp">{tr("No quote, no signal")}</span></div></div>
-          <div className="sig good"><div className="sig-t">{tr("Example Bank AG selects a vendor to replace its core platform")}</div><div className="sig-s">{tr("Press release on the bank's own site")}</div>
-            <div className="sig-q"><mark><span>{tr("“The bank has selected a vendor to replace its core banking platform.”")}</span></mark><span className="tick">{tr("Quote found")}</span></div></div>
-          <div className="sig good second"><div className="sig-t">{tr("Example Fintech Ltd opens 14 payments engineering roles")}</div><div className="sig-s">{tr("Careers page")}</div>
-            <div className="sig-q"><mark><span>{tr("“We are hiring 14 engineers for our payments platform.”")}</span></mark><span className="tick">{tr("Quote found")}</span></div></div>
-        </div>
-        <div className="gates" aria-hidden="true">{GATES.map(([g, st], i) => <span key={g} className={`gt ${st}`} style={{ ["--i" as any]: i }}>{g}</span>)}</div>
-        <div className="next"><span className="k">{tr("Next action")}</span><b>{tr("Qualify external demand")}</b><span className="small">{tr("Ask whether the separable workstream is sourced externally. A buyer conversation, not more web research.")}</span><span className="next-btn">{tr("Needs a second person to approve")}</span></div>
-      </div>
-      <p className="demo-d" aria-live="polite">{tr(PHASES[gap ? 0 : phase].d)}</p>
-    </div>
-  );
-}
 
 export default function Landing({ onDone, notice }: { onDone: () => void; notice: Notice }) {
+  useLanguage();
   const [cfg, setCfg] = useState<Cfg>(null);
-  const [cfgErr, setCfgErr] = useState("");
-  useEffect(() => { fetch("/api/config").then((r) => r.json()).then(setCfg).catch(() => setCfgErr(tr("Cannot reach the server."))); }, []);
-  const hero = useRef<HTMLElement>(null);
-  const onMove = (e: React.PointerEvent) => {
-    const el = hero.current; if (!el || e.pointerType === "touch") return;
-    const r = el.getBoundingClientRect();
-    el.style.setProperty("--mx", `${e.clientX - r.left}px`); el.style.setProperty("--my", `${e.clientY - r.top}px`);
-  };
+  const [err, setErr] = useState("");
+  const [signing, setSigning] = useState(false);
+  useEffect(() => { fetch("/api/config").then((r) => r.json()).then(setCfg).catch(() => setErr(tr("Cannot reach the server."))); }, []);
+  const ready = useGoogleButtons(cfg, onDone, setErr, setSigning);
+  const root = useRef<HTMLDivElement>(null);
+  const mark = useRef<HTMLCanvasElement>(null);
+  useEffect(() => { if (!root.current) return; const a = startScene(root.current), b = startMark(mark.current); return () => { a(); b(); }; }, []);
+  const toTop = (e: React.MouseEvent) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const sign = { cfg, ready, err, signing, onDone };
   return (
-    <div className="land">
-      <div className="land-top"><header className="land-nav"><Brand /><div className="land-nav-actions"><LanguageSwitcher />{cfg?.google_client_id ? <div id="g-btn-top" className="g-btn-top" />
-            : <a className="land-signin" href="#signin" onClick={() => setTimeout(() => (document.querySelector("#signin input, #signin button") as HTMLElement | null)?.focus(), 300)}>{tr("Sign in")}</a>}</div></header>
+    <div className="lp" ref={root}>
+      <div className="lp-sky" aria-hidden="true"><i /><i /><i /></div>
+      <header className="lp-nav lp-gut">
+        <div className="lp-logo"><span className="lp-mark" />The Codest<small>Revenue Intelligence</small></div>
+        <div className="lp-nav-r"><LanguageSwitcher /><a className="lp-pill" href="#signin" onClick={toTop}><span className="lp-dot" />{tr("Sign in")}</a></div>
+      </header>
+      <nav className="lp-prog" id="lp-prog" aria-hidden="true"><i className="lp-on" /><i /><i /><i /><i /></nav>
 
-      <section className="land-hero" ref={hero} onPointerMove={onMove}>
-        <div className="dots" aria-hidden="true" /><div className="dots lit" aria-hidden="true" />
-        <div className="land-hero-in">
-          <div className="land-copy">
-            <div className="eyebrow">{tr("Revenue intelligence")} · The Codest</div>
-            <h1>{tr("Know who to call, why, and what it is worth")}</h1>
-            <p>{tr("Buying signals, tenders, campaigns, the forecast and competitors in one place. Every claim is checked against its original source.")}</p>
-            <AuthCard onDone={onDone} notice={notice} cfg={cfg} cfgErr={cfgErr} />
-            <div className="land-copy-actions"><a href="#features">{tr("What you can do")} ↓</a><Watching /></div>
-          </div>
-          <HeroScene />
+      <div className="lp-scrolly" id="lp-scrolly">
+        <div className="lp-field" aria-hidden="true"><canvas id="lp-cv" /></div>
+        <div className="lp-chapters">
+          <section className="lp-ch lp-hero lp-gut" id="signin">
+            <span className="lp-mono"><span className="lp-dot" />Revenue Intelligence · The Codest</span>
+            <h1 className="lp-serif">{tr("You know more about the client")} <em>{tr("than the competition.")}</em></h1>
+            <p>{tr("Revenue Intelligence watches banks, insurers and fintechs in the UK, DACH, the Nordics and Poland. It picks up buying signals from tenders, newsrooms and hiring, checks each one at the source and suggests the next move in the sale.")}</p>
+            <SignIn {...sign} notice={notice} theme="filled_black" />
+            <div className="lp-note">{tr("Access only for people an administrator has added.")}</div>
+            <div className="lp-feed" aria-label={tr("Example signals")}>
+              <div><i /><span><b>Example Bank AG</b> {tr("selected a core banking vendor")}</span><em>NEWSROOM</em></div>
+              <div><i /><span><b>Example Pay AS</b> {tr("Series B, EUR 40 million")}</span><em>FUNDING</em></div>
+            </div>
+          </section>
+          {GATES.map((g, i) => (
+            <section key={g.k} className={`lp-ch ${i % 2 ? "lp-r" : "lp-l"} lp-gut`}>
+              <div className="lp-card">
+                <div className="lp-mono"><span>{tr(g.k)}</span><span>{tr(g.s)}</span></div>
+                <h2 className="lp-serif">{tr(g.h[0])}<em>{tr(g.h[1])}</em>{g.h[2] ? tr(g.h[2]) : null}</h2>
+                <p>{tr(g.p)}</p>
+                <div className="lp-stat"><b>{g.n}</b><span>{tr(g.u[0])}<br />{tr(g.u[1])}</span></div>
+              </div>
+            </section>
+          ))}
+          <section className="lp-ch lp-r lp-gut">
+            <div className="lp-card">
+              <div className="lp-mono"><span>{tr("04 · Action")}</span><span>{tr("this morning")}</span></div>
+              <h2 className="lp-serif">{tr("One move.")} <em>{tr("One reason.")}</em></h2>
+              <p>{tr("Instead of a hundred-line list: one concrete next step, an email, a meeting or an offer, with a reason and a quote. A second person approves before anything goes out.")}</p>
+              <div className="lp-next"><small>{tr("Next step · example")}</small><b>{tr("Propose a migration team, Example Bank AG")}</b><span>{tr("Reason: the bank selected a new core vendor. Quote from the bank's site, 2 days ago.")}</span></div>
+            </div>
+          </section>
         </div>
-      </section></div>
+      </div>
 
-      <Ticker />
-
-      <section className="land-sec" id="features" aria-labelledby="features-h">
-        <div className="land-wrap">
-          <div className="eyebrow">{tr("What you can do")}</div>
-          <h2 id="features-h">{tr("Six places, one sales day")}</h2>
-          <Features />
+      <section className="lp-bento-sec lp-gut">
+        <div className="lp-sec-h"><span className="lp-mono">{tr("What you can do")}</span><h2 className="lp-serif">{tr("From the first signal")} <em>{tr("to the signature.")}</em></h2><p>{tr("Six places where the sales team spends its day. Each one shows facts, not hunches.")}</p></div>
+        <div className="lp-bento lp-bx2">
+          <article className="lp-b lp-w4 lp-dark"><span className="lp-mono">01 · Today</span>
+            <div className="lp-fv lp-fv-today"><div className="lp-on"><i /><b>Example Bank AG</b><em>{tr("reply")}</em></div><div><i /><b>Example Pay AS</b><em>{tr("tender · Fri")}</em></div><div><i /><b>Example Insurance</b><em>{tr("new CTO")}</em></div></div>
+            <h3 className="lp-serif">{tr("Your day")} <em>{tr("in one list")}</em></h3><p>{tr("In the morning you see what matters most: who replied, which deadline is closing and which new signal is strongest.")}</p></article>
+          <article className="lp-b lp-w2"><span className="lp-mono">{tr("02 · Accounts")}</span>
+            <div className="lp-fv lp-fv-acc"><div><b>Example Bank AG</b><span className="lp-t lp-p">{tr("Tender")}</span></div><div><b>Example Pay AS</b><span className="lp-t lp-f">{tr("Funding")}</span></div><div><b>Example Fintech</b><span className="lp-t lp-r">{tr("Hiring")}</span></div></div>
+            <h3 className="lp-serif">{tr("Who is buying")} <em>{tr("right now")}</em></h3><p>{tr("What changed at each client. Always with a quote from the source.")}</p></article>
+          <article className="lp-b lp-w2"><span className="lp-mono">{tr("03 · Campaigns")}</span>
+            <div className="lp-fv lp-fv-fun">
+              <div style={{ ["--w" as any]: "100%" }}><span>{tr("Sent")}</span><b>120</b></div><div style={{ ["--w" as any]: "62%" }}><span>{tr("Opened")}</span><b>74</b></div>
+              <div style={{ ["--w" as any]: "30%" }}><span>{tr("Replies")}</span><b>18</b></div><div className="lp-pk" style={{ ["--w" as any]: "26%" }}><span>{tr("Meetings")}</span><b>6</b></div></div>
+            <h3 className="lp-serif">{tr("Messages that")} <em>{tr("have a reason")}</em></h3><p>{tr("A signal turns into a campaign. You see opens, replies and meetings.")}</p></article>
+          <article className="lp-b lp-w2"><span className="lp-mono">{tr("04 · Deadlines")}</span>
+            <div className="lp-fv lp-fv-cal">
+              <div className="lp-dn">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => <span key={d}>{tr(d)}</span>)}</div>
+              <div className="lp-dd">{Array.from({ length: 14 }, (_, i) => i + 1).map((d) => <span key={d} className={d === 4 ? "lp-due" : d === 12 ? "lp-soon" : d % 7 === 6 || d % 7 === 0 ? "lp-we" : ""}>{d}</span>)}</div>
+              <small><i className="lp-due" />{tr("tender · Example Agency")} <i className="lp-soon" />{tr("renewal")}</small></div>
+            <h3 className="lp-serif">{tr("No tender")} <em>{tr("slips past")}</em></h3><p>{tr("Tenders and contract renewals in one calendar.")}</p></article>
+          <article className="lp-b lp-w2"><span className="lp-mono">05 · Revenue</span>
+            <div className="lp-fv lp-fv-line"><svg viewBox="0 0 300 110" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="lp-lg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#B87DFF" stopOpacity=".45" /><stop offset="1" stopColor="#B87DFF" stopOpacity="0" /></linearGradient></defs>
+              <path d="M0 92 C40 88 60 74 100 76 S160 56 190 50 L190 110 L0 110Z" fill="url(#lp-lg)" />
+              <path d="M0 92 C40 88 60 74 100 76 S160 56 190 50" fill="none" stroke="#0D124C" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+              <path d="M190 50 C230 40 260 30 300 22" fill="none" stroke="#F2096E" strokeWidth="2.5" strokeDasharray="6 6" vectorEffect="non-scaling-stroke" />
+              <line x1="190" x2="190" y1="10" y2="110" stroke="#0D124C" strokeOpacity=".2" vectorEffect="non-scaling-stroke" /></svg>
+              <span className="lp-lb lp-l1">{tr("facts")}</span><span className="lp-lb lp-l2">{tr("today")}</span><span className="lp-lb lp-l3">{tr("forecast")}</span></div>
+            <h3 className="lp-serif">{tr("Facts from the funnel,")} <em>{tr("forecast apart")}</em></h3><p>{tr("Open deals, wins and losses from Pipedrive, plus the client book.")}</p></article>
+          <article className="lp-b lp-w6"><span className="lp-mono">{tr("06 · Market")}</span>
+            <div className="lp-fv lp-fv-comp">
+              <div style={{ ["--w" as any]: "86%" }}><span>Example Rival A</span><i /><b>86</b></div>
+              <div className="lp-us" style={{ ["--w" as any]: "64%" }}><span>The Codest</span><i /><b>64</b></div>
+              <div style={{ ["--w" as any]: "41%" }}><span>Example Rival B</span><i /><b>41</b></div></div>
+            <h3 className="lp-serif">{tr("Where we")} <em>{tr("win")}</em>{tr(", and where we don't")}</h3><p>{tr("Who else shows up at our clients, how often, and where we are ahead.")}</p></article>
         </div>
       </section>
 
-      <section className="land-sec land-show" aria-labelledby="show-h">
-        <div className="land-wrap">
-          <div className="eyebrow">{tr("Inside the product")}</div>
-          <h2 id="show-h">{tr("What it looks like when you sign in")}</h2>
-          <Showcase />
-        </div>
-      </section>
-
-      <section className="land-sec land-tint" id="demo" aria-labelledby="demo-h">
-        <div className="land-wrap">
-          <div className="eyebrow">{tr("Watch it work")}</div>
-          <h2 id="demo-h">{tr("A signal gets checked, tested and turned into one next step")}</h2>
-          <Demo />
-        </div>
-      </section>
-
-      <section className="land-sec" aria-labelledby="honest">
-        <div className="land-wrap">
-          <div className="eyebrow">{tr("How it stays honest")}</div>
-          <h2 id="honest">{tr("What it will not do")}</h2>
-          <div className="land-cols">
-            {[[tr("It will not guess"), tr("A source that fails to load shows as degraded coverage. A quiet screen does not mean nothing happened.")],
-              [tr("It will not send"), tr("Drafts only. A second person approves any CRM change, and the exact change is shown first.")],
-              [tr("It will not hide the limits"), tr("Scores are provisional weights, not win probabilities. Missing facts are listed, not filled in.")]].map(([t, d], i) => (
-              <div key={t} className="land-col"><span className="no" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span><h3>{t}</h3><p>{d}</p></div>))}
-          </div>
-        </div>
-      </section>
-
-      <section className="land-cta" aria-labelledby="cta">
-        <div className="land-wrap land-cta-in">
-          <div className="land-cta-copy">
-            <h2 id="cta">{tr("Ready for your next step?")}</h2>
-            <p>{tr("Buying signals from banks, insurers and payment companies in the UK, DACH, the Nordics and Poland. Each one is checked against its original page.")}</p>
-            <a className="btn-pink" href="#signin">{tr("Sign in")}</a>
-          </div>
-          <SignalMap />
-        </div>
-      </section>
-
-      <footer className="land-foot">
-        <div className="land-wrap land-foot-in"><Brand sub={false} /><span className="small">{tr("Internal tool of The Codest. Access is limited to people an administrator has added.")}</span></div>
-      </footer>
+      <section className="lp-end lp-gut"><div className="lp-end-in"><div className="lp-end-copy">
+        <h2 className="lp-serif">{tr("Your next move")} <em>{tr("is already waiting.")}</em></h2>
+        <SignIn {...sign} theme="outline" />
+        <div className="lp-note">{tr("Internal tool of The Codest. Access is granted by an administrator.")}</div>
+      </div><div className="lp-mk"><canvas ref={mark} aria-hidden="true" /><span className="lp-mono lp-mk-c">{tr("4 812 signals → 1 move")}</span></div></div></section>
+      <footer className="lp-gut"><span>© The Codest · Revenue Intelligence</span><span>{tr("Numbers and companies shown are examples")}</span></footer>
     </div>
   );
 }
