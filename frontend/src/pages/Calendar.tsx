@@ -321,7 +321,7 @@ type Events = { from: string; to: string; today: string; layers: Layer[]; unavai
   months: Record<string, Counts>; totals: Counts; undated: RegItem[]; pipedrive_url?: string | null };
 
 const LAYERS_KEY = "ri_calendar_layers";
-const PER_DAY = 4;               // items per day the month asks for (the rest are counted)
+const PER_DAY = 6;               // items per day the month asks for (the rest are counted): a wide day shows up to five
 const ALL_OF_A_DAY = 50;         // one day opened in full
 const readLayers = (): Record<Layer, boolean> => {
   try {
@@ -422,6 +422,19 @@ const ownLine = (i: OwnItem) => [i.layer === "contracts" ? null : i.title, i.det
 const hollowOf = (i: DayItem) => i.layer === "regulatory" && !i.past && i.certainty !== "adopted";
 const pillText = (i: DayItem) => (i.layer === "regulatory" ? shortOf(i) : i.layer === "tenders" ? buyerShort(i.buyer) : buyerShort(i.who ?? i.title));
 const itemKey = (i: DayItem) => `${i.layer}-${i.id}`;
+/** A meeting's start time ("09:30"), for its chip in the grid and its line in the agenda. */
+const timeOf = (i: DayItem) => (i.layer === "meetings" && i.at ? new Intl.DateTimeFormat(loc(), { hour: "2-digit", minute: "2-digit" }).format(new Date(i.at)) : null);
+/** Chips a day shows on a wide screen: all of them up to five, otherwise four and "+N more" in the fifth place. */
+const chipsFor = (total: number) => (total > 5 ? 4 : 5);
+const NARROW = 4;                // markers a day shows on a phone before "+N"
+/** An item as one line of the month's agenda: who or what in bold, then what kind of date it is. */
+const lineTitle = (i: DayItem) => (i.layer === "regulatory" ? shortOf(i) : i.layer === "tenders" ? buyerShort(i.buyer) : buyerShort(i.who ?? i.title));
+function lineSub(i: DayItem): string {
+  if (i.layer === "regulatory") return pick(i.title, i.title_pl);
+  if (i.layer === "tenders") return `${tr("Tender closes")} · ${pick(i.title, i.title_pl)}`;
+  if (i.layer === "contracts") return tr("Contract ends: renew or extend");
+  return [i.layer === "closes" ? tr("Deal closes") : i.title, ownMoney(i.value, i.currency)].filter(Boolean).join(" · ");
+}
 
 function MonthView({ cal, toggle }: { cal: Cal; toggle: ReactNode }) {
   useLanguage();
@@ -677,14 +690,16 @@ function MonthView({ cal, toggle }: { cal: Cal; toggle: ReactNode }) {
                       onClick={(e) => choose(s, e)}>
                       <span className="cm-num" aria-hidden="true">{Number(s.slice(8))}</span>
                       {v.total > 0 && <span className="cm-pills" aria-hidden="true">
-                        {v.items.slice(0, 3).map((i, n) => (
-                          <span key={itemKey(i)} className={`cm-pill cm-pill-${i.layer}${hollowOf(i) ? " is-hollow" : ""}${n === 2 ? " is-3rd" : ""}`}>
-                            <Mark layer={i.layer} hollow={hollowOf(i)} /><span className="cm-t">{pillText(i)}</span></span>
-                        ))}
-                        {v.total > 2 && <span className="cm-rest cm-rest-wide">+{v.total - 2}<span className="cm-t"> {tr("more")}</span></span>}
-                        {v.total > 3 && <span className="cm-rest cm-rest-narrow">+{v.total - 3}</span>}
+                        {v.items.slice(0, chipsFor(v.total)).map((i, n) => {
+                          const t = timeOf(i);
+                          return <span key={itemKey(i)} className={`cm-pill cm-pill-${i.layer}${hollowOf(i) ? " is-hollow" : ""}${n >= NARROW ? " is-wide-only" : ""}`}>
+                            <Mark layer={i.layer} hollow={hollowOf(i)} /><span className="cm-t">{t && <span className="cm-tm">{t}</span>}{pillText(i)}</span></span>;
+                        })}
+                        {v.total > chipsFor(v.total) && <span className="cm-rest cm-rest-wide">{tr("+{} more", v.total - chipsFor(v.total))}</span>}
+                        {v.total > NARROW && <span className="cm-rest cm-rest-narrow">+{v.total - NARROW}</span>}
                       </span>}
-                      {v.total > 0 && <span className="cm-tip" aria-hidden="true">
+                    </button>
+                    {v.total > 0 && <span className="cm-tip" aria-hidden="true">
                         <span className="cm-tip-h">{cap(dayFmt(s, { weekday: "long", day: "numeric", month: "long" }))}<span>{cap(what)}</span></span>
                         {v.items.map((i) => (
                           <span key={itemKey(i)} className="cm-tip-i">
@@ -695,7 +710,6 @@ function MonthView({ cal, toggle }: { cal: Cal; toggle: ReactNode }) {
                         ))}
                         {v.more > 0 && <span className="cm-tip-more">{tr("and {} more", v.more)}</span>}
                       </span>}
-                    </button>
                   </div>
                 );
               })}
@@ -729,14 +743,21 @@ function MonthView({ cal, toggle }: { cal: Cal; toggle: ReactNode }) {
                 {restDays.map((s) => {
                   const v = visible(s);
                   return (
-                    <li key={s} className={`ag-day${s < today ? " is-past" : ""}`}>
+                    <li key={s} className={`ag-day ag-day-c${s < today ? " is-past" : ""}`}>
                       <button type="button" className="ag-date" onClick={(e) => choose(s, e)}
                         aria-label={`${cap(dayFmt(s, { weekday: "long", day: "numeric", month: "long" }))}: ${tr("show this day")}`}>
                         <DateBlock top={Number(s.slice(8))} bottom={shortWd(s)} today={s === today} /></button>
-                      <div className="ag-day-body">
-                        <ul className="ag-cards">{cardsOf(s, v.items)}</ul>
-                        {v.more > 0 && <p className="cm-more"><button type="button" className="linkish" onClick={() => { choose(s); loadAll(s); }}>{tr("{} more on this day", v.more)}</button></p>}
-                      </div>
+                      <ul className="ag-lines">
+                        {v.items.map((i) => {
+                          const t = timeOf(i);
+                          return <li key={itemKey(i)}><button type="button" className={`ag-line ag-line-${i.layer}`} onClick={(e) => choose(s, e)}>
+                            <Mark layer={i.layer} hollow={hollowOf(i)} />
+                            <span className="ag-line-t">{t && <span className="ag-line-tm">{t}</span>}{lineTitle(i)}</span>
+                            <span className="ag-line-s">{lineSub(i)}</span>
+                          </button></li>;
+                        })}
+                        {v.more > 0 && <li><button type="button" className="linkish ag-line-more" onClick={() => { choose(s); loadAll(s); }}>{tr("{} more on this day", v.more)}</button></li>}
+                      </ul>
                     </li>
                   );
                 })}
