@@ -345,6 +345,14 @@ function BySource({ d }: { d: any }) {
   );
 }
 
+/** Gradients the detail charts paint with (fill: url(#fcg…) in forecast.css), defined once for the page. */
+const ChartPaints = () => <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true" focusable="false"><defs>
+  <linearGradient id="fcgNavy" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#3B4190" /><stop offset="1" stopColor="#0D124C" /></linearGradient>
+  <linearGradient id="fcgPurple" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#E4D3FF" /><stop offset="1" stopColor="#B87DFF" /></linearGradient>
+  <linearGradient id="fcgCoral" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#FF8A80" /><stop offset="1" stopColor="#FF584D" /></linearGradient>
+  <linearGradient id="fcgPink" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#FF8DBA" /><stop offset="1" stopColor="#F2096E" /></linearGradient>
+</defs></svg>;
+
 export default function Forecast({ canManage }: { canManage: boolean }) {
   const [d, setD] = useState<any>(null); const [err, setErr] = useState<unknown>(null); const [retry, setRetry] = useState(0);
   const [tab, setTab] = useState("revenue"); const [busy, setBusy] = useState(""); const [note, setNote] = useState("");
@@ -416,6 +424,7 @@ export default function Forecast({ canManage }: { canManage: boolean }) {
 
       {d.outlook && !d.outlook.error && <PipelineSection o={d.outlook} />}
 
+      <ChartPaints />
       <section className="card fc-tabs" aria-label={tr("Forecast details")}>
         <Views value={tab} onChange={setTab} />
         <div className="fc-view">
