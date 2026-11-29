@@ -131,17 +131,19 @@ export default function People() {
   const c = data?.counts;
   const pages = data ? Math.max(1, Math.ceil(data.total / data.size)) : 1;
   const active = ACTIVE.filter((k) => params.get(k)).length;
-  const stat = (label: string, value: React.ReactNode, k: string, v: string, on: boolean) => <a href={`?${k}=${v}`} aria-current={on ? "true" : undefined}
-    onClick={(e) => { e.preventDefault(); set(k, on ? "" : v); }}><span>{label}</span><b>{value}</b></a>;
+  // each number has a bar for its share of everyone, so the four read as one picture
+  const share = (n?: number | null) => (c?.total ? <span className="plc-share" aria-hidden="true"><i style={{ width: `${Math.min(100, ((n ?? 0) / c.total) * 100)}%` }} /></span> : null);
+  const stat = (label: string, value: React.ReactNode, k: string, v: string, on: boolean, n?: number | null) => <a href={`?${k}=${v}`} aria-current={on ? "true" : undefined}
+    onClick={(e) => { e.preventDefault(); set(k, on ? "" : v); }}><span>{label}</span><b>{value}</b>{share(n)}</a>;
   return <>
     <PageHeader eyebrow="Contacts" title="People" sub="Everyone you can reach, with the buying signal at their company. Email addresses stay hidden and are only used in approved campaigns."
       right={<Link className="btn primary plc-new" to="/campaigns/new">{tr("New signal campaign")}</Link>} />
     <SyncBar />
     {c && <div className="plc-stats" aria-label={tr("Overview")}>
-      {stat(tr("At a company with a live signal"), <>{number(c.with_signal)} <small>/ {number(c.total)}</small></>, "signal", "yes", params.get("signal") === "yes")}
-      {stat(tr("With email"), number(c.with_email ?? c.verified_email), "email", "any", emailParam === "any")}
-      {stat(tr("Replied or interested"), number(c.engaged), "engagement", "replied", params.get("engagement") === "replied")}
-      {stat(tr("Opted out or bounced"), number(c.suppressed), "suppressed", "true", params.get("suppressed") === "true")}
+      {stat(tr("At a company with a live signal"), <>{number(c.with_signal)} <small>/ {number(c.total)}</small></>, "signal", "yes", params.get("signal") === "yes", c.with_signal)}
+      {stat(tr("With email"), number(c.with_email ?? c.verified_email), "email", "any", emailParam === "any", c.with_email ?? c.verified_email)}
+      {stat(tr("Replied or interested"), number(c.engaged), "engagement", "replied", params.get("engagement") === "replied", c.engaged)}
+      {stat(tr("Opted out or bounced"), number(c.suppressed), "suppressed", "true", params.get("suppressed") === "true", c.suppressed)}
     </div>}
     <form className="plc-bar" role="search" onSubmit={(e) => { e.preventDefault(); set("q", search.trim()); }}>
       <div className="plc-q">

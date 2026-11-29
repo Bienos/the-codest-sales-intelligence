@@ -1,0 +1,58 @@
+/* v2 look for every page inside the app (the same language as the Competitors briefing and the Forecast headline): headings in sentence
+   case, quiet tabs with a pink underline, plain-text buttons, big Iosevka numbers, lighter tables. :where() keeps these at the lowest
+   specificity, so any page's own rule still wins. The landing page and sign-in are outside .main and keep their look. */
+
+:where(.main) .page-head { margin-bottom: 22px; }
+:where(.main) .page-head .eyebrow { font: 800 var(--fs-xs)/1.2 var(--font-head); letter-spacing: .14em; color: var(--muted); }
+:where(.main) .page-head h1 { font-size: clamp(30px, 3vw, 38px); line-height: 1.05; }
+:where(.main) .page-head .sub { font-size: var(--fs-base); line-height: 1.55; max-width: 72ch; }
+
+/* headings below the page title read as sentences */
+:where(.main) h2, :where(.main) h3, :where(.main) h4 { text-transform: none; letter-spacing: 0; }
+:where(.main) .section-title { font: 900 var(--fs-xl)/1.2 var(--font-head); letter-spacing: 0; text-transform: none; margin: 32px 0 14px; }
+:where(.main) .card > h2:first-child, :where(.main) .card > h3:first-child { font: 900 var(--fs-xl)/1.2 var(--font-head); }
+:where(.main) details > summary { font: 600 var(--fs-md)/1.3 var(--font-body); letter-spacing: 0; text-transform: none; }
+
+/* tabs */
+:where(.main) .tabs, :where(.main) .ct-tabs { gap: 2px; border-bottom: 1px solid var(--line); }
+:where(.main) .tabs button, :where(.main) .tabs a, :where(.main) .ct-tabs a { font: 500 var(--fs-md)/1 var(--font-body); letter-spacing: 0; text-transform: none; color: var(--body);
+  padding: 13px 14px 12px; border-bottom-width: 3px; }
+:where(.main) .tabs button[aria-selected="true"], :where(.main) .tabs a.active, :where(.main) .ct-tabs a.active { font-weight: 600; color: var(--navy); }
+
+/* buttons: plain text, one pink primary per screen */
+:where(.main) button, :where(.main) .btn { font: 600 var(--fs-md)/1.1 var(--font-body); letter-spacing: 0; text-transform: none; border-width: 1px; padding: 11px 16px; }
+:where(.main) button.primary::after { display: none; }
+:where(.main) button.primary, :where(.main) a.btn.primary { margin: 0; }
+
+/* cards */
+:where(.main) .card { border: 1px solid var(--line); padding: 20px 22px; }
+
+/* numbers: big, in the heading face; the most important one on a page sits on navy */
+.main .fc-tile { padding: 16px 18px; display: grid; align-content: start; gap: 6px; }
+.main .fc-tile .fc-label { font-size: var(--fs-sm); color: var(--muted); }
+.main .fc-tile .fc-val { font: 900 34px/1 var(--font-head); margin: 0; }
+.main .fc-tile .fc-val small { font: 600 var(--fs-md) var(--font-body); color: var(--muted); }
+.main .fc-tile .fc-note { font-size: var(--fs-xs); color: var(--body); }
+.main .cl-tiles > .fc-tile:nth-child(2), .main .cr-tiles > .fc-tile:nth-child(2) { background: var(--navy); border-color: var(--navy); box-shadow: 4px 4px 0 0 var(--pink); }
+.main .cl-tiles > .fc-tile:nth-child(2) .fc-label, .main .cr-tiles > .fc-tile:nth-child(2) .fc-label { color: var(--on-navy-muted); }
+.main .cl-tiles > .fc-tile:nth-child(2) .fc-val, .main .cr-tiles > .fc-tile:nth-child(2) .fc-val { color: var(--white); }
+.main .cl-tiles > .fc-tile:nth-child(2) .fc-val small, .main .cl-tiles > .fc-tile:nth-child(2) .fc-note,
+.main .cr-tiles > .fc-tile:nth-child(2) .fc-note { color: var(--on-navy); }
+:where(.main) .stat .n { font-size: 34px; }
+
+/* tables: quiet headers, a line between rows */
+:where(.main) th { font: 600 var(--fs-xs)/1.3 var(--font-body); letter-spacing: 0; text-transform: none; color: var(--muted); background: transparent; border-bottom: 1px solid var(--line); }
+:where(.main) td { border-bottom: 1px solid var(--line); }
+:where(.main) tbody tr:hover > td { background: var(--tint-1); }
+
+/* empty states: a softer box, the title as a sentence */
+:where(.main) .empty { border: 1px dashed #B9BCE3; background: var(--white); padding: 36px 20px; }
+:where(.main) .empty b { font: 900 var(--fs-lg)/1.3 var(--font-head); text-transform: none; letter-spacing: 0; }
+
+/* People: each number with a bar showing its share of everyone */
+.plc-stats a { position: relative; }
+.plc-share { display: block; height: 6px; margin-top: 8px; background: var(--tint-1); }
+.plc-share i { display: block; height: 100%; background: var(--navy); }
+.plc-stats a:nth-child(1) .plc-share i { background: var(--purple); }
+.plc-stats a:nth-child(3) .plc-share i { background: var(--pink); }
+.plc-stats a:nth-child(4) .plc-share i { background: #B9BCE3; }
