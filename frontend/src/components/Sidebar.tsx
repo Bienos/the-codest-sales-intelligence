@@ -31,6 +31,14 @@ const ICON = {
   fold: S("M4 4v16M18 6l-6 6 6 6"),
   unfold: S("M20 4v16M6 6l6 6-6 6"),
   chevron: S("M9 6l6 6-6 6"),
+  alert: S("M12 3 2 20h20zM12 10v4M12 17v.01"),
+  admin: S("M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6zM9 12l2 2 4-4"),
+  plug: S("M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0zM12 17v5"),
+  book: S("M4 4h6a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4zM20 4h-6a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6z"),
+  bulb: S("M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3"),
+  globe: S("M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3"),
+  out: S("M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"),
+  up: S("M6 15l6-6 6 6"),
 };
 
 type Counts = { today: number; signals: number; tenders: number; done?: number; next?: string | null };
@@ -111,7 +119,8 @@ type Feed = { key: string; label: string; state: string; age_s: number | null };
 const ago = (s: number | null) => (s == null ? tr("never") : s < 3600 ? tr("{} min ago", Math.max(1, Math.round(s / 60))) : s < 172800 ? tr("{} h ago", Math.round(s / 3600)) : tr("{} days ago", Math.round(s / 86400)));
 const STATE: Record<string, string> = { ok: "Fresh", late: "Late", failing: "Failing", unknown: "Not set up" };
 
-/** Whether the feeds behind the pages are current (GET /api/data-trust), as one line; opening it lists each feed. */
+/** Whether the feeds behind the pages are current (GET /api/data-trust). Says nothing while they are: one warning line shows only when a
+ *  feed is late or failing, naming it; opening it lists every feed and how old it is. */
 function Feeds({ rail, admin }: { rail: boolean; admin: boolean }) {
   const [items, setItems] = useState<Feed[] | null>(null);
   const [open, setOpen] = useState(false);
@@ -129,17 +138,17 @@ function Feeds({ rail, admin }: { rail: boolean; admin: boolean }) {
     document.addEventListener("mousedown", away); document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
   }, [open]);
-  if (!items) return null;
-  const bad = items.filter((i) => i.state === "late" || i.state === "failing");
-  const state = bad.some((i) => i.state === "failing") ? "failing" : bad.length ? "late" : "ok";
-  const text = bad.length === 1 ? tr("1 feed behind") : bad.length ? tr("{} feeds behind", bad.length) : tr("Data is current");
-  const fresh = items.filter((i) => i.state === "ok").length;
+  const bad = (items ?? []).filter((i) => i.state === "late" || i.state === "failing");
+  if (!items || bad.length === 0) return null;
+  const state = bad.some((i) => i.state === "failing") ? "failing" : "late";
+  const text = bad.length === 1 ? tr("1 feed behind") : tr("{} feeds behind", bad.length);
+  const names = bad.slice(0, 2).map((i) => tr(i.label)).join(", ") + (bad.length > 2 ? ` +${bad.length - 2}` : "");
   return <div className="snav-feeds" ref={box}>
     <button type="button" className={`snav-feeds-btn snav-${state}`} aria-expanded={open} aria-controls="snav-feeds-list" onClick={() => setOpen((v) => !v)}
-      aria-label={`${tr("Data pulse")}: ${text}`} title={rail ? text : undefined}>
-      <span className="snav-pulse-h snav-text"><span className="snav-kicker">{tr("Data pulse")}</span><b>{tr("{} of {} fresh", fresh, items.length)}</b></span>
-      <span className="snav-pulse" aria-hidden="true">{items.map((i) => <i key={i.key} className={`snav-dot-${i.state}`} />)}</span>
-      {bad.length > 0 && <span className="snav-pulse-s snav-text">{bad.slice(0, 2).map((i) => tr(i.label)).join(", ")}{bad.length > 2 ? ` +${bad.length - 2}` : ""}</span>}
+      title={rail ? `${text}: ${names}` : undefined}>
+      <span className="snav-warn" aria-hidden="true"><ICON.alert /></span>
+      <span className="snav-text snav-feeds-t"><b>{text}</b><small>{names}</small></span>
+      <span className="snav-chev snav-text" aria-hidden="true"><ICON.chevron /></span>
     </button>
     {open && <div className="snav-pop" id="snav-feeds-list" role="region" aria-label={tr("How fresh each feed is")}>
       <ul>{items.map((i) => <li key={i.key}><i className={`snav-dot snav-dot-${i.state}`} aria-hidden="true" /><span>{tr(i.label)}</span>
@@ -147,23 +156,6 @@ function Feeds({ rail, admin }: { rail: boolean; admin: boolean }) {
       {admin && <Link to="/admin/data-health" onClick={() => setOpen(false)}>{tr("Open data health")}</Link>}
     </div>}
   </div>;
-}
-
-/** "Your day": how far through today's list you are, as a ring, and who is next. Links to Today. */
-function YourDay({ n, rail }: { n: Counts; rail: boolean }) {
-  const done = n.done ?? 0, total = done + n.today;
-  if (total === 0) return null;
-  const c = 2 * Math.PI * 26, part = (done / total) * c;
-  const label = tr("Your day: {} of {} done", done, total);
-  return <Link to="/today" className="snav-day" aria-label={label} title={rail ? label : undefined}>
-    <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26" className="bg" /><circle cx="32" cy="32" r="26" className="fg" strokeDasharray={`${part} ${c}`} transform="rotate(-90 32 32)" />
-      <text x="32" y="37" textAnchor="middle">{done}/{total}</text></svg>
-    <span className="snav-text snav-day-t">
-      <span className="snav-kicker">{tr("Your day")}</span>
-      <b>{n.today === 0 ? tr("All done") : n.next ? tr("{} left · next: {}", n.today, n.next) : tr("{} left", n.today)}</b>
-      <span className="snav-day-bar" aria-hidden="true">{Array.from({ length: Math.min(total, 10) }, (_, i) => <i key={i} className={i < done ? "on" : ""} />)}</span>
-    </span>
-  </Link>;
 }
 
 export default function Sidebar({ me, can, admin, waiting, onSignOut }: { me: Me; can: (p: string) => boolean; admin: boolean; waiting: number; onSignOut: () => void }) {
@@ -214,7 +206,6 @@ export default function Sidebar({ me, can, admin, waiting, onSignOut }: { me: Me
         </button>
       </div>
       <div className="nav-panel snav-panel" id="nav-panel" onClick={(e) => { if ((e.target as HTMLElement).closest("a")) setMenu(false); }}>
-        {can("today.read") && counts && <YourDay n={counts} rail={rail} />}
         <div className="snav-find">
           <form className="snav-search" role="search" aria-label={tr("Navigation search")}
             onSubmit={(e) => { e.preventDefault(); const v = String(new FormData(e.currentTarget).get("q") || "").trim(); if (v) nav(`/search?q=${encodeURIComponent(v)}`); }}>
@@ -252,14 +243,15 @@ export default function Sidebar({ me, can, admin, waiting, onSignOut }: { me: Me
               <summary aria-label={rail ? `${me.email}, ${lab("role", me.role)}` : undefined}>
                 <span className="snav-avatar" aria-hidden="true">{initials}</span>
                 <span className="snav-me-id snav-text"><b>{me.email}</b><small>{lab("role", me.role)}</small></span>
+                <span className="snav-me-chev snav-text" aria-hidden="true"><ICON.up /></span>
               </summary>
               <div className="snav-menu">
-                {admin && <NavLink to="/admin">{tr("Administration")}</NavLink>}
-                <NavLink to="/connections">{tr("My connections")}</NavLink>
-                <NavLink to="/library">{tr("Library")}</NavLink>
-                <NavLink to="/knowledge">{tr("Knowledge base")}</NavLink>
-                <div className="snav-lang"><span>{tr("Language")}</span><LanguageSwitcher /></div>
-                <button type="button" onClick={() => { clearToken(); onSignOut(); }}>{tr("Sign out")}</button>
+                {admin && <NavLink to="/admin"><ICON.admin />{tr("Administration")}</NavLink>}
+                <NavLink to="/connections"><ICON.plug />{tr("My connections")}</NavLink>
+                <NavLink to="/library"><ICON.book />{tr("Library")}</NavLink>
+                <NavLink to="/knowledge"><ICON.bulb />{tr("Knowledge base")}</NavLink>
+                <div className="snav-lang"><span><ICON.globe />{tr("Language")}</span><LanguageSwitcher /></div>
+                <button type="button" className="snav-out" onClick={() => { clearToken(); onSignOut(); }}><ICON.out />{tr("Sign out")}</button>
               </div>
             </details>
             <NavLink to="/guide" className="snav-help" aria-label={tr("How it works")} title={tr("How it works")}><ICON.help /></NavLink>

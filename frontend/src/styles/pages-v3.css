@@ -375,3 +375,46 @@
 /* form fields and the field names over phone table cards in the app's own faces (they still used the old ones) */
 .main :where(input, select, textarea) { font-family: "Inter Tight", var(--font-body); }
 .main table.cards td[data-label]::before { font: 500 10.5px/1.3 "JetBrains Mono", monospace; letter-spacing: .1em; color: var(--v3-dim); margin-bottom: 4px; }
+
+/* Competitors on a phone: the view tabs one swipeable row (they wrapped into a four-row block), the verdicts as compact cards, the three
+   figures two to a row with the closest rival under them, "who meets us" as rank · name and bar · score and trend, the month axis of
+   "who is moving" labelled every third month (twelve labels ran into each other), and move cards with their side stripe only. */
+.main .ct-mcard, .main .ct-mcard.imp2, .main .ct-mcard.imp3 { border: 1px solid var(--v3-edge); }
+@media (max-width: 700px) {
+  .main .ct-tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; border-radius: 999px;
+    margin-left: calc(-1 * var(--gutter)); margin-right: calc(-1 * var(--gutter)); border-left: 0; border-right: 0; border-radius: 0; padding: 6px var(--gutter); scroll-padding-inline: var(--gutter); }
+  .main .ct-tabs::-webkit-scrollbar { display: none; }
+  .main .ct-tabs a { flex: none; padding: 9px 14px; font-size: 14px; }
+
+  .main .ct-verdict-line { gap: 8px; margin-bottom: 16px; }
+  .main .ct-verdict-line > span, .main .ct-verdict-line .v-behind, .main .ct-verdict-line .v-ahead, .main .ct-verdict-line .v-level { padding: 12px 14px 12px 36px; border-radius: 14px; font-size: 15px; }
+  .main .ct-verdict-line > span::before { left: 14px; top: 17px; width: 10px; height: 10px; border-radius: 3px; }
+
+  .main .ct-kpis2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .main .ct-kpi2 { padding: 14px; gap: 6px; border-radius: 16px; }
+  .main .ct-kpi2 > b { font-size: 36px; }
+  .main .ct-kpi2 .ct-label { font-size: 9.5px; letter-spacing: .08em; }
+  .main .ct-kpi2 .xs { font-size: 12px; line-height: 1.35; }
+  .main .ct-kpi2 .ct-tally2 { font-size: 32px; }
+  .main .ct-kpi2:nth-child(3) { grid-column: 1 / -1; }
+  .main .ct-kpi2.ct-rival { grid-column: 1 / -1; padding: 14px 16px; }
+  .main .ct-kpi2.ct-rival svg { width: 60px; height: 60px; }
+
+  .main .ct-rank li { grid-template-columns: 22px minmax(0, 1fr) auto; grid-template-areas: "rk who sc" ". bar bar" ". tr tr"; gap: 6px 10px; padding: 12px 0; align-items: center; }
+  .main .ct-rank .rk { grid-area: rk; align-self: start; padding-top: 2px; }
+  .main .ct-rank .who { grid-area: who; }
+  .main .ct-rank .sc { grid-area: sc; align-self: start; font-size: 24px; line-height: 1; }
+  .main .ct-rank .ct-olap { grid-area: bar; }
+  .main .ct-rank .ct-trend { grid-area: tr; justify-self: start; padding: 3px 10px; }
+  .main .ct-rank .ct-olap { display: block; width: 100%; }
+  .main .ct-rank .ct-olap .bar { display: flex; width: 100%; height: 10px; }
+  .main .ct-rank .ct-trend { white-space: nowrap; font-size: 12px; }
+
+  .cv-mgrid { grid-template-columns: minmax(104px, 128px) repeat(12, minmax(16px, 1fr)) !important; }
+  .cv-mh { font-size: 9px; letter-spacing: .02em; overflow: visible; }
+  .cv-mh.cv-mh-minor { color: transparent; }
+  .cv-mn { font-size: 13px; }
+
+  .main .ct-mcards { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .main .ct-mcard { padding: 14px 14px 14px 18px; }
+}

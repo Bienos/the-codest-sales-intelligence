@@ -234,7 +234,7 @@ export function Momentum({ d, limit = 12 }: { d: any; limit?: number }) {
         <span><i className="cv-k k-people" />{tr("People and ownership")}</span><span>{tr("Bigger mark: higher impact on us")}</span></div>
       <div className="cv-mgrid" style={{ gridTemplateColumns: `minmax(120px, 180px) repeat(12, minmax(22px, 1fr))` }}>
         <span />
-        {months.map((m) => <span key={m} className="cv-mh">{tr(MON[m % 12])}{m % 12 === 0 ? ` ${Math.floor(m / 12)}` : ""}</span>)}
+        {months.map((m, i) => <span key={m} className={`cv-mh${(11 - i) % 3 ? " cv-mh-minor" : ""}`}>{tr(MON[m % 12])}{m % 12 === 0 ? ` ${Math.floor(m / 12)}` : ""}</span>)}
         {firms.map(({ c, mv }: any) => <Row key={c.key} c={c} mv={mv} months={months} idx={idx} setTip={setTip} />)}
       </div>
       <p className="small cv-mtip" aria-live="polite">{tip || <span className="muted">{tr("Point at a mark to read the move.")}</span>}</p>

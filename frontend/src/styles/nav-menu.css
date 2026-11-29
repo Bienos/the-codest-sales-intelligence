@@ -1,0 +1,75 @@
+/* The sidebar's footer and account menu, and the phone menu's frame. Loaded last, so these win over sidebar.css and v3.css.
+   - The data feeds say nothing while they are current; a late or failing feed shows as one amber/pink warning line.
+   - The account menu opens in the sidebar's own navy, with an icon per row, instead of a white box laid over the links.
+   - On a phone the top bar stays put while the menu is open (body overflow used to unstick it, so the page showed through above). */
+
+/* data feeds: one warning line, only when something is behind */
+.snav .snav-feeds-btn { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 12px; border-radius: 14px;
+  background: rgba(255, 170, 60, .1); border: 1px solid rgba(255, 170, 60, .35); color: var(--white); text-align: left; }
+.snav .snav-feeds-btn.snav-failing { background: rgba(242, 9, 110, .12); border-color: rgba(242, 9, 110, .45); }
+.snav .snav-feeds-btn:hover { background: rgba(255, 170, 60, .18); }
+.snav .snav-feeds-btn.snav-failing:hover { background: rgba(242, 9, 110, .2); }
+.snav-warn { flex: none; display: inline-flex; color: #FFB65C; }
+.snav-failing .snav-warn { color: #FF8DBA; }
+.snav-feeds-t { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.snav-feeds-t b { font-weight: 600; font-size: var(--fs-sm); color: var(--white); }
+.snav-feeds-t small { font-size: var(--fs-xs); color: var(--on-navy); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snav-feeds-btn[aria-expanded="true"] .snav-chev { transform: rotate(-90deg); }
+.snav-pop { border-radius: 14px; border: 1px solid rgba(255, 255, 255, .12); background: #1A1F63; color: var(--white); box-shadow: 0 18px 40px -12px rgba(0, 0, 0, .5); }
+.snav-pop li { color: var(--white); }
+.snav-pop li small { color: var(--on-navy-muted); }
+.snav-pop a { color: #FF8DBA; }
+
+/* the account row */
+.snav-me > summary { border-radius: 14px; padding: 6px 10px 6px 8px; }
+.snav-me[open] > summary { background: rgba(255, 255, 255, .08); }
+.snav-me-id { flex: 1; }
+.snav-me-chev { flex: none; display: inline-flex; color: var(--on-navy-muted); transition: transform .15s; }
+.snav-me-chev svg { width: 16px; height: 16px; }
+.snav-me:not([open]) .snav-me-chev { transform: rotate(180deg); }
+
+/* the account menu: navy, rounded, an icon per row, language as a two-way switch, sign-out set apart */
+.snav-menu { min-width: 240px; gap: 2px; padding: 6px; border-radius: 16px; background: #1A1F63; border: 1px solid rgba(255, 255, 255, .12);
+  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, .55); }
+.snav .snav-menu a, .snav .snav-menu > button { gap: 12px; min-height: 42px; padding: 0 12px; border-radius: 10px; color: var(--white); font: 500 var(--fs-sm)/1.2 "Inter Tight", var(--font-body); }
+.snav .snav-menu svg { flex: none; width: 18px; height: 18px; color: var(--on-navy); }
+.snav .snav-menu a:hover, .snav .snav-menu > button:hover, .snav .snav-menu a.active { background: rgba(255, 255, 255, .08); }
+.snav .snav-menu a.active svg { color: #FF8DBA; }
+.snav .snav-lang { gap: 12px; min-height: 42px; padding: 4px 6px 4px 12px; margin-top: 4px; border-top: 1px solid rgba(255, 255, 255, .1); padding-top: 8px; color: var(--white); font-size: var(--fs-sm); }
+.snav .snav-lang > span { display: inline-flex; align-items: center; gap: 12px; }
+.snav .snav-lang .language-switch { display: inline-flex; gap: 2px; padding: 3px; margin: 0; border: 0; border-radius: 10px; background: rgba(255, 255, 255, .08); }
+.snav .snav-lang .language-switch button { min-height: 30px; margin: 0; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; box-shadow: none;
+  color: var(--on-navy); font: 600 var(--fs-xs)/1 "Inter Tight", var(--font-body); letter-spacing: normal; text-transform: none; text-decoration: none; }
+.snav .snav-lang .language-switch button::before, .snav .snav-lang .language-switch button::after { display: none; }
+.snav .snav-lang .language-switch button[aria-pressed="true"] { background: var(--white); color: var(--navy); border: 0; }
+.snav .snav-menu > button.snav-out { margin-top: 4px; border-top: 1px solid rgba(255, 255, 255, .1); border-radius: 0 0 10px 10px; padding-top: 2px; color: #FF8DBA; justify-content: flex-start; }
+.snav .snav-menu > button.snav-out svg { color: #FF8DBA; }
+.snav .snav-menu > button.snav-out:hover { background: rgba(242, 9, 110, .14); border-radius: 10px; }
+.snav a.snav-help { border-radius: 12px; }
+
+/* folded strip: the warning is just its icon */
+@media (min-width: 861px) {
+  .snav.is-rail .snav-feeds-btn { justify-content: center; padding: 10px 0; }
+  .snav.is-rail .snav-me-chev { display: none; }
+}
+
+/* phone */
+@media (max-width: 860px) {
+  .nav.snav { padding: 0; }
+  html.nav-open, html.nav-open body { overflow: visible; }
+  html.nav-open { overflow: hidden; }
+  html.nav-open .nav.snav { position: fixed; top: 0; left: 0; right: 0; }
+  .nav.open .nav-panel.snav-panel { padding-top: 16px; }
+  .snav-groups { gap: 4px; }
+  .snav a.snav-link { min-height: 54px; }
+  .snav-foot { gap: 8px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, .1); }
+  /* the account menu opens in place above the account row, the full width of the menu, not as a box over the links */
+  .snav-me { display: flex; flex-direction: column-reverse; }
+  .snav-menu { position: static; min-width: 0; width: auto; margin-bottom: 8px; box-shadow: none; }
+  .snav .snav-menu a, .snav .snav-menu > button { min-height: 48px; font-size: var(--fs-md); }
+  .snav .snav-lang .language-switch button { min-height: 36px; padding: 0 14px; font-size: var(--fs-sm); }
+  .snav-pop { position: static; margin-bottom: 8px; max-height: none; }
+  .snav-feeds { display: flex; flex-direction: column-reverse; }
+  .snav-me-row { align-items: flex-end; }
+  .snav a.snav-help { height: 56px; }
+}
