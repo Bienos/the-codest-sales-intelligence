@@ -281,3 +281,11 @@
   .lp .lp-chapters > .lp-ch.lp-in .lp-card .lp-stat b { color: #0D124C; }
   .lp .lp-chapters > .lp-ch:not(.lp-in) .lp-card .lp-stat b { color: #9EA2D6; }
 }
+/* performance: the aurora blobs are already soft radial gradients, so no blur filter (it cost ~80% of frame time);
+   the grain stays still; no backdrop blur on this page */
+.lp .lp-sky i { filter: none; will-change: transform; }
+.lp .lp-sky i:nth-child(1) { background: radial-gradient(circle, rgba(227,214,255,.95) 0, rgba(227,214,255,.45) 35%, transparent 68%); }
+.lp .lp-sky i:nth-child(2) { background: radial-gradient(circle, rgba(255,214,232,.95) 0, rgba(255,214,232,.4) 35%, transparent 68%); }
+.lp .lp-sky i:nth-child(3) { background: radial-gradient(circle, rgba(217,225,255,.95) 0, rgba(217,225,255,.4) 35%, transparent 66%); }
+.lp .lp-sky::after { animation: none; }
+.lp * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }

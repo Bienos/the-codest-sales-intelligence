@@ -38,17 +38,17 @@ export function startScene(root: HTMLElement): () => void {
   var mx=0,my=0,tmx=0,tmy=0;function onMove(e){tmx=e.clientX/innerWidth-.5;tmy=e.clientY/innerHeight-.5}addEventListener('pointermove',onMove);
   var flares=[],CITIES=[tr('London'),tr('Vienna'),tr('Warsaw'),'Oslo','Berlin','Bergen',tr('Zurich'),tr('Stockholm')],CNT=[318,1204,96,41];var iv=setInterval(function(){CNT[Math.random()*4|0]++},900);
   var TAG_I=[];P.forEach(function(p,i){if(p.r<.035&&TAG_I.length<40&&p.q>.5)TAG_I.push(i)});TAG_I=TAG_I.filter(function(_,i){return i%6===0});
-  var pulses=[],shock=0,last=-1,T0=performance.now(),rot=0,prevT=0,prSm=0;
+  var burstOn=0,burstT=0,pulses=[],shock=0,last=-1,T0=performance.now(),rot=0,prevT=0,prSm=0;
   function proj(X,Y,Z,c){var x1=X*c[0]-Z*c[1],z1=X*c[1]+Z*c[0],y1=Y*c[2]-z1*c[3],z2=Y*c[3]+z1*c[2],pz=1/(1+z2*.42);return[cx+x1*R*pz,cy+y1*R*pz,z2,pz]}
   function frame(now){
     var t=(now-T0)/1000,dt=Math.min(.05,t-prevT);prevT=t;
-    var pr=prog();prSm+=(pr-prSm)*.16;
+    var pr=prog();prSm+=(pr-prSm)*(1-Math.pow(.84,dt*60));
     // in sync with the text: each shape forms while its chapter scrolls in and is complete when the chapter is centred, then holds
     var xa=prSm+.55,ba=Math.floor(xa),ps=Math.max(0,Math.min(4,ba-1+Math.max(0,Math.min(1,(xa-ba)/.5))));
     var st=Math.min(3,Math.floor(ps)),fr=ps-st;if(ps>=4){st=3;fr=1}
     var act=Math.min(4,Math.round(pr));if(act!==lastAct){lastAct=act;chs.forEach(function(c,i){c.classList.toggle('lp-in',i===act)})}
     mx+=(tmx-mx)*.04;my+=(tmy-my)*.04;
-    var tcx=mob?W/2:W*.7,tcy=mob?(ps<.6?76+R*1.08:H*.3):H*.52;
+    var tcx=mob?W/2:W*.665,tcy=mob?(ps<.6?76+R*1.08:H*.3):H*.52;
     cx=cx==null?tcx:cx+(tcx-cx)*.05;cy=cy==null?tcy:cy+(tcy-cy)*.05;
     rot+=still?0:dt*(.16-.1*sm(ps-2.5));
     var rY=rot+mx*.7,rX=-.32+my*.4+.22*sm(ps-2.2),C=[Math.cos(rY),Math.sin(rY),Math.cos(rX),Math.sin(rX)];
@@ -65,18 +65,39 @@ export function startScene(root: HTMLElement): () => void {
     if(e2>0){for(var c2=0;c2<7;c2++){var ca=c2/7*TAU+t*.12,q=proj(Math.cos(ca)*.72,Math.sin(ca*2)*.12,Math.sin(ca)*.72,C);ctx.strokeStyle='rgba(13,18,76,'+(.18*e2)+')';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(q[0],q[1]);ctx.stroke();ctx.strokeStyle='rgba(138,79,224,'+(.5*e2)+')';var s2=R*.22*q[3];ctx.strokeRect(q[0]-s2/2,q[1]-s2/2,s2,s2);if(q[2]<0.05){ctx.fillStyle='rgba(13,18,76,'+(.8*e2*q[3])+')';ctx.font='500 10px JetBrains Mono';ctx.fillText(PROG[c2],q[0]-s2/2,q[1]+(c2%2?-s2/2-8:s2/2+14))}}}
     if(e3>0){for(var k3=0;k3<7;k3++){var u3=k3/6,yy3=(u3-.5)*.95,rad=.08+u3*.72;var gl=proj(-rad,-yy3,0,C);ctx.fillStyle='rgba(13,18,76,'+(.6*e3)+')';ctx.font='500 10px JetBrains Mono';ctx.fillText('G'+(7-k3),gl[0]-26,gl[1]+3);ring(rad,-yy3,(.12+.18*Math.max(0,Math.sin(t*2.2-k3*.9)))*e3,1.2,'rgba(13,18,76,A)')}}
     // particles: each eases toward its moving target, staggered so shapes flow instead of snapping
-    var pts=[];
+    var moving=!still&&((fr>.02&&fr<.98)||Math.abs(pr-prSm)>.03);
+    var pts=[],cons=[];
     for(var i=0;i<N;i++){var p=P[i],stg=sm((fr-p.k*.22)/.78),T1=tgt(st,p,t),T2=tgt(st+1,p,t);
-      var tx=T1[0]+(T2[0]-T1[0])*stg,ty=T1[1]+(T2[1]-T1[1])*stg,tz=T1[2]+(T2[2]-T1[2])*stg,ease=still?1:.11+p.q*.06;
+      var tx=T1[0]+(T2[0]-T1[0])*stg,ty=T1[1]+(T2[1]-T1[1])*stg,tz=T1[2]+(T2[2]-T1[2])*stg,ease=still?1:1-Math.pow(1-(.11+p.q*.06),dt*60);
       p.x+=(tx-p.x)*ease;p.y+=(ty-p.y)*ease;p.z+=(tz-p.z)*ease;
       var al=A(st,p)+(A(st+1,p)-A(st,p))*stg;if(al<.02)continue;
       var q=proj(p.x,p.y,p.z,C),dep=(1-q[2])/2;
       var c1=col(st,p),c3=col(st+1,p),c=[c1[0]+(c3[0]-c1[0])*stg|0,c1[1]+(c3[1]-c1[1])*stg|0,c1[2]+(c3[2]-c1[2])*stg|0];
       var sz=(1.1+dep*2.2)*(ps>1.6&&p.r<.066?1.7:1)*(ps<.8&&sig(p)?1.9+dep:1)*(mob?.95:1);
-      ctx.fillStyle='rgba('+c[0]+','+c[1]+','+c[2]+','+Math.min(1,al*(.22+dep*.85))+')';ctx.fillRect(q[0]-sz/2,q[1]-sz/2,sz,sz);
+      var aa=Math.min(1,al*(.22+dep*.85));
+      // motion streak: while a point travels between shapes it leaves a short fading trail, so the change reads as flow
+      if(moving&&p.px!=null){var vx=q[0]-p.px,vy=q[1]-p.py,sp=vx*vx+vy*vy;if(sp>6){var kl=Math.min(4,18/Math.sqrt(sp));
+        ctx.strokeStyle='rgba('+c[0]+','+c[1]+','+c[2]+','+(aa*.35)+')';ctx.lineWidth=Math.max(1,sz*.6);ctx.beginPath();ctx.moveTo(q[0]-vx*kl,q[1]-vy*kl);ctx.lineTo(q[0],q[1]);ctx.stroke()}}
+      p.px=q[0];p.py=q[1];
+      ctx.fillStyle='rgba('+c[0]+','+c[1]+','+c[2]+','+aa+')';ctx.fillRect(q[0]-sz/2,q[1]-sz/2,sz,sz);
+      // proof: each verified point flashes once as it locks onto the orbit
+      if(st===0&&p.r<.3&&stg>.97&&!p.lk&&!still){p.lk=t}if(ps<.4)p.lk=0;
+      if(p.lk&&t-p.lk<.7&&dep>.35){var lk=(t-p.lk)/.7;ctx.strokeStyle='rgba(242,9,110,'+((1-lk)*.8)+')';ctx.lineWidth=1;var lr=sz+lk*10;ctx.strokeRect(q[0]-lr/2,q[1]-lr/2,lr,lr)}
+      // context: remember the points of each programme to draw its constellation
+      if(ps>1.4&&ps<2.6&&p.r<.066&&dep>.25)(cons[p.cl]=cons[p.cl]||[]).push(q);
       if(ps<.7&&sig(p)&&dep>.5)pts.push([q[0],q[1],i]);
       if(ps<.8&&sig(p)&&dep>.55){ctx.strokeStyle='rgba(255,255,255,'+(.9*(1-ps/.8))+')';ctx.lineWidth=1;ctx.strokeRect(q[0]-sz/2-.5,q[1]-sz/2-.5,sz+1,sz+1)}
     }
+    // context: each programme's signals join into a small constellation
+    var ce=Math.max(0,1-Math.abs(ps-2)*1.6);
+    if(ce>0){cons.forEach(function(arr,ci){if(!arr)return;arr.sort(function(a,b){return a[0]-b[0]});ctx.strokeStyle=(ci===2?'rgba(242,9,110,':'rgba(138,79,224,')+(.28*ce)+')';ctx.lineWidth=1;ctx.beginPath();
+      for(var j=1;j<arr.length;j++){var a=arr[j-1],b2=arr[j];if(Math.abs(a[0]-b2[0])+Math.abs(a[1]-b2[1])<R*.25){ctx.moveTo(a[0],a[1]);ctx.lineTo(b2[0],b2[1])}}ctx.stroke()})}
+    // the one: as everything collapses, a flash and two shock rings mark the moment it becomes one step
+    if(ps>3.55&&!burstOn){burstOn=1;burstT=t}if(ps<3.3)burstOn=0;
+    if(burstOn&&!still){var bt=t-burstT;if(bt<1.4){var bk=bt/1.4;
+      var bg=ctx.createRadialGradient(cx,cy,0,cx,cy,R*(.3+bk*1.2));bg.addColorStop(0,'rgba(255,255,255,'+((1-bk)*.85)+')');bg.addColorStop(.4,'rgba(242,9,110,'+((1-bk)*.35)+')');bg.addColorStop(1,'rgba(242,9,110,0)');
+      ctx.fillStyle=bg;ctx.fillRect(cx-R*2,cy-R*2,R*4,R*4);
+      for(var sw=0;sw<2;sw++){var k4=Math.max(0,bk-sw*.15);ctx.strokeStyle='rgba(242,9,110,'+((1-k4)*.7)+')';ctx.lineWidth=2-sw;var r4=R*.1+k4*R*(1.1+sw*.4);ctx.strokeRect(cx-r4,cy-r4,r4*2,r4*2)}}}
     // the scan: a band sweeps the market, reading it; tagged signals show where they came from
     if(ps<1.2&&!mob){var sa=Math.max(0,1-ps/1.2);TAG_I=[];var sy=cy+R*Math.sin(t*.55)*1.02;
       var sg=ctx.createLinearGradient(0,sy-26,0,sy+26);sg.addColorStop(0,'rgba(242,9,110,0)');sg.addColorStop(.5,'rgba(242,9,110,'+(.10*sa)+')');sg.addColorStop(1,'rgba(242,9,110,0)');
@@ -118,11 +139,14 @@ export function startScene(root: HTMLElement): () => void {
     shock*=.94;if(shock>.02&&ps<.8){ctx.strokeStyle='rgba(242,9,110,'+(shock*.8)+')';ctx.lineWidth=1.5;var sr=8+(1-shock)*40;ctx.strokeRect(cx-sr/2,cy-sr/2,sr,sr)}
     // the one next step
     var oneK=sm((ps-3.25)/.65);
-    if(oneK>0){var S=R*.24*oneK,ph=(t%2.6)/2.6;
+    if(oneK>0){var ob=oneK<1?1+Math.sin(oneK*Math.PI)*.18:1,S=R*.24*oneK*ob,ph=(t%2.6)/2.6;
       ctx.save();ctx.translate(cx,cy);ctx.rotate(still?0:Math.sin(t*.6)*.12+.785*(1-oneK));
       ctx.shadowColor='rgba(242,9,110,.55)';ctx.shadowBlur=60*oneK;ctx.fillStyle='rgba(242,9,110,'+oneK+')';ctx.fillRect(-S/2,-S/2,S,S);ctx.shadowBlur=0;
       ctx.strokeStyle='rgba(13,18,76,'+(.9*oneK)+')';ctx.lineWidth=2;ctx.strokeRect(-S/2+S*.2,-S/2-S*.2,S,S);ctx.restore();
       ctx.fillStyle='rgba(13,18,76,'+oneK+')';ctx.font='500 11px JetBrains Mono';ctx.textAlign='center';ctx.fillText(tr('1 NEXT STEP · TODAY'),cx,cy+S*.9+24);ctx.textAlign='start';
+      // a few pixels keep orbiting the step: the signals it came from
+      if(!still)for(var o2=0;o2<14;o2++){var oa=t*(.5+o2%3*.15)+o2*.45,orr=S*(.95+(o2%4)*.18);var ox=cx+Math.cos(oa)*orr,oy=cy+Math.sin(oa)*orr*.62;
+        ctx.fillStyle=(o2%3===0?'rgba(242,9,110,':'rgba(138,79,224,')+(.7*oneK)+')';var oz=2+(o2%3);ctx.fillRect(ox-oz/2,oy-oz/2,oz,oz)}
       for(var w=0;w<2;w++){var phw=(ph+w*.5)%1;ctx.strokeStyle='rgba(242,9,110,'+((1-phw)*.45*oneK)+')';ctx.lineWidth=1;var rr=S*.7+phw*R*.9;ctx.strokeRect(cx-rr,cy-rr,rr*2,rr*2)}
     }
     var cur=Math.round(pr);dots.forEach(function(d,i){d.classList.toggle('lp-on',i===cur)});
