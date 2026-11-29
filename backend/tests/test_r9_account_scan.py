@@ -272,3 +272,25 @@ def test_page_health_rejects_a_javascript_shell():
     connector = PageWatchConnector(httpx.AsyncClient(transport=httpx.MockTransport(shell)), "https://bank.example/news", source_id="test")
     health = asyncio.run(connector.health_check())
     assert not health.ok and health.error_class == "schema_drift"
+
+
+def test_a_bare_domain_that_does_not_resolve_falls_back_to_www():
+    """bancaditalia.it has no address, only www.bancaditalia.it: the safe client raises NotFound for the bare host, and the scan used to fail
+    every day instead of trying www."""
+    import asyncio
+
+    import httpx
+
+    from ri.sources.account_scan import discover
+    from ri.sources.base import NotFound
+
+    class Client:
+        async def get(self, url, **kw):
+            if "://bank.example/" in url:
+                raise NotFound("host does not resolve: bank.example")
+            if url.endswith("/robots.txt"):
+                return httpx.Response(404, request=httpx.Request("GET", url))
+            return httpx.Response(200, text="<html><a href='/careers'>Careers</a></html>", request=httpx.Request("GET", url))
+
+    out = asyncio.run(discover(Client(), "bank.example", org_name="Bank"))
+    assert not any("could not be read" in n for n in out["notes"])
