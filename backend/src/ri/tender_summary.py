@@ -507,16 +507,26 @@ def _summarise_rows(conn: Conn, call: Call, run: Callable[[Any], Any], rows: lis
             for r in sub:
                 merge(_summarise_rows(conn, call, run, [r], details))
 
+    def halves() -> None:
+        """An answer cut off at the length limit: the batch was too long to answer in full, so ask again in two halves (then one at a
+        time). Asking the same batch again would be cut off the same way."""
+        mid = (len(rows) + 1) // 2
+        for part in (rows[:mid], rows[mid:]):
+            if part:
+                merge(_summarise_rows(conn, call, run, part, details))
+
     items = [prompt_item(r, details.get(str(r["id"]))) for r in rows]
     try:
         text, tin, tout, model = run(call(SYSTEM, json.dumps({"items": items}, ensure_ascii=False, default=str)))
     except ValueError as exc:
-        if not str(exc).startswith("empty model output"):
+        msg = str(exc)
+        cut = "cut off at the length limit" in msg
+        if not (msg.startswith("empty model output") or cut):
             raise
         if len(rows) == 1:
-            _skip(conn, rows[0], str(exc), details.get(str(rows[0]["id"])))
+            _skip(conn, rows[0], msg, details.get(str(rows[0]["id"])))
             return {**out, "skipped": 1}
-        again(rows)
+        halves() if cut else again(rows)
         return out
     out["tokens"], out["model"] = tin + tout, model
     by_id = {str(r["id"]): r for r in rows}

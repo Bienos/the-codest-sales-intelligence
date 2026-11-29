@@ -69,6 +69,39 @@ def register(app: FastAPI) -> None:
                 data["waiting"] = conn.execute("SELECT count(*) AS n FROM competitor_moves WHERE status='candidate'").fetchone()["n"]
             return data
 
+    @app.get("/api/competitors/freshness")
+    def freshness(request: Request, p: Principal = Depends(require("competitors.read"))):
+        """When each collector last looked at each firm, what is late or failing, what waits for review, and whether this person may
+        press "Check now" (ri/competitor_freshness.py)."""
+        from .. import competitor_freshness as cf
+        with tx(request) as conn:
+            return cf.freshness(conn, p.can("research.request"))
+
+    @app.post("/api/competitors/{key}/refresh")
+    def refresh(key: str, request: Request, p: Principal = Depends(require("competitors.read"))):
+        from fastapi.responses import JSONResponse
+
+        from .. import competitor_freshness as cf
+        if not p.can("research.request"):
+            raise HTTPException(403, "checking a firm now needs research.request")
+        try:
+            with tx(request) as conn:
+                return cf.refresh(conn, key, p.email)
+        except cf.Refused as exc:
+            headers = {"Retry-After": str(exc.retry_after)} if exc.retry_after else None
+            return JSONResponse({"detail": exc.message, "code": exc.code}, status_code=exc.status, headers=headers)
+
+    @app.get("/api/competitors/{key}/cases")
+    def cases(key: str, request: Request, p: Principal = Depends(require("competitors.read"))):
+        """Every case study of this firm that was read: client, industry, country, what was built, technologies and languages, with the
+        page and when it was read. A client that is one of our accounts is named only when the person may see that account."""
+        from .. import competitor_cases as cc
+        scope, args = org_scope_sql(p, "o.id")
+        with tx(request) as conn:
+            if not conn.execute("SELECT 1 FROM competitors WHERE key=%s", (key,)).fetchone():
+                raise HTTPException(404, "no such competitor")
+            return cc.for_firm(conn, key, scope, args)
+
     @app.get("/api/competitors/{key}/presence")
     def presence(key: str, request: Request, p: Principal = Depends(require("competitors.read"))):
         scope, args = org_scope_sql(p, "o.id")

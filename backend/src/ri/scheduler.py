@@ -66,6 +66,9 @@ LANES: tuple[Lane, ...] = (
          86400, can_pause=True, main=True),
     Lane("competitor_watch", "Competitor checks",
          "Once a day, queues the competitor check: new public awards won by tracked firms, open roles on justjoin.it, homepage headlines (weekly per firm) and news through Exa (within the Exa budget). Findings wait in Competitors, Review.", HOUR, can_pause=True, main=True, queues="competitor_watch"),
+    Lane("competitor_cases", "Competitor case studies",
+         "Once a day, queues the reader of competitor case-study pages: client, industry, country, what was built and in which technologies and languages (weekly for tier 1, every two weeks tier 2, monthly tier 3; at most 25 pages a run, while the AI budget has more than 30% left).",
+         HOUR, can_pause=True, main=True, queues="competitor_cases"),
     Lane("research_sprint", "Company research for P1 and P2 accounts",
          "Every hour, queues Exa company research for up to three P1 accounts without a profile (then P2), at most 40 a day, while automatic web search is under 60% of this month's Exa budget.",
          HOUR, can_pause=True, main=True, queues="account_profile"),
@@ -440,6 +443,8 @@ def run_maintenance(conn: Conn, now: datetime | None = None) -> dict:
     step("hard_to_fill_roles", lambda: emit_hard_to_fill(conn, now), more=lambda r: bool((r or {}).get("hard_to_fill_more")))
     from .competitor_watch import schedule as schedule_competitor_watch
     step("competitor_watch", lambda: schedule_competitor_watch(conn, now))
+    from .competitor_cases import schedule as schedule_competitor_cases
+    step("competitor_cases", lambda: schedule_competitor_cases(conn, now))
     from .research.sprint import schedule as schedule_research_sprint
     step("research_sprint", lambda: schedule_research_sprint(conn, now))
     from .crm.relationships import fill_from_pipedrive

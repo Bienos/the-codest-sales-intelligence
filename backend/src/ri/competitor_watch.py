@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 from html import unescape
 from html.parser import HTMLParser
@@ -36,6 +37,7 @@ SEARCHES_PER_RUN = 10
 NEWS_PER_FIRM = 3                            # at most this many news candidates per firm per search
 OUR_COUNTRIES = {"GB", "DE", "AT", "CH", "SE", "DK", "NO", "FI", "PL"}
 Fetch = Callable[[str], str]
+FORCE: ContextVar[frozenset[str]] = ContextVar("competitor_force", default=frozenset())    # firms a person asked to check now: every check is due
 
 
 # ------------------------------------------------------------------ bookkeeping
@@ -50,6 +52,8 @@ def remember(conn: Conn, key: str, check: str, value: Any, now: datetime, error:
 
 
 def due(conn: Conn, key: str, check: str, days: int, now: datetime) -> bool:
+    if key in FORCE.get():
+        return True
     r = last_run(conn, key, check)
     return r is None or r["last_run_at"] is None or now - r["last_run_at"] >= timedelta(days=days) - timedelta(hours=2)
 
@@ -304,6 +308,43 @@ def run(conn: Conn, *, fetch: Fetch, search: Callable[[str, dict[str, Any]], lis
     conn.commit()
     out.update(news(conn, comps, search, now))
     conn.commit()
+    return out
+
+
+# Checks that look at one firm at a time; a person's "Check now" runs these for one firm. The checks that read one shared list for every firm
+# (public tenders, contract awards, justjoin.it, vendor partner pages, GDELT) keep their daily run: run for one firm they would move the
+# shared "last checked" mark and the other firms would miss what came in.
+PER_FIRM_CHECKS = ("homepage", "news", "sitemap", "feed", "clutch", "careers", "krs", "ch", "aws", "cases")
+
+
+def refresh_firm(conn: Conn, key: str, *, fetch: Fetch, search: Callable[[str, dict[str, Any]], list[dict[str, Any]]] | None = None,
+                 post: Callable[[str, dict[str, Any]], str] | None = None, ask: Any = None, now: datetime | None = None) -> dict[str, Any]:
+    """Every per-firm check for one firm, now, whatever its cadence: what a person's "Check now" queues (job ``competitor_refresh``).
+    The first run of a check is still a baseline, and what it finds still waits on Review. Case studies are read when the model is set up."""
+    from . import competitor_sources as cs
+    now = now or datetime.now(timezone.utc)
+    comps = [c for c in tracked(conn) if c["key"] == key]
+    if not comps:
+        return {"firms": 0}
+    out: dict[str, Any] = {"firm": key}
+    token = FORCE.set(frozenset([key]))
+    try:
+        steps: list[Callable[[], dict[str, Any]]] = [
+            lambda: cs.sitemaps(conn, comps, fetch, now), lambda: cs.feeds(conn, comps, fetch, now), lambda: cs.clutch(conn, comps, fetch, now),
+            lambda: cs.careers(conn, comps, fetch, post, now), lambda: cs.registers(conn, comps, fetch, now),
+            lambda: cs.aws(conn, comps, fetch, now, lambda _s: None), lambda: homepages(conn, comps, fetch, now), lambda: news(conn, comps, search, now)]
+        if ask is not None:
+            from .competitor_cases import run as read_cases
+            steps.append(lambda: {f"cases_{k}": v for k, v in read_cases(conn, fetch=fetch, ask=ask, now=now, only=key).items()})
+        for step in steps:
+            try:
+                out.update(step())
+            except Exception as exc:  # noqa: BLE001  (one broken source never stops the others)
+                conn.rollback()
+                out.setdefault("errors", []).append(f"{type(exc).__name__}: {exc}"[:200])
+            conn.commit()
+    finally:
+        FORCE.reset(token)
     return out
 
 
