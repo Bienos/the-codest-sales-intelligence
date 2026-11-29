@@ -239,3 +239,34 @@ def test_a_person_with_two_roles_at_the_company_is_one_contact(conn, market):
     sc.build_audience(conn, cid, p)                                               # used to raise UniqueViolation
     n = conn.execute("select count(*) n from signal_campaign_members where campaign_id=%s and person_id=%s", (cid, cto)).fetchone()["n"]
     assert n == 1
+
+
+def test_lemlist_sync_reads_past_events_it_does_not_keep_and_stores_hand_sent_emails(conn, market):
+    """The newest page can hold only events we do not keep (skipped steps); emails sent after an earlier sync sit behind them. And an email
+    sent by hand from the Lemlist inbox has no lead, only `to`. Both were missed, so sent emails stopped appearing."""
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone.utc)
+    iso = lambda d: (now - d).isoformat().replace("+00:00", "Z")
+    conn.execute("INSERT INTO sync_state(system, entity, watermark) VALUES ('lemlist','activities',%s) ON CONFLICT (system, entity) DO UPDATE SET watermark=EXCLUDED.watermark",
+                 ((now - timedelta(days=2)).isoformat(),))
+    conn.commit()
+    skipped = [{"_id": f"s{i}", "type": "skipped", "leadEmail": "ben@kestrel.example", "campaignId": "c1", "createdAt": iso(timedelta(hours=1, seconds=i))} for i in range(3)]
+    sent = [{"_id": "m1", "type": "emailsSent", "subject": "Re: Supplier qualification", "to": [{"address": "Ben@Kestrel.example", "name": ""}], "cc": [],
+             "createdAt": iso(timedelta(days=1))},
+            {"_id": "m2", "type": "emailsSent", "leadEmail": "cat@kestrel.example", "campaignId": "c1", "createdAt": iso(timedelta(days=1, hours=1))},
+            {"_id": "m3", "type": "emailsSent", "leadEmail": "cat@kestrel.example", "campaignId": "c1", "createdAt": iso(timedelta(days=30))}]
+
+    class Client:
+        pages = [skipped, sent[:2] + [{"_id": "s9", "type": "skipped", "leadEmail": "cat@kestrel.example", "createdAt": iso(timedelta(days=1, hours=2))}], sent[2:] + [{"_id": "old", "type": "emailsOpened", "leadEmail": "cat@kestrel.example", "createdAt": iso(timedelta(days=31))}],
+                 [{"_id": f"never{i}", "type": "emailsSent", "leadEmail": "cat@kestrel.example", "createdAt": iso(timedelta(days=40))} for i in range(3)]]
+        asked: list[int] = []
+
+        def activities(self, offset=0, limit=100):
+            self.asked.append(offset // limit)
+            return self.pages[offset // limit] if offset // limit < len(self.pages) else []
+    c = Client()
+    out = sync_lemlist(conn, c, page_size=3)
+    stored = {r["id"]: r for r in conn.execute("select id, email, person_id from lemlist_activities where id = any(%s)", (["m1", "m2", "m3", "never0"],))}
+    assert {"m1", "m2"} <= set(stored) and "never0" not in stored                                   # read past the skipped page, stopped once a week behind
+    assert c.asked == [0, 1, 2] and out["new"] >= 2
+    assert stored["m1"]["email"] == "ben@kestrel.example" and stored["m1"]["person_id"] is not None   # the hand-sent reply, found by its recipient

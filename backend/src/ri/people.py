@@ -7,7 +7,7 @@ the same email address, or a Pipedrive/Lemlist person whose company is already l
 from __future__ import annotations
 
 import hashlib
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable
 
 from .db import Conn, jb, q1, qa
@@ -111,11 +111,25 @@ def link_crm_person(conn: Conn, p: dict[str, Any]) -> str | None:
 
 
 # ------------------------------------------------------------------ Lemlist
+def activity_email(a: dict[str, Any]) -> str:
+    """The other person's address on a Lemlist activity. Campaign events carry it as `leadEmail`; an email sent by hand from the Lemlist
+    inbox (a reply to someone who answered) has no lead, only the recipients in `to`, and an answer may carry only `from`."""
+    found = a.get("leadEmail") or a.get("email")
+    if not found:
+        people = a.get("to") if str(a.get("type") or "") == "emailsSent" else [a.get("from")]
+        for x in people if isinstance(people, list) else []:
+            addr = x.get("address") if isinstance(x, dict) else x
+            if isinstance(addr, str) and "@" in addr:
+                found = addr
+                break
+    return str(found or "").strip().lower()
+
+
 def apply_lemlist_activity(conn: Conn, a: dict[str, Any]) -> dict[str, Any]:
     """Store one Lemlist activity, link it to a person, and pass reply/bounce/unsubscribe events to the enrolment tracker (which suppresses)."""
     from .outbound.enrol import TRACKED, record_event
     typ = str(a.get("type") or "")
-    email = str(a.get("leadEmail") or a.get("email") or "").strip().lower()
+    email = activity_email(a)
     if typ in TRACKED and typ not in ACTIVITY_STATUS:
         return {"stored": False, **record_event(conn, a)}          # e.g. a failed send: tracked on the enrolment only
     if typ not in ACTIVITY_STATUS or "@" not in email:
@@ -153,29 +167,55 @@ def apply_lemlist_activity(conn: Conn, a: dict[str, Any]) -> dict[str, Any]:
     return {**tracked, "stored": bool(row), "person_id": pid}
 
 
+SYNC_OVERLAP = timedelta(days=7)
+
+
 def sync_lemlist(conn: Conn, client: Any, *, max_pages: int = 30, page_size: int = 100) -> dict[str, int]:
-    """Read Lemlist activity newest-first until a page brings nothing new. Commits per page; safe to rerun."""
+    """Read Lemlist activity newest-first back to a week before the last sync (the first sync reads until a page brings nothing new).
+    A page with nothing new is not the end: the newest events are often ones we do not keep (a skipped step, a LinkedIn task), and
+    stopping there left every email sent after them unread. Commits per page; safe to rerun."""
     out = {"pages": 0, "activities": 0, "new": 0, "linked": 0}
+    mark = q1(conn, "SELECT watermark FROM sync_state WHERE system='lemlist' AND entity='activities'")
+    since = None
+    if mark and mark.get("watermark"):
+        try:
+            since = datetime.fromisoformat(str(mark["watermark"]).replace("Z", "+00:00")) - SYNC_OVERLAP
+        except ValueError:
+            since = None
+    started = datetime.now(timezone.utc).isoformat()
     for page in range(max_pages):
         batch = client.activities(offset=page * page_size, limit=page_size)
         out["pages"] += 1
         if not batch:
             break
-        new_here = 0
+        new_here, oldest = 0, None
         for a in batch:
             if not isinstance(a, dict):
                 continue
             out["activities"] += 1
+            when = a.get("createdAt") or a.get("date")
+            if isinstance(when, str):
+                try:
+                    at = datetime.fromisoformat(when.replace("Z", "+00:00"))
+                    oldest = at if oldest is None or at < oldest else oldest
+                except ValueError:
+                    pass
             r = apply_lemlist_activity(conn, a)
             if r.get("stored"):
                 new_here += 1
                 out["linked"] += 1 if r.get("person_id") else 0
         out["new"] += new_here
-        conn.execute("INSERT INTO sync_state(system, entity, watermark) VALUES ('lemlist','activities',%s) ON CONFLICT (system, entity) DO UPDATE SET watermark=EXCLUDED.watermark",
-                     (datetime.now(timezone.utc).isoformat(),))
         conn.commit()
-        if new_here == 0 or len(batch) < page_size:
+        if len(batch) < page_size:
             break
+        if since is not None:
+            if oldest is not None and oldest < since:
+                break
+        elif new_here == 0:
+            break
+    conn.execute("INSERT INTO sync_state(system, entity, watermark) VALUES ('lemlist','activities',%s) ON CONFLICT (system, entity) DO UPDATE SET watermark=EXCLUDED.watermark",
+                 (started,))
+    conn.commit()
     return out
 
 
