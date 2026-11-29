@@ -288,6 +288,56 @@ def budget_short(conn: Conn) -> str | None:
     return None
 
 
+# ------------------------------------------------------------------ the account signal (SRC-08)
+EVENT_TYPE = "competitor_client_case"
+
+
+def case_date(row: dict[str, Any]) -> str | None:
+    """The date the case study speaks for: the page's own publication date, else 1 July of the year it gives for the work, else none
+    (an undated case study gives no signal: its currency cannot be judged)."""
+    if row.get("published_on"):
+        return row["published_on"].isoformat()
+    if row.get("year"):
+        return f"{int(row['year'])}-07-01"
+    return None
+
+
+def emit_event(conn: Conn, c: dict[str, Any], url: str, row: dict[str, Any], org_id: str | None, case_id: str, now: datetime) -> int:
+    """One ``competitor_client_case`` event when the case study names one of our accounts (exact match only), then the normal path: the
+    verification and the signal rules (SRC-08 "known outsourcer" judges it). The claim is the quote or the client name, both checked against
+    the page text in ``clean``. Idempotent per firm and page. Returns 1 when an event was made."""
+    if not org_id or not row.get("client_name"):
+        return 0
+    if q1(conn, "SELECT 1 FROM events WHERE event_type=%s AND attrs->>'competitor_key'=%s AND attrs->>'case_url'=%s", (EVENT_TYPE, c["key"], url)):
+        return 0
+    from .events.store import add_claim, store_event
+    from .ingest.process import finish_event
+    date = case_date(row)
+    when = datetime.fromisoformat(date).replace(tzinfo=timezone.utc) if date else None
+    name, firm = row["client_name"], c["name"]
+    stack = ", ".join((row.get("languages") or []) + (row.get("technologies") or [])[:5])
+    attrs = {"competitor": firm, "competitor_key": c["key"], "case_id": case_id, "case_url": url, "client_name": name, "client_named": True,
+             "case_date": date, "case_date_basis": "published" if row.get("published_on") else "year" if row.get("year") else None,
+             "confidence": row["confidence"], "score": row["score"], "finance": row["finance"], "ongoing": row["ongoing"],
+             "built": row.get("built"), "technologies": row.get("technologies") or [], "languages": row.get("languages") or [],
+             "engagement": row.get("engagement"), "source_tier": "S2",
+             # its own reason (never an outreach line: SRC-08 is on signal_campaigns.NO_OUTREACH), so the AI fit job does not spend on it
+             "fit": {"level": "possible", "service": "team_extension", "basis": "competitor_case",
+                     "reason": (f"{firm} names them as a client{' (still running)' if row['ongoing'] else ''}: they already buy outsourced engineering"
+                                + (f" in {stack}" if stack else "") + ". Context for the conversation; never name the competitor or the case study.")},
+             "summary_pl": f"{firm} pokazuje {name} jako klienta w swoim case study" + (f" ({date[:4]})" if date else "") + ".", "summary_pl_checked": True}
+    claim = add_claim(conn, subject=name, predicate="named_as_client_in_competitor_case_study",
+                      obj={"competitor": firm, "case_url": url, "built": row.get("built"), "case_date": date}, doc_id=None,
+                      anchor=row.get("quote") or name, kind="quote", anchor_verified=True, valid_from=when)
+    eid, created = store_event(conn, event_type=EVENT_TYPE, subject_name=name, subject_org_id=org_id,
+                               summary=f"{firm}'s case study names {name} as a client" + (f": {row['built']}" if row.get("built") else "."),
+                               attrs=attrs, key_parts=(c["key"], _h(url), EVENT_TYPE), event_at=when, pub_at=when or now, claim_ids=[claim],
+                               document_ids=[], origin_group=f"competitor_case:{c['key']}:{_h(url)}")
+    if created:
+        finish_event(conn, eid, now=now)
+    return int(created)
+
+
 # ------------------------------------------------------------------ the run
 Ask = Callable[[str, str], tuple[dict[str, Any], str]]     # (system, user) -> (answer, model)
 
@@ -401,6 +451,7 @@ def run(conn: Conn, *, fetch: Fetch, ask: Ask, now: datetime | None = None, only
                 cid = _store(conn, c["key"], url, "read", title=title, row=row, org_id=org, content_hash=chash, model=model, now=now)
                 out["read"] += 1
                 out["linked"] += bool(org)
+                out["events"] = out.get("events", 0) + emit_event(conn, c, url, row, org, cid, now)
                 if _h(url) in new_pages and row["client_name"]:
                     what = ", ".join(x for x in (row["client_industry"], row["client_country"]) if x)
                     head = f"New case study: {row['client_name']}" + (f" ({what})" if what else "") + (f" – {row['built']}" if row["built"] else "")

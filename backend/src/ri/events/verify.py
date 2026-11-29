@@ -7,6 +7,9 @@ from typing import Any, Callable
 from ..db import Conn, jb, q1, qa
 
 STALE_AFTER = timedelta(days=400)
+# Events whose rule decides currency itself, by a date field of its own: a competitor case study ("X was their client in 2025") does not go
+# stale like news; SRC-08 keeps it for 730 days from the page's date and drops it after (competitor_cases.emit_event).
+STALE_BY_RULE = {"competitor_client_case": timedelta(days=730)}
 
 
 def verify_event(conn: Conn, event_id: str, *, recheck_notice: Callable[[str], dict[str, Any] | None] | None = None,
@@ -31,9 +34,10 @@ def verify_event(conn: Conn, event_id: str, *, recheck_notice: Callable[[str], d
     if not ev["event_at_known"]:
         notes.append("event_date_unknown")          # recorded; pub date is NOT substituted
     ref = ev["event_at"] or ev["pub_at"]
-    if ref and now - ref > STALE_AFTER and status == "verified":
-        status = "stale"; notes.append("older_than_400_days")
-    if ref and now - ref > STALE_AFTER:
+    stale_after = STALE_BY_RULE.get(ev["event_type"], STALE_AFTER)
+    if ref and now - ref > stale_after and status == "verified":
+        status = "stale"; notes.append(f"older_than_{stale_after.days}_days")
+    if ref and now - ref > stale_after:
         ok = False
 
     if ev["event_type"] in {"procurement_published", "procurement_amended"} and ev["attrs"].get("notice_status") in {"open", "amended"}:

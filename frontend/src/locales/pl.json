@@ -6833,5 +6833,9 @@
   "our accounts: {}": "nasze konta: {}",
   "Ongoing": "Trwa nadal",
   "The page says the work still continues: a second-supplier play, not a displacement": "Strona mówi, że współpraca trwa: szansa na drugiego dostawcę, nie na wyparcie",
-  "Score {} of 10: client named +3, page dated +2, team size, duration and what was built +1 each, a quote found on the page +1; over two years old caps it at 4.": "Wynik {} na 10: nazwany klient +3, data strony +2, wielkość zespołu, czas trwania i opis pracy po +1, cytat znaleziony na stronie +1; starsze niż dwa lata — maksymalnie 4."
+  "Score {} of 10: client named +3, page dated +2, team size, duration and what was built +1 each, a quote found on the page +1; over two years old caps it at 4.": "Wynik {} na 10: nazwany klient +3, data strony +2, wielkość zespołu, czas trwania i opis pracy po +1, cytat znaleziony na stronie +1; starsze niż dwa lata — maksymalnie 4.",
+  "They have announced that they plan to buy this software work. We can talk to them before the tender is written.": "Zapowiedzieli, że planują kupić tę pracę programistyczną. Możemy porozmawiać z nimi, zanim powstanie przetarg.",
+  "Another engineering firm shows them as a client, so they already buy outsourced engineering. This is background for the conversation: never name the competitor.": "Inna firma programistyczna pokazuje ich jako klienta, więc już kupują outsourcing programistyczny. To tło do rozmowy: nigdy nie wymieniaj konkurenta.",
+  "Tender announced ahead": "Zapowiedź przetargu",
+  "Client of a competitor": "Klient konkurenta"
 }

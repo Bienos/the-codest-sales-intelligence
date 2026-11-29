@@ -444,3 +444,30 @@
     - {kind: ambiguous, name: unverified, top: {verified: false}, expect: none}
     - {kind: ambiguous, name: social_only, top: {source_tier: S5}, expect: none, trace: source_tier_not_allowed}
     - {kind: expiry, name: older_than_6_months, top: {days_ago: 200}, expect: none, trace: expired}
+- rule: SRC-07
+  base: {event_type: procurement_published, source_tier: S1, days_ago: 12, attrs: {notice_id: SYN-PIN-1, notice_status: planning, buyer_entity: Example Building Society, scope: Prior information notice - digital banking platform development services, authoritative_url: "https://example.invalid/pin/1", relevant_services: true}}
+  cases:
+    - {kind: positive, name: prior_information_notice_for_software_work, expect: match, tier: D2}
+    - {kind: positive, name: uk3_planned_procurement, set: {notice_id: "ocds-syn-uk3", scope: "Planned procurement: API integration and data platform engineering"}, expect: match, tier: D2}
+    - {kind: positive, name: market_consultation_eleven_months_old, top: {days_ago: 330}, set: {scope: Preliminary market engagement for QA test automation services}, expect: match}
+    - {kind: negative, name: open_tender_is_src01_not_src07, set: {notice_status: open, submission_deadline: "2026-12-20T12:00:00+00:00"}, expect: none, trace: positive_pattern_not_matched}
+    - {kind: negative, name: goods_only_scope, set: {relevant_services: false, scope: Prior information notice - office furniture}, expect: none, trace: positive_pattern_not_matched}
+    - {kind: negative, name: award_notice, top: {event_type: procurement_awarded}, set: {notice_status: awarded}, expect: none, trace: event_type_not_applicable}
+    - {kind: negative, name: missing_buyer, drop: [buyer_entity], expect: none, trace: "missing_required_field:buyer_entity"}
+    - {kind: ambiguous, name: buyer_not_matched_to_an_account_yet, top: {verified: false}, expect: none, trace: event_unverified}
+    - {kind: ambiguous, name: aggregator_copy_of_a_pin, top: {source_tier: S4}, expect: none, trace: source_tier_not_allowed}
+    - {kind: expiry, name: older_than_a_year, top: {days_ago: 370}, expect: none, trace: expired}
+- rule: SRC-08
+  base: {event_type: competitor_client_case, source_tier: S2, days_ago: 3, attrs: {competitor: Example Software House, competitor_key: example-sh, client_name: Example Bank, client_named: true, case_url: "https://competitor.invalid/case-studies/example-bank", case_date: "2026-03-10", confidence: high, score: 8, finance: true, ongoing: false}}
+  cases:
+    - {kind: positive, name: named_client_recent_case, expect: match, tier: D4}
+    - {kind: positive, name: medium_confidence_dated_by_year, set: {confidence: medium, score: 5, case_date: "2025-07-01"}, expect: match}
+    - {kind: positive, name: ongoing_relationship_is_second_supplier_play, set: {ongoing: true}, expect: match}
+    - {kind: negative, name: low_confidence_logo_only, set: {confidence: low, score: 2}, expect: none, trace: positive_pattern_not_matched}
+    - {kind: negative, name: anonymised_client, set: {client_named: false}, expect: none, trace: positive_pattern_not_matched}
+    - {kind: negative, name: page_without_a_date, drop: [case_date], expect: none, trace: "missing_required_field:case_date"}
+    - {kind: negative, name: not_a_case_study_event, top: {event_type: vendor_selected}, expect: none, trace: event_type_not_applicable}
+    - {kind: ambiguous, name: client_not_verified_on_page, top: {verified: false}, expect: none, trace: event_unverified}
+    - {kind: ambiguous, name: copied_on_an_aggregator, top: {source_tier: S4}, expect: none, trace: source_tier_not_allowed}
+    - {kind: expiry, name: case_older_than_two_years, set: {case_date: "2024-09-01"}, expect: none, trace: positive_pattern_not_matched}
+    - {kind: expiry, name: window_ends_two_years_after_the_page, set: {case_date: "2024-11-20"}, expect: none, trace: expired}

@@ -46,6 +46,7 @@ RULE_SERVICE: dict[str, dict[str, float]] = {
     "SRC-01": {"delivery_team": .9, "team_extension": .5}, "SRC-02": {"team_extension": .6, "delivery_team": .6},
     "SRC-03": {"delivery_team": 1.0, "team_extension": .6}, "SRC-04": {"team_extension": .8, "delivery_team": .6},
     "SRC-05": {"delivery_team": .9}, "SRC-06": {"team_extension": 1.0},
+    "SRC-07": {"delivery_team": .9, "team_extension": .5}, "SRC-08": {"team_extension": .8, "delivery_team": .5},
     "CAP-01": {"team_extension": 1.0, "delivery_team": .5}, "CAP-02": {"team_extension": 1.0}, "CAP-03": {"team_extension": .9},
     "CAP-04": {"team_extension": 1.0}, "CAP-05": {"ai_data": 1.0, "team_extension": .5}, "CAP-06": {"qa": 1.0, "team_extension": .4},
     "CAP-07": {"team_extension": 1.0, "delivery_team": .6},
