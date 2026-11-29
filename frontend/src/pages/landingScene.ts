@@ -8,7 +8,7 @@ import { tr } from "../locale";
 
 export function startScene(root: HTMLElement): () => void {
 
-  var cv=root.querySelector('#lp-cv'),ctx=cv.getContext('2d'),scr=root.querySelector('#lp-scrolly'),dots=root.querySelectorAll('#lp-prog i');var raf=0,alive=true;
+  var cv=root.querySelector('#lp-cv'),ctx=cv.getContext('2d'),scr=root.querySelector('#lp-scrolly'),dots=root.querySelectorAll('#lp-prog i');var raf=0,alive=true,lastAct=-1,chs=[].slice.call(root.querySelectorAll('.lp-chapters > .lp-ch'));
   var still=matchMedia('(prefers-reduced-motion: reduce)').matches,mob=innerWidth<900;
   var N=mob?1500:3000,P=[],W,H,dpr,R,cx=null,cy=null;
   function h(n){var x=Math.sin(n*12.9898+78.233)*43758.5453;return x-Math.floor(x)}
@@ -42,8 +42,11 @@ export function startScene(root: HTMLElement): () => void {
   function proj(X,Y,Z,c){var x1=X*c[0]-Z*c[1],z1=X*c[1]+Z*c[0],y1=Y*c[2]-z1*c[3],z2=Y*c[3]+z1*c[2],pz=1/(1+z2*.42);return[cx+x1*R*pz,cy+y1*R*pz,z2,pz]}
   function frame(now){
     var t=(now-T0)/1000,dt=Math.min(.05,t-prevT);prevT=t;
-    var pr=prog();prSm+=(pr-prSm)*.12;var ps=prSm;
+    var pr=prog();prSm+=(pr-prSm)*.16;
+    // in sync with the text: each shape forms while its chapter scrolls in and is complete when the chapter is centred, then holds
+    var xa=prSm+.55,ba=Math.floor(xa),ps=Math.max(0,Math.min(4,ba-1+Math.max(0,Math.min(1,(xa-ba)/.5))));
     var st=Math.min(3,Math.floor(ps)),fr=ps-st;if(ps>=4){st=3;fr=1}
+    var act=Math.min(4,Math.round(pr));if(act!==lastAct){lastAct=act;chs.forEach(function(c,i){c.classList.toggle('lp-in',i===act)})}
     mx+=(tmx-mx)*.04;my+=(tmy-my)*.04;
     var tcx=mob?W/2:W*.7,tcy=mob?(ps<.6?76+R*1.08:H*.3):H*.52;
     cx=cx==null?tcx:cx+(tcx-cx)*.05;cy=cy==null?tcy:cy+(tcy-cy)*.05;
@@ -59,12 +62,12 @@ export function startScene(root: HTMLElement): () => void {
     function ring(rad,yy,a,lw,clr){ctx.beginPath();for(var k=0;k<=72;k++){var an=k/72*TAU,q=proj(Math.cos(an)*rad,yy,Math.sin(an)*rad,C);k?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1])}ctx.strokeStyle=clr.replace('A',a);ctx.lineWidth=lw;ctx.stroke()}
     if(ps<.9){var a0=(1-ps/.9)*.12;for(var L=-2;L<=2;L++){var yy=L*.38;ring(Math.sqrt(1-yy*yy),yy,a0,1,'rgba(13,18,76,A)')}}
     if(e1>0){ring(.98,0,.25*e1,1,'rgba(138,79,224,A)');ring(1.1,0,.12*e1,1,'rgba(13,18,76,A)')}
-    if(e2>0){for(var c2=0;c2<7;c2++){var ca=c2/7*TAU+t*.12,q=proj(Math.cos(ca)*.72,Math.sin(ca*2)*.12,Math.sin(ca)*.72,C);ctx.strokeStyle='rgba(13,18,76,'+(.18*e2)+')';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(q[0],q[1]);ctx.stroke();ctx.strokeStyle='rgba(138,79,224,'+(.5*e2)+')';var s2=R*.22*q[3];ctx.strokeRect(q[0]-s2/2,q[1]-s2/2,s2,s2);ctx.fillStyle='rgba(13,18,76,'+(.75*e2*q[3])+')';ctx.font='500 10px JetBrains Mono';ctx.fillText(PROG[c2],q[0]-s2/2,q[1]+s2/2+14)}}
+    if(e2>0){for(var c2=0;c2<7;c2++){var ca=c2/7*TAU+t*.12,q=proj(Math.cos(ca)*.72,Math.sin(ca*2)*.12,Math.sin(ca)*.72,C);ctx.strokeStyle='rgba(13,18,76,'+(.18*e2)+')';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(q[0],q[1]);ctx.stroke();ctx.strokeStyle='rgba(138,79,224,'+(.5*e2)+')';var s2=R*.22*q[3];ctx.strokeRect(q[0]-s2/2,q[1]-s2/2,s2,s2);if(q[2]<0.05){ctx.fillStyle='rgba(13,18,76,'+(.8*e2*q[3])+')';ctx.font='500 10px JetBrains Mono';ctx.fillText(PROG[c2],q[0]-s2/2,q[1]+(c2%2?-s2/2-8:s2/2+14))}}}
     if(e3>0){for(var k3=0;k3<7;k3++){var u3=k3/6,yy3=(u3-.5)*.95,rad=.08+u3*.72;var gl=proj(-rad,-yy3,0,C);ctx.fillStyle='rgba(13,18,76,'+(.6*e3)+')';ctx.font='500 10px JetBrains Mono';ctx.fillText('G'+(7-k3),gl[0]-26,gl[1]+3);ring(rad,-yy3,(.12+.18*Math.max(0,Math.sin(t*2.2-k3*.9)))*e3,1.2,'rgba(13,18,76,A)')}}
     // particles: each eases toward its moving target, staggered so shapes flow instead of snapping
     var pts=[];
-    for(var i=0;i<N;i++){var p=P[i],stg=sm((fr-p.k*.35)/.65),T1=tgt(st,p,t),T2=tgt(st+1,p,t);
-      var tx=T1[0]+(T2[0]-T1[0])*stg,ty=T1[1]+(T2[1]-T1[1])*stg,tz=T1[2]+(T2[2]-T1[2])*stg,ease=still?1:.085+p.q*.05;
+    for(var i=0;i<N;i++){var p=P[i],stg=sm((fr-p.k*.22)/.78),T1=tgt(st,p,t),T2=tgt(st+1,p,t);
+      var tx=T1[0]+(T2[0]-T1[0])*stg,ty=T1[1]+(T2[1]-T1[1])*stg,tz=T1[2]+(T2[2]-T1[2])*stg,ease=still?1:.11+p.q*.06;
       p.x+=(tx-p.x)*ease;p.y+=(ty-p.y)*ease;p.z+=(tz-p.z)*ease;
       var al=A(st,p)+(A(st+1,p)-A(st,p))*stg;if(al<.02)continue;
       var q=proj(p.x,p.y,p.z,C),dep=(1-q[2])/2;

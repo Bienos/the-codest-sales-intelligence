@@ -269,3 +269,15 @@
 .lp header.lp-nav{height:auto;min-height:0;width:auto;background:none;border:0;box-shadow:none;margin:0}
 
 @media (max-width:560px){.lp .lp-nav-r .lp-pill{display:none}.lp .lp-logo small{display:none}}
+/* language switcher as a pill on the sign-in page */
+.lp .lp-nav-r .language-switch { display: inline-flex; gap: 2px; padding: 3px; margin: 0; border: 1px solid rgba(13,18,76,.1); border-radius: 999px; background: rgba(255,255,255,.75); }
+.lp .lp-nav-r .language-switch button { border: 0; border-radius: 999px; padding: 6px 12px; min-height: 0; font: 500 13px "Inter Tight", sans-serif; color: #4A4F7C; background: transparent; }
+.lp .lp-nav-r .language-switch button[aria-pressed="true"] { background: #0D124C; color: #fff; }
+/* the chapter in view is lit; the others recede, so text and animation move together */
+@media (prefers-reduced-motion: no-preference) {
+  .lp .lp-chapters > .lp-ch:not(.lp-hero) .lp-card { opacity: .18; transform: translateY(28px); transition: opacity .6s cubic-bezier(.2,.8,.2,1), transform .7s cubic-bezier(.2,.8,.2,1); }
+  .lp .lp-chapters > .lp-ch.lp-in .lp-card { opacity: 1; transform: none; }
+  .lp .lp-chapters > .lp-ch .lp-card .lp-stat b { transition: color .6s; }
+  .lp .lp-chapters > .lp-ch.lp-in .lp-card .lp-stat b { color: #0D124C; }
+  .lp .lp-chapters > .lp-ch:not(.lp-in) .lp-card .lp-stat b { color: #9EA2D6; }
+}

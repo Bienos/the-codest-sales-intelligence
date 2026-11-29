@@ -6704,7 +6704,7 @@
   "in one list": "w jednej liście",
   "In the morning you see what matters most: who replied, which deadline is closing and which new signal is strongest.": "Rano widzisz, co jest najważniejsze: kto odpisał, jaki termin się kończy i który nowy sygnał jest najmocniejszy.",
   "02 · Accounts": "02 · Konta",
-  "right now": "właśnie kupuje",
+  "right now": "właśnie teraz",
   "What changed at each client. Always with a quote from the source.": "Co się zmieniło u każdego klienta. Zawsze z cytatem ze źródła.",
   "03 · Campaigns": "03 · Kampanie",
   "Sent": "Wysłane",
@@ -6752,5 +6752,10 @@
   "Stockholm": "Sztokholm",
   "1 NEXT STEP · TODAY": "1 NASTĘPNY KROK · DZIŚ",
   "READING": "CZYTAM",
-  "EVENTS": "ZDARZEŃ"
+  "EVENTS": "ZDARZEŃ",
+  "Who is buying ": "Kto",
+  "buying right now": "właśnie kupuje",
+  "You know more about the client than the competition.": "Wiesz o kliencie więcej niż konkurencja.",
+  "You know more about the client ": "Wiesz o kliencie ",
+  " than the competition.": " niż konkurencja."
 }

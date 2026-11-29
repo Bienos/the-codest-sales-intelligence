@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { setToken, startSession } from "../api";
-import { LanguageSwitcher, tr, useLanguage } from "../locale";
+import { LanguageSwitcher, getLanguage, tr, useLanguage } from "../locale";
 import { startMark, startScene } from "./landingScene";
 
 export type Notice = { kind: "denied" | "expired"; email?: string } | null;
@@ -101,7 +101,7 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
         <div className="lp-chapters">
           <section className="lp-ch lp-hero lp-gut" id="signin">
             <span className="lp-mono"><span className="lp-dot" />Revenue Intelligence · The Codest</span>
-            <h1 className="lp-serif">{tr("You know more about the client")} <em>{tr("than the competition.")}</em></h1>
+            <h1 className="lp-serif">{getLanguage() === "pl" ? <>{"Wiesz o kliencie "}<em>więcej</em>{" niż konkurencja."}</> : <>{"You know "}<em>more</em>{" about the client than the competition."}</>}</h1>
             <p>{tr("Revenue Intelligence watches banks, insurers and fintechs in the UK, DACH, the Nordics and Poland. It picks up buying signals from tenders, newsrooms and hiring, checks each one at the source and suggests the next move in the sale.")}</p>
             <SignIn {...sign} notice={notice} theme="filled_black" />
             <div className="lp-note">{tr("Access only for people an administrator has added.")}</div>
@@ -139,7 +139,7 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
             <h3 className="lp-serif">{tr("Your day")} <em>{tr("in one list")}</em></h3><p>{tr("In the morning you see what matters most: who replied, which deadline is closing and which new signal is strongest.")}</p></article>
           <article className="lp-b lp-w2"><span className="lp-mono">{tr("02 · Accounts")}</span>
             <div className="lp-fv lp-fv-acc"><div><b>Example Bank AG</b><span className="lp-t lp-p">{tr("Tender")}</span></div><div><b>Example Pay AS</b><span className="lp-t lp-f">{tr("Funding")}</span></div><div><b>Example Fintech</b><span className="lp-t lp-r">{tr("Hiring")}</span></div></div>
-            <h3 className="lp-serif">{tr("Who is buying")} <em>{tr("right now")}</em></h3><p>{tr("What changed at each client. Always with a quote from the source.")}</p></article>
+            <h3 className="lp-serif">{getLanguage() === "pl" ? <>Kto <em>właśnie</em> kupuje</> : <>Who is buying <em>right now</em></>}</h3><p>{tr("What changed at each client. Always with a quote from the source.")}</p></article>
           <article className="lp-b lp-w2"><span className="lp-mono">{tr("03 · Campaigns")}</span>
             <div className="lp-fv lp-fv-fun">
               <div style={{ ["--w" as any]: "100%" }}><span>{tr("Sent")}</span><b>120</b></div><div style={{ ["--w" as any]: "62%" }}><span>{tr("Opened")}</span><b>74</b></div>
