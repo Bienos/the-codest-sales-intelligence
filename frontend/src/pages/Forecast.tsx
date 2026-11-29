@@ -3,7 +3,7 @@ import { api, fmtDate, post, put } from "../api";
 import { tr } from "../locale";
 import { Badge, Err, PageHeader, Skeleton } from "../components/ui";
 import "../styles/forecast.css";
-import { ArrivalsChart, FlowStrip, Predictor } from "./ForecastFlow";
+import PipelineSection from "./ForecastPipeline";
 import { Categories, Quality, Revenue } from "./ForecastRevenue";
 import { Indicators, Movement } from "./ForecastWeekly";
 import { WinLoss } from "./ForecastWinLoss";
@@ -311,22 +311,6 @@ function Views({ value, onChange }: { value: string; onChange: (k: string) => vo
   </nav>;
 }
 
-function PipelineFlow({ o }: { o: any }) {
-  const [pair, setPair] = useState<[number, number]>([o.pair.from, o.pair.to]);
-  const [stage, setStage] = useState<number>(o.pair.to);
-  const pick = (p: [number, number]) => { setPair(p); setStage(p[1]); };
-  return (
-    <section className="card ff-card" aria-labelledby="ff-h">
-      <div className="ff-head"><div><div className="eyebrow">{tr("Pipeline")}</div><h2 id="ff-h">{tr("What is coming through the funnel")}</h2>
-        <p className="small muted m-0">{tr("Each stage: deals open there now and how many should arrive in the next 90 days. Between stages: the share that moves on. Click two stages to predict between them.")}</p></div></div>
-      <FlowStrip o={o} pair={pair} setPair={pick} />
-      <div className="ff-two">
-        <div className="ff-panel"><h3 className="ff-h3">{tr("Ask the funnel")}</h3><Predictor o={o} pair={pair} setPair={pick} /></div>
-        <div className="ff-panel"><h3 className="ff-h3">{tr("Month by month: actual and expected")}</h3><ArrivalsChart o={o} stage={stage} setStage={setStage} /></div>
-      </div>
-    </section>
-  );
-}
 
 /** Where this year's revenue should come from: each source's open deals, plus the new deals outbound and inbound should create. */
 function BySource({ d }: { d: any }) {
@@ -430,7 +414,7 @@ export default function Forecast({ canManage }: { canManage: boolean }) {
         </div>
       </section>
 
-      {d.outlook && !d.outlook.error && <PipelineFlow o={d.outlook} />}
+      {d.outlook && !d.outlook.error && <PipelineSection o={d.outlook} />}
 
       <section className="card fc-tabs" aria-label={tr("Forecast details")}>
         <Views value={tab} onChange={setTab} />

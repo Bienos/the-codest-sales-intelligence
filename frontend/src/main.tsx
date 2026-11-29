@@ -5,6 +5,8 @@ import "@fontsource/iosevka/800.css";
 import "@fontsource/iosevka/900.css";
 import "@fontsource/fira-sans/400.css";
 import "@fontsource/fira-sans/600.css";
+import "@fontsource/manrope/700.css";
+import "@fontsource/manrope/800.css";
 import App from "./App";
 import "./styles.css";
 
