@@ -31,10 +31,10 @@
 
 /* buttons, inputs, chips, badges */
 .main button, .main .btn { border-radius: 999px; font-family: "Inter Tight", var(--font-body); }
-.main button:not(.primary):not(.ghost):not(.linkish):not([role="tab"]):not([aria-pressed="true"]):not([aria-selected="true"]):not([aria-expanded="true"]):not(.active):not(.on):not(.is-on), .main a.btn:not(.primary) { border-color: var(--v3-edge); background: #fff; }
-.main button:not(.primary):not(.ghost):not(.linkish):not([role="tab"]):not([aria-pressed="true"]):not([aria-selected="true"]):not([aria-expanded="true"]):not(.active):not(.on):not(.is-on):hover, .main a.btn:not(.primary):hover { border-color: rgba(138, 79, 224, .45); background: #FAF8FF; }
-.main button.primary, .main a.btn.primary { background: var(--navy); border-color: var(--navy); color: #fff; box-shadow: 0 14px 30px -14px rgba(13, 18, 76, .65), 0 0 0 5px rgba(242, 9, 110, .08); }
-.main button.primary:hover, .main a.btn.primary:hover { background: #F2096E; border-color: #F2096E; }
+.main :where(button:not(.primary):not(.ghost):not(.linkish):not([role="tab"]):not([aria-pressed="true"]):not([aria-selected="true"]):not([aria-expanded="true"]):not(.active):not(.on):not(.is-on), a.btn:not(.primary)) { border-color: var(--v3-edge); background: #fff; }
+.main :where(button:not(.primary):not(.ghost):not(.linkish):not([role="tab"]):not([aria-pressed="true"]):not([aria-selected="true"]):not([aria-expanded="true"]):not(.active):not(.on):not(.is-on), a.btn:not(.primary)):hover { border-color: rgba(138, 79, 224, .45); background: #FAF8FF; }
+.main :where(button.primary, a.btn.primary) { background: var(--navy); border-color: var(--navy); color: #fff; box-shadow: 0 14px 30px -14px rgba(13, 18, 76, .65), 0 0 0 5px rgba(242, 9, 110, .08); }
+.main :where(button.primary, a.btn.primary):hover { background: #F2096E; border-color: #F2096E; }
 .main input:not([type="checkbox"]):not([type="radio"]), .main select, .main textarea { border-radius: 12px; border-color: var(--v3-edge); background: #fff; }
 .main textarea { border-radius: 14px; }
 .main .chip, .main .badge { border-radius: 999px; }

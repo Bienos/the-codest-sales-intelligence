@@ -183,3 +183,27 @@
 .main .hw-hero .hw-lede { font: 400 clamp(22px, 2vw, 28px)/1.25 "Instrument Serif", Georgia, serif; color: var(--navy); letter-spacing: -.005em; }
 .main .hw-src { border-radius: 12px; border: 1px solid var(--v3-edge); background: #fff; color: var(--navy); box-shadow: 0 10px 24px -18px rgba(13, 18, 76, .4); }
 .main .hw-src svg { color: #8A4FE0; }
+
+/* ================= Company and person pages ================= */
+/* the navy hero: rounded, a soft glow instead of the hard purple rule, buttons readable on navy */
+.main .ac-hero { border-top: 0; border-radius: 26px; margin-top: 6px; overflow: hidden;
+  background: radial-gradient(420px 260px at 100% 0%, rgba(184, 125, 255, .35), transparent 70%), radial-gradient(360px 240px at 0% 100%, rgba(242, 9, 110, .18), transparent 70%), linear-gradient(140deg, #0D124C 40%, #1E1B66);
+  box-shadow: 0 40px 80px -50px rgba(13, 18, 76, .8); }
+.main .ac-hero::after { font-family: "Instrument Serif", Georgia, serif; font-weight: 400; opacity: .5; }
+.main .ac-hero h1 { color: #fff; font: 400 clamp(40px, 4.4vw, 64px)/1 "Instrument Serif", Georgia, serif; }
+.main .ac-hero button:not(.primary):not(.glance), .main .ac-hero .btn:not(.primary) { background: rgba(255, 255, 255, .08); color: #fff; border: 1px solid rgba(255, 255, 255, .28); box-shadow: none; }
+.main .ac-hero button:not(.primary):not(.glance):hover { background: rgba(255, 255, 255, .16); border-color: rgba(255, 255, 255, .5); }
+.main .ac-hero button.primary { background: #fff; color: var(--navy); border-color: #fff; box-shadow: 0 14px 30px -14px rgba(0, 0, 0, .5); }
+.main .ac-hero button.primary:hover { background: #F2096E; border-color: #F2096E; color: #fff; }
+.main .ac-hero button:disabled { opacity: .55; }
+.main .ac-hero .mono, .main .ac-hero .monogram, .main .ac-hero [class*="mono-lg"] { border-radius: 16px; }
+.main .ac-links a, .main .ac-links .tier-badge, .main .ac-links .rel { border-radius: 999px; }
+.main .ac-glance { gap: 10px; padding-block: 12px 16px; }
+.main .ac-glance .glance { border-radius: 16px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .1); }
+.main .ac-glance .glance:hover { background: rgba(255, 255, 255, .12); }
+/* sections */
+.main :is(.ac-panel, .ac-sheet, .wn, .sb, .ps-co, .wf-unknown) { border-radius: 22px; border-color: var(--v3-edge); background: var(--v3-card); box-shadow: var(--v3-shadow); overflow: hidden; }
+.main .wf-svc { border-radius: 16px; border-color: var(--v3-edge); }
+.main .ri-invite { border-radius: 16px; border-color: rgba(138, 79, 224, .35); background: linear-gradient(120deg, #F7F3FF, #fff); }
+.main .ac-panel > h2, .main .ac-sheet > h2, .main .sb h2, .main .wn h2 { font: 400 clamp(26px, 2.4vw, 34px)/1.05 "Instrument Serif", Georgia, serif; }
+.main .ac-panel h2::before, .main .ac-sheet h2::before { border-radius: 3px; }
