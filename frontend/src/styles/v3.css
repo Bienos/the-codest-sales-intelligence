@@ -31,8 +31,8 @@
 
 /* buttons, inputs, chips, badges */
 .main button, .main .btn { border-radius: 999px; font-family: "Inter Tight", var(--font-body); }
-.main button:not(.primary):not(.ghost):not(.linkish):not([role="tab"]), .main a.btn:not(.primary) { border-color: var(--v3-edge); background: #fff; }
-.main button:not(.primary):not(.ghost):not(.linkish):not([role="tab"]):hover, .main a.btn:not(.primary):hover { border-color: rgba(138, 79, 224, .45); background: #FAF8FF; }
+.main button:not(.primary):not(.ghost):not(.linkish):not([role="tab"]):not([aria-pressed="true"]):not([aria-selected="true"]):not([aria-expanded="true"]):not(.active):not(.on):not(.is-on), .main a.btn:not(.primary) { border-color: var(--v3-edge); background: #fff; }
+.main button:not(.primary):not(.ghost):not(.linkish):not([role="tab"]):not([aria-pressed="true"]):not([aria-selected="true"]):not([aria-expanded="true"]):not(.active):not(.on):not(.is-on):hover, .main a.btn:not(.primary):hover { border-color: rgba(138, 79, 224, .45); background: #FAF8FF; }
 .main button.primary, .main a.btn.primary { background: var(--navy); border-color: var(--navy); color: #fff; box-shadow: 0 14px 30px -14px rgba(13, 18, 76, .65), 0 0 0 5px rgba(242, 9, 110, .08); }
 .main button.primary:hover, .main a.btn.primary:hover { background: #F2096E; border-color: #F2096E; }
 .main input:not([type="checkbox"]):not([type="radio"]), .main select, .main textarea { border-radius: 12px; border-color: var(--v3-edge); background: #fff; }
@@ -86,3 +86,31 @@
 .main .pl-seg button { border-radius: 999px; border: 0; }
 @media (max-width: 860px) { .main .tabs, .main .ct-tabs { display: flex; border-radius: 18px; } .main .page-head h1, .main h1 { font-size: 40px; } }
 .main { overflow-x: clip; }
+
+/* ---------- sidebar in the same language: deep navy with a soft pink/purple glow, Inter Tight, rounded tiles and links ---------- */
+.nav.snav { font-family: "Inter Tight", var(--font-body);
+  background: radial-gradient(240px 200px at 110% -4%, rgba(184, 125, 255, .35), transparent 70%), radial-gradient(260px 220px at -20% 105%, rgba(242, 9, 110, .22), transparent 70%),
+    linear-gradient(180deg, #121866, #0D124C 46%, #0A0E3D); }
+.snav .snav-kicker { font: 500 10px/1.3 "JetBrains Mono", monospace; letter-spacing: .14em; color: #9EA2D6; }
+.snav a.snav-day { border-radius: 18px; border-color: rgba(255, 255, 255, .1); background: rgba(255, 255, 255, .06); box-shadow: 0 1px 0 rgba(255, 255, 255, .06) inset; }
+.snav a.snav-day:hover { background: rgba(255, 255, 255, .1); }
+.snav-day text { font: 300 16px "Inter Tight", sans-serif; }
+.snav .snav-day-bar, .snav .snav-day-bar i { border-radius: 3px; }
+.snav .snav-search input { border-radius: 12px; }
+.snav-search kbd { border-radius: 6px; }
+.snav .snav-find > button, .snav .snav-find > a { border-radius: 12px; }
+.snav a.snav-link { border-radius: 14px; font-weight: 500; }
+.snav a.snav-link:hover { background: rgba(255, 255, 255, .06); }
+.snav a.snav-link.active { background: rgba(255, 255, 255, .1); box-shadow: 0 1px 0 rgba(255, 255, 255, .06) inset; }
+.snav-tile { border-radius: 10px; }
+.snav a.snav-link.active .snav-tile { background: #F2096E; box-shadow: 0 8px 18px -6px rgba(242, 9, 110, .7); }
+.snav-count { border-radius: 999px; }
+.snav-tree { border-left: 1px solid rgba(255, 255, 255, .14); }
+.snav-tree a { border-radius: 10px; justify-content: flex-start; }
+.snav-tree a b { margin-left: auto; }
+.snav-tree a.active { box-shadow: none; background: rgba(255, 255, 255, .1); }
+.snav-tree a.active::before { content: ""; width: 6px; height: 6px; border-radius: 2px; background: #F2096E; margin-right: 8px; flex: none; }
+.snav .snav-feeds, .snav .snav-feeds-btn { border-radius: 16px; }
+.snav-pulse i { border-radius: 3px; }
+.snav-avatar { border-radius: 10px; }
+.snav .snav-menu > button, .snav .snav-me { border-radius: 14px; }
