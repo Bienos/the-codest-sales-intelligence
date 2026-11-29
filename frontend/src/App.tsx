@@ -1,32 +1,34 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AUTH_EXPIRED, ApiError, api, clearToken, getToken, keepSessionAlive } from "./api";
 import Sidebar, { SectionTabs } from "./components/Sidebar";
 import { LanguageSwitcher, tr, useLanguage } from "./locale";
-import Today from "./pages/Today";
-import { Accounts } from "./pages/Accounts";
-import { Account } from "./pages/AccountDetail";
-import Opportunity from "./pages/Opportunity";
-import Admin from "./pages/Admin";
-import Guide from "./pages/Guide";
+const Today = lazy(() => import("./pages/Today"));
+const Accounts = lazy(() => import("./pages/Accounts").then((m) => ({ default: m.Accounts })));
+const Account = lazy(() => import("./pages/AccountDetail").then((m) => ({ default: m.Account })));
+const Opportunity = lazy(() => import("./pages/Opportunity"));
+const Admin = lazy(() => import("./pages/Admin"));
+const Guide = lazy(() => import("./pages/Guide"));
 import Landing, { Notice } from "./pages/Landing";
-import Search from "./pages/Search";
-import Feed from "./pages/Feed";
-import LibraryHub from "./pages/LibraryHub";
-import Knowledge from "./pages/Knowledge";
-import People from "./pages/People";
-import Person from "./pages/Person";
-import Tenders from "./pages/Tenders";
-import Calendar from "./pages/Calendar";
-import Connections from "./pages/Connections";
-import BuyingSignals from "./pages/BuyingSignals";
-import { CampaignDetail, CampaignList, NewCampaign } from "./pages/Campaigns";
-import Forecast from "./pages/Forecast";
-import Clients from "./pages/Clients";
-import Renewals from "./pages/Renewals";
-import Competitors from "./pages/Competitors";
-import Assistant from "./pages/Assistant";
-import ConnectAuthorize from "./pages/ConnectAuthorize";
+const Search = lazy(() => import("./pages/Search"));
+const Feed = lazy(() => import("./pages/Feed"));
+const LibraryHub = lazy(() => import("./pages/LibraryHub"));
+const Knowledge = lazy(() => import("./pages/Knowledge"));
+const People = lazy(() => import("./pages/People"));
+const Person = lazy(() => import("./pages/Person"));
+const Tenders = lazy(() => import("./pages/Tenders"));
+const Calendar = lazy(() => import("./pages/Calendar"));
+const Connections = lazy(() => import("./pages/Connections"));
+const BuyingSignals = lazy(() => import("./pages/BuyingSignals"));
+const CampaignDetail = lazy(() => import("./pages/Campaigns").then((m) => ({ default: m.CampaignDetail })));
+const CampaignList = lazy(() => import("./pages/Campaigns").then((m) => ({ default: m.CampaignList })));
+const NewCampaign = lazy(() => import("./pages/Campaigns").then((m) => ({ default: m.NewCampaign })));
+const Forecast = lazy(() => import("./pages/Forecast"));
+const Clients = lazy(() => import("./pages/Clients"));
+const Renewals = lazy(() => import("./pages/Renewals"));
+const Competitors = lazy(() => import("./pages/Competitors"));
+const Assistant = lazy(() => import("./pages/Assistant"));
+const ConnectAuthorize = lazy(() => import("./pages/ConnectAuthorize"));
 import { Err, Skeleton, useScrollHints, Brand } from "./components/ui";
 
 type Me = { email: string; role: string; permissions: string[] };
@@ -92,7 +94,7 @@ export default function App() {
     </main>
   </div>;
   // Claude or ChatGPT sent the person here to approve a connection: a focused page, no navigation around it
-  if (loc.pathname === "/connect/authorize") return <ConnectAuthorize />;
+  if (loc.pathname === "/connect/authorize") return <Suspense fallback={null}><ConnectAuthorize /></Suspense>;
   const can = (p: string) => me.permissions.includes(p);
   const admin = can("admin.sources") || can("sources.read") || can("audit.read") || can("admin.costs");
   return (
@@ -100,6 +102,7 @@ export default function App() {
       <Sidebar me={me} can={can} admin={admin} waiting={waiting} onSignOut={() => { setMe(null); setNeedLogin(true); }} />
       <main className="main">
         <SectionTabs can={can} />
+        <Suspense fallback={<div className="page"><Skeleton rows={6} label={tr("Loading")} /></div>}>
         <Routes>
           <Route path="/" element={<Navigate to={can("today.read") ? "/today" : "/admin"} replace />} />
           <Route path="/today" element={<Today canReview={can("research.request")} canCampaign={can("draft.create")} />} />
@@ -129,6 +132,7 @@ export default function App() {
           <Route path="/explorer" element={<Navigate to="/accounts" replace />} />
           <Route path="/admin/*" element={<div className="page"><Admin me={me} waiting={waiting} refreshApprovals={refreshApprovals} /></div>} />
         </Routes>
+        </Suspense>
       </main>
     </div>
   );
