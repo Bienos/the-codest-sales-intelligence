@@ -152,7 +152,7 @@ export function ListRank({ priority, score }: { priority?: string | null; score?
       {p ? <span className={`acc-p acc-${p.toLowerCase()}`} title={tr("Lead list priority {}", p)}>{p}</span> : <span />}
       {score != null && <span className="acc-score">{number(Math.round(score))}</span>}
     </span>
-    {score != null && <span className="acc-cells" role="img" aria-label={tr("List score {} of 100", number(Math.round(score)))}>
+    {score != null && <span className="acc-cells" style={{ ["--fill" as any]: `${Math.max(0, Math.min(100, score))}%` }} role="img" aria-label={tr("List score {} of 100", number(Math.round(score)))}>
       {Array.from({ length: 10 }, (_, i) => <i key={i} className={i < filled ? "on" : ""} />)}</span>}
   </span>;
 }

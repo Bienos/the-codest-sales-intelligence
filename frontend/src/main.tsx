@@ -16,5 +16,6 @@ import "@fontsource/inter-tight/600.css";
 import "@fontsource/jetbrains-mono/500.css";
 import App from "./App";
 import "./styles.css";
+import "./styles/pages-v3.css";
 
 createRoot(document.getElementById("root")!).render(<React.StrictMode><BrowserRouter><App /></BrowserRouter></React.StrictMode>);

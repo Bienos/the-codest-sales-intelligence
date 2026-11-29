@@ -70,6 +70,8 @@ function argText(a?: Record<string, unknown>): string {
   return v.length ? v.join(" · ") : "";
 }
 
+const SUG_KIND = ["Today", "Signals", "Deals", "Tenders", "Forecast", "Competitors"];
+
 export default function Assistant({ email }: { email: string }) {
   const [st, setSt] = useState<Status | null>(null);
   const [stErr, setStErr] = useState<unknown>(null);
@@ -110,6 +112,7 @@ export default function Assistant({ email }: { email: string }) {
   return <div className="as">
     <header className="page-head as-head">
       <div>
+        <span className="as-mark" aria-hidden="true"><i /><b /></span>
         <h1>{tr("Ask the assistant")}</h1>
         <p className="sub">{tr("Ask anything about your accounts, buying signals, people, tenders, the forecast or competitors. It reads the app as you, so it sees exactly what you can see, and it never changes anything.")}</p>
       </div>
@@ -126,7 +129,8 @@ export default function Assistant({ email }: { email: string }) {
     <section className="as-log" aria-label={tr("Conversation")} aria-live="polite" aria-busy={busy}>
       {msgs.length === 0 && <div className="as-empty">
         <h2>{tr("Try one of these")}</h2>
-        <ul>{SUGGESTIONS.map((s) => <li key={s}><button type="button" onClick={() => void send(tr(s))} disabled={busy || !st?.ready}>{tr(s)}</button></li>)}</ul>
+        <ul>{SUGGESTIONS.map((s, i) => <li key={s}><button type="button" onClick={() => void send(tr(s))} disabled={busy || !st?.ready}>
+          <span className="as-k">{tr(SUG_KIND[i] ?? "Ask")}</span><span className="as-q">{tr(s)}</span><span className="as-go" aria-hidden="true">→</span></button></li>)}</ul>
       </div>}
       {msgs.map((m, i) => <article key={i} className={`as-msg ${m.role}${m.error ? " error" : ""}`}>
         <span className="as-sr">{m.role === "user" ? tr("You asked") : tr("The assistant answered")}</span>
@@ -145,7 +149,8 @@ export default function Assistant({ email }: { email: string }) {
       <label htmlFor="as-q" className="as-sr">{tr("Your question")}</label>
       <textarea id="as-q" ref={inputRef} rows={2} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} maxLength={8000}
         placeholder={tr("Ask about an account, a person, a signal, a tender...")} disabled={!st?.ready} />
-      <button type="submit" className="primary" disabled={busy || !draft.trim() || !st?.ready}>{busy ? tr("Answering") : tr("Ask")}</button>
+      <button type="submit" className="primary as-send" disabled={busy || !draft.trim() || !st?.ready} aria-label={busy ? tr("Answering") : tr("Ask")}>
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
     </form>
     <p className="as-fine">{tr("The assistant can be wrong. Check important facts on the linked pages. Your conversation is kept in this browser only.")}</p>
   </div>;
