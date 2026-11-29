@@ -20,6 +20,7 @@ import App from "./App";
 import { loadMessages } from "./locale";
 import "./styles.css";
 import "./styles/pages-v3.css";
+import "./styles/phone-fixes.css";
 
 // wait for the Polish strings before the first paint, so nobody sees English flash first
 void loadMessages().finally(() => createRoot(document.getElementById("root")!).render(<React.StrictMode><BrowserRouter><App /></BrowserRouter></React.StrictMode>));

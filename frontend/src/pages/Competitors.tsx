@@ -3,6 +3,7 @@ import { Link, NavLink, useNavigate, useParams } from "react-router-dom";
 import { api, patch, post, put } from "../api";
 import { tr, useLanguage } from "../locale";
 import { Err, Skeleton } from "../components/ui";
+import { centreOpenTabs } from "../components/Sidebar";
 import "../styles/competitors.css";
 import { Duel, Momentum, ScoreGrid, StandGap, StandRanges, standTally, standVerdicts } from "./CompetitorVisuals";
 
@@ -59,6 +60,7 @@ export default function Competitors() {
   const reload = () => setN((x) => x + 1);
   const lang = useLanguage();          // the text is translated on the server; switching language fetches it again
   useEffect(() => { setErr(null); api(`/api/competitors?lang=${lang}`).then(setD).catch(setErr); }, [n, lang]);
+  useEffect(() => { centreOpenTabs(); }, [view, d]);
   if (err) return <Err e={err} onRetry={reload} />;
   if (!d) return <Skeleton rows={6} />;
   if (d.empty) return <div className="empty"><b>{tr("No competitors loaded yet")}</b>{tr("The research seed loads when the server starts (ri seed). Ask an administrator to run it.")}</div>;

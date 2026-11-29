@@ -1,0 +1,34 @@
+/* Phone fixes from a pass over every screen on an iPhone (390px). Loaded last, after pages-v3.css.
+   - Tab rows (section tabs, competitor views, page tabs, tender lists, guide jumps) stay one swipeable line with a fade at the right edge,
+     and the open tab has a straight underline (a rounded pill with a bottom border drew a pink arc).
+   - Company names in account cards stop at two lines instead of overlapping the line below.
+   - Competitor facts one to a row; chips wrap instead of running off the card; the Today day strip scrolls with fingertip-sized days. */
+
+@media (max-width: 860px) {
+  .section-tabs-in, .main .ct-tabs, .main .tabs, .main .tn-lists-tabs, .hw-jump, .main .adm-tabs {
+    flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+  .section-tabs-in::-webkit-scrollbar, .main .ct-tabs::-webkit-scrollbar, .main .tabs::-webkit-scrollbar, .main .tn-lists-tabs::-webkit-scrollbar, .hw-jump::-webkit-scrollbar { display: none; }
+  .section-tabs-in > *, .main .ct-tabs > *, .main .tabs > *, .main .tn-lists-tabs > *, .hw-jump > *, .main .adm-tabs > * { flex: none; white-space: nowrap; }
+  .section-tabs-in, .main .ct-tabs, .main .tabs, .main .tn-lists-tabs, .main .adm-tabs { padding-right: 28px !important; }
+
+  .section-tabs a, .main .section-tabs a { border-radius: 0; border-bottom: 0; box-shadow: none; padding: 0 12px; }
+  .section-tabs a.active, .main .section-tabs a.active { box-shadow: inset 0 -3px 0 var(--pink); background: transparent; }
+  .section-tab-n { border-radius: 999px; border: 0; background: var(--tint-1); }
+
+  .main .ct-tabs a { text-transform: none; letter-spacing: 0; font: 600 14px/1 "Inter Tight", var(--font-body); }
+  .main .tn-lists-tabs, .main .adm-tabs { width: auto; max-width: 100%; display: flex; }
+  .main .adm-tabs::-webkit-scrollbar { display: none; }
+  .main .tn-lists-tabs button { flex: none; }
+
+  .main .acc-name { overflow: hidden; }
+  .main .ct-chip { max-width: 100%; white-space: normal; text-align: left; }
+
+  .td-days-wrap, .td .td-days { overflow-x: auto; scrollbar-width: none; }
+  .td .td-days { grid-template-columns: repeat(14, 44px); padding-bottom: 4px; }
+  .td .td-days::-webkit-scrollbar { display: none; }
+}
+@media (max-width: 480px) {
+  .main .ct-facts { grid-template-columns: minmax(0, 1fr); }
+  .main .ct-facts > :empty { display: none; }
+}

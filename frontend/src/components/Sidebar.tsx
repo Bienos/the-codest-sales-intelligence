@@ -76,11 +76,20 @@ export function sections(can: (p: string) => boolean, n: Counts | null = null): 
   ] as Section[]).map((x) => ({ ...x, tabs: x.tabs.filter((t) => t.show) })).filter((x) => x.tabs.length > 0);
 }
 
+/** Scrolls each sideways tab row so its open tab is in view (on a phone the rows are wider than the screen). */
+export function centreOpenTabs() {
+  document.querySelectorAll<HTMLElement>(".section-tabs-in a.active, .ct-tabs a.active").forEach((a) => {
+    const row = a.parentElement; if (!row || row.scrollWidth <= row.clientWidth) return;
+    row.scrollLeft = Math.max(0, a.offsetLeft - row.offsetLeft - (row.clientWidth - a.offsetWidth) / 2);
+  });
+}
+
 /** The tabs of the section the page belongs to, above the page itself. Nothing for a one-page section. */
 export function SectionTabs({ can }: { can: (p: string) => boolean }) {
   const loc = useLocation();
   const counts = useCounts(false, loc.pathname);
   const s = sections(can, counts).find((x) => x.tabs.some((t) => t.on(loc.pathname, loc.search)));
+  useEffect(() => { centreOpenTabs(); }, [loc.pathname, loc.search, s?.key]);
   if (!s || s.tabs.length < 2) return null;
   return <nav className="section-tabs" aria-label={tr(s.label)}>
     <div className="section-tabs-in scroll-x">
