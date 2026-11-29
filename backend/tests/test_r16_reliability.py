@@ -24,7 +24,8 @@ def test_find_a_tender_never_sends_a_comma_list_always_sends_a_window_and_keeps_
     c = FindTenderConnector(httpx.AsyncClient(transport=httpx.MockTransport(handler)), now_fn=lambda: datetime(2026, 11, 22, tzinfo=timezone.utc))
     b = asyncio.run(c.fetch(None, 100))
     assert "stages" not in seen[0] and seen[0]["updatedFrom"] == "2026-11-08T00:00:00"
-    assert [i.external_id for i in b.items] == ["a"]          # road works dropped, planning notice dropped
+    # road works dropped; a software planning notice (UK1/UK2/UK3) is kept since 30 Nov 2026 for the pre-tender rule SRC-07
+    assert [i.external_id for i in b.items] == ["a", "c"]
 
 
 def _doc(conn, source_id, title, text="Bank selects a new payments platform and will migrate its core system."):
