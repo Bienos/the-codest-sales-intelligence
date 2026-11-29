@@ -6761,5 +6761,15 @@
   "Where the data comes from": "Skąd są te dane",
   "Some background tasks failed": "Część zadań w tle się nie udała",
   "Retry or dismiss them in Data health": "Ponów je lub odrzuć w Stanie danych",
-  "failed tasks": "nieudane zadania"
+  "failed tasks": "nieudane zadania",
+  "Reasons to stop or wait": "Powody, by przerwać lub poczekać",
+  "Alert, then a person checks": "Alert, potem sprawdza człowiek",
+  "Manual research": "Ręczny research",
+  "Tool alert": "Alert z narzędzia",
+  "strength {}": "siła {}",
+  "unmatched": "bez dopasowania",
+  "No Pipedrive stages synced yet: the funnel uses placeholder stage names and every rate is a prior.": "Etapy z Pipedrive nie są jeszcze zsynchronizowane: lejek używa tymczasowych nazw etapów, a każdy wskaźnik to założenie wstępne.",
+  "{} of {} deals have no Pipedrive history read yet: run backfill-deal-history.": "{} z {} szans nie ma jeszcze wczytanej historii z Pipedrive: uruchom backfill-deal-history.",
+  "No exchange rate for {}: those deal values are counted as they are. Add a rate under Assumptions.": "Brak kursu wymiany dla {}: te wartości szans liczymy bez przeliczenia. Dodaj kurs w Założeniach.",
+  "{} of {} open deals have no value in Pipedrive; the forecast gives each the average deal value.": "{} z {} otwartych szans nie ma wartości w Pipedrive; prognoza przyjmuje dla nich średnią wartość szansy."
 }

@@ -263,6 +263,16 @@ function sourceCards(d: any) {
   return cards;
 }
 
+/** The server's data warnings carry numbers and codes inside the sentence: match each to its message so it can be translated. */
+const WARNINGS: [RegExp, string][] = [
+  [/^(\d+) of (\d+) deals have no Pipedrive history read yet: run backfill-deal-history\.$/, "{} of {} deals have no Pipedrive history read yet: run backfill-deal-history."],
+  [/^No exchange rate for (.+): those deal values are counted as they are\. Add a rate under Assumptions\.$/, "No exchange rate for {}: those deal values are counted as they are. Add a rate under Assumptions."],
+  [/^(\d+) of (\d+) open deals have no value in Pipedrive; the forecast gives each the average deal value\.$/, "{} of {} open deals have no value in Pipedrive; the forecast gives each the average deal value."]];
+function trWarning(w: string): string {
+  for (const [re, key] of WARNINGS) { const m = w.match(re); if (m) return tr(key, ...m.slice(1)); }
+  return tr(w);
+}
+
 /** Where the numbers come from, as one line: what needs attention (sources not connected or behind, and the data warnings), with the
  *  four source cards and the warnings in full when opened. One green line when all is well. */
 function Status({ d }: { d: any }) {
@@ -271,7 +281,7 @@ function Status({ d }: { d: any }) {
   const warnings: string[] = d.health?.warnings ?? [];
   const issues = [...cards.filter((c) => c.kind === "bad" || c.kind === "warn").map((c) => ({ k: c.k, kind: c.kind, text: `${c.title}: ${c.status.toLowerCase()}` })),
     ...cards.filter((c) => c.kind === "info" && c.k === "hist").map((c) => ({ k: c.k, kind: "info", text: `${c.title}: ${c.main}` })),
-    ...warnings.map((w, i) => ({ k: `w${i}`, kind: "info", text: tr(w) }))];
+    ...warnings.map((w, i) => ({ k: `w${i}`, kind: "info", text: trWarning(w) }))];
   if (!cards.length && !warnings.length) return null;
   const level = issues.some((i) => i.kind === "bad") ? "bad" : issues.some((i) => i.kind === "warn") ? "warn" : issues.length ? "info" : "ok";
   return <section className={`fc-status is-${level}`} aria-label={tr("Where the numbers come from")}>

@@ -8,7 +8,8 @@ import { CompanyAvatar } from "../components/Findings";
 const GROUP_LABEL: Record<string, string> = { accounts: "Accounts", events: "Findings", signals: "Signals", sources: "Sources and feeds", documents: "Pages we have read", verifications: "Pages being checked", kb: "Knowledge base" };
 const STATUS_WORD: Record<string, string> = { pending_connector_validation: "not set up yet", active: "live", paused: "paused" };
 /** The search API joins codes into its meta line; turn them into words. */
-const plainMeta = (m: string) => m.replace(/\b[a-z]+(?:_[a-z]+)+\b/g, (t) => (LABELS.event as Record<string, string>)[t] ?? STATUS_WORD[t] ?? humanize(t).toLowerCase()).replace(/\bS[1-5]\b/g, (t) => TIER[t] ?? t);
+const plainMeta = (m: string) => m.replace(/\b[a-z]+(?:_[a-z]+)+\b/g, (t) => (LABELS.event as Record<string, string>)[t] ?? STATUS_WORD[t] ?? humanize(t).toLowerCase()).replace(/\bS[1-5]\b/g, (t) => TIER[t] ?? t)
+  .replace(/\bstrength (\d)\b/, (_, n) => tr("strength {}", n)).replace(/\bunmatched\b/, () => tr("unmatched")).split(" · ").map((x) => tr(x)).join(" · ");
 const EXAMPLES = ["core banking", "tender", "CTO appointed", "instant payments", "procurement", "Temenos", "senior-only", "DORA"];
 
 /** `company` is true for a company hit: the company's logo (or its initials) leads the line, as everywhere a company is named. */
