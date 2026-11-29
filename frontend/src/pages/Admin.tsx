@@ -849,11 +849,11 @@ function Users() {
         </div>
         {msg && <div className="okmsg mt-3" role="status">{msg}</div>}<Err e={err} />
       </div>
-      {d && <div className="table-wrap" tabIndex={0} role="region" aria-label={tr("People who can sign in")}><table><thead><tr><th>{tr("Person")}</th><th>{tr("Role")}</th><th>{tr("Team")}</th><th>{tr("Status")}</th><th><span className="sr">{tr("Actions")}</span></th></tr></thead><tbody>{d.items.map((u: any) => <tr key={u.id}>
-        <td>{u.display_name}<div className="small muted">{u.email}</div></td>
-        <td><select aria-label={tr("Role for {}", u.email)} value={u.role} onChange={(e) => run(() => patch(`/api/admin/users/${u.id}`, { role: e.target.value }), tr("Role updated."))}>{ROLES.map((r) => <option key={r} value={r}>{lab("role", r)}</option>)}</select></td>
-        <td>{u.team}</td><td><Say k={u.active ? "ok" : ""}>{u.active ? tr("Active") : tr("Deactivated")}</Say></td>
-        <td><button className="ghost" onClick={() => run(() => patch(`/api/admin/users/${u.id}`, { active: !u.active }), u.active ? tr("Deactivated.") : tr("Reactivated."))}>{u.active ? tr("Deactivate") : tr("Reactivate")}</button></td></tr>)}</tbody></table></div>}
+      {d && <div className="table-wrap" tabIndex={0} role="region" aria-label={tr("People who can sign in")}><table className="cards adm-t"><thead><tr><th>{tr("Person")}</th><th>{tr("Role")}</th><th>{tr("Team")}</th><th>{tr("Status")}</th><th><span className="sr">{tr("Actions")}</span></th></tr></thead><tbody>{d.items.map((u: any) => <tr key={u.id}>
+        <td className="full"><b>{u.display_name}</b><div className="small muted">{u.email}</div></td>
+        <td data-label={tr("Role")}><select aria-label={tr("Role for {}", u.email)} value={u.role} onChange={(e) => run(() => patch(`/api/admin/users/${u.id}`, { role: e.target.value }), tr("Role updated."))}>{ROLES.map((r) => <option key={r} value={r}>{lab("role", r)}</option>)}</select></td>
+        <td data-label={tr("Team")}>{u.team}</td><td data-label={tr("Status")}><Say k={u.active ? "ok" : ""}>{u.active ? tr("Active") : tr("Deactivated")}</Say></td>
+        <td className="full"><button className="ghost" onClick={() => run(() => patch(`/api/admin/users/${u.id}`, { active: !u.active }), u.active ? tr("Deactivated.") : tr("Reactivated."))}>{u.active ? tr("Deactivate") : tr("Reactivate")}</button></td></tr>)}</tbody></table></div>}
     </>
   );
 }

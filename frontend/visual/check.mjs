@@ -1,6 +1,6 @@
 // UI checks: open every screen as a signed-in admin, on a desktop and on an iPhone, and fail on the kinds of breakage we have shipped
 // before: a page error or blocked resource, the page wider than the screen, a control whose text cannot be read against what is
-// behind it or spills out of it, a long block with a fixed background (black on iPhone), and a sign-in block wider than its column (Google's button was cut). Screenshots of every screen land in visual/out/
+// behind it or spills out of it, text squeezed into a strip a few letters wide, a long block with a fixed background (black on iPhone), and a sign-in block wider than its column (Google's button was cut). Screenshots of every screen land in visual/out/
 // with an index.html, so a person can look through them too.
 //
 // Usage: BASE=http://localhost:8765 TOKEN=<dev token> node visual/check.mjs
@@ -61,6 +61,14 @@ function spills() {
     }
     if (worst > 2) bad.push(`text spills out of "${el.innerText.trim().replace(/\s+/g, " ").slice(0, 30)}" by ${Math.round(worst)}px`);
     if (bad.length >= 3) break;
+  }
+  // text squeezed into a strip too narrow for it: three or more lines of a handful of letters each (company names broke mid-word on a phone)
+  const walk = document.createTreeWalker(document.querySelector(".main") ?? document.body, NodeFilter.SHOW_TEXT);
+  for (let t = walk.nextNode(), n = 0; t && n < 2; t = walk.nextNode()) {
+    const chars = t.textContent.replace(/\s+/g, "").length; if (chars < 14 || t.parentElement.closest(".sr, .sr-only, svg")) continue;
+    const range = document.createRange(); range.selectNodeContents(t);
+    const lines = new Set([...range.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top))).size;
+    if (lines >= 3 && chars / lines < 8) { bad.push(`text squeezed into a narrow strip: "${t.textContent.trim().slice(0, 30)}" on ${lines} lines`); n++; }
   }
   for (const el of document.querySelectorAll("body, body *")) {
     if (getComputedStyle(el).backgroundAttachment.includes("fixed") && el.getBoundingClientRect().height > innerHeight * 1.2) {
