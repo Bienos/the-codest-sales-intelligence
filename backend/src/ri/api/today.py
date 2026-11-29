@@ -795,18 +795,22 @@ class ItemIn(BaseModel):
 # ------------------------------------------------------------------ the counts beside the sidebar's links
 
 NAV_TTL_S = 120
-_nav_cache: dict[str, tuple[float, dict[str, int]]] = {}
+_nav_cache: dict[str, tuple[float, dict[str, Any]]] = {}
 
 
-def nav_counts(conn: Conn, p: Principal, settings: Any = None) -> dict[str, int]:
+def nav_counts(conn: Conn, p: Principal, settings: Any = None) -> dict[str, Any]:
     """What the sidebar shows beside Today, Buying signals and Open tenders: the items left on today's list, the buying signals new since
     the last visit, and the tenders closing in the next two weeks. Read from the same brief the Today page shows, in a transaction that is
-    rolled back, so asking does not count as a visit (which would move where "new" starts)."""
+    rolled back, so asking does not count as a visit (which would move where "new" starts). Also how many of today's items are done and
+    the name on the next one, for the sidebar's "Your day" ring."""
     out = brief(conn, p, settings=settings)
     conn.rollback()
     week = out.get("week") or {}
-    return {"today": len(out.get("actions") or []), "signals": int((week.get("new") or {}).get("signal") or 0),
-            "tenders": len(week.get("deadlines") or [])}
+    actions = out.get("actions") or []
+    return {"today": len(actions), "signals": int((week.get("new") or {}).get("signal") or 0),
+            "tenders": len(week.get("deadlines") or []),
+            "done": sum(1 for x in out.get("done_today") or [] if x.get("slot") == "today"),
+            "next": ((actions[0].get("organization") or {}).get("name") or actions[0].get("buyer")) if actions else None}
 
 
 def register_today(app: FastAPI) -> None:

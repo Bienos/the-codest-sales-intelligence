@@ -33,7 +33,7 @@ const ICON = {
   chevron: S("M9 6l6 6-6 6"),
 };
 
-type Counts = { today: number; signals: number; tenders: number };
+type Counts = { today: number; signals: number; tenders: number; done?: number; next?: string | null };
 type Tab = { to: string; label: string; show: boolean; on: (path: string, search: string) => boolean; count?: number };
 export type Section = { key: string; label: string; icon: keyof typeof ICON; tabs: Tab[]; count?: number; urgent?: boolean };
 type Me = { email: string; role: string; permissions: string[] };
@@ -133,10 +133,13 @@ function Feeds({ rail, admin }: { rail: boolean; admin: boolean }) {
   const bad = items.filter((i) => i.state === "late" || i.state === "failing");
   const state = bad.some((i) => i.state === "failing") ? "failing" : bad.length ? "late" : "ok";
   const text = bad.length === 1 ? tr("1 feed behind") : bad.length ? tr("{} feeds behind", bad.length) : tr("Data is current");
+  const fresh = items.filter((i) => i.state === "ok").length;
   return <div className="snav-feeds" ref={box}>
     <button type="button" className={`snav-feeds-btn snav-${state}`} aria-expanded={open} aria-controls="snav-feeds-list" onClick={() => setOpen((v) => !v)}
-      aria-label={rail ? text : undefined} title={rail ? text : undefined}>
-      <i className={`snav-dot snav-dot-${state}`} aria-hidden="true" /><span className="snav-text">{text}</span><span className="snav-chev" aria-hidden="true"><ICON.chevron /></span>
+      aria-label={`${tr("Data pulse")}: ${text}`} title={rail ? text : undefined}>
+      <span className="snav-pulse-h snav-text"><span className="snav-kicker">{tr("Data pulse")}</span><b>{tr("{} of {} fresh", fresh, items.length)}</b></span>
+      <span className="snav-pulse" aria-hidden="true">{items.map((i) => <i key={i.key} className={`snav-dot-${i.state}`} />)}</span>
+      {bad.length > 0 && <span className="snav-pulse-s snav-text">{bad.slice(0, 2).map((i) => tr(i.label)).join(", ")}{bad.length > 2 ? ` +${bad.length - 2}` : ""}</span>}
     </button>
     {open && <div className="snav-pop" id="snav-feeds-list" role="region" aria-label={tr("How fresh each feed is")}>
       <ul>{items.map((i) => <li key={i.key}><i className={`snav-dot snav-dot-${i.state}`} aria-hidden="true" /><span>{tr(i.label)}</span>
@@ -144,6 +147,23 @@ function Feeds({ rail, admin }: { rail: boolean; admin: boolean }) {
       {admin && <Link to="/admin/data-health" onClick={() => setOpen(false)}>{tr("Open data health")}</Link>}
     </div>}
   </div>;
+}
+
+/** "Your day": how far through today's list you are, as a ring, and who is next. Links to Today. */
+function YourDay({ n, rail }: { n: Counts; rail: boolean }) {
+  const done = n.done ?? 0, total = done + n.today;
+  if (total === 0) return null;
+  const c = 2 * Math.PI * 26, part = (done / total) * c;
+  const label = tr("Your day: {} of {} done", done, total);
+  return <Link to="/today" className="snav-day" aria-label={label} title={rail ? label : undefined}>
+    <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26" className="bg" /><circle cx="32" cy="32" r="26" className="fg" strokeDasharray={`${part} ${c}`} transform="rotate(-90 32 32)" />
+      <text x="32" y="37" textAnchor="middle">{done}/{total}</text></svg>
+    <span className="snav-text snav-day-t">
+      <span className="snav-kicker">{tr("Your day")}</span>
+      <b>{n.today === 0 ? tr("All done") : n.next ? tr("{} left · next: {}", n.today, n.next) : tr("{} left", n.today)}</b>
+      <span className="snav-day-bar" aria-hidden="true">{Array.from({ length: Math.min(total, 10) }, (_, i) => <i key={i} className={i < done ? "on" : ""} />)}</span>
+    </span>
+  </Link>;
 }
 
 export default function Sidebar({ me, can, admin, waiting, onSignOut }: { me: Me; can: (p: string) => boolean; admin: boolean; waiting: number; onSignOut: () => void }) {
@@ -194,6 +214,7 @@ export default function Sidebar({ me, can, admin, waiting, onSignOut }: { me: Me
         </button>
       </div>
       <div className="nav-panel snav-panel" id="nav-panel" onClick={(e) => { if ((e.target as HTMLElement).closest("a")) setMenu(false); }}>
+        {can("today.read") && counts && <YourDay n={counts} rail={rail} />}
         <div className="snav-find">
           <form className="snav-search" role="search" aria-label={tr("Navigation search")}
             onSubmit={(e) => { e.preventDefault(); const v = String(new FormData(e.currentTarget).get("q") || "").trim(); if (v) nav(`/search?q=${encodeURIComponent(v)}`); }}>
@@ -208,11 +229,18 @@ export default function Sidebar({ me, can, admin, waiting, onSignOut }: { me: Me
             const on = x.tabs.some((t) => t.on(loc.pathname, loc.search));
             const Icon = ICON[x.icon];
             const n = x.count ?? 0;
-            return <Link key={x.key} to={x.tabs[0].to} className={`snav-link${on ? " active" : ""}`} aria-current={on ? "page" : undefined}
-              title={rail ? (n > 0 ? `${tr(x.label)} (${n})` : tr(x.label)) : undefined}>
-              <Icon /><span className="snav-text">{tr(x.label)}</span>
-              {n > 0 && <span className={`snav-count${x.urgent ? " is-urgent" : ""}`}><span className="sr-only">, </span>{n > 99 ? "99+" : n}<span className="sr-only"> {tr(x.urgent ? "to do" : "new")}</span></span>}
-            </Link>;
+            return <div key={x.key} className="snav-sec">
+              <Link to={x.tabs[0].to} className={`snav-link${on ? " active" : ""}`} aria-current={on && x.tabs.length < 2 ? "page" : undefined}
+                title={rail ? (n > 0 ? `${tr(x.label)} (${n})` : tr(x.label)) : undefined}>
+                <span className="snav-tile" aria-hidden="true"><Icon /></span><span className="snav-text">{tr(x.label)}</span>
+                {n > 0 && <span className={`snav-count${x.urgent ? " is-urgent" : ""}`}><span className="sr-only">, </span>{n > 99 ? "99+" : n}<span className="sr-only"> {tr(x.urgent ? "to do" : "new")}</span></span>}
+              </Link>
+              {on && x.tabs.length > 1 && !rail && <div className="snav-tree">
+                {x.tabs.map((t) => { const here = t.on(loc.pathname, loc.search);
+                  return <Link key={t.to} to={t.to} className={here ? "active" : undefined} aria-current={here ? "page" : undefined}>{tr(t.label)}
+                    {(t.count ?? 0) > 0 && <b>{t.count}</b>}</Link>; })}
+              </div>}
+            </div>;
           })}
         </div>
         <div className="snav-foot">

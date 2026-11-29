@@ -4,7 +4,7 @@ import { api, patch, post, put } from "../api";
 import { tr, useLanguage } from "../locale";
 import { Err, Skeleton } from "../components/ui";
 import "../styles/competitors.css";
-import { Duel, Momentum, ScoreGrid, StandRanges, standTally } from "./CompetitorVisuals";
+import { Duel, Momentum, ScoreGrid, StandGap, StandRanges, standTally, standVerdicts } from "./CompetitorVisuals";
 
 /* Competitor tracker (docs/competitor-tracker.md). Everything here is read from /api/competitors: tiers, overlap scores and pattern counts are
    worked out by the server from the rows, so the page never shows a number the data does not support. Every value shows its source, its date
@@ -118,53 +118,83 @@ function Overlap({ o, big }: { o: any; big?: boolean }) {
 
 function Briefing({ d, asOf }: Ctx) {
   const [open, setOpen] = useState<number | null>(null);
+  const [ranges, setRanges] = useState(false);
   const moves12 = d.competitors.flatMap((c: Comp) => c.moves.map((m: Move) => ({ ...m, c }))).filter((m: any) => (monthsOld(m.date, asOf) ?? 99) <= 12);
   const recent = moves12.slice().sort((a: any, b: any) => b.impact - a.impact || String(b.date).localeCompare(String(a.date))).slice(0, 6);
   const t1 = d.competitors.filter((c: Comp) => c.tier === 1).sort((a: Comp, b: Comp) => b.overlap.total - a.overlap.total);
+  const tiers = [1, 2, 3].map((t) => d.competitors.filter((c: Comp) => c.tier === t).length);
   const stand = standTally(d);
+  const verdicts = standVerdicts(d);
+  const named = (cls: string) => verdicts.filter((v) => v.cls === cls).map((v) => tr(v.label));
+  const summary = ["ahead", "level", "behind"].map((cls) => ({ cls, n: named(cls) })).filter((x) => x.n.length);
+  // high-impact moves in each of the last four quarters (oldest first)
+  const quarters = [3, 2, 1, 0].map((q) => moves12.filter((m: any) => m.impact === 3 && Math.floor((monthsOld(m.date, asOf) ?? 99) / 3) === q).length);
+  const qTop = Math.max(1, ...quarters);
+  const rival = t1[0];
   return (
     <section className="ct-view">
-      <div className="ct-kpis">
-        <div className="ct-kpi"><span className="ct-label">{tr("Firms tracked")}</span><b>{d.competitors.length}</b><span className="xs muted">{tr("{} in tier 1", t1.length)}</span></div>
-        <div className="ct-kpi"><span className="ct-label">{tr("High-impact moves")}</span><b>{moves12.filter((m: any) => m.impact === 3).length}</b><span className="xs muted">{tr("in the last 12 months")}</span></div>
-        <div className="ct-kpi"><span className="ct-label">{tr("Where we stand")}</span>
-          <span className="ct-tally"><span className="behind">{stand.behind}</span><span className="level">{stand.level}</span><span className="ahead">{stand.ahead}</span></span>
-          <span className="xs muted">{tr("behind · level · ahead, on {} measures", stand.of)}</span></div>
-        <div className="ct-kpi"><span className="ct-label">{tr("Closest rival")}</span><b className="nm">{t1[0] ? <ProfileLink c={t1[0]} /> : "–"}</b><span className="xs muted">{t1[0] ? tr("overlap {} of 100", t1[0].overlap.total) : ""}</span></div>
+      {summary.length > 0 && <p className="ct-verdict-line">{summary.map((x) => <span key={x.cls} className={`v-${x.cls}`}>
+        {x.cls === "ahead" ? tr("Ahead on {}.", x.n.join(", ")) : x.cls === "level" ? tr("Level on {}.", x.n.join(", ")) : tr("Behind on {}.", x.n.join(", "))} </span>)}</p>}
+      <div className="ct-kpis ct-kpis2">
+        <div className="ct-kpi2"><span className="ct-label">{tr("Firms tracked")}</span><b>{d.competitors.length}</b>
+          <span className="ct-split" role="img" aria-label={tr("{} in tier 1, {} in tier 2, {} in tier 3", tiers[0], tiers[1], tiers[2])}>
+            {tiers.map((n, i) => n > 0 && <i key={i} className={`t${i + 1}`} style={{ flex: n }} />)}</span>
+          <span className="xs">{tr("{} tier 1 · {} tier 2 · {} tier 3", tiers[0], tiers[1], tiers[2])}</span></div>
+        <div className="ct-kpi2"><span className="ct-label">{tr("Where we stand on {} measures", stand.of)}</span>
+          <span className="ct-tally2"><span className="behind">{stand.behind}</span><span className="level">{stand.level}</span><span className="ahead">{stand.ahead}</span></span>
+          <span className="ct-split" role="img" aria-label={tr("{} behind, {} level, {} ahead", stand.behind, stand.level, stand.ahead)}>
+            {stand.behind > 0 && <i className="behind" style={{ flex: stand.behind }} />}{stand.level > 0 && <i className="level" style={{ flex: stand.level }} />}{stand.ahead > 0 && <i className="ahead" style={{ flex: stand.ahead }} />}</span>
+          <span className="xs">{tr("behind · level · ahead of tier 1")}</span></div>
+        <div className="ct-kpi2"><span className="ct-label">{tr("High-impact moves")}</span><b>{moves12.filter((m: any) => m.impact === 3).length}</b>
+          <span className="ct-qbars" role="img" aria-label={tr("By quarter, oldest first: {}", quarters.join(", "))}>{quarters.map((n, i) => <i key={i} className={i === 3 ? "now" : ""} style={{ height: `${Math.max(4, (n / qTop) * 100)}%` }} />)}</span>
+          <span className="xs">{tr("in the last 12 months, by quarter")}</span></div>
+        {rival && <Link className="ct-kpi2 ct-rival" to={`/competitors/profile/${rival.key}`}>
+          <svg viewBox="0 0 64 64" width="72" height="72" aria-hidden="true"><circle cx="32" cy="32" r="26" className="ring-bg" /><circle cx="32" cy="32" r="26" className="ring" strokeDasharray={`${(rival.overlap.total / 100) * 163.4} 163.4`} transform="rotate(-90 32 32)" />
+            <text x="32" y="38" textAnchor="middle">{rival.overlap.total}</text></svg>
+          <span><span className="ct-label">{tr("Closest rival")}</span><b className="nm">{rival.name}</b><span className="xs">{tr("overlap {} of 100", rival.overlap.total)}</span></span>
+        </Link>}
       </div>
 
-      <div className="card"><div className="ct-row spread"><h3 className="ct-h">{tr("Where we stand")}</h3><Link className="small" to="/competitors/compare">{tr("Go head to head")}</Link></div>
-        <p className="xs muted">{tr("Each line is one thing public data can measure. The shaded band is where the {} direct competitors (tier 1) sit; the pink mark is us.", t1.length)}</p>
-        <StandRanges d={d} />
+      <div className="card ct-card2"><div className="ct-row spread"><h3 className="ct-h2">{tr("Us against the tier 1 median")}</h3><Link className="small" to="/competitors/compare">{tr("Go head to head")}</Link></div>
+        <p className="xs muted">{tr("Bar length is how far we are from the median of the {} direct competitors. What we are behind on comes first: that is what to fix.", t1.length)}</p>
+        <StandGap d={d} />
+        <button type="button" className="ct-more" aria-expanded={ranges} onClick={() => setRanges((v) => !v)}>{ranges ? tr("Hide every firm's value") : tr("Show every firm's value")}</button>
+        {ranges && <StandRanges d={d} />}
       </div>
 
-      <div className="card"><h3 className="ct-h">{tr("What the evidence says")}</h3>
+      <div className="ct-stack">
+        <div className="card ct-card2"><div className="ct-row spread"><h3 className="ct-h2">{tr("Who meets us in a deal")}</h3><Link className="small" to="/competitors/compare">{tr("Compare side by side")}</Link></div>
+          <div className="ct-olap-keys" aria-hidden="true"><span><i className="k1" />{tr("Same buyers")}</span><span><i className="k2" />{tr("Same way of selling")}</span><span><i className="k3" />{tr("Same markets")}</span><span><i className="k4" />{tr("Similar size")}</span></div>
+          <ol className="ct-rank">{t1.map((c: Comp, i: number) => <li key={c.key}>
+            <span className={`rk${i === 0 ? " top" : ""}`}>{i + 1}</span>
+            <span className="who"><ProfileLink c={c} /><span className="xs muted">{c.archetype}</span></span>
+            <Overlap o={c.overlap} />
+            <b className="sc">{c.overlap.total}</b>
+            <Trend t={c.revenue?.trend} />
+          </li>)}</ol>
+        </div>
+        <div className="card ct-card2"><div className="ct-row spread"><h3 className="ct-h2">{tr("Who is moving")}</h3><Link className="small" to="/competitors/moves">{tr("All moves")}</Link></div>
+          <p className="xs muted">{tr("Every confirmed move in the last 12 months, by month. The firms at the top changed the most.")}</p>
+          <Momentum d={d} limit={8} />
+        </div>
+      </div>
+
+      <div className="card ct-card2"><div className="ct-row spread"><h3 className="ct-h2">{tr("Biggest moves, and what they mean for us")}</h3><Link className="small" to="/competitors/moves">{tr("All moves")}</Link></div>
+        <div className="ct-mcards">{recent.map((m: any) => <article key={m.id} className={`ct-mcard imp${m.impact}`}>
+          <div className="ct-row spread"><ProfileLink c={m.c}><b>{m.c.name}</b></ProfileLink><span className="xs muted">{fmtD(m.date)}</span></div>
+          <p className="what">{m.headline}</p>
+          {m.sowhat && <p className="so"><b>{tr("For us:")}</b> {m.sowhat}</p>}
+          <Src f={{ source: m.source, grade: m.grade }} asOf={asOf} />
+        </article>)}</div>
+      </div>
+
+      <div className="card ct-card2"><h3 className="ct-h2">{tr("What the evidence says")}</h3>
         <div className="ct-insights">{d.briefing.map((x: any, i: number) => <article key={i} className="ct-ins">
           <div className="ct-ins-h"><span className="n">{i + 1}</span><h4>{x.title}</h4></div>
           <p className="ct-ins-act"><b>{tr("For us:")}</b> {x.action}</p>
           <button type="button" className="ct-more" aria-expanded={open === i} onClick={() => setOpen(open === i ? null : i)}>{open === i ? tr("Hide the evidence") : tr("Show the evidence")}</button>
           {open === i && <p className="small ct-ins-ev">{x.text}</p>}
         </article>)}</div>
-      </div>
-
-      <div className="card"><div className="ct-row spread"><h3 className="ct-h">{tr("Tier 1 at a glance")}</h3><Link className="small" to="/competitors/compare">{tr("Compare side by side")}</Link></div>
-        <p className="xs muted">{tr("The seven firms most likely to meet us in a deal, by overlap score.")}</p>
-        <div className="ct-t1">{t1.map((c: Comp) => { const last = c.moves[0]; return <Link key={c.key} to={`/competitors/profile/${c.key}`} className="ct-t1c">
-          <div className="ct-row spread"><span className="nm"><Dot c={c} /> {c.name}</span><b className="sc">{c.overlap.total}</b></div>
-          <Overlap o={c.overlap} />
-          <div className="xs muted ct-arch">{c.archetype}</div>
-          <div className="ct-row"><Trend t={c.revenue?.trend} /></div>
-          <div className="ct-last">{last ? <><span className="ct-age">{fmtD(last.date)}</span><span className="h">{last.headline}</span></> : <span className="xs muted">{tr("No dated move")}</span>}</div>
-        </Link>; })}</div>
-      </div>
-
-      <div className="card"><div className="ct-row spread"><h3 className="ct-h">{tr("Who is moving")}</h3><Link className="small" to="/competitors/moves">{tr("All moves")}</Link></div>
-        <p className="xs muted">{tr("Every confirmed move in the last 12 months, by month. The firms at the top changed the most.")}</p>
-        <Momentum d={d} limit={8} />
-      </div>
-
-      <div className="card"><div className="ct-row spread"><h3 className="ct-h">{tr("Biggest moves in the last 12 months")}</h3><Link className="small" to="/competitors/moves">{tr("All moves")}</Link></div>
-        <div className="ct-tl">{recent.map((m: any) => <MoveRow key={m.id} m={m} c={m.c} asOf={asOf} />)}</div>
       </div>
     </section>
   );

@@ -386,21 +386,47 @@ export default function Forecast({ canManage }: { canManage: boolean }) {
       {note && <p className="small fc-note-line" role="status">{note}</p>}
       <Status d={d} />
 
-      <section className="fc-summary" aria-labelledby="fc-hero-l">
-        <div className="card fc-hero">
-          <div className="fc-label" id="fc-hero-l">{tr("Most likely closed-won revenue in {}", d.year)}</div>
-          <div className="fc-big">{money(y.p50)}<small>{d.currency}</small></div>
-          <div className="fc-range" aria-label={tr("Range")}>
-            <span>{money(y.p10)}</span><span className="fc-range-bar"><i style={{ left: `${y.p90 ? (y.p10 / y.p90) * 100 : 0}%`, right: 0 }} /><b style={{ left: `${y.p90 ? (y.p50 / y.p90) * 100 : 0}%` }} /></span><span>{money(y.p90)}</span>
+      <section className="fc-summary fc-summary2" aria-labelledby="fc-hero-l">
+        <div className="fc-hero2">
+          <div className="fc-kick" id="fc-hero-l">{tr("Most likely closed-won revenue in {}", d.year)}</div>
+          <div className="fc-big2">{money(y.p50)}<small>{d.currency}</small></div>
+          <div className="fc-range2" role="img" aria-label={tr("8 in 10 simulated years land between {} and {}", money(y.p10), money(y.p90))}>
+            <span>{money(y.p10)}</span>
+            <span className="track"><i className="band" style={{ left: `${y.p90 ? (y.p10 / y.p90) * 100 : 0}%`, right: 0 }} /><b style={{ left: `${y.p90 ? (y.p50 / y.p90) * 100 : 0}%` }} /></span>
+            <span>{money(y.p90)}</span>
           </div>
-          <p className="fc-plain">{tr("8 in 10 simulated years land between {} and {}. About {} of it comes from deals already open; the rest from deals not created yet.", money(y.p10), money(y.p90), pct(openShare * 100))}</p>
+          <p className="fc-plain2">{tr("8 in 10 simulated years land between {} and {}.", money(y.p10), money(y.p90))}</p>
+          <div className="fc-mix">
+            <div className="fc-kick">{tr("Where it comes from")}</div>
+            <div className="fc-mixbar" role="img" aria-label={tr("{} from deals open now, {} from deals not created yet", pct(openShare * 100), pct((1 - openShare) * 100))}>
+              <i className="open" style={{ flex: Math.max(openShare, 0.01) }} /><i className="new" style={{ flex: Math.max(1 - openShare, 0.01) }} /></div>
+            <div className="fc-mixkeys"><span><i className="open" />{tr("Deals open now: {} ({})", money(y.mean * openShare), pct(openShare * 100))}</span>
+              <span><i className="new" />{tr("Deals not created yet: {} ({})", money(y.mean * (1 - openShare)), pct((1 - openShare) * 100))}</span></div>
+          </div>
         </div>
-        <div className="fc-tiles3">
-          <div className="fc-tile"><div className="fc-label">{tr("Chance of hitting the target")}</div>
-            {chance != null ? <><div className="fc-val">{pct(chance * 100)}</div><div className="fc-meter"><i style={{ width: `${chance * 100}%` }} /></div><div className="fc-note">{d.won_so_far.value > 0 && d.year === new Date().getFullYear() ? tr("Target {} {}, of which {} already won", money(d.target), d.currency, money(d.won_so_far.value)) : tr("Target {} {}", money(d.target), d.currency)}</div></>
-              : <><div className="fc-val muted">–</div><div className="fc-note">{canManage ? <button type="button" className="linklike" onClick={() => setTab("assumptions")}>{tr("Set a target")}</button> : tr("No target set yet.")}</div></>}</div>
-          <div className="fc-tile"><div className="fc-label">{tr("Deals we expect to win")}</div><div className="fc-val">{d.result.wins.toFixed(1)}</div><div className="fc-note">{tr("in {}; {} won so far this year", d.year, d.won_so_far.n)}</div></div>
-          <div className="fc-tile"><div className="fc-label">{tr("Open pipeline, weighted")}</div><div className="fc-val">{money(d.pipeline.weighted)}</div><div className="fc-note">{tr("{} open deals worth {} in total", d.pipeline.deals, money(d.pipeline.open_value))}</div></div>
+        <div className="fc-tiles3 fc-tiles2">
+          <div className="fc-tile2">
+            <svg viewBox="0 0 64 64" className="fc-ring" aria-hidden="true"><circle cx="32" cy="32" r="26" className="bg" />
+              {chance != null && <circle cx="32" cy="32" r="26" className="fg" strokeDasharray={`${chance * 163.4} 163.4`} transform="rotate(-90 32 32)" />}
+              <text x="32" y="38" textAnchor="middle">{chance != null ? pct(chance * 100) : "–"}</text></svg>
+            <div><div className="fc-label">{tr("Chance of hitting the target")}</div>
+              {chance != null ? <div className="fc-note">{d.won_so_far.value > 0 && d.year === new Date().getFullYear() ? tr("Target {} {}, of which {} already won", money(d.target), d.currency, money(d.won_so_far.value)) : tr("Target {} {}", money(d.target), d.currency)}</div>
+                : <div className="fc-note">{canManage ? <button type="button" className="linklike" onClick={() => setTab("assumptions")}>{tr("Set a target")}</button> : tr("No target set yet.")}</div>}</div>
+          </div>
+          <div className="fc-tile2">
+            <div className="fc-tnum">{d.result.wins.toFixed(1)}</div>
+            <div><div className="fc-label">{tr("Deals we expect to win")}</div>
+              <div className="fc-pips" role="img" aria-label={tr("{} won so far of about {}", d.won_so_far.n, Math.round(d.result.wins))}>
+                {Array.from({ length: Math.min(12, Math.max(1, Math.round(d.result.wins))) }, (_, i) => <i key={i} className={i < d.won_so_far.n ? "on" : ""} />)}</div>
+              <div className="fc-note">{tr("in {}; {} won so far this year", d.year, d.won_so_far.n)}</div></div>
+          </div>
+          <div className="fc-tile2">
+            <div className="fc-tnum">{money(d.pipeline.weighted)}</div>
+            <div><div className="fc-label">{tr("Open pipeline, weighted")}</div>
+              <div className="fc-wbar" role="img" aria-label={tr("{} weighted of {} open", money(d.pipeline.weighted), money(d.pipeline.open_value))}>
+                <i style={{ width: `${d.pipeline.open_value ? Math.min(100, (d.pipeline.weighted / d.pipeline.open_value) * 100) : 0}%` }} /></div>
+              <div className="fc-note">{tr("{} open deals worth {} in total", d.pipeline.deals, money(d.pipeline.open_value))}</div></div>
+          </div>
         </div>
       </section>
 

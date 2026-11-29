@@ -92,6 +92,40 @@ export function StandRanges({ d }: { d: any }) {
   );
 }
 
+/** Each measure where more is better, with our verdict against the tier 1 median (used for the briefing's one-line summary). */
+export function standVerdicts(d: any): { key: string; label: string; cls: string }[] {
+  return standRows(d).filter((m) => !NEUTRAL.has(m.key)).map((m) => ({ key: m.key, label: SHORT[m.key] || m.label,
+    cls: verdict(m.key, d.us.score?.[m.key], m.t1.median, spanOf(d, m)).cls }));
+}
+
+/** Us against the tier 1 median, one bar per measure: left and pink when we are behind, right and purple when ahead. The bar's length is the
+ *  gap as a share of the scale (median to the edge of the scale is half the width). Behind first, so what to fix reads first. */
+export function StandGap({ d }: { d: any }) {
+  const ORDER: Record<string, number> = { behind: 0, below: 1, level: 2, above: 3, ahead: 4, na: 5 };
+  const rows = standRows(d).map((m) => {
+    const usV = d.us.score?.[m.key], med = m.t1.median, span = spanOf(d, m);
+    const v = verdict(m.key, usV, med, span);
+    const gap = usV != null && med != null && span > 0 ? (usV - med) / span : 0;
+    return { m, usV, med, v, gap, neutral: NEUTRAL.has(m.key) };
+  }).sort((a, b) => Number(a.neutral) - Number(b.neutral) || ORDER[a.v.cls] - ORDER[b.v.cls] || a.gap - b.gap);
+  return <div className="cv-gap">
+    <div className="cv-gap-keys" aria-hidden="true"><span><i className="behind" />{tr("Behind")}</span><span><i className="ahead" />{tr("Ahead")}</span><span><i className="size" />{tr("Bigger or smaller, not better")}</span><span><i className="med" />{tr("Tier 1 median")}</span></div>
+    {rows.map(({ m, usV, med, v, gap, neutral }) => {
+      const w = v.cls === "level" || v.cls === "na" ? 0 : Math.max(2, Math.min(50, Math.abs(gap) * 50));
+      const label = tr("{}: The Codest {}, tier 1 median {}", tr(SHORT[m.key] || m.label), fmtV(m.key, usV), fmtV(m.key, med));
+      return <div className={`cv-gap-row${neutral ? " is-size" : ""}`} key={m.key}>
+        <div className="cv-gap-l"><b>{tr(SHORT[m.key] || m.label)}</b><span>{tr("{} against {}", fmtV(m.key, usV), fmtV(m.key, med))}</span></div>
+        <div className="cv-gap-track" role="img" aria-label={`${label}: ${v.text}`} title={label}>
+          {w > 0 && <i className={`bar ${neutral ? "size" : v.cls}`} style={gap < 0 ? { right: "50%", width: `${w}%` } : { left: "50%", width: `${w}%` }} />}
+          {v.cls === "level" && <i className="bar level" />}
+          <i className="mid" />
+        </div>
+        <span className={`cv-verdict ${v.cls}`}>{v.text}</span>
+      </div>;
+    })}
+  </div>;
+}
+
 /* ------------------------------------------------------------------ head-to-head duel: us against one rival, measure by measure */
 export function Duel({ d, rivalKey, setRival }: { d: any; rivalKey: string; setRival: (k: string) => void }) {
   const rivals: Comp[] = d.competitors.slice().sort((a: Comp, b: Comp) => a.tier - b.tier || b.overlap.total - a.overlap.total);
