@@ -167,10 +167,11 @@ export function startMark(cv: HTMLCanvasElement | null): () => void {
   if(!cv)return function(){};var ctx=cv.getContext('2d'),W,H,dpr,g=6,P=[],still=matchMedia('(prefers-reduced-motion: reduce)').matches;
   var mx=-1e4,my=-1e4,on=false,alive=true,raf=0;
   function build(){dpr=Math.min(2,devicePixelRatio||1);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
-    var S=W*.46;g=Math.max(5,Math.round(W/72));var fx=W*.2,fy=H*.32,ox=fx+S*.26,oy=fy-S*.26,T=[];
-    for(var x=0;x<S;x+=g)for(var y=0;y<S;y+=g)T.push([fx+x,fy+y,0]);                     // the pink square, filled
-    for(var k=0;k<S;k+=g/1.6){T.push([ox+k,oy,1],[ox+k,oy+S,1],[ox,oy+k,1],[ox+S,oy+k,1])}   // the purple outline
-    T=T.filter(function(t){return!(t[2]===1&&t[0]<fx+S&&t[1]>fy&&t[0]>fx&&t[1]<fy+S)});      // outline hides behind the square
+    g=Math.max(5,Math.round(W/72));var S=W*.62,ox=(W-S)/2,oy=(H-S)/2-H*.03,u=S/72,T=[];
+    // the viewfinder corners (navy on white is lost on navy here, so they glow purple) and the pink square in the middle
+    function seg(x1,y1,x2,y2){var n=Math.max(2,Math.round(Math.hypot(x2-x1,y2-y1)*u/(g*.75)));for(var k=0;k<=n;k++)T.push([ox+(x1+(x2-x1)*k/n)*u,oy+(y1+(y2-y1)*k/n)*u,1])}
+    seg(8,23,8,8);seg(8,8,23,8);seg(49,8,64,8);seg(64,8,64,23);seg(64,49,64,64);seg(64,64,49,64);seg(23,64,8,64);seg(8,64,8,49);
+    for(var x=26;x<=46;x+=g/u)for(var y=26;y<=46;y+=g/u)T.push([ox+x*u,oy+y*u,0]);
     P=T.map(function(t,i){var a=Math.random()*6.283,r=W*(.5+Math.random()*.5);return{tx:t[0],ty:t[1],k:t[2],x:W/2+Math.cos(a)*r,y:H/2+Math.sin(a)*r,sx:W*(.08+Math.random()*.84),sy:H*(.06+Math.random()*.8),d:Math.random()}});
     for(var n=0;n<260;n++){var a=Math.random()*6.283,r=W*(.25+Math.random()*.4);P.push({tx:W/2+Math.cos(a)*r,ty:H/2+Math.sin(a)*r,k:2,x:Math.random()*W,y:Math.random()*H,d:Math.random()})} // noise that never joins
   }
@@ -183,7 +184,7 @@ export function startMark(cv: HTMLCanvasElement | null): () => void {
       var dx=p.x-mx,dy=p.y-my,dd=Math.sqrt(dx*dx+dy*dy);if(dd<70){tx+=dx/dd*(70-dd)*.9;ty+=dy/dd*(70-dd)*.9}
       var e=still?1:(.07+p.d*.06);p.x+=(tx-p.x)*e;p.y+=(ty-p.y)*e;
       var sh=form&&p.k===0?.88+.12*Math.sin(t*3-(p.tx+p.ty)*.03):1;
-      ctx.fillStyle=p.k===0?'rgba(242,9,110,'+sh+')':p.k===1?'rgba(184,125,255,.95)':'rgba(158,162,214,.35)';
+      ctx.fillStyle=p.k===0?'rgba(242,9,110,'+sh+')':p.k===1?'rgba(255,255,255,.95)':'rgba(158,162,214,.35)';
       var z=p.k===2?1.6:Math.max(2.6,g*.62);ctx.fillRect(p.x-z/2,p.y-z/2,z,z)}
     if(on&&alive)raf=requestAnimationFrame(frame)}
   function mv(e){var r=cv.getBoundingClientRect();mx=e.clientX-r.left;my=e.clientY-r.top}function lv(){mx=my=-1e4}

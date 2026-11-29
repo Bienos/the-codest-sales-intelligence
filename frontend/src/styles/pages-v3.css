@@ -271,3 +271,5 @@
   .main :is(.td-glance, .cl-tiles, .cr-tiles, .plc-stats, .ct-kpis2, .as-empty ul, .pl-tiles) > :nth-child(n+4) { animation-delay: .15s; }
   .main .tabs button, .main .tabs a, .main .ct-tabs a { transition: background .2s, color .2s; }
 }
+.main .as-mark { width: 56px; height: 56px; display: grid; place-items: center; border-radius: 16px; background: linear-gradient(140deg, #0D124C 40%, #2E1F78); box-shadow: 0 16px 34px -14px rgba(13, 18, 76, .6); }
+.main .as-mark i, .main .as-mark b { display: none; }

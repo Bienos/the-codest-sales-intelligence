@@ -1,3 +1,4 @@
+import { RiMark } from "../components/RiMark";
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, api, getToken, renewSession } from "../api";
@@ -112,7 +113,7 @@ export default function Assistant({ email }: { email: string }) {
   return <div className="as">
     <header className="page-head as-head">
       <div>
-        <span className="as-mark" aria-hidden="true"><i /><b /></span>
+        <span className="as-mark" aria-hidden="true"><RiMark size={30} tone="white" /></span>
         <h1>{tr("Ask the assistant")}</h1>
         <p className="sub">{tr("Ask anything about your accounts, buying signals, people, tenders, the forecast or competitors. It reads the app as you, so it sees exactly what you can see, and it never changes anything.")}</p>
       </div>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { setToken, startSession } from "../api";
 import { LanguageSwitcher, getLanguage, tr, useLanguage } from "../locale";
 import { startMark, startScene } from "./landingScene";
+import { RiMark } from "../components/RiMark";
 
 export type Notice = { kind: "denied" | "expired"; email?: string } | null;
 declare global { interface Window { google?: any } }
@@ -91,7 +92,7 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
     <div className="lp" ref={root}>
       <div className="lp-sky" aria-hidden="true"><i /><i /><i /></div>
       <header className="lp-nav lp-gut">
-        <div className="lp-logo"><span className="lp-mark" />The Codest<small>Revenue Intelligence</small></div>
+        <div className="lp-logo"><RiMark size={26} className="lp-mark" />The Codest<small>Revenue Intelligence</small></div>
         <div className="lp-nav-r"><LanguageSwitcher /><a className="lp-pill" href="#signin" onClick={toTop}><span className="lp-dot" />{tr("Sign in")}</a></div>
       </header>
       <nav className="lp-prog" id="lp-prog" aria-hidden="true"><i className="lp-on" /><i /><i /><i /><i /></nav>
