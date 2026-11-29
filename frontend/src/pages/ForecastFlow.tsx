@@ -12,49 +12,46 @@ type O = any;
 const names = (o: O): string[] => [...o.stages.map((s: any) => s.name), tr("Won")];
 const arrivals = (o: O, j: number) => (j < o.stages.length ? o.stages[j].arrivals : o.won.arrivals);
 
-/* ------------------------------------------------------------------ flow: every stage, how many deals are in it now, how many should arrive, and the share that moves on */
+/* ------------------------------------------------------------------ flow: one row per stage, read top to bottom
+   Bar: navy is the deals open in the stage now, purple the deals expected to arrive in the next 90 days (most likely value), on one
+   scale for every row. Right: the share of decided deals that move on to the next stage. Click two rows to ask about that stretch. */
 export function FlowStrip({ o, pair, setPair }: { o: O; pair: [number, number]; setPair: (p: [number, number]) => void }) {
   const st = o.stages as any[];
-  const cols = [...st.map((s, i) => ({ i, name: s.name, open: s.open as number | null, a: s.arrivals.total, days: s.days as number | null })),
-    { i: st.length, name: tr("Won"), open: null as number | null, a: o.won.arrivals.total, days: null as number | null }];
+  const cols = [...st.map((s, i) => ({ i, name: s.name as string, open: s.open as number, arr: s.arrivals.total, days: s.days as number | null, s })),
+    { i: st.length, name: tr("Won"), open: 0, arr: o.won.arrivals.total, days: null as number | null, s: null as any }];
+  const top = Math.max(1, ...cols.map((c) => c.open + c.arr.p90));
   const inPair = (i: number) => i >= pair[0] && i <= pair[1];
-  const top = Math.max(1, ...cols.map((c) => Math.max(c.open ?? 0, c.a.p90)));        // one scale for every stage, so the bars compare
-  const openTotal = st.reduce((x, s) => x + (s.open || 0), 0);
-  const parts: JSX.Element[] = [];
-  cols.forEach((c, k) => {
-    const s = st[c.i];
-    const trend = s && s.recent != null && s.measured != null && s.recent_decided >= 5 ? s.recent - s.measured : 0;
-    const won = c.i === st.length;
-    parts.push(
-      <button key={`s${c.i}`} type="button" className={`ff-st${inPair(c.i) ? " in" : ""}${c.i === pair[0] || c.i === pair[1] ? " end" : ""}${won ? " won" : ""}`}
-        onClick={() => setPair(c.i <= pair[0] ? [c.i, Math.max(pair[1], c.i + 1)] : [pair[0], c.i])}
-        aria-pressed={inPair(c.i)}
-        aria-label={tr("{}: {} open now, {} expected in the next 90 days. Pick as the start or end of the prediction.", c.name, c.open ?? 0, range(c.a))}>
-        <span className="ff-st-name">{c.name.replace(/\//g, "/\u200b")}</span>
-        <span className="ff-st-open"><b>{c.open == null ? "–" : c.open}</b><small>{c.open == null ? tr("closed so far") : c.open === 1 ? tr("deal open now") : tr("deals open now")}</small></span>
-        <span className="ff-st-bars" aria-hidden="true">
-          <span className="row"><span className="lab">{tr("Now")}</span><span className="track">{c.open != null && <i className="now" style={{ width: `${(c.open / top) * 100}%` }} />}</span></span>
-          <span className="row"><span className="lab">{tr("90 days")}</span><span className="track"><i className="rng" style={{ left: `${(c.a.p10 / top) * 100}%`, width: `${Math.max(1.5, ((c.a.p90 - c.a.p10) / top) * 100)}%` }} /><i className="mid" style={{ left: `${(c.a.p50 / top) * 100}%` }} /></span></span>
-        </span>
-        <span className="ff-st-next"><b>+{range(c.a)}</b><small>{tr("expected in 90 days")}</small></span>
-        {c.days != null && <span className="ff-st-days">{tr("~{} days here", Math.round(c.days))}</span>}
-      </button>);
-    if (k < cols.length - 1 && s) {
-      const why = s.interval ? tr("Measured {} of {} decided deals; 8 in 10 chance the true rate is {} to {}. In use: {} (blended with the prior).", pc(s.measured), s.decided, pc(s.interval[0]), pc(s.interval[1]), pc(s.conv))
-        : tr("No decided deals yet: the prior {} is in use.", pc(s.prior));
-      parts.push(
-        <div key={`a${c.i}`} className="ff-link" title={why} aria-label={tr("{} move on from {}. {}", pc(s.conv), c.name, why)} role="img">
-          <span className="pill"><b>{pc(s.conv)}</b>{Math.abs(trend) >= 0.05 && <i className={trend > 0 ? "up" : "down"}>{trend > 0 ? "▲" : "▼"}</i>}</span>
-          <svg viewBox="0 0 40 10" aria-hidden="true"><path d="M0 5H34" /><path d="M31 1l6 4-6 4" /></svg>
-        </div>);
-    }
-  });
+  const pick = (i: number) => setPair(i <= pair[0] ? [i, Math.max(pair[1], i + 1)] : [pair[0], i]);
+  const openTotal = st.reduce((t, s) => t + (s.open || 0), 0);
   const won = o.won.arrivals.total;
   return <>
     <p className="ff-sum"><b>{openTotal}</b> {tr("deals open now")} · {tr("about")} <b>{range(won)}</b> {tr("should be won in the next 90 days")}</p>
-    <div className="ff-strip2" style={{ gridTemplateColumns: `repeat(${cols.length - 1}, minmax(112px, 1fr) 52px) minmax(112px, 1fr)` }}>{parts}</div>
-    <p className="ff-legend"><span><i className="now" />{tr("Deals open now")}</span><span><i className="rng" />{tr("Expected to arrive in 90 days (8 in 10 runs fall in the bar, the line is most likely)")}</span>
-      <span><b>61%</b> {tr("= share of decided deals that move on to the next stage; ▲ ▼ = better or worse lately than the long-run rate")}</span></p>
+    <div className="ff-rows" role="group" aria-label={tr("Deals flowing through the funnel stages")}>
+      <div className="ff-rhead" aria-hidden="true"><span>{tr("Stage")}</span><span>{tr("Open now")}</span><span /><span>{tr("Coming in 90 days")}</span><span>{tr("Move on")}</span></div>
+      {cols.map((c, i) => {
+        const s = c.s;
+        const last = i === cols.length - 1;
+        const trend = s && s.recent != null && s.measured != null && s.recent_decided >= 5 ? s.recent - s.measured : 0;
+        const why = s ? (s.interval ? tr("Measured {} of {} decided deals; 8 in 10 chance the true rate is {} to {}. In use: {} (blended with the prior).", pc(s.measured), s.decided, pc(s.interval[0]), pc(s.interval[1]), pc(s.conv))
+          : tr("No decided deals yet: the prior {} is in use.", pc(s.prior))) : "";
+        return <button key={c.i} type="button" className={`ff-row${inPair(c.i) ? " in" : ""}${c.i === pair[0] || c.i === pair[1] ? " end" : ""}${last ? " won" : ""}`}
+          aria-pressed={inPair(c.i)} onClick={() => pick(c.i)}
+          aria-label={tr("{}: {} open now, {} expected in the next 90 days. Pick as the start or end of the prediction.", c.name, c.open, range(c.arr))}>
+          <span className="ff-r-name"><b>{c.name}</b>{c.days != null && <small>{tr("~{} days here", Math.round(c.days))}</small>}</span>
+          <span className="ff-r-open"><b>{last ? "–" : c.open}</b></span>
+          <span className="ff-r-bar" aria-hidden="true" style={{ ["--now" as any]: `${last ? 0 : (c.open / top) * 100}%` }}>
+            {!last && <i className="now" style={{ width: `${(c.open / top) * 100}%` }} />}
+            <i className="exp" style={{ width: `${(c.arr.p50 / top) * 100}%` }} />
+          </span>
+          <span className="ff-r-exp"><b>+{range(c.arr)}</b></span>
+          <span className="ff-r-conv" title={why}>
+            {s ? <><b>{pc(s.conv)}</b>{Math.abs(trend) >= 0.05 && <i className={trend > 0 ? "up" : "down"}>{trend > 0 ? "▲" : "▼"} {tr("lately")}</i>}<small>↓ {tr("to {}", cols[i + 1].name)}</small></> : <small>{tr("The goal")}</small>}
+          </span>
+        </button>;
+      })}
+    </div>
+    <p className="ff-legend"><span><i className="go" />{tr("Deals open in the stage now")}</span><span><i className="exp" />{tr("Deals expected to arrive in the next 90 days (most likely)")}</span>
+      <span>{tr("Click two rows to ask about that stretch. The range after + is where 8 in 10 simulated runs fall.")}</span></p>
   </>;
 }
 

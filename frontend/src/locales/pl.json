@@ -6571,5 +6571,13 @@
   "deal open now": "szansa otwarta teraz",
   "deals open now": "szanse otwarte teraz",
   "expected in 90 days": "oczekiwane w 90 dni",
-  "should be won in the next 90 days": "powinno zostać wygranych w ciągu 90 dni"
+  "should be won in the next 90 days": "powinno zostać wygranych w ciągu 90 dni",
+  "Coming in 90 days": "Napłynie w 90 dni",
+  "Move on": "Idzie dalej",
+  "lately": "ostatnio",
+  "The goal": "Cel",
+  "Deals open in the stage now": "Szanse otwarte w etapie teraz",
+  "Deals expected to arrive in the next 90 days (most likely)": "Szanse, które napłyną w ciągu 90 dni (najbardziej prawdopodobnie)",
+  "Click two rows to ask about that stretch. The range after + is where 8 in 10 simulated runs fall.": "Kliknij dwa wiersze, aby zapytać o ten odcinek. Zakres po + to miejsce, w którym mieści się 8 na 10 symulacji.",
+  "Deals flowing through the funnel stages": "Szanse przepływające przez etapy lejka"
 }
