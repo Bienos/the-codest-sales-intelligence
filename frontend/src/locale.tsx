@@ -58,10 +58,20 @@ export function number(value: number) {
 
 const pluralRules = { en: new Intl.PluralRules("en"), pl: new Intl.PluralRules("pl") };
 
-export function counted(value: number, english: [string, string], polish: [string, string, string]) {
+/** The noun alone in the right plural form for a count (for layouts that show the number and the word apart). */
+export function plural(value: number, english: [string, string], polish: [string, string, string]) {
+  if (!Number.isInteger(value)) return language === "pl" ? polish[1] : english[1];   // fractions: "2,5 osoby", "2.5 people"
   const form = pluralRules[language].select(value);
-  const noun = language === "pl" ? polish[form === "one" ? 0 : form === "few" ? 1 : 2] : english[form === "one" ? 0 : 1];
-  return `${number(value)} ${noun}`;
+  return language === "pl" ? polish[form === "one" ? 0 : form === "few" ? 1 : 2] : english[form === "one" ? 0 : 1];
+}
+
+export function counted(value: number, english: [string, string], polish: [string, string, string]) {
+  return `${number(value)} ${plural(value, english, polish)}`;
+}
+
+/** A number with a fixed count of decimals, written the way the current language writes it ("3,4" in Polish). */
+export function decimal(value: number, digits = 1) {
+  return value.toLocaleString(language === "pl" ? "pl-PL" : "en-GB", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
 export function LanguageSwitcher() {

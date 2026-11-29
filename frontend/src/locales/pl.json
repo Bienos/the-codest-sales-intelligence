@@ -6771,5 +6771,16 @@
   "No Pipedrive stages synced yet: the funnel uses placeholder stage names and every rate is a prior.": "Etapy z Pipedrive nie są jeszcze zsynchronizowane: lejek używa tymczasowych nazw etapów, a każdy wskaźnik to założenie wstępne.",
   "{} of {} deals have no Pipedrive history read yet: run backfill-deal-history.": "{} z {} szans nie ma jeszcze wczytanej historii z Pipedrive: uruchom backfill-deal-history.",
   "No exchange rate for {}: those deal values are counted as they are. Add a rate under Assumptions.": "Brak kursu wymiany dla {}: te wartości szans liczymy bez przeliczenia. Dodaj kurs w Założeniach.",
-  "{} of {} open deals have no value in Pipedrive; the forecast gives each the average deal value.": "{} z {} otwartych szans nie ma wartości w Pipedrive; prognoza przyjmuje dla nich średnią wartość szansy."
+  "{} of {} open deals have no value in Pipedrive; the forecast gives each the average deal value.": "{} z {} otwartych szans nie ma wartości w Pipedrive; prognoza przyjmuje dla nich średnią wartość szansy.",
+  "Nothing more recorded for this client.": "Nic więcej nie zapisano dla tego klienta.",
+  "{} of all": "{} całości",
+  "No deals from the last two years to compare yet.": "Brak deali z ostatnich dwóch lat do porównania.",
+  "{} of them in {}": "z tego {} w {}",
+  "No open deal has a forecast category yet.": "Żaden otwarty deal nie ma jeszcze kategorii prognozy.",
+  "No open deals to check yet.": "Brak otwartych deali do sprawdzenia.",
+  "Nothing is invoiced from running client work yet.": "Z bieżącej pracy dla klientów nic jeszcze nie jest fakturowane.",
+  "No deal was closed in this period.": "W tym okresie nie zamknięto żadnego deala.",
+  "No deals were won or lost in this period.": "W tym okresie żaden deal nie został wygrany ani przegrany.",
+  "no value": "brak wartości",
+  "Rate in use": "W użyciu"
 }
