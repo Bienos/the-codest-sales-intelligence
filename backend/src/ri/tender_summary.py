@@ -492,7 +492,8 @@ Call = Callable[[str, str], Awaitable[tuple[str, int, int, str]]]
 
 def _summarise_rows(conn: Conn, call: Call, run: Callable[[Any], Any], rows: list[dict[str, Any]], details: dict[str, dict[str, Any]]) -> dict[str, Any]:
     """One model call for these notices. An empty answer, or notices missing from the answer, are retried in smaller batches and finally one
-    at a time; a notice that still gets no usable answer is marked and skipped."""
+    at a time; an answer cut off at the output limit is asked again in two halves; a notice that still gets no usable answer is marked and
+    skipped."""
     out: dict[str, Any] = {"summarised": 0, "skipped": 0, "calls": 1, "tokens": 0}
 
     def merge(one: dict[str, Any]) -> None:

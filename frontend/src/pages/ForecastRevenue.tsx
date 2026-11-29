@@ -1,17 +1,12 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { fmtDate, post } from "../api";
 import { tr } from "../locale";
+import { amount, money, share as pct } from "./revenueFormat";
 import { Err } from "../components/ui";
 
 /* Invoiced revenue by month, forecast categories and data quality (backend: ri/forecast/revenue.py and quality.py).
    Today's clients are drawn in the navy family, what sales still has to win in the purple family. */
 
-const money = (v: number | null | undefined) => {
-  if (v == null || !isFinite(v)) return "–";
-  const a = Math.abs(v);
-  return a >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : a >= 1e3 ? `${Math.round(v / 1e3)}k` : String(Math.round(v));
-};
-const pct = (v: number | null | undefined) => (v == null ? "–" : `${Math.round(v * 100)}%`);
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const mlabel = (iso: string) => { const [y, m] = iso.split("-").map(Number); return `${tr(MON[m - 1])}${m === 1 ? ` ${String(y).slice(2)}` : ""}`; };
 
@@ -120,11 +115,12 @@ export function Revenue({ d, onEdit }: { d: any; onEdit?: () => void }) {
       </div>
 
       <h3 className="fc-h3">{tr("What is invoiced now")}</h3>
+      {r.engagements.length === 0 ? <p className="small muted fc-empty">{tr("Nothing is invoiced from running client work yet.")}</p> :
       <div className="table-wrap" tabIndex={0} role="region" aria-label={tr("Running contracts")}>
-        <table className="fc-table rv-table"><thead><tr><th>{tr("Contract")}</th><th>{tr("Per month")}</th><th>{tr("From")}</th><th>{tr("Until")}</th><th>{tr("People")}</th><th>{tr("Based on")}</th></tr></thead>
-          <tbody>{r.engagements.slice(0, 25).map((e: any) => <tr key={e.crm_id}><td>{e.org || e.title}{e.org && <span className="small muted fc-fname"><span className="small">{e.title}</span></span>}</td><td>{money(e.monthly)}</td><td>{fmtDate(e.start)}</td>
-            <td>{fmtDate(e.end)}{e.end_source === "assumed" && <span className="small muted"> · {tr("assumed")}</span>}</td><td>{e.fte ?? "–"}</td><td className="small">{tr(e.how)}</td></tr>)}</tbody></table>
-      </div>
+        <table className="fc-table rv-table"><thead><tr><th>{tr("Contract")}</th><th className="num">{tr("Per month")}</th><th className="txt">{tr("From")}</th><th className="txt">{tr("Until")}</th><th className="num">{tr("People")}</th><th className="txt">{tr("Based on")}</th></tr></thead>
+          <tbody>{r.engagements.slice(0, 25).map((e: any) => <tr key={e.crm_id}><td><b className="fc-cell-main">{e.org || e.title}</b>{e.org && <small className="muted fc-cell-sub">{e.title}</small>}</td><td className="num">{money(e.monthly)}</td><td className="txt">{fmtDate(e.start)}</td>
+            <td className="txt">{fmtDate(e.end)}{e.end_source === "assumed" && <small className="muted fc-cell-sub">{tr("assumed")}</small>}</td><td className="num">{e.fte == null ? "–" : amount(e.fte)}</td><td className="txt small">{tr(e.how)}</td></tr>)}</tbody></table>
+      </div>}
       {(r.missing_value.length > 0 || r.paused.n > 0 || r.counted_in_delivery.length > 0) && <div className="callout fc-warn mt-2">
         {r.missing_value.length > 0 && <p className="m-0">{tr("Running deals with no value, adding nothing ({}): {}.", r.missing_value.length, r.missing_value.slice(0, 8).map((m: any) => m.title).join(", "))}</p>}
         {r.paused.n > 0 && <p className="m-0">{tr("On hold and not counted ({}): {} a month.", r.paused.n, money(r.paused.monthly))}</p>}
@@ -149,10 +145,11 @@ export function Categories({ d, canManage, reload }: { d: any; canManage: boolea
     <>
       <p className="small muted mt-0">{tr("The seller's call (Commit, Best case, Pipeline) next to the model's chance from deal history. Where they disagree is what the weekly forecast call is for.")}</p>
       {!c.field_set_up && <div className="callout fc-warn"><p className="m-0">{tr("The Forecast category field is not in Pipedrive yet. It is created with the next hourly sync, or now:")}</p><SetupFields canManage={canManage} onDone={reload} /></div>}
+      {c.groups.length === 0 ? <p className="small muted fc-empty">{tr("No open deal has a forecast category yet.")}</p> :
       <div className="table-wrap" tabIndex={0} role="region" aria-label={tr("Forecast categories")}>
         <table className="fc-table"><thead><tr><th>{tr("Category")}</th><th>{tr("Deals")}</th><th>{tr("Value")}</th><th>{tr("Model: wins expected")}</th><th>{tr("Model: revenue this year")}</th></tr></thead>
-          <tbody>{c.groups.map((g: any) => <tr key={g.category}><td>{cat(g.category)}</td><td>{g.n}</td><td>{money(g.value)}</td><td>{g.model_wins.toFixed(1)}</td><td>{money(g.model_expected)}</td></tr>)}</tbody></table>
-      </div>
+          <tbody>{c.groups.map((g: any) => <tr key={g.category}><td>{cat(g.category)}</td><td>{g.n}</td><td>{money(g.value)}</td><td>{amount(g.model_wins)}</td><td>{money(g.model_expected)}</td></tr>)}</tbody></table>
+      </div>}
       <p className="small muted">{tr("{} of open deals have a category.", pct(c.set_share))}</p>
       <h3 className="fc-h3">{tr("Where the seller and the model disagree")}</h3>
       {c.flagged.length === 0 ? <p className="small muted">{tr("No disagreements right now.")}</p> :
@@ -188,12 +185,13 @@ export function Quality({ d, canManage, reload }: { d: any; canManage: boolean; 
       </>}
       {q.lost_90d.n > 0 && <p className="small">{tr("Lost in the last 90 days: {}, of them {} without a reason.", q.lost_90d.n, q.lost_90d.no_reason)}</p>}
       <h3 className="fc-h3">{tr("By owner")}</h3>
+      {q.owners.length === 0 ? <p className="small muted fc-empty">{tr("No open deals to check yet.")}</p> :
       <div className="table-wrap" tabIndex={0} role="region" aria-label={tr("Data quality by owner")}>
         <table className="fc-table"><thead><tr><th>{tr("Owner")}</th><th>{tr("Filled in")}</th><th>{tr("Open deals")}</th><th>{tr("Stuck")}</th><th>{tr("Close date passed")}</th>
           {q.hygiene?.activities_synced && <><th>{tr("No next step")}</th><th>{tr("No contact logged")}</th></>}<th>{tr("Lost without reason (90 days)")}</th></tr></thead>
           <tbody>{q.owners.map((o: any) => <tr key={String(o.owner_id)}><td>{o.name}</td><td>{pct(o.score)}</td><td>{o.deals}</td><td>{o.stale}</td><td>{o.close_past ?? 0}</td>
             {q.hygiene?.activities_synced && <><td>{o.no_next_step ?? 0}</td><td>{o.no_contact ?? 0}</td></>}<td>{o.lost_no_reason}</td></tr>)}</tbody></table>
-      </div>
+      </div>}
       <h3 className="fc-h3">{tr("Deals to fix")}</h3>
       {q.owners.length > 1 && <p className="small"><label htmlFor="fc-hyg-owner">{tr("Owner")} </label>
         <select id="fc-hyg-owner" value={owner} onChange={(e) => setOwner(e.target.value)}><option value="">{tr("Everyone")}</option>

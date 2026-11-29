@@ -21,6 +21,14 @@ import { loadMessages } from "./locale";
 import "./styles.css";
 import "./styles/pages-v3.css";
 import "./styles/phone-fixes.css";
+import "./styles/signals-calendar-v4.css";
+import "./styles/revenue-v4.css";
 
 // wait for the Polish strings before the first paint, so nobody sees English flash first
 void loadMessages().finally(() => createRoot(document.getElementById("root")!).render(<React.StrictMode><BrowserRouter><App /></BrowserRouter></React.StrictMode>));
+
+// a long page intro is cut to three lines on a phone; a tap on it shows the rest
+document.addEventListener("click", (e) => {
+  const p = (e.target as HTMLElement | null)?.closest?.(".page-head .sub, .page-head + p.measure");
+  if (p && !(e.target as HTMLElement).closest("a, button")) p.classList.add("is-open");
+});

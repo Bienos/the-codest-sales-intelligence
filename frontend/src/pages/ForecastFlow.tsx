@@ -1,9 +1,9 @@
-import { tr } from "../locale";
+import { decimal, number, tr } from "../locale";
 
 /* Pipeline flow and funnel predictions (backend: ri/forecast/outlook.py). Everything is from d.outlook: the stage rates and times in use,
    2,000 simulated runs of the next 90 days, and what actually entered each stage month by month. */
 
-const r0 = (v: number) => (v >= 10 ? Math.round(v) : Math.round(v * 10) / 10);
+const r0 = (v: number) => (v >= 10 ? number(Math.round(v)) : Number.isInteger(Math.round(v * 10) / 10) ? number(Math.round(v * 10) / 10) : decimal(v, 1));
 const pc = (v: number | null | undefined) => (v == null ? "–" : `${Math.round(v * 100)}%`);
 const range = (a: any) => (Math.round(a.p10) === Math.round(a.p90) ? `${Math.round(a.p50)}` : `${Math.round(a.p10)}–${Math.round(a.p90)}`);
 

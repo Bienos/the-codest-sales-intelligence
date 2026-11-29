@@ -13,6 +13,7 @@ from urllib.parse import urljoin, urlparse
 import httpx
 
 from . import ats_more
+from .base import NotFound, TransientError
 from .http import UA
 from .webwatch import RobotsCache
 
@@ -259,11 +260,13 @@ def boards_in_links(links: list[str], base_url: str, readable: set[str]) -> list
 
 
 async def _get(client: httpx.AsyncClient, robots: RobotsCache, url: str) -> str | None:
-    if not await robots.allowed(client, url):
-        return None
+    """The page's text, or None when it cannot be read. A host that does not resolve (the safe client raises NotFound) is "cannot be read"
+    too, so discover() goes on to try www.: bancaditalia.it has no address of its own, only www.bancaditalia.it, and the scan failed daily."""
     try:
+        if not await robots.allowed(client, url):
+            return None
         r = await client.get(url, headers={"User-Agent": UA}, follow_redirects=True)
-    except httpx.HTTPError:
+    except (httpx.HTTPError, NotFound, TransientError):
         return None
     return r.text if r.status_code == 200 else None
 

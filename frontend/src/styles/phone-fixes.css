@@ -32,3 +32,41 @@
   .main .ct-facts { grid-template-columns: minmax(0, 1fr); }
   .main .ct-facts > :empty { display: none; }
 }
+
+/* long page intros: three lines on a phone, the rest after a tap (they used to fill the whole first screen) */
+@media (max-width: 700px) {
+  .main .page-head .sub, .main .page-head + p.measure {
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; position: relative; }
+  .main .page-head .sub.is-open, .main .page-head + p.measure.is-open { -webkit-line-clamp: unset; display: block; cursor: auto; }
+}
+
+/* one shape language: the chips, tags, small buttons and toggles that were still square next to rounded cards and pill buttons */
+.main :is(.bs-btn.bs-btn, .fb-btn.fb-btn, .bs-seg.bs-seg, .bs-seg button) { border-radius: 999px; }
+.main .bs-seg.bs-seg { overflow: hidden; }
+.main :is(.fb-tag.fb-tag, .cm-tag.cm-tag, .cv-verdict.cv-verdict, .ct-imp.ct-imp, .ct-mk > span) { border-radius: 999px; }
+.main .tier-badge.tier-badge { border-radius: 10px; }
+.main .ct-seg.ct-seg { border-radius: 999px; overflow: hidden; }
+.main .ct-mk { gap: 4px; }
+/* Today: the level badge on one line (the reason under it made a two- or three-line blob in each row) */
+@media (max-width: 700px) {
+  .main .td .tier-badge { flex-wrap: nowrap; white-space: nowrap; max-width: 100%; }
+  .main .td .tier-badge small { display: none; }
+  .main .ct-chart { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); }
+}
+
+/* Find decision makers: rounded like the rest; one bar to add or dismiss everyone found; once nothing waits, the panel folds to one line */
+.main .fp { border: 1px solid var(--v3-edge, var(--line)); border-radius: 20px; overflow: hidden; box-shadow: var(--v3-shadow, none); }
+.main .fp-ic { border-radius: 12px; }
+.main .fp-card { border-radius: 14px; background: #F8F7FD; }
+.fp-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 14px 18px 0; padding: 12px 14px; border-radius: 14px; background: #F4EEFF; color: var(--navy); font-weight: 600; }
+.fp-bulk > span { flex: 1 1 200px; }
+.main .fp.fp-folded { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 16px; background: var(--white); }
+.fp-folded .fp-ic { width: 36px; height: 36px; background: var(--navy); }
+.fp-line { flex: 1 1 220px; margin: 0; display: grid; gap: 2px; font-size: var(--fs-sm); color: var(--muted); }
+.fp-line b { color: var(--navy); font-size: var(--fs-md); }
+.fp-folded > .err { flex-basis: 100%; }
+@media (max-width: 700px) {
+  .fp-bulk { margin: 12px 12px 0; }
+  .fp-bulk button { flex: 1 1 auto; }
+  .main .fp-grid { padding: 12px 12px 4px; }
+}

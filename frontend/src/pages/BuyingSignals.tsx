@@ -800,7 +800,8 @@ function CompanyDetail({ c, kinds, canPeople, canCampaign, focus }: { c: Company
 
 /* ------------------------------------------------------------------------------------------------ cards and summary */
 
-/** One company as a card: who it is, what happened, why it matters to us, who to talk to, and one action. The evidence opens underneath and adds only the source. */
+/** One company as a card, read top to bottom: who (and its tier), what happened, how strong and how recent, why it matters to us, then the
+ *  next step (a named person, or how to find one) and one action. The evidence opens underneath and adds only the source. */
 function SignalCard({ c, kinds, canPeople, canCampaign }: { c: Company; kinds: Map<string, Kind>; canPeople: boolean; canCampaign: boolean }) {
   const [open, setOpen] = useState(false);
   const panel = useId();
@@ -808,33 +809,46 @@ function SignalCard({ c, kinds, canPeople, canCampaign }: { c: Company; kinds: M
   const top = c.signals[0];
   const others = c.signals.slice(1);
   const kind = kinds.get(top.rule_id);
-  const fresh = c.age_days != null && c.age_days <= FRESH_DAYS;
+  const fresh = top.age_days != null && top.age_days <= FRESH_DAYS;
   const d = describe(top, org);
   const why = whyOf(top);
   const reason = reasonOf(c.strength_reason);
+  const level = tr(LEVEL[c.strength] ?? "Good");
   const place = [countryName(org.country), org.segment].filter(Boolean).join(" · ");
   const link = `/accounts/${org.id}?event=${top.event_id}`;
-  const fit = org.best_fit ? <p className="bs-card-fit"><span>{tr("Best fit")}</span><b title={org.best_fit.reason ?? undefined}>{tr(org.best_fit.name)}</b></p> : null;
-  return <li className={`bs-card is-s${c.strength}`}>
-    <Link className="bs-card-h" to={link} aria-label={tr("Open company {}", org.name)}>
-      <CompanyAvatar name={org.name} logo={org.logo_url} />
-      <span className="bs-card-co">
-        <span className="bs-co-name">{org.name} <AccountTier t={org.tier} /></span>
-        <span className="bs-co-sub">{place}
-          {org.list_priority && /^P[123]$/.test(org.list_priority) && <span className={`acc-p acc-${org.list_priority.toLowerCase()}`} title={tr("Lead list priority {}", org.list_priority)}>{org.list_priority}</span>}</span>
-      </span>
-    </Link>
-    <p className="bs-card-s"><span className="bs-str"><Bars n={c.strength} /><b>{tr(LEVEL[c.strength] ?? "Good")}</b></span>{reason && <span className="bs-card-sw">{reason}</span>}</p>
-    <div className="bs-card-b">
-      <p className="bs-card-k"><Swatch ruleId={top.rule_id} /><b>{signalName(top.rule_id, kind?.name)}</b>
-        <time className={fresh ? "is-fresh" : ""} dateTime={top.happened ?? undefined} title={top.happened ? fmtDate(top.happened) : undefined}>{fresh && <i className="bs-new" aria-hidden="true" />}{ago(top.happened) || tr("Date unknown")}</time></p>
-      <p className="bs-card-t">{d.what}</p>
-      {d.more && <p className="bs-card-m">{d.more}</p>}
-      {top.tender && <TenderFacts t={top.tender} />}
-      {why ? <div className="bs-card-why"><p><b>{tr("Why it matters")}</b> {why}</p>{fit}</div> : fit}
-      {others.length > 0 && <p className="bs-card-also"><span>{tr("Also")}</span> {others.map((s) => signalName(s.rule_id, kinds.get(s.rule_id)?.name)).join(" · ")}</p>}
-    </div>
-    <People org={org} canPeople={canPeople} />
+  const otherNames = Array.from(new Set(others.map((s) => signalName(s.rule_id, kinds.get(s.rule_id)?.name))));
+  return <li className={`bs-card bs-c4 is-s${c.strength}`}>
+    <header className="bs-c4-h">
+      <Link className="bs-c4-co" to={link} aria-label={tr("Open company {}", org.name)}>
+        <CompanyAvatar name={org.name} logo={org.logo_url} />
+        <span className="bs-c4-id">
+          <span className="bs-c4-name">{org.name}</span>
+          <span className="bs-c4-sub"><span>{place || tr("Country unknown")}</span>
+            {org.list_priority && /^P[123]$/.test(org.list_priority) && <span className={`acc-p acc-${org.list_priority.toLowerCase()}`} title={tr("Lead list priority {}", org.list_priority)}>{org.list_priority}</span>}</span>
+        </span>
+      </Link>
+    </header>
+
+    <p className="bs-c4-kind"><Swatch ruleId={top.rule_id} /><span>{signalName(top.rule_id, kind?.name)}</span></p>
+    <p className="bs-c4-t">{d.what}</p>
+    {d.more && <p className="bs-c4-m">{d.more}</p>}
+
+    <p className="bs-c4-meta">
+      <span className={`bs-c4-pill bs-c4-lvl is-s${c.strength}`} title={reason || undefined}><Bars n={c.strength} /><b>{level}</b>{reason && <span className="bs-vh">. {reason}</span>}</span>
+      <time className={`bs-c4-pill${fresh ? " is-fresh" : ""}`} dateTime={top.happened ?? undefined} title={top.happened ? fmtDate(top.happened) : undefined}>
+        {fresh && <i className="bs-new" aria-hidden="true" />}{ago(top.happened) || tr("Date unknown")}</time>
+      {top.tender?.deadline && <span className={`bs-c4-pill${daysUntil(top.tender.deadline) <= 14 ? " is-soon" : ""}`} title={fmtDate(top.tender.deadline)}>{closesIn(top.tender.deadline)}</span>}
+      {top.tender && worth(top.tender) && <span className="bs-c4-pill">{worth(top.tender)}</span>}
+      <AccountTier t={org.tier} />
+    </p>
+
+    {why && <p className="bs-c4-why"><b>{tr("Why it matters")}</b> {why}</p>}
+    {(org.best_fit || otherNames.length > 0) && <p className="bs-c4-tags">
+      {org.best_fit && <span className="bs-c4-tag is-fit" title={org.best_fit.reason ?? undefined}><span>{tr("Best fit")}</span> <b>{tr(org.best_fit.name)}</b></span>}
+      {otherNames.length > 0 && <span className="bs-c4-tag" title={otherNames.join(" · ")}><span>{tr("Also")}</span> <b>{otherNames.slice(0, 2).join(" · ")}</b>{otherNames.length > 2 && ` ${tr("+{} more", otherNames.length - 2)}`}</span>}
+    </p>}
+
+    <NextStep org={org} kind={kind} canPeople={canPeople} />
     <footer className="bs-card-f">
       <Link className="bs-btn is-main" to={link}>{tr("Open company")}</Link>
       <button type="button" className="bs-btn" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>{tr("Evidence")}<Chevron className="bs-chev-t" /></button>
@@ -848,6 +862,39 @@ function SignalCard({ c, kinds, canPeople, canCampaign }: { c: Company; kinds: M
       {canCampaign && org.people_with_email > 0 && <p className="bs-card-camp"><Link to={`/campaigns/new?rules=${top.rule_id}`}>{tr("Start a campaign with this signal")} →</Link></p>}
     </>}</div>
   </li>;
+}
+
+/** A card's next step in one line: the best person to write to, or how to find one. */
+function NextStep({ org, kind, canPeople }: { org: Org; kind?: Kind; canPeople: boolean }) {
+  const list = org.contacts;
+  const company = `/accounts/${org.id}?tab=people`;
+  let body: React.ReactNode = null;
+  if (list && list.length > 0) {
+    const p = list[0];
+    const more = Math.max(0, (org.contacts_total ?? list.length) - 1);
+    body = <>
+      <Link className="bs-c4-who" to={`/people/${p.id}`}><b>{p.name}</b>{p.title && <span>{p.title}</span>}</Link>
+      <span className="bs-c4-reach">
+        <span className={p.email ? "on" : ""}>{p.email ? tr("Email ✓") : tr("No email")}</span>
+        {p.linkedin && <span className="on">LinkedIn</span>}
+        {more > 0 && <Link to={company}>{tr("+{} more", more)}</Link>}
+      </span>
+    </>;
+  } else if (list) {
+    body = <>
+      <span className="bs-c4-who is-none">{kind?.who_to_contact ? tr("Look for: {}", tr(kind.who_to_contact)) : tr("No contacts yet")}</span>
+      <Link className="bs-c4-find" to={company}>{tr("Find people with Exa")} →</Link>
+    </>;
+  } else if (canPeople && org.people) {
+    body = <>
+      <span className="bs-c4-who is-none">{tr("{}, {} with email", counted(org.people, ["person", "people"], ["osoba", "osoby", "osób"]), number(org.people_with_email))}</span>
+      <Link className="bs-c4-find" to={`/people?q=${encodeURIComponent(org.name)}`}>{tr("See the people")} →</Link>
+    </>;
+  } else if (kind?.who_to_contact) {
+    body = <span className="bs-c4-who is-none">{tr("Look for: {}", tr(kind.who_to_contact))}</span>;
+  }
+  if (!body) return null;
+  return <div className="bs-c4-next"><p className="bs-lab">{tr("Next step")}</p><div className="bs-c4-next-b">{body}</div></div>;
 }
 
 /** One line per company, grouped by kind of signal: the quickest read of the whole list. */

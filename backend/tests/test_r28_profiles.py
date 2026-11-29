@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from ri import budget, usage
 from ri.api.app import create_app
+from ri.api import profiles as profiles_api
 from ri.api.auth import make_dev_token
 from ri.config import Settings
 from ri.db import Database, q1, qa
@@ -416,12 +417,15 @@ def test_permissions_scope_and_research_start_rules(conn, env):
     assert q1(conn, "select count(*) n from jobs")["n"] == 0
     # configured: one run at a time
     r = cr.post(f"/api/accounts/{o['open']}/research", headers=h("bdm"))
-    assert r.status_code == 200 and q1(conn, "select kind from jobs")["kind"] == "account_profile"
+    # one research: the company, and with it the decision makers and the suppliers, counted once against the daily limit
+    assert r.status_code == 200 and r.json()["also"] == {"people": True, "vendors": True}
+    assert sorted(x["kind"] for x in qa(conn, "select kind from jobs")) == ["account_profile", "people_search", "vendor_intel"]
+    assert q1(conn, "select count(*) n from audit_events where operation = any(%s)", (list(profiles_api.RESEARCH_OPS),))["n"] == 1
     assert cr.post(f"/api/accounts/{o['open']}/research", headers=h("bdm")).status_code == 409
     assert cr.get(f"/api/accounts/{o['open']}/research", headers=h("bdm")).json()["running"] is True
     assert cr.post(f"/api/people/{p['ada']}/research", headers=h("bdm")).status_code == 200
-    assert cr.post(f"/api/accounts/{o['open']}/people-search", headers=h("bdm")).status_code == 200
-    assert {r["kind"] for r in qa(conn, "select kind from jobs")} == {"account_profile", "person_profile", "people_search"}
+    assert cr.post(f"/api/accounts/{o['open']}/people-search", headers=h("bdm")).status_code == 409        # already running with the research
+    assert {r["kind"] for r in qa(conn, "select kind from jobs")} == {"account_profile", "person_profile", "people_search", "vendor_intel"}
     # a finished profile is not redone straight away
     conn.execute("update account_profiles set status='done', finished_at=now(), content='{}'")
     conn.commit()
@@ -638,3 +642,25 @@ def test_stray_escapes_between_items_are_ignored():
     from ri.research.company_profile import parse_json
     bad = '{"recent":[{"quote":"A Ebury lançou (SEPA Instant)"},\\n{"quote":"Ebury Bank listed"}]}'
     assert [x["quote"] for x in parse_json(bad)["recent"]] == ["A Ebury lançou (SEPA Instant)", "Ebury Bank listed"]
+
+
+def test_research_skips_a_recent_people_search_and_everyone_found_can_be_added_or_dismissed_at_once(conn, env):
+    c, cr, h, oid = env["c"], env["cr"], env["h"], env["o"]["open"]
+    sid = str(conn.execute("insert into people_searches(organization_id, requested_by, status, found, finished_at) values (%s,'bdm@x','done',3,now()) returning id", (oid,)).fetchone()["id"])
+    for name, url in (("Ann Lee", "https://www.linkedin.com/in/ann-lee"), ("Bo Ek", "https://www.linkedin.com/in/bo-ek"), ("Cy Ma", "https://www.linkedin.com/in/cy-ma")):
+        conn.execute("insert into people_candidates(search_id, organization_id, name, title, linkedin_url, company_match, status, found_by) values (%s,%s,%s,'CTO',%s,'headline','found','bdm@x')",
+                     (sid, oid, name, url))
+    conn.commit()
+    r = cr.post(f"/api/accounts/{oid}/research", headers=h("bdm"))
+    assert r.status_code == 200 and r.json()["also"] == {"people": False, "vendors": True}      # people were found two minutes ago: not searched again
+    assert c.post(f"/api/accounts/{oid}/people-candidates/add-all", headers=h("analyst")).status_code == 403
+    assert c.post(f"/api/accounts/{oid}/people-candidates/everything", headers=h("bdm")).status_code == 422
+    r = c.post(f"/api/accounts/{oid}/people-candidates/add-all", headers=h("bdm"))
+    assert r.status_code == 200 and r.json() == {"added": 3, "failed": 0}
+    assert {x["status"] for x in qa(conn, "select status from people_candidates where organization_id=%s", (oid,))} == {"added"}
+    assert c.get(f"/api/accounts/{oid}/people-search", headers=h("bdm")).json()["items"] and not [
+        i for i in c.get(f"/api/accounts/{oid}/people-search", headers=h("bdm")).json()["items"] if i["status"] == "found"]
+    conn.execute("insert into people_candidates(search_id, organization_id, name, title, linkedin_url, company_match, status, found_by) values (%s,%s,'Di Ko','CIO','https://www.linkedin.com/in/di-ko','profile','found','bdm@x')", (sid, oid))
+    conn.commit()
+    assert c.post(f"/api/accounts/{oid}/people-candidates/dismiss-all", headers=h("bdm")).json() == {"dismissed": 1}
+    assert q1(conn, "select status from people_candidates where name='Di Ko'")["status"] == "dismissed"

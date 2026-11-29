@@ -1,17 +1,13 @@
 import { useEffect, useState } from "react";
 import { api, fmtDate, put } from "../api";
 import { tr } from "../locale";
+import { amount, money } from "./revenueFormat";
 import { Badge, Err, Skeleton } from "../components/ui";
 
 /* Two Forecast tabs for the weekly sales meeting (backend: ri/forecast/movement.py).
    Leading indicators: what shows up weeks before revenue, week by week, against goals managers set.
    Pipeline movement: how the open funnel changed between two dates, as a waterfall, with the deals behind each step. */
 
-const money = (v: number | null | undefined) => {
-  if (v == null || !isFinite(v)) return "–";
-  const a = Math.abs(v);
-  return a >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : a >= 1e3 ? `${Math.round(v / 1e3)}k` : String(Math.round(v));
-};
 
 /* ------------------------------------------------------------------ leading indicators */
 function Spark({ weeks, starts, label }: { weeks: number[]; starts: string[]; label: string }) {
@@ -45,15 +41,16 @@ export function Indicators({ canManage }: { canManage: boolean }) {
   return <>
     <p className="small muted mt-0">{tr("What shows up weeks before revenue does. Each person or deal counts once, in the week it first happened. This week so far: {} of 7 days; pace is this week scaled to a full week.", d.days_into_week)}</p>
     <div className="table-wrap" tabIndex={0} role="region" aria-label={tr("Leading indicators by week")}>
-      <table className="fc-table fw-table"><thead><tr><th>{tr("Indicator")}</th><th>{tr("Last {} weeks", d.week_starts.length)}</th><th>{tr("This week")}</th><th>{tr("Pace")}</th>
-        <th>{tr("Last week")}</th><th>{tr("4-week average")}</th><th>{tr("Weekly goal")}</th></tr></thead>
+      <table className="fc-table fw-table fw-ind"><thead><tr><th>{tr("Indicator")}</th><th className="txt">{tr("Last {} weeks", d.week_starts.length)}</th><th className="num">{tr("This week")}</th><th className="num">{tr("Pace")}</th>
+        <th className="num">{tr("Last week")}</th><th className="num">{tr("4-week average")}</th><th className="num">{tr("Weekly goal")}</th></tr></thead>
         <tbody>{d.rows.map((r: any) => <tr key={r.key}>
           <td><b>{tr(r.label)}</b>{r.key === "sql" && d.stages.sql && <br />}{r.key === "sql" && d.stages.sql && <small className="muted">{tr("first time in {}", d.stages.sql)}</small>}
             {r.key === "proposal" && d.stages.proposal && <><br /><small className="muted">{tr("first time in {}", d.stages.proposal)}</small></>}</td>
-          <td><Spark weeks={r.weeks} starts={d.week_starts} label={tr(r.label)} /></td>
-          <td className="num">{r.this_week}</td><td className="num">{r.pace}</td><td className="num">{r.last_week ?? "–"}</td><td className="num">{r.avg_4w ?? "–"}</td>
-          <td>{canManage ? <input id={`fw-goal-${r.key}`} className="fw-goal" type="number" min="0" step="1" inputMode="numeric" aria-label={tr("Weekly goal: {}", tr(r.label))}
-              value={goals[r.key] ?? ""} onChange={(e) => setGoals({ ...goals, [r.key]: e.target.value })} /> : (r.goal ?? "–")}
+          <td className="txt fw-sparkcell"><Spark weeks={r.weeks} starts={d.week_starts} label={tr(r.label)} /></td>
+          <td className="num" data-label={tr("This week")}>{amount(r.this_week)}</td><td className="num" data-label={tr("Pace")}>{amount(r.pace)}</td>
+          <td className="num" data-label={tr("Last week")}>{amount(r.last_week)}</td><td className="num" data-label={tr("4-week average")}>{amount(r.avg_4w)}</td>
+          <td className="num fw-goalcell" data-label={tr("Weekly goal")}>{canManage ? <input id={`fw-goal-${r.key}`} className="fw-goal" type="number" min="0" step="1" inputMode="numeric" aria-label={tr("Weekly goal: {}", tr(r.label))}
+              value={goals[r.key] ?? ""} onChange={(e) => setGoals({ ...goals, [r.key]: e.target.value })} /> : amount(r.goal)}
             {r.status && <> <Badge kind={r.status === "on_pace" ? "ok" : "warn"}>{r.status === "on_pace" ? "On pace" : "Behind pace"}</Badge></>}</td>
         </tr>)}</tbody></table>
     </div>
@@ -84,7 +81,7 @@ function Waterfall({ m, by, cur }: { m: any; by: "n" | "value"; cur: string }) {
     return { s, v, lo, hi };
   });
   const mx = Math.max(1, ...bars.map((b) => b.hi));
-  const fmt = (v: number) => (by === "value" ? `${money(v)} ${cur}` : String(v));
+  const fmt = (v: number) => (by === "value" ? `${money(v)} ${cur}` : amount(v));
   const rowH = 30, labelW = 150, valueW = 96, W = 640, plotW = W - labelW - valueW, H = bars.length * rowH;
   const x = (v: number) => labelW + (v / mx) * plotW;
   return <svg className="fw-water" viewBox={`0 0 ${W} ${H + 4}`} role="img" aria-label={tr("Pipeline movement, {}", by === "value" ? tr("by value") : tr("by number of deals"))}>
@@ -104,7 +101,7 @@ function Waterfall({ m, by, cur }: { m: any; by: "n" | "value"; cur: string }) {
 /** The same steps as a table: shown instead of the chart on narrow screens. */
 function WaterfallTable({ m, by, cur }: { m: any; by: "n" | "value"; cur: string }) {
   let run = 0;
-  const fmt = (v: number) => (by === "value" ? `${money(v)} ${cur}` : String(v));
+  const fmt = (v: number) => (by === "value" ? `${money(v)} ${cur}` : amount(v));
   return <table className="fc-table fw-water-table"><caption className="small muted">{tr("Pipeline movement")}</caption>
     <thead><tr><th>{tr("Step")}</th><th>{tr("Change")}</th><th>{tr("Open funnel")}</th></tr></thead>
     <tbody>{STEPS.filter((s) => by === "value" || !s.key.startsWith("value_")).map((s) => {

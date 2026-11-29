@@ -355,3 +355,28 @@ def test_a_run_never_handles_more_than_the_cap(conn, cap, expected, monkeypatch)
     monkeypatch.setattr(ts, "summarise", lambda conn, call, run, **kw: seen.update(kw) or {})
     ts.run_job(conn, {"id": "00000000-0000-0000-0000-000000000001", "payload": {"cap": cap}, "attempts": 1})
     assert seen["cap"] == expected
+
+
+def test_an_answer_cut_off_at_the_length_limit_is_asked_again_in_halves(conn, env):
+    """Production failed the whole run, every run, when a batch's answer did not fit the output limit (32 failed jobs in three days)."""
+    ids = [notice(conn, f"{i}-2026", f"Deutschland – IT – Projekt {i}", days=10 + i) for i in range(5)]
+    conn.commit()
+    plenty_of_budget(conn)
+
+    class CutOff(FakeModel):
+        async def __call__(self, system, user):
+            items = json.loads(user)["items"]
+            if len(items) > 2:
+                self.batches.append(items)
+                raise ValueError("the answer was cut off at the length limit (12000 tokens)")
+            if any(i["id"] == ids[4] for i in items):          # this notice's answer never fits
+                self.batches.append(items)
+                raise ValueError("the answer was cut off at the length limit (12000 tokens)")
+            return await super().__call__(system, user)
+
+    model = CutOff()
+    out = ts.summarise(conn, model, run, batch=5)
+    assert [len(b) for b in model.batches] == [5, 3, 2, 1, 2, 1, 1]                # 5 -> 3 + 2; 3 -> 2 + 1; 2 -> 1 + 1, the last one skipped
+    assert out["summarised"] == 4 and out["skipped"] == 1
+    left = conn.execute("select summary_skipped from procurement_notices where id=%s", (ids[4],)).fetchone()
+    assert "cut off" in left["summary_skipped"]

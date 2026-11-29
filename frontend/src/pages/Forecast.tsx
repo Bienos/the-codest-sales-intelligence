@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, fmtDate, post, put } from "../api";
-import { tr } from "../locale";
+import { number, tr } from "../locale";
+import { money, one, pct100 as pct } from "./revenueFormat";
 import { Badge, Err, PageHeader, Skeleton } from "../components/ui";
 import "../styles/forecast.css";
 import PipelineSection from "./ForecastPipeline";
@@ -13,12 +14,6 @@ import { WinLoss } from "./ForecastWinLoss";
 const I = (d: JSX.Element) => () => <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">{d}</svg>;
 export const IconForecast = I(<><path d="M3 20h18" /><path d="M5 16l4-5 4 3 6-8" /><path d="M15 6h4v4" /></>);
 
-const money = (v: number | null | undefined) => {
-  if (v == null || !isFinite(v)) return "–";
-  const a = Math.abs(v);
-  return a >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : a >= 1e3 ? `${Math.round(v / 1e3)}k` : String(Math.round(v));
-};
-const pct = (v: number | null | undefined, d = 0) => (v == null ? "–" : `${v.toFixed(d)}%`);
 const signed = (x: number) => { const r = Math.round(x * 100); return `${r > 0 ? "+" : r < 0 ? "−" : ""}${Math.abs(r)}%`; };
 
 function useWidth<T extends HTMLElement>(): [React.RefObject<T>, number] {
@@ -87,14 +82,14 @@ function Funnel({ d }: { d: any }) {
         const s = st[i], m = s.measured;
         return (
           <div className="fc-frow" key={x.stage_id}>
-            <div className="fc-fname">{x.name}{x.new_here > 0 && <span className="small muted">{tr("{} new a year start here", x.new_here.toFixed(0))}</span>}</div>
+            <div className="fc-fname">{x.name}{x.new_here > 0 && <span className="small muted">{tr("{} new a year start here", number(Math.round(x.new_here)))}</span>}</div>
             <div className="fc-fbar"><i style={{ width: `${(x.entering / top) * 100}%` }} /></div>
-            <div className="fc-fnum">{x.entering.toFixed(1)}</div>
+            <div className="fc-fnum">{one(x.entering)}</div>
             <div className="fc-fconv"><b>{pct(s.used.conv)}</b> {tr("move on")}<div className="small muted">{m.conv == null ? tr("no decided deals yet · prior {}", pct(s.prior.conv)) : tr("measured {} of {} · prior {}", pct(m.conv), m.decided, pct(s.prior.conv))}</div></div>
           </div>
         );
       })}
-      <div className="fc-frow"><div className="fc-fname"><b>{tr("Won")}</b></div><div className="fc-fbar"><i style={{ width: `${(wonN / top) * 100}%` }} /></div><div className="fc-fnum">{wonN.toFixed(1)}</div><div /></div>
+      <div className="fc-frow"><div className="fc-fname"><b>{tr("Won")}</b></div><div className="fc-fbar"><i style={{ width: `${(wonN / top) * 100}%` }} /></div><div className="fc-fnum">{one(wonN)}</div><div /></div>
     </div>
   );
 }
@@ -140,8 +135,8 @@ function Outbound({ d }: { d: any }) {
         <div><dt>{tr("Leads per month")}</dt><dd>{Math.round(i.leads_per_month.used)}{i.leads_per_month.setting == null ? ` (${tr("measured")})` : ` (${tr("set by hand")})`}</dd></div>
         <div><dt>{tr("Reply rate used")}</dt><dd>{pct(i.reply_rate.used, 1)} <span className="muted">{i.reply_rate.measured == null ? tr("prior only") : tr("measured {} of {} leads", pct(i.reply_rate.measured, 1), i.reply_rate.n)}</span></dd></div>
         <div><dt>{tr("Positive share used")}</dt><dd>{pct(i.positive_share.used)} <span className="muted">{i.positive_share.measured == null ? tr("prior only") : tr("measured {} of {} replies", pct(i.positive_share.measured), i.positive_share.n)}</span></dd></div>
-        <div><dt>{tr("Outbound deals per month")}</dt><dd>{d.flow.outbound_deals_per_month.toFixed(1)}</dd></div>
-        <div><dt>{tr("Inbound deals per month")}</dt><dd>{d.flow.inbound_deals_per_month.toFixed(1)}{i.inbound_per_month.setting == null && i.inbound_per_month.measured != null ? ` (${tr("measured")})` : ""}</dd></div>
+        <div><dt>{tr("Outbound deals per month")}</dt><dd>{one(d.flow.outbound_deals_per_month)}</dd></div>
+        <div><dt>{tr("Inbound deals per month")}</dt><dd>{one(d.flow.inbound_deals_per_month)}{i.inbound_per_month.setting == null && i.inbound_per_month.measured != null ? ` (${tr("measured")})` : ""}</dd></div>
       </dl>
     </>
   );
@@ -221,7 +216,7 @@ function Assumptions({ d, onSaved }: { d: any; onSaved: (x: any) => void }) {
         <label className="fc-field"><span>{tr("Exchange rates: 1 unit in EUR")}</span><input id="fc-fx" type="text" placeholder="PLN=0.235, GBP=1.17" value={f.fx} onChange={(e) => set("fx", e.target.value)} /><small className="muted">{tr("Deal values in other currencies are converted with these rates")}</small></label>
       </div>
       <div className="table-wrap" tabIndex={0} role="region" aria-label={tr("Stage assumptions")}>
-        <table className="fc-table fc-stages"><thead><tr><th>{tr("Stage")}</th><th>{tr("Prior: move on, %")}</th><th>{tr("Prior: median days")}</th><th>{tr("Measured")}</th><th>{tr("Used")}</th><th>{tr("Open now")}</th><th>{tr("Win chance from here")}</th></tr></thead>
+        <table className="fc-table fc-stages"><thead><tr><th>{tr("Stage")}</th><th>{tr("Prior: move on, %")}</th><th>{tr("Prior: median days")}</th><th>{tr("Measured")}</th><th>{tr("Rate in use")}</th><th>{tr("Open now")}</th><th>{tr("Win chance from here")}</th></tr></thead>
           <tbody>{st.map((x) => { const k = String(x.id), m = x.measured; return (
             <tr key={k}><td>{x.name}</td>
               <td><input id={`fc-conv-${k}`} aria-label={tr("{}: prior chance of moving on, %", x.name)} type="number" min="0" max="100" step="1" value={f.conv[k]} onChange={(e) => set("conv", { ...f.conv, [k]: e.target.value })} /></td>
@@ -252,15 +247,25 @@ function sourceCards(d: any) {
   const hist = s.history, done = hist.deals > 0 && hist.read >= hist.deals;
   const cards: { k: string; title: string; kind: string; status: string; main: string; sub: string; bar?: number }[] = [
     { k: "pd", title: tr("Pipedrive"), kind: !s.pipedrive.configured ? "bad" : pdOk ? "ok" : "warn", status: !s.pipedrive.configured ? tr("Not connected") : pdOk ? tr("Up to date") : tr("Late"),
-      main: s.pipedrive.configured ? tr("Synced {}", ago(s.pipedrive.last_sync)) : tr("Add PIPEDRIVE_API_TOKEN in Render"), sub: tr("{} deals mirrored; syncs every hour", s.pipedrive.deals.toLocaleString()) },
+      main: s.pipedrive.configured ? tr("Synced {}", ago(s.pipedrive.last_sync)) : tr("Add PIPEDRIVE_API_TOKEN in Render"), sub: tr("{} deals mirrored; syncs every hour", number(s.pipedrive.deals)) },
     { k: "hist", title: tr("Stage history"), kind: done ? "ok" : hist.deals ? "info" : "warn", status: done ? tr("Complete") : hist.deals ? tr("Reading") : tr("Waiting"),
-      main: tr("{} of {} deals read", hist.read.toLocaleString(), hist.deals.toLocaleString()), sub: tr("{} stage changes recorded", hist.changes.toLocaleString()), bar: hist.deals ? hist.read / hist.deals : 0 },
+      main: tr("{} of {} deals read", number(hist.read), number(hist.deals)), sub: tr("{} stage changes recorded", number(hist.changes)), bar: hist.deals ? hist.read / hist.deals : 0 },
     { k: "hook", title: tr("Live updates"), kind: s.webhook.failed_7_days ? "bad" : s.webhook.last_event ? "ok" : "info", status: s.webhook.failed_7_days ? tr("{} failed", s.webhook.failed_7_days) : s.webhook.last_event ? tr("Working") : tr("Waiting for a change"),
       main: s.webhook.last_event ? tr("Last deal change {}", ago(s.webhook.last_event)) : tr("No deal has changed since it was switched on"), sub: tr("{} changes in 7 days", s.webhook.last_7_days) },
     { k: "lem", title: "lemlist", kind: !s.lemlist.configured ? "bad" : hoursSince(s.lemlist.last_activity) < 26 ? "ok" : "warn", status: !s.lemlist.configured ? tr("Not connected") : hoursSince(s.lemlist.last_activity) < 26 ? tr("Up to date") : tr("Quiet"),
       main: tr("Last activity {}", ago(s.lemlist.last_activity)), sub: tr("Sends, replies and bounces, read every hour") },
   ];
   return cards;
+}
+
+/** The server's data warnings carry numbers and codes inside the sentence: match each to its message so it can be translated. */
+const WARNINGS: [RegExp, string][] = [
+  [/^(\d+) of (\d+) deals have no Pipedrive history read yet: run backfill-deal-history\.$/, "{} of {} deals have no Pipedrive history read yet: run backfill-deal-history."],
+  [/^No exchange rate for (.+): those deal values are counted as they are\. Add a rate under Assumptions\.$/, "No exchange rate for {}: those deal values are counted as they are. Add a rate under Assumptions."],
+  [/^(\d+) of (\d+) open deals have no value in Pipedrive; the forecast gives each the average deal value\.$/, "{} of {} open deals have no value in Pipedrive; the forecast gives each the average deal value."]];
+function trWarning(w: string): string {
+  for (const [re, key] of WARNINGS) { const m = w.match(re); if (m) return tr(key, ...m.slice(1)); }
+  return tr(w);
 }
 
 /** Where the numbers come from, as one line: what needs attention (sources not connected or behind, and the data warnings), with the
@@ -271,7 +276,7 @@ function Status({ d }: { d: any }) {
   const warnings: string[] = d.health?.warnings ?? [];
   const issues = [...cards.filter((c) => c.kind === "bad" || c.kind === "warn").map((c) => ({ k: c.k, kind: c.kind, text: `${c.title}: ${c.status.toLowerCase()}` })),
     ...cards.filter((c) => c.kind === "info" && c.k === "hist").map((c) => ({ k: c.k, kind: "info", text: `${c.title}: ${c.main}` })),
-    ...warnings.map((w, i) => ({ k: `w${i}`, kind: "info", text: tr(w) }))];
+    ...warnings.map((w, i) => ({ k: `w${i}`, kind: "info", text: trWarning(w) }))];
   if (!cards.length && !warnings.length) return null;
   const level = issues.some((i) => i.kind === "bad") ? "bad" : issues.some((i) => i.kind === "warn") ? "warn" : issues.length ? "info" : "ok";
   return <section className={`fc-status is-${level}`} aria-label={tr("Where the numbers come from")}>
@@ -334,12 +339,13 @@ function BySource({ d }: { d: any }) {
       </div>)}</div>
       <p className="small muted">{tr("Average of the simulated years; the rows add up to the year's average ({} {}).", money(total), d.currency)}</p>
       <h3 className="fc-h3">{tr("How deals from each source went, last two years")}</h3>
+      {bs.rows.length === 0 ? <p className="small muted fc-empty">{tr("No deals from the last two years to compare yet.")}</p> :
       <div className="table-wrap" tabIndex={0} role="region" aria-label={tr("Deals by source")}>
         <table className="fc-table"><thead><tr><th>{tr("Source")}</th><th>{tr("Deals")}</th><th>{tr("Won")}</th><th>{tr("Lost")}</th><th>{tr("Win rate")}</th><th>{tr("Average won deal")}</th><th>{tr("Median days to win")}</th><th>{tr("Open now")}</th></tr></thead>
           <tbody>{bs.rows.map((r: any) => <tr key={r.source}><td>{NAME[r.source] || tr(r.source)}{r.inferred ? <div className="xs muted">{tr("{} from Source origin", r.inferred)}</div> : null}</td>
             <td>{r.deals}</td><td>{r.won}</td><td>{r.lost}</td><td>{r.win_rate == null ? "–" : pct(r.win_rate * 100)}</td><td>{r.avg_won_value == null ? "–" : money(r.avg_won_value)}</td>
             <td>{r.median_days_to_win == null ? "–" : Math.round(r.median_days_to_win)}</td><td>{r.open ? `${r.open} · ${money(r.open_value)}` : "–"}</td></tr>)}</tbody></table>
-      </div>
+      </div>}
       <p className="small muted">{tr("Win rate counts decided deals only (won and lost). With few deals per source, read it as a direction, not a rate.")}</p>
     </>
   );
@@ -406,7 +412,7 @@ export default function Forecast({ canManage }: { canManage: boolean }) {
                 : <div className="fc-note">{canManage ? <button type="button" className="linklike" onClick={() => setTab("assumptions")}>{tr("Set a target")}</button> : tr("No target set yet.")}</div>}</div>
           </div>
           <div className="fc-tile2">
-            <div className="fc-tnum">{d.result.wins.toFixed(1)}</div>
+            <div className="fc-tnum">{one(d.result.wins)}</div>
             <div><div className="fc-label">{tr("Deals we expect to win")}</div>
               <div className="fc-pips" role="img" aria-label={tr("{} won so far of about {}", d.won_so_far.n, Math.round(d.result.wins))}>
                 {Array.from({ length: Math.min(12, Math.max(1, Math.round(d.result.wins))) }, (_, i) => <i key={i} className={i < d.won_so_far.n ? "on" : ""} />)}</div>
@@ -449,7 +455,7 @@ export default function Forecast({ canManage }: { canManage: boolean }) {
             <p className="small muted">{tr("Quarter ranges do not add up to the year's range: a bad quarter and a good one rarely fall in the same simulated year. Currency: {}.", d.currency)}</p>
           </>}
           {tab === "funnel" && <>
-            <div className="fc-kv"><span><b>{(d.flow.outbound_deals_per_month + d.flow.inbound_deals_per_month).toFixed(1)}</b> {tr("new deals a month")}</span>
+            <div className="fc-kv"><span><b>{one(d.flow.outbound_deals_per_month + d.flow.inbound_deals_per_month)}</b> {tr("new deals a month")}</span>
               <span><b>{Math.round(d.flow.cycle_days)}</b> {tr("days from first stage to won")}</span><span><b>{d.pipeline.parked.n}</b> {tr("parked deals, not counted")}</span></div>
             <p className="small muted mt-0">{tr("Twelve months of new deals at the rates in use. The rate in use blends what Pipedrive history measured with the prior, weighted by how many deals were decided.")}</p>
             <Funnel d={d} />
