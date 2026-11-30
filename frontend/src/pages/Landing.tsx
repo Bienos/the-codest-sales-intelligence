@@ -121,7 +121,7 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
         <div className="lp-chapters">
           <section className="lp-ch lp-hero lp-gut" id="signin">
             <span className="lp-mono"><span className="lp-dot" />Revenue Intelligence · The Codest</span>
-            <h1 className="lp-serif">{getLanguage() === "pl" ? <>{"Pierwszy wiesz, "}<em>komu zabraknie inżynierów.</em></> : <>{"Be first to know "}<em>who will run short of engineers.</em></>}</h1>
+            <h1 className="lp-serif">{getLanguage() === "pl" ? <>{"Każdy nowy projekt zaczyna się od sygnału."}<br /><em>Nie przegap żadnego.</em></> : <>{"Every new project starts with a signal."}<br /><em>Don't miss one.</em></>}</h1>
             <p>{tr("Tenders, hiring, vendor changes and fresh funding at banks, insurers and fintechs across the UK, DACH, the Nordics and Poland. Every day, checked at the source, with a ready reason to call.")}</p>
             <SignIn {...sign} notice={notice} theme="filled_black" />
             <div className="lp-note">{tr("For everyone at The Codest: sign in with your work Google account.")}</div>
