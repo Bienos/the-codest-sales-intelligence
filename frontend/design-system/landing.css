@@ -341,7 +341,7 @@
    a wider measure, a size that stays clear of the globe, tighter leading, and the copy and sign-in sitting closer under it */
 @media (min-width:901px){
   .lp .lp-hero h1{max-width:min(600px,46vw);font-size:clamp(46px,4.3vw,64px);line-height:1.02;letter-spacing:-.022em;margin:0 0 22px;text-wrap:balance}
-  .lp .lp-hero h1 em{display:inline-block;margin-top:.06em}
+  .lp .lp-hero h1 em{display:inline-block;margin-top:.06em;padding:0 .08em .2em 0;margin-bottom:-.2em}      /* room for the tails of p, g and ż: the gradient text is painted only inside the box */
   .lp .lp-hero p{max-width:min(500px,40vw);font-size:clamp(16px,1.15vw,18px);line-height:1.6;margin:0 0 28px}
   .lp .lp-hero .lp-mono{margin-bottom:24px}
   .lp .lp-hero .lp-si{max-width:380px}
