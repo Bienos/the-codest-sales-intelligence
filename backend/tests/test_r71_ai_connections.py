@@ -389,7 +389,7 @@ def test_the_assistant_answers_even_when_it_keeps_asking_for_tools(env):
             return {"stop_reason": "tool_use", "usage": {}, "content": [{"type": "tool_use", "id": f"t{Greedy.n}", "name": "whoami", "input": {}}]}
     env["app"].state.assistant_post = Greedy()
     _, evs = ask(env)
-    assert evs[-2] == {"type": "answer", "text": "Here is what I found."} and Greedy.n == 9
+    assert evs[-2] == {"type": "answer", "text": "Here is what I found.", "followups": []} and Greedy.n == 9
 
 
 def test_conversations_are_kept_per_person_and_can_be_continued_renamed_pinned_and_deleted(env):
@@ -441,3 +441,53 @@ def test_nothing_is_stored_when_the_assistant_is_not_set_up(env, monkeypatch):
     r = env["c"].post("/api/assistant/chat", headers=env["h"]("ann"), json={"messages": [{"role": "user", "content": "hi"}]})
     assert r.status_code == 503
     assert env["c"].get("/api/assistant/conversations", headers=env["h"]("ann")).json()["items"] == []
+
+
+# ------------------------------------------------------------------ 30 Nov 2026: a more conversational assistant
+def test_a_streamed_reply_is_put_back_together_with_its_tool_call():
+    from ri.assistant.chat import assemble, split_followups
+    events = [
+        {"type": "message_start", "message": {"model": "m", "usage": {"input_tokens": 1200, "output_tokens": 1}}},
+        {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}},
+        {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "Let me check "}},
+        {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "your tenders."}},
+        {"type": "content_block_start", "index": 1, "content_block": {"type": "tool_use", "id": "tu_9", "name": "search", "input": {}}},
+        {"type": "content_block_delta", "index": 1, "delta": {"type": "input_json_delta", "partial_json": '{"query": "ten'}},
+        {"type": "content_block_delta", "index": 1, "delta": {"type": "input_json_delta", "partial_json": 'ders"}'}},
+        {"type": "message_delta", "delta": {"stop_reason": "tool_use"}, "usage": {"output_tokens": 55}},
+        {"type": "message_stop"}]
+    m = assemble(events)
+    assert m["stop_reason"] == "tool_use" and m["usage"] == {"input_tokens": 1200, "output_tokens": 55}
+    assert m["content"][0] == {"type": "text", "text": "Let me check your tenders."}
+    assert m["content"][1]["name"] == "search" and m["content"][1]["input"] == {"query": "tenders"}
+    body, qs = split_followups("Two tenders fit.\n\n<<next>>\n- Which closes first?\n- Who is the buyer at BGK?\n\n")
+    assert body == "Two tenders fit." and qs == ["Which closes first?", "Who is the buyer at BGK?"]
+    assert split_followups("No list here.") == ("No list here.", [])
+
+
+def test_in_production_the_answer_streams_as_it_is_written_and_the_follow_ups_are_kept(env, monkeypatch):
+    from ri.assistant import chat as chat_mod
+    calls = []
+
+    async def fake_stream(key, body):
+        calls.append(body)
+        if len(calls) == 1:
+            yield "delta", "Let me look that up."
+            yield "message", {"stop_reason": "tool_use", "usage": {"input_tokens": 900, "output_tokens": 30},
+                              "content": [{"type": "text", "text": "Let me look that up."},
+                                          {"type": "tool_use", "id": "tu_1", "name": "search", "input": {"query": "orchard"}}]}
+            return
+        for piece in ("You own ", "**Orchard Bank**.\n\n", "<<next>>\nWhat changed there lately?\nWho is my contact?"):
+            yield "delta", piece
+        yield "message", {"stop_reason": "end_turn", "usage": {"input_tokens": 1500, "output_tokens": 60},
+                          "content": [{"type": "text", "text": "You own **Orchard Bank**.\n\n<<next>>\nWhat changed there lately?\nWho is my contact?"}]}
+    monkeypatch.setattr(chat_mod, "default_stream", fake_stream)
+    env["app"].state.assistant_post = None
+    r, evs = ask(env)
+    kinds = [e["type"] for e in evs]
+    assert kinds[:3] == ["conversation", "delta", "tool"] and kinds.count("delta") == 4 and kinds[-2:] == ["answer", "done"]
+    ans = evs[-2]
+    assert ans["text"] == "You own **Orchard Bank**." and ans["followups"] == ["What changed there lately?", "Who is my contact?"]
+    assert "<<next>>" in calls[0]["system"][0]["text"] and "colleague" in calls[0]["system"][0]["text"]
+    one = env["c"].get(f"/api/assistant/conversations/{evs[0]['id']}", headers=env["h"]("ann")).json()
+    assert one["messages"][-1]["content"] == "You own **Orchard Bank**." and one["messages"][-1]["followups"] == ans["followups"]

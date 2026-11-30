@@ -67,9 +67,10 @@ def _own(conn, p: Principal, cid: str) -> dict | None:
     return q1(conn, "SELECT * FROM assistant_conversations WHERE id=%s AND user_id=%s", (cid, p.user_id))
 
 
-def _save_message(conn, cid: str, role: str, content: str, *, steps: list | None = None, model: str | None = None, error: bool = False) -> None:
-    conn.execute("INSERT INTO assistant_messages(conversation_id, role, content, steps, model, error) VALUES (%s,%s,%s,%s,%s,%s)",
-                 (cid, role, content[:20000], jb(steps or []), model, error))
+def _save_message(conn, cid: str, role: str, content: str, *, steps: list | None = None, model: str | None = None, error: bool = False,
+                  followups: list[str] | None = None) -> None:
+    conn.execute("INSERT INTO assistant_messages(conversation_id, role, content, steps, model, error, followups) VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                 (cid, role, content[:20000], jb(steps or []), model, error, [f[:200] for f in (followups or [])][:3]))
     conn.execute("UPDATE assistant_conversations SET updated_at=now() WHERE id=%s", (cid,))
 
 
@@ -144,7 +145,7 @@ def register(app: FastAPI) -> None:
             c = _own(conn, p, cid) if re.fullmatch(r"[0-9a-fA-F-]{36}", cid) else None
             if not c:
                 raise HTTPException(404, "No such conversation.")
-            msgs = qa(conn, "SELECT role, content, steps, model, error, created_at FROM assistant_messages WHERE conversation_id=%s ORDER BY id", (cid,))
+            msgs = qa(conn, "SELECT role, content, steps, model, error, followups, created_at FROM assistant_messages WHERE conversation_id=%s ORDER BY id", (cid,))
         return {"id": str(c["id"]), "title": c["title"], "pinned": c["pinned"], "created_at": c["created_at"], "updated_at": c["updated_at"], "messages": msgs}
 
     @app.patch("/api/assistant/conversations/{cid}")
@@ -202,14 +203,15 @@ def register(app: FastAPI) -> None:
         ctx = T.ToolContext(request.app, p, "in-app", issuer(request))
         post = getattr(request.app.state, "assistant_post", None)          # tests put a fake model here
 
-        def keep(content: str, *, steps: list | None = None, model: str | None = None, error: bool = False) -> None:
+        def keep(content: str, *, steps: list | None = None, model: str | None = None, error: bool = False, followups: list[str] | None = None) -> None:
             with tx(request) as c2:
-                _save_message(c2, cid, "assistant", content, steps=steps, model=model, error=error)
+                _save_message(c2, cid, "assistant", content, steps=steps, model=model, error=error, followups=followups)
 
         async def events():
             yield json.dumps({"type": "conversation", "id": cid, "title": title, "created": created}, ensure_ascii=False) + "\n"
             steps: list[dict] = []
             answer = None
+            followups: list[str] = []
             try:
                 async for ev in chat.run(ctx, st, request.app.state.db, [m.model_dump() for m in body.messages], api_key=key, personal=bool(mine),
                                          lang=body.lang, post=post):
@@ -217,8 +219,9 @@ def register(app: FastAPI) -> None:
                         steps.append({k: ev.get(k) for k in ("name", "title", "args")})
                     elif ev.get("type") == "answer":
                         answer = ev.get("text") or ""
+                        followups = list(ev.get("followups") or [])
                     elif ev.get("type") == "done" and answer is not None:
-                        keep(answer, steps=steps, model=ev.get("model"))
+                        keep(answer, steps=steps, model=ev.get("model"), followups=followups)
                     yield json.dumps(ev, ensure_ascii=False, default=str) + "\n"
             except chat.AssistantError as exc:
                 keep(str(exc), steps=steps, error=True)

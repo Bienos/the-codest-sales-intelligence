@@ -4,7 +4,12 @@ Paid with the company key under its OWN monthly token cap (provider 'anthropic',
 chat can never starve the page reading and research that share the main cap. A person who saved their own Anthropic key pays with it instead
 (no company budget is touched). People who prefer their own Claude or ChatGPT subscription connect it through the MCP server instead.
 
-The loop streams small events so the page can say what it is looking up: {"type": "tool"}, {"type": "answer"}, {"type": "done"}, {"type": "error"}."""
+The loop streams small events so the page can say what it is looking up and show the answer as it is written: {"type": "delta"} (a piece
+of text as the model writes it; text written before a look-up is the model saying what it will check), {"type": "tool"}, {"type": "answer"}
+(the whole answer, and up to three follow-up questions the person can ask next), {"type": "done"}, {"type": "error"}.
+
+In production the model's reply is streamed (``default_stream``, server-sent events) and put back together into the same message shape the
+non-streamed API returns, so the tool loop, the budget and the token count are the same either way; tests pass a ``post`` that answers at once."""
 from __future__ import annotations
 
 import os
@@ -20,12 +25,13 @@ from ..sources.base import BudgetExceeded
 from . import tools as T
 
 MAX_STEPS = 8                  # model calls per question (each may run several tools)
-MAX_TOKENS = 3000
+MAX_TOKENS = 4000
 MAX_TURNS = 30
 MAX_TURN_CHARS = 8000
 API = "https://api.anthropic.com/v1/messages"
 
 Poster = Callable[[str, dict[str, Any]], Awaitable[dict[str, Any]]]     # (api key, body) -> response JSON; replaced in tests
+NEXT = "<<next>>"              # the model ends its answer with this line and up to three follow-up questions, one per line
 
 
 def company_model(st: Settings) -> str:
@@ -52,6 +58,80 @@ async def default_post(key: str, body: dict[str, Any]) -> dict[str, Any]:
     return r.json()
 
 
+def assemble(events: list[dict[str, Any]]) -> dict[str, Any]:
+    """Put a streamed reply (the Messages API's server-sent events) back into the shape of a non-streamed one."""
+    msg: dict[str, Any] = {"content": [], "stop_reason": None, "usage": {}}
+    blocks: dict[int, dict[str, Any]] = {}
+    partial: dict[int, str] = {}
+    for ev in events:
+        t = ev.get("type")
+        if t == "message_start":
+            m = ev.get("message") or {}
+            msg["usage"] = dict(m.get("usage") or {})
+            msg["model"] = m.get("model")
+        elif t == "content_block_start":
+            blocks[ev["index"]] = dict(ev.get("content_block") or {})
+            if blocks[ev["index"]].get("type") == "tool_use":
+                partial[ev["index"]] = ""
+        elif t == "content_block_delta":
+            d, b = ev.get("delta") or {}, blocks.setdefault(ev["index"], {"type": "text", "text": ""})
+            if d.get("type") == "text_delta":
+                b["text"] = b.get("text", "") + d.get("text", "")
+            elif d.get("type") == "input_json_delta":
+                partial[ev["index"]] = partial.get(ev["index"], "") + d.get("partial_json", "")
+        elif t == "message_delta":
+            msg["stop_reason"] = (ev.get("delta") or {}).get("stop_reason") or msg["stop_reason"]
+            msg["usage"].update({k: v for k, v in (ev.get("usage") or {}).items() if v is not None})
+    import json as _json
+    for i, raw in partial.items():
+        try:
+            blocks[i]["input"] = _json.loads(raw) if raw.strip() else {}
+        except ValueError:
+            blocks[i]["input"] = {}
+    msg["content"] = [blocks[i] for i in sorted(blocks)]
+    return msg
+
+
+async def default_stream(key: str, body: dict[str, Any]) -> AsyncIterator[tuple[str, Any]]:
+    """The reply as it is written: ("delta", text) for each piece of text, then ("message", the whole reply)."""
+    import json as _json
+    events: list[dict[str, Any]] = []
+    async with httpx.AsyncClient(timeout=httpx.Timeout(120, read=120)) as c:
+        async with c.stream("POST", API, json={**body, "stream": True},
+                            headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"}) as r:
+            if r.status_code >= 400:
+                raw = (await r.aread()).decode("utf-8", "replace")
+                try:
+                    msg = _json.loads(raw).get("error", {}).get("message") or raw[:300]
+                except ValueError:
+                    msg = raw[:300]
+                raise AssistantError(_explain(r.status_code, msg))
+            async for line in r.aiter_lines():
+                if not line.startswith("data:"):
+                    continue
+                try:
+                    ev = _json.loads(line[5:].strip())
+                except ValueError:
+                    continue
+                if ev.get("type") == "error":
+                    err = ev.get("error") or {}
+                    raise AssistantError(_explain(529 if err.get("type") == "overloaded_error" else 500, err.get("message") or "stream error"))
+                events.append(ev)
+                d = ev.get("delta") or {}
+                if ev.get("type") == "content_block_delta" and d.get("type") == "text_delta" and d.get("text"):
+                    yield "delta", d["text"]
+    yield "message", assemble(events)
+
+
+def split_followups(text: str) -> tuple[str, list[str]]:
+    """The answer without its closing follow-up block, and up to three follow-up questions from it."""
+    if NEXT not in text:
+        return text.strip(), []
+    body, _, tail = text.partition(NEXT)
+    qs = [q.strip(" -•*\t").strip() for q in tail.splitlines()]
+    return body.strip(), [q[:160] for q in qs if 3 <= len(q) <= 200][:3]
+
+
 class AssistantError(Exception):
     """Something a person can read."""
 
@@ -68,13 +148,31 @@ def _explain(status: int, msg: str) -> str:
 
 def system_prompt(ctx: T.ToolContext, lang: str) -> str:
     p = ctx.principal
+    language = "Polish" if lang == "pl" else "English, unless they write in another language"
     return (T.INSTRUCTIONS + "\n\n"
             f"Today is {date.today().isoformat()}. You are the assistant inside the app, talking to {p.email} (role: {p.role}). "
-            "Answer in the person's language (" + ("Polish" if lang == "pl" else "English, unless they write in another language") + "). "
-            "Be concise and concrete: lead with the answer, then the supporting facts. Use short Markdown (bold, bullet lists, small tables). "
-            "When you mention an account, person, opportunity or campaign, link it with a relative link to its page, e.g. [Acme](/accounts/<id>). "
-            "Never invent records, numbers or contacts: if the tools do not show it, say so and suggest where in the app to look. "
-            "You can only read; if asked to change something, explain where in the app the person can do it themselves.")
+            f"Answer in the person's language ({language}).\n\n"
+            "HOW TO TALK\n"
+            "- Talk like a sharp, friendly colleague on the sales team, not like a report. Use 'you' and plain words. Small talk gets a short, "
+            "warm reply, then offer what you can look at.\n"
+            "- Keep the thread: use what was said earlier in this conversation; a follow-up like 'and the second one?' refers to it.\n"
+            "- If the question is ambiguous (which account, which period), make the most likely reading, say which one you took in a few words, "
+            "and answer; ask a short clarifying question only when no reading is safe.\n"
+            "- Before you look something up, you may say in one short line what you will check (e.g. 'Let me check your open tenders.').\n\n"
+            "HOW TO ANSWER\n"
+            "- Open with the answer in one or two sentences: the conclusion, not the method.\n"
+            "- Then the details, with context for each item: what it is, why it matters to us (fit, timing, size), the date, where it comes from, "
+            "and the next step. Group by account when several items concern the same one.\n"
+            "- Use Markdown well: '### ' short headings for sections when the answer has more than one part; bullet lists for items; a table when "
+            "you compare three or more items on the same fields; **bold** for names and the key number; '> ' for a quote from a source. "
+            "No heading for a one-paragraph answer. Keep tables to at most five columns.\n"
+            "- Link every account, person, opportunity, tender or campaign you mention to its page with a relative link, e.g. [Acme](/accounts/<id>), "
+            "and link outside sources with their https address.\n"
+            "- Quote numbers and dates exactly as the tools give them. Never invent records, numbers or contacts: if the tools do not show it, "
+            "say so plainly and suggest where in the app to look.\n"
+            "- You can only read; if asked to change something, say where in the app the person can do it.\n"
+            f"- End every answer with a line containing only {NEXT} followed by two or three short follow-up questions the person might ask next, "
+            "one per line, in their language, specific to this answer (e.g. a named account or tender). Nothing after them.")
 
 
 def _clean_history(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -96,7 +194,6 @@ def _clean_history(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 async def run(ctx: T.ToolContext, st: Settings, db: Any, messages: list[dict[str, Any]], *, api_key: str, personal: bool,
               lang: str = "en", post: Poster | None = None) -> AsyncIterator[dict[str, Any]]:
-    post = post or default_post
     model = personal_model() if personal else company_model(st)
     tools = T.tools_for(ctx.app, ctx.principal)
     tool_defs: list[dict[str, Any]] = [{"name": t.name, "description": t.description, "input_schema": t.input_schema} for t in tools]
@@ -123,7 +220,15 @@ async def run(ctx: T.ToolContext, st: Settings, db: Any, messages: list[dict[str
                                          "(RI_ASSISTANT_MONTHLY_TOKEN_CAP), you can save your own Anthropic key under My connections, "
                                          "or connect your own Claude or ChatGPT there.") from exc
         try:
-            data = await post(api_key, body)
+            if post is not None:
+                data = await post(api_key, body)
+            else:
+                data = {}
+                async for kind, val in default_stream(api_key, body):
+                    if kind == "delta":
+                        yield {"type": "delta", "text": val, "step": step}
+                    else:
+                        data = val
         except Exception:
             if not personal:
                 with db.tx() as conn:
@@ -157,7 +262,8 @@ async def run(ctx: T.ToolContext, st: Settings, db: Any, messages: list[dict[str
         answer = "".join(b.get("text", "") for b in content if b.get("type") == "text").strip()
         if data.get("stop_reason") == "refusal":
             answer = answer or "I can't help with that one."
-        yield {"type": "answer", "text": answer or "I could not find an answer in the app's data."}
+        answer, followups = split_followups(answer)
+        yield {"type": "answer", "text": answer or "I could not find an answer in the app's data.", "followups": followups}
         yield {"type": "done", "model": model, "tokens": {"in": tin_total, "out": tout_total}, "reads": ctx.calls[:30], "personal_key": personal}
         return
 

@@ -12,7 +12,7 @@ import "../styles/assistant.css";
    the one an older page kept in this browser is imported once. On a phone the list slides in from the side. */
 
 type Step = { name: string; title: string; args?: Record<string, unknown> };
-type Msg = { role: "user" | "assistant"; content: string; steps?: Step[]; error?: boolean; model?: string | null };
+type Msg = { role: "user" | "assistant"; content: string; steps?: Step[]; error?: boolean; model?: string | null; followups?: string[] };
 type Convo = { id: string; title: string; pinned: boolean; updated_at: string; messages: number };
 type Status = { ready: boolean; source: "personal" | "company" | null; model: string; personal_key: { saved: boolean; usable: boolean; hint?: string | null };
   company: { configured: boolean; tokens_left: number; cap: number }; tools: { name: string; title: string }[]; mcp_url: string };
@@ -36,8 +36,13 @@ function dropLegacy(email: string) { try { localStorage.removeItem(legacyKey(ema
 
 type Head = { id: string; title: string; created: boolean };
 
-/** One question, answered as a stream of small events: which conversation keeps it, what is being looked up, then the answer. */
-async function ask(history: Msg[], conversationId: string | null, onHead: (h: Head) => void, onStep: (s: Step) => void): Promise<{ text: string; model?: string }> {
+/** The text as it is written, without the closing follow-up block the model adds (it arrives last). */
+const visible = (t: string) => { const i = t.indexOf("<<next>>"); return (i >= 0 ? t.slice(0, i) : t.replace(/<{1,2}n?e?x?t?>?>?$/, "")).trimEnd(); };
+
+/** One question, answered as a stream of small events: which conversation keeps it, the text as it is written, what is being looked up,
+    then the whole answer with follow-up questions. */
+async function ask(history: Msg[], conversationId: string | null, onHead: (h: Head) => void, onStep: (s: Step) => void,
+                   onDelta: (text: string, step: number) => void): Promise<{ text: string; model?: string; followups: string[] }> {
   await renewSession();
   const t = getToken();
   const res = await fetch("/api/assistant/chat", {
@@ -53,7 +58,7 @@ async function ask(history: Msg[], conversationId: string | null, onHead: (h: He
   }
   const reader = res.body.getReader();
   const dec = new TextDecoder();
-  let buf = "", text = "", model: string | undefined;
+  let buf = "", text = "", model: string | undefined, followups: string[] = [];
   for (;;) {
     const { value, done } = await reader.read();
     if (value) buf += dec.decode(value, { stream: true });
@@ -64,14 +69,15 @@ async function ask(history: Msg[], conversationId: string | null, onHead: (h: He
       if (!line) continue;
       const ev = JSON.parse(line);
       if (ev.type === "conversation") onHead({ id: ev.id, title: ev.title, created: !!ev.created });
+      else if (ev.type === "delta") onDelta(ev.text, ev.step ?? 0);
       else if (ev.type === "tool") onStep({ name: ev.name, title: ev.title, args: ev.args });
-      else if (ev.type === "answer") text = ev.text;
+      else if (ev.type === "answer") { text = ev.text; followups = Array.isArray(ev.followups) ? ev.followups : []; }
       else if (ev.type === "done") model = ev.model;
       else if (ev.type === "error") throw new ApiError(500, ev.message);
     }
     if (done) break;
   }
-  return { text, model };
+  return { text, model, followups };
 }
 
 function argText(a?: Record<string, unknown>): string {
@@ -138,6 +144,8 @@ export default function Assistant({ email }: { email: string }) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [live, setLive] = useState<Step[]>([]);
+  const [stream, setStream] = useState<{ step: number; text: string; intro: string }>({ step: -1, text: "", intro: "" });
+  const [copied, setCopied] = useState<number | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fresh = useRef<string | null>(null);          // a conversation this page just started: its messages are already on screen
@@ -168,8 +176,9 @@ export default function Assistant({ email }: { email: string }) {
     const question = text.trim();
     if (!question || busy) return;
     const history: Msg[] = [...msgs, { role: "user", content: question }];
-    setMsgs(history); setDraft(""); setBusy(true); setLive([]);
+    setMsgs(history); setDraft(""); setBusy(true); setLive([]); setStream({ step: -1, text: "", intro: "" });
     const steps: Step[] = [];
+    const got = { step: -1, text: "" };
     let here = cid ?? null;
     try {
       const r = await ask(history, here, (h) => {
@@ -179,13 +188,21 @@ export default function Assistant({ email }: { email: string }) {
           setList((l) => [{ id: h.id, title: h.title, pinned: false, updated_at: new Date().toISOString(), messages: 1 }, ...(l ?? [])]);
           nav(`/assistant/${h.id}`, { replace: !cid });
         }
-      }, (s) => { steps.push(s); setLive([...steps]); });
-      setMsgs([...history, { role: "assistant", content: r.text, steps, model: r.model }]);
+      }, (s) => {
+        steps.push(s); setLive([...steps]);
+        const intro = visible(got.text).trim();       // what the model said before looking things up ("Let me check your tenders.")
+        got.text = ""; setStream((x) => ({ step: x.step, text: "", intro: intro || x.intro }));
+      }, (piece, step) => {
+        if (step !== got.step) { got.step = step; got.text = ""; }
+        got.text += piece;
+        setStream((x) => ({ step, text: got.text, intro: x.intro }));
+      });
+      setMsgs([...history, { role: "assistant", content: r.text, steps, model: r.model, followups: r.followups }]);
     } catch (e) {
       const m = e instanceof ApiError && e.message ? e.message : tr("The assistant did not answer. Try again in a minute.");
       setMsgs([...history, { role: "assistant", content: m, steps, error: true }]);
     } finally {
-      setBusy(false); setLive([]);
+      setBusy(false); setLive([]); setStream({ step: -1, text: "", intro: "" });
       if (here) void loadList();
     }
   };
@@ -193,6 +210,8 @@ export default function Assistant({ email }: { email: string }) {
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(draft); }
   };
+  const copy = (i: number, text: string) => { void navigator.clipboard?.writeText(text).then(() => { setCopied(i); window.setTimeout(() => setCopied(null), 1500); }).catch(() => undefined); };
+  const lastAnswer = (() => { for (let i = msgs.length - 1; i >= 0; i--) if (msgs[i].role === "assistant") return i; return -1; })();
   const fresh_start = () => { if (busy) return; setDrawer(false); nav("/assistant"); setMsgs([]); window.setTimeout(() => inputRef.current?.focus(), 0); };
 
   const groups = useMemo(() => {
@@ -259,10 +278,20 @@ export default function Assistant({ email }: { email: string }) {
           {m.steps && m.steps.length > 0 && <details className="as-steps"><summary>{tr("Looked up {} things", m.steps.length)}</summary>
             <ol>{m.steps.map((s, j) => <li key={j}><b>{tr(s.title)}</b>{argText(s.args) && <span> {argText(s.args)}</span>}</li>)}</ol></details>}
           {m.role === "assistant" && !m.error ? <Markdown text={m.content} /> : <p className="m-0">{m.content}</p>}
+          {m.role === "assistant" && !m.error && <div className="as-acts">
+            <button type="button" className="as-act" onClick={() => copy(i, m.content)} aria-label={tr("Copy the answer")}>
+              <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M9 9h10v11H9zM5 15V4h10" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" /></svg>
+              {copied === i ? tr("Copied") : tr("Copy")}</button>
+          </div>}
+          {i === lastAnswer && !busy && m.followups && m.followups.length > 0 && <div className="as-next" aria-label={tr("Ask next")}>
+            {m.followups.map((f) => <button key={f} type="button" onClick={() => void send(f)} disabled={!st?.ready}>{f}<span aria-hidden="true">→</span></button>)}
+          </div>}
         </article>)}
-        {busy && <article className="as-msg assistant pending">
-          <p className="as-thinking"><span className="as-dots" aria-hidden="true"><i /><i /><i /></span>{live.length ? tr("Looking up: {}", tr(live[live.length - 1].title)) : tr("Thinking")}</p>
-          {live.length > 1 && <ol className="as-live">{live.slice(0, -1).map((s, j) => <li key={j}>{tr(s.title)}{argText(s.args) && <span> {argText(s.args)}</span>}</li>)}</ol>}
+        {busy && <article className={`as-msg assistant pending${stream.text && !live.length ? " streaming" : ""}`}>
+          {(live.length > 0 || !stream.text) && <p className="as-thinking"><span className="as-dots" aria-hidden="true"><i /><i /><i /></span>
+            {stream.intro || (live.length ? tr("Looking up: {}", tr(live[live.length - 1].title)) : tr("Thinking"))}</p>}
+          {live.length > 0 && <ol className="as-live">{live.map((s, j) => <li key={j}>{tr(s.title)}{argText(s.args) && <span> {argText(s.args)}</span>}</li>)}</ol>}
+          {stream.text && visible(stream.text) && <div className="as-streamed"><Markdown text={visible(stream.text)} /><span className="as-caret" aria-hidden="true" /></div>}
         </article>}
         <div ref={endRef} />
       </section>
