@@ -22,7 +22,7 @@ import statistics
 from pathlib import Path
 from typing import Any
 
-from .db import Conn, jb, qa
+from .db import Conn, jb, q1, qa
 from .research.vendor_intel import canon, name_key
 
 
@@ -291,6 +291,23 @@ def _matcher(comps: list[dict[str, Any]]) -> dict[str, str]:
     return m
 
 
+_WINNER_KEYS: dict[tuple[int, int], dict[str, str]] = {}      # the award winners' name keys, by a fingerprint of the winners (one entry)
+
+
+def winner_keys(conn: Conn) -> dict[str, str]:
+    """Every distinct winner of a relevant public award, with its name key. About 6,500 names (a second and a half of database time) that the
+    tracker, its digest and each competitor page all need, and that change only when the award collector runs: the database answers a
+    fingerprint of the winners (one row) and the names are read again only when it changes."""
+    f = q1(conn, "SELECT count(*) AS n, coalesce(sum(hashtext(array_to_string(winners, '|'))), 0) AS h FROM awarded_contracts WHERE relevant") or {}
+    fp = (int(f.get("n") or 0), int(f.get("h") or 0))
+    keys = _WINNER_KEYS.get(fp)
+    if keys is None:
+        keys = {r["w"]: name_key(r["w"]) for r in qa(conn, "SELECT DISTINCT unnest(winners) AS w FROM awarded_contracts WHERE relevant")}
+        _WINNER_KEYS.clear()
+        _WINNER_KEYS[fp] = keys
+    return keys
+
+
 def presence(conn: Conn, comps: list[dict[str, Any]], scope_sql: str, scope_args: list[Any], *, key: str | None = None) -> dict[str, dict[str, Any]]:
     """Per firm: target accounts (that this person may see) where it is named as a supplier, and public contract awards it won."""
     match = _matcher(comps)
@@ -316,7 +333,7 @@ def presence(conn: Conn, comps: list[dict[str, Any]], scope_sql: str, scope_args
         seen.add((k, str(r["buyer_org_id"])))
         out[k]["accounts"].append({"organization_id": str(r["buyer_org_id"]), "name": r["display_name"], "relationship": r["relation"], "role": r["scope_text"],
                                    "source": None, "quote": None, "date": None, "via": "finding"})
-    winners = {r["w"]: match.get(name_key(r["w"])) for r in qa(conn, "SELECT DISTINCT unnest(winners) AS w FROM awarded_contracts WHERE relevant")}
+    winners = {w: match.get(k) for w, k in winner_keys(conn).items()}
     hits = {w: k for w, k in winners.items() if k and (not key or k == key)}
     if hits:
         for r in qa(conn, "SELECT notice_id, buyer_name, buyer_country, winners, awarded_on, expected_end, end_basis, official_url FROM awarded_contracts "

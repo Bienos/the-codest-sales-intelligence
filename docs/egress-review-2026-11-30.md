@@ -38,23 +38,30 @@ follow-up questions, and people's own Claude or ChatGPT through MCP.
 | 10 | The platform health check (`/readyz`) queried the database about every 4 s. It now does so at most every 30 s. | `ri/api/app.py` | ~0.02 GB | ~0 |
 | 11 | The sidebar's counts (worked out from the whole Today brief) were refreshed every 5 minutes in every open tab, including background tabs. Background tabs no longer ask, and they refresh when they come back into view. | `frontend/src/components/Sidebar.tsx` | grows with open tabs | — |
 
-Together, rows 1 to 10 were about 3.6 GB of the 6.16 GB and should come down to about 0.8 GB, **roughly 45% less egress overall**. Pages and
+Second round (same day):
+
+| # | What | Code | 10 days, before | After (est.) |
+|---|------|------|-----------------|--------------|
+| 12 | People list. All ~3,400 people were read whole for every page, then filtered and sorted in Python. Now a slim read (about a third of each row) filters, sorts and counts, and only the page shown is read in full, with its companies' full signals. | `ri/api/people.py`, `ri/signals/seller.py` | ~0.13 GB | ~0.05 GB |
+| 13 | Job postings behind the best-fit service. Every open posting of each company was read, but only engineering roles count (36% of 2,131). Now the database returns the engineering roles plus one posting per company, so "they have open roles" still holds, and the exact pattern still decides. | `ri/solutions.py` | ~0.05 GB | ~0.02 GB |
+| 14 | Competitor tracker. All ~6,500 distinct contract winners were read on every view, using about 1.4 s of database time each. They are now kept in memory and read again only when a fingerprint of the winners changes. | `ri/competitors.py` | ~0.03 GB | ~0 |
+| 15 | Company name matching ran the same trigram search twice per name (340,000 searches, about 2,000 s of database time). It now runs once and both steps reuse the rows. | `ri/identity/resolver.py` | CPU | half |
+
+Together, rows 1 to 14 were about 3.8 GB of the 6.16 GB and should come down to about 0.9 GB, **roughly 47% less egress overall**. Pages and
 the assistant show exactly what they showed before. `tests/test_r83_database_egress.py` pins each saving, including that a light tender list
-fills in to exactly the same items as the full one.
+fills in to exactly the same items as the full one, and that a people page equals the same people read whole.
 
 ## What this does not solve
 
 - **The free plan is still too small.** Halving 1.3 GB a day leaves about 0.6 GB a day, which is roughly 18 GB a month. Either the
   background work runs less often, or the project needs a paid plan (Supabase Pro included 250 GB of egress when this was written; check
   current pricing).
-- **Not changed yet (next candidates):**
-  - The people list reads all ~3,400 people for every page and filters in Python (~0.13 GB in 10 days). Paging and filtering should move
-    into SQL.
-  - Account and solution pages read every open job posting of each company (~0.05 GB).
-  - The competitor tracker reads every awarded contract's winners, about a million rows in 10 days (~0.03 GB).
-  - Name matching ran 340,000 trigram look-ups, about 2,000 s of database CPU. That is CPU rather than egress, but worth a per-run cache.
-  - The pooler recorded 54,000 sign-ins in 10 days. Every TLS handshake is egress too, so long-lived connections in the worker and
-    scheduler would help.
+- **Connections are not the problem.** The pooler logged 54,000 `get_auth` calls, but its own logs show the app opens about 26 connections
+  an hour (12 of them from the 5-minute scheduler cron, the rest from the API pool renewing its connections). That is roughly 4 MB a day of
+  handshakes. The rest of those calls are the pooler checking credentials for itself, so nothing was changed there.
+- **The relink job** re-checks up to 300 unmatched findings every 5 minutes whenever any new company appears. It is cheaper now (one trigram
+  search per name), but if name matching shows up in database CPU again, the next step is to re-check only names that could match the new
+  companies.
 
 ## Checking it after deploy
 

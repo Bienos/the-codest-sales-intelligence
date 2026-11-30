@@ -4,6 +4,7 @@ import json
 from datetime import UTC, datetime, timedelta
 
 from test_r2_initiatives import CORE, NOW, env, mk_event  # noqa: F401  (fixtures and helpers)
+from test_r23_people_campaigns import market  # noqa: F401  (fixture)
 
 from ri.access import Principal
 from ri.assistant.tools import ReadCache
@@ -111,3 +112,60 @@ def test_light_tender_items_hydrate_to_exactly_what_the_full_list_returns(conn):
     a = arrange(light, view="all", region="", min_days=0, sort="fit")
     b = arrange(heavy, view="all", region="", min_days=0, sort="fit")
     assert a[1] == b[1] and a[2] == b[2] and [i["id"] for i in a[0]] == [i["id"] for i in b[0]]
+
+
+# ------------------------------------------------------------------------------------------------ the people list
+def test_a_people_page_is_filled_in_exactly_like_the_full_list(conn, market):  # noqa: F811
+    from test_r23_people_campaigns import principal
+
+    from ri.api.people import people_rows
+    from ri.signals.seller import leading_signals
+    c, h = market["c"], market["h"]
+    page = c.get("/api/people?size=200&suppressed=true", headers=h("bdm")).json()["items"]
+    assert page
+    full = {i["id"]: i for i in people_rows(conn, principal(conn, "bdm@x"), "")}            # every row read whole, as the list used to
+    signals = leading_signals(conn, sorted({i["company"]["id"] for i in full.values()}))
+    for item in page:
+        want = json.loads(json.dumps(full[item["id"]], default=str))
+        assert {k: item[k] for k in want} == want, item["name"]
+        s = signals.get(item["company"]["id"])
+        assert (item["signal"] or {}).get("summary") == (s or {}).get("summary") and (item["signal"] or {}).get("tier") == (s or {}).get("demand_tier")
+
+
+# ------------------------------------------------------------------------------------------------ job postings behind the best-fit service
+def test_job_postings_read_engineering_roles_and_one_posting_per_company(conn):
+    from ri.solutions import ENG_TITLE, _jobs
+    def org(name):
+        return str(conn.execute("insert into organizations(display_name, country_code) values (%s,'GB') returning id", (name,)).fetchone()["id"])
+    def job(o, jid, title, days, team=None):
+        conn.execute("insert into job_postings(provider, board, job_id, organization_id, title, team, employment_type, posted_at, open_status, url, tech_keywords, last_seen_at) "
+                     "values ('greenhouse','b',%s,%s,%s,%s,'permanent',now() - make_interval(days => %s),'open',%s,'{}',now())",
+                     (jid, o, title, team, days, f"https://jobs.example/{jid}"))
+    bank, shop = org("Hiring Bank"), org("Shop Ltd")
+    titles = ["Senior Backend Engineer", "Branch Cashier", "QA Lead", "Mortgage Adviser", "Head of AI", "Chair of the Board", "Retail Assistant"]
+    for n, t in enumerate(titles):
+        job(bank, f"b{n}", t, n + 1)
+    job(bank, "b-team", "Analyst", 30, team="Data Platform")
+    job(shop, "s1", "Store Manager", 2)
+    job(shop, "s2", "Cashier", 1)
+    rows = _jobs(conn, [bank, shop])
+    got = {(r["org"], r["title"]) for r in rows}
+    wanted = {(bank, t) for t in titles + ["Analyst"] if ENG_TITLE.search(t + (" Data Platform" if t == "Analyst" else ""))}
+    assert wanted <= got                                                        # every engineering role the evidence counts is there
+    assert (bank, "Chair of the Board") not in got and (bank, "Mortgage Adviser") not in got
+    assert {r["title"] for r in rows if r["org"] == shop} == {"Cashier"}        # a company hiring no engineers still has open roles
+
+
+# ------------------------------------------------------------------------------------------------ competitor tracker
+def test_award_winners_are_read_again_only_when_they_change(conn):
+    from ri.competitors import winner_keys
+    def award(nid, winners, relevant=True):
+        conn.execute("insert into awarded_contracts(notice_id, winners, end_basis, relevant) values (%s,%s,'assumed',%s)", (nid, winners, relevant))
+    award("A1", ["STX Next S.A."])
+    award("A2", ["Endava Ltd", "Accenture"])
+    award("A3", ["Not Relevant GmbH"], relevant=False)
+    assert winner_keys(conn) == {"STX Next S.A.": "stxnext", "Endava Ltd": "endava", "Accenture": "accenture"}
+    award("A4", ["Software Mind sp. z o.o."])
+    assert winner_keys(conn)["Software Mind sp. z o.o."] == "softwaremind"                  # a new winner is seen at once
+    conn.execute("update awarded_contracts set relevant=false where notice_id='A1'")
+    assert "STX Next S.A." not in winner_keys(conn)                                          # and one that no longer counts drops out

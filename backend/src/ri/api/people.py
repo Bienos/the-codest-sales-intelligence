@@ -26,29 +26,36 @@ ENGAGEMENT_LABEL = {"unsubscribed": "Unsubscribed", "bounced": "Bounced", "inter
                     "clicked": "Clicked", "opened": "Opened", "sent": "Emailed", "pushed": "In a campaign", None: "Not contacted"}
 
 
-def people_rows(conn, p: Principal, q: str = "") -> list[dict[str, Any]]:
+# The person's current employment, as every list row reads it (the same row for the light read and the page read).
+_CURRENT_JOB = "JOIN LATERAL (SELECT * FROM employment e WHERE e.person_id=pe.id ORDER BY (e.valid_to IS NULL) DESC, e.observed_at DESC NULLS LAST LIMIT 1) e ON TRUE"
+_CRM_ORG = ("LEFT JOIN LATERAL (SELECT c.owner_id, c.open_deals_count FROM crm_organizations c WHERE c.organization_id=o.id AND c.link_status='linked' "
+            "ORDER BY c.owner_id IS NULL, c.open_deals_count DESC NULLS LAST, c.synced_at DESC NULLS LAST LIMIT 1) c ON TRUE")
+
+
+def people_rows(conn, p: Principal, q: str = "", *, light: bool = False) -> list[dict[str, Any]]:
+    """Every person the caller may see who matches `q`, as list items. With `light=True` the items carry only what the filters, the sort and
+    the counts use (about a third of each row); `hydrate_people` then fills in the rest for the one page that is shown. The list has
+    thousands of people and shows fifty, so this keeps most of each row in the database."""
     where, params = org_scope_sql(p, "o.id")
     terms = tokens(q)
     match, margs = all_like("concat_ws(' ', pe.full_name, e.title, o.display_name, o.canonical_domain)", terms) if terms else ("TRUE", [])
     rows = qa(conn, f"""
-        SELECT pe.id, pe.full_name, pe.work_email, pe.email_verification_status, pe.suppressed, pe.suppression_reason, pe.linkedin_url IS NOT NULL AS has_linkedin, pe.photo_url,
-               e.title, e.buyer_lane, e.verification_status AS role_status, e.source_link_id IS NOT NULL AS from_sheets,
-               o.id AS org_id, o.display_name AS org_name, o.country_code, o.segment, o.logo_url AS org_logo_url, s.band, s.score, s.stopped,
-               c.owner_id AS crm_owner_id, c.open_deals_count,
+        SELECT pe.id, pe.full_name, coalesce(pe.work_email, '') <> '' AS has_email, pe.email_verification_status, pe.suppressed,
+               e.source_link_id IS NOT NULL AS from_sheets,
+               o.id AS org_id, o.display_name AS org_name, o.country_code, s.score,
+               c.owner_id AS crm_owner_id,
                (SELECT array_agg(DISTINCT ps.system) FROM person_sources ps WHERE ps.person_id=pe.id) AS systems,
                EXISTS (SELECT 1 FROM contact_candidates cc WHERE cc.person_id=pe.id) AS from_apollo,
                EXISTS (SELECT 1 FROM crm_persons cp WHERE cp.person_id=pe.id) AS in_pipedrive,
                (SELECT cp.owner_id FROM crm_persons cp WHERE cp.person_id=pe.id LIMIT 1) AS crm_person_owner,
                (SELECT array_agg(oe.status) FROM outbound_enrolments oe WHERE oe.person_id=pe.id) AS enrol_statuses,
                (SELECT array_agg(DISTINCT la.type) FROM lemlist_activities la WHERE la.person_id=pe.id) AS activity_types,
-               (SELECT max(la.happened_at) FROM lemlist_activities la WHERE la.person_id=pe.id) AS last_activity_at,
-               (SELECT count(*) FROM signal_campaign_members m WHERE m.person_id=pe.id AND m.included) AS campaigns
+               (SELECT max(la.happened_at) FROM lemlist_activities la WHERE la.person_id=pe.id) AS last_activity_at
         FROM people pe
-        JOIN LATERAL (SELECT * FROM employment e WHERE e.person_id=pe.id ORDER BY (e.valid_to IS NULL) DESC, e.observed_at DESC NULLS LAST LIMIT 1) e ON TRUE
+        {_CURRENT_JOB}
         JOIN organizations o ON o.id=e.organization_id
         LEFT JOIN account_scores s ON s.organization_id=o.id
-        LEFT JOIN LATERAL (SELECT c.owner_id, c.open_deals_count FROM crm_organizations c WHERE c.organization_id=o.id AND c.link_status='linked'
-                           ORDER BY c.owner_id IS NULL, c.open_deals_count DESC NULLS LAST, c.synced_at DESC NULLS LAST LIMIT 1) c ON TRUE
+        {_CRM_ORG}
         WHERE pe.erased_at IS NULL AND {current_person_sql("pe")} AND ({where}) AND ({match})""", [*params, *margs])        # noqa: S608
     from ..people import ACTIVITY_STATUS
     out = []
@@ -60,15 +67,42 @@ def people_rows(conn, p: Principal, q: str = "") -> list[dict[str, Any]]:
         if r["enrol_statuses"] or r["activity_types"]:
             systems.add("lemlist")
         eng = engagement([*(r["enrol_statuses"] or []), *(ACTIVITY_STATUS.get(t) for t in (r["activity_types"] or []))])
-        out.append({"id": str(r["id"]), "name": r["full_name"], "title": r["title"], "lane": r["buyer_lane"], "role_verified": r["role_status"] == "verified",
-                    "email": email_state(r["work_email"], r["email_verification_status"]), "has_linkedin": r["has_linkedin"], "photo_url": r["photo_url"],
-                    "suppressed": bool(r["suppressed"]), "suppression_reason": r["suppression_reason"] if r["suppressed"] else None,
-                    "company": {"id": str(r["org_id"]), "name": r["org_name"], "country": r["country_code"], "region": region_for(r["country_code"]), "segment": r["segment"], "logo_url": r["org_logo_url"],
-                                "band": r["band"] or "none", "score": float(r["score"]) if r["score"] is not None else None, "stopped": bool(r["stopped"])},
-                    "owner": {"crm_owner_id": r["crm_owner_id"] or r["crm_person_owner"], "open_deals": r["open_deals_count"] or 0, "mine": bool(p.pipedrive_user_id and (r["crm_owner_id"] or r["crm_person_owner"]) == p.pipedrive_user_id)},
+        owner = r["crm_owner_id"] or r["crm_person_owner"]
+        out.append({"id": str(r["id"]), "name": r["full_name"], "title": None, "lane": None, "role_verified": False,
+                    "email": email_state("x" if r["has_email"] else None, r["email_verification_status"]), "has_linkedin": False, "photo_url": None,
+                    "suppressed": bool(r["suppressed"]), "suppression_reason": None,
+                    "company": {"id": str(r["org_id"]), "name": r["org_name"], "country": r["country_code"], "region": region_for(r["country_code"]), "segment": None, "logo_url": None,
+                                "band": "none", "score": float(r["score"]) if r["score"] is not None else None, "stopped": False},
+                    "owner": {"crm_owner_id": owner, "open_deals": 0, "mine": bool(p.pipedrive_user_id and owner == p.pipedrive_user_id)},
                     "sources": sorted(systems, key=list(SYSTEM_LABEL).index), "engagement": eng, "engagement_label": ENGAGEMENT_LABEL.get(eng, eng),
-                    "last_activity_at": r["last_activity_at"].isoformat() if r["last_activity_at"] else None, "campaigns": r["campaigns"]})
-    return out
+                    "last_activity_at": r["last_activity_at"].isoformat() if r["last_activity_at"] else None, "campaigns": 0})
+    return out if light else hydrate_people(conn, out)
+
+
+def hydrate_people(conn, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Fills in what a card shows beyond the filters (role, photo, company details, open deals, campaigns) for these items, in one read."""
+    if not items:
+        return items
+    rows = {str(r["id"]): r for r in qa(conn, f"""
+        SELECT pe.id, pe.suppression_reason, pe.linkedin_url IS NOT NULL AS has_linkedin, pe.photo_url,
+               e.title, e.buyer_lane, e.verification_status AS role_status,
+               o.segment, o.logo_url AS org_logo_url, s.band, s.stopped, c.open_deals_count,
+               (SELECT count(*) FROM signal_campaign_members m WHERE m.person_id=pe.id AND m.included) AS campaigns
+        FROM people pe
+        {_CURRENT_JOB}
+        JOIN organizations o ON o.id=e.organization_id
+        LEFT JOIN account_scores s ON s.organization_id=o.id
+        {_CRM_ORG}
+        WHERE pe.id = ANY(%s::uuid[])""", ([i["id"] for i in items],))}       # noqa: S608
+    for i in items:
+        r = rows.get(i["id"])
+        if not r:
+            continue
+        i.update({"title": r["title"], "lane": r["buyer_lane"], "role_verified": r["role_status"] == "verified", "has_linkedin": r["has_linkedin"],
+                  "photo_url": r["photo_url"], "suppression_reason": r["suppression_reason"] if i["suppressed"] else None, "campaigns": r["campaigns"]})
+        i["company"].update({"segment": r["segment"], "logo_url": r["org_logo_url"], "band": r["band"] or "none", "stopped": bool(r["stopped"])})
+        i["owner"]["open_deals"] = r["open_deals_count"] or 0
+    return items
 
 
 def _safe_url(value: Any) -> str | None:
@@ -150,12 +184,13 @@ def register_people(app: FastAPI) -> None:
                sort: str = Query("signal", pattern="^(signal|name|company|activity)$"), page: int = Query(1, ge=1), size: int = Query(50, ge=10, le=200),
                p: Principal = Depends(require("contacts.read"))):
         with tx(request) as conn:
-            rows = people_rows(conn, p, q)
-            sig = leading_signals(conn, sorted({r["company"]["id"] for r in rows}))
+            # Light rows and each company's signal rule and tier are enough to filter, sort and count the whole list; the people on the page
+            # are then read in full, with their company's full signal.
+            rows = people_rows(conn, p, q, light=True)
+            sig = leading_signals(conn, sorted({r["company"]["id"] for r in rows}), light=True)
             for r in rows:
                 s = sig.get(r["company"]["id"])
-                r["signal"] = {"rule_id": s["rule_id"], "name": s["label"], "summary": s["summary"], "date": (s["happened_at"] or s["published_at"]), "tier": s["demand_tier"],
-                               "source_url": s["source_url"], "source_name": s["source_name"]} if s else None
+                r["signal"] = {"rule_id": s["rule_id"], "tier": s["demand_tier"]} if s else None
             filtered = _filter(rows, source=source, email=email, eng=engagement_, region=region, signal=signal, rule=rule, owner=owner, suppressed=suppressed)
             tier = {"D1": 0, "D2": 1, "D3": 2, "D4": 3}
             keys = {"signal": lambda r: (r["signal"] is None, tier.get((r["signal"] or {}).get("tier"), 9), -(r["company"]["score"] or 0), r["company"]["name"].lower(), r["name"].lower()),
@@ -163,7 +198,12 @@ def register_people(app: FastAPI) -> None:
                     "activity": lambda r: (r["last_activity_at"] is None, -(datetime.fromisoformat(r["last_activity_at"]).timestamp() if r["last_activity_at"] else 0))}
             filtered.sort(key=keys[sort])
             total = len(filtered)
-            items = filtered[(page - 1) * size: page * size]
+            items = hydrate_people(conn, filtered[(page - 1) * size: page * size])
+            full = leading_signals(conn, sorted({i["company"]["id"] for i in items if i["signal"]}))
+            for i in items:
+                s = full.get(i["company"]["id"]) if i["signal"] else None
+                i["signal"] = {"rule_id": s["rule_id"], "name": s["label"], "summary": s["summary"], "date": (s["happened_at"] or s["published_at"]), "tier": s["demand_tier"],
+                               "source_url": s["source_url"], "source_name": s["source_name"]} if s else None
             page_extras(conn, items)
             counts = {"total": len(rows), "with_signal": sum(1 for r in rows if r["signal"] and not r["suppressed"]),
                       "verified_email": sum(1 for r in rows if r["email"] == "verified" and not r["suppressed"]),
