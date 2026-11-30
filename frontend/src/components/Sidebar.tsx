@@ -5,7 +5,7 @@ import { LanguageSwitcher, tr } from "../locale";
 import { Brand, lab } from "./ui";
 
 /* The sidebar (design: "Revenue Intelligence redesign" canvas). Every page is one click away, grouped under small headings; counts show what
-   is waiting; the bottom shows whether the data feeds are current, then your account. On a desktop it folds into a strip of icons (remembered
+   is waiting; the bottom shows your account. On a desktop it folds into a strip of icons (remembered
    per browser); on a phone it is a top bar with a Menu button that opens the same list full screen. */
 
 const S = (d: string) => function Icon() {
@@ -124,52 +124,6 @@ function useCounts(enabled: boolean, path: string): Counts | null {
   return n;
 }
 
-type Feed = { key: string; label: string; state: string; age_s: number | null };
-const ago = (s: number | null) => (s == null ? tr("never") : s < 3600 ? tr("{} min ago", Math.max(1, Math.round(s / 60))) : s < 172800 ? tr("{} h ago", Math.round(s / 3600)) : tr("{} days ago", Math.round(s / 86400)));
-const STATE: Record<string, string> = { ok: "Fresh", late: "Late", failing: "Failing", unknown: "Not set up" };
-
-/** Whether the feeds behind the pages are current (GET /api/data-trust). Says nothing while they are: one warning line shows only when a
- *  feed is late or failing, naming it; opening it lists every feed and how old it is. */
-function Feeds({ rail, admin }: { rail: boolean; admin: boolean }) {
-  const [items, setItems] = useState<Feed[] | null>(null);
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const read = () => api<{ items: Feed[] }>("/api/data-trust").then((d) => setItems(d.items)).catch(() => setItems(null));
-    read();
-    const t = window.setInterval(read, REFRESH_MS);
-    return () => window.clearInterval(t);
-  }, []);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    document.addEventListener("mousedown", away); document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
-  }, [open]);
-  // failed background tasks are not a data source and only an administrator can retry them: sellers are not told about them
-  const bad = (items ?? []).filter((i) => (i.state === "late" || i.state === "failing") && (admin || i.key !== "failed_jobs"));
-  if (!items || bad.length === 0) return null;
-  const state = bad.some((i) => i.state === "failing") ? "failing" : "late";
-  const feeds = bad.filter((i) => i.key !== "failed_jobs"), jobs = bad.length > feeds.length;
-  const text = feeds.length === 0 ? tr("Some background tasks failed") : feeds.length === 1 ? tr("1 feed behind") : tr("{} feeds behind", feeds.length);
-  const names = feeds.length === 0 ? tr("Retry or dismiss them in Data health")
-    : feeds.slice(0, 2).map((i) => tr(i.label)).join(", ") + (feeds.length > 2 ? ` +${feeds.length - 2}` : "") + (jobs ? ` · ${tr("failed tasks")}` : "");
-  return <div className="snav-feeds" ref={box}>
-    <button type="button" className={`snav-feeds-btn snav-${state}`} aria-expanded={open} aria-controls="snav-feeds-list" onClick={() => setOpen((v) => !v)}
-      title={rail ? `${text}: ${names}` : undefined}>
-      <span className="snav-warn" aria-hidden="true"><ICON.alert /></span>
-      <span className="snav-text snav-feeds-t"><b>{text}</b><small>{names}</small></span>
-      <span className="snav-chev snav-text" aria-hidden="true"><ICON.chevron /></span>
-    </button>
-    {open && <div className="snav-pop" id="snav-feeds-list" role="region" aria-label={tr("How fresh each feed is")}>
-      <ul>{items.map((i) => <li key={i.key}><i className={`snav-dot snav-dot-${i.state}`} aria-hidden="true" /><span>{tr(i.label)}</span>
-        <small>{i.state === "unknown" ? tr(STATE.unknown) : i.state === "ok" ? ago(i.age_s) : `${tr(STATE[i.state])}, ${ago(i.age_s)}`}</small></li>)}</ul>
-      {admin && <Link to="/admin/data-health" onClick={() => setOpen(false)}>{tr("Open data health")}</Link>}
-    </div>}
-  </div>;
-}
-
 export default function Sidebar({ me, can, admin, waiting, onSignOut }: { me: Me; can: (p: string) => boolean; admin: boolean; waiting: number; onSignOut: () => void }) {
   const loc = useLocation();
   const nav = useNavigate();
@@ -247,7 +201,6 @@ export default function Sidebar({ me, can, admin, waiting, onSignOut }: { me: Me
           })}
         </div>
         <div className="snav-foot">
-          <Feeds rail={rail} admin={admin} />
           {approver && <NavLink to="/admin/approvals" className="snav-link snav-approvals" title={rail ? tr("Approvals ({} waiting)", waiting) : undefined}>
             <ICON.ask /><span className="snav-text">{tr("Approvals")}</span><span className="snav-count is-urgent">{waiting}</span></NavLink>}
           <div className="snav-me-row">
