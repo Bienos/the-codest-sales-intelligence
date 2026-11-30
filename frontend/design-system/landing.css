@@ -253,7 +253,8 @@
 .lp .lp-nav-r{display:flex;align-items:center;gap:14px}
 .lp .lp-nav-r .lp-lang-switch button,.lp .lp-nav-r button{min-height:0}
 .lp .lp-g-slot{min-height:44px;display:flex;align-items:center}
-.lp .lp-g-slot iframe{max-width:100%}
+/* no max-width on Google's iframe: it is 20px wider than the button and pulled back with margin:-2px -10px,
+   so capping it at 100% cut the right end of the button off. The width passed to renderButton keeps it in bounds. */
 .lp .lp-si-wait{font-size:13px;color:var(--dim)}
 .lp .lp-si-msg{margin:0 0 16px;padding:12px 14px;border-radius:12px;font-size:14px;max-width:440px}
 .lp .lp-si-msg.lp-err{background:#FFE8F1;color:#9C0047;border:1px solid #FFC2DA}
