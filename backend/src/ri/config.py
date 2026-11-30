@@ -95,6 +95,7 @@ class Settings:
     api_rate_per_minute: int = 600              # per caller; 0 switches the limiter off
     google_require_workspace: bool = False      # true: only accounts managed by the company's Google Workspace (token `hd` = allowed domain)
     bootstrap_admin_emails: tuple[str, ...] = ()
+    auto_join_role: str | None = "bdm"          # anyone from the allowed domain signing in for the first time gets an account with this role; RI_AUTO_JOIN_ROLE=off turns it off
 
     @classmethod
     def from_env(cls, require_auth: bool = True) -> Settings:
@@ -151,6 +152,8 @@ class Settings:
             allowed_email_domain=(os.environ.get("RI_ALLOWED_EMAIL_DOMAIN") or "").lower() or None,
             api_rate_per_minute=int(os.environ.get("RI_API_RATE_PER_MINUTE", "600")),
             google_require_workspace=_b("RI_GOOGLE_REQUIRE_WORKSPACE"),
+            auto_join_role=(None if (os.environ.get("RI_AUTO_JOIN_ROLE") or "bdm").strip().lower() in {"off", "none", "false", "0", ""}
+                            else (os.environ.get("RI_AUTO_JOIN_ROLE") or "bdm").strip().lower()),
             bootstrap_admin_emails=tuple(e.strip().lower() for e in os.environ.get("RI_BOOTSTRAP_ADMIN_EMAILS", "").split(",") if e.strip()),
         )
         if s.google_client_id and s.auth_mode == "oidc":      # Google Sign-In: ID tokens are RS256 JWTs signed with Google's published keys

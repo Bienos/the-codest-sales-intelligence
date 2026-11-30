@@ -6902,5 +6902,8 @@
   "The AI service could not answer this question. Try again, or ask it in other words.": "Usługa AI nie mogła odpowiedzieć na to pytanie. Spróbuj ponownie albo zadaj je innymi słowami.",
   "Ask a question first.": "Najpierw zadaj pytanie.",
   "This month's AI allowance for the assistant is used up. An administrator can raise it (RI_ASSISTANT_MONTHLY_TOKEN_CAP), you can save your own Anthropic key under My connections, or connect your own Claude or ChatGPT there.": "Miesięczny limit AI dla asystenta się wyczerpał. Administrator może go podnieść (RI_ASSISTANT_MONTHLY_TOKEN_CAP), możesz zapisać własny klucz Anthropic w Moich połączeniach albo podłączyć tam własnego Claude lub ChatGPT.",
-  "Something went wrong while answering. Try again.": "Coś poszło nie tak podczas odpowiadania. Spróbuj ponownie."
+  "Something went wrong while answering. Try again.": "Coś poszło nie tak podczas odpowiadania. Spróbuj ponownie.",
+  "Sign in with your The Codest work Google account. If you have more than one Google account, choose the work one. If it still does not let you in, ask an administrator.": "Zaloguj się służbowym kontem Google The Codest. Jeśli masz kilka kont Google, wybierz służbowe. Jeśli nadal nie możesz wejść, poproś administratora.",
+  "For everyone at The Codest: sign in with your work Google account.": "Dla wszystkich w The Codest: zaloguj się służbowym kontem Google.",
+  "Internal tool of The Codest. Sign in with your work Google account.": "Wewnętrzne narzędzie The Codest. Zaloguj się służbowym kontem Google."
 }

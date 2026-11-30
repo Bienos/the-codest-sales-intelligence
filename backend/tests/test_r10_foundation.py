@@ -193,3 +193,47 @@ def test_reclassify_rejects_earlier_junk_candidates_and_sets_aside_what_was_buil
     st = {str(r["organization_id"]): r["status"] for r in conn.execute("select organization_id, status from new_company_candidates").fetchall()}
     assert st[str(junk)] == "rejected" and st[str(good)] == "pending_qualification" and st[str(mine)] == "pending_qualification"
     assert conn.execute("select entity_type from organizations where id=%s", (junk,)).fetchone()["entity_type"] == "public_body"
+
+
+# ------------------------------------------------------------------ 30 Nov 2026: anyone from the company can sign in
+def _domain_app(db_url, **over):
+    db = Database(db_url, max_size=4)
+    st = Settings(**{"env": "development", "auth_mode": "dev", "dev_auth_secret": SECRET, "session_secret": "s" * 32, "allowed_email_domain": "thecodest.test", **over})
+    return db, TestClient(create_app(st, db=db)), (lambda email: {"Authorization": f"Bearer {make_dev_token(SECRET, email)}"})
+
+
+def test_a_first_sign_in_from_the_company_domain_creates_a_salesperson_account(conn, db_url):
+    db, c, h = _domain_app(db_url)
+    try:
+        r = c.get("/api/me", headers=h("Jan.Kowalski@thecodest.test"))
+        assert r.status_code == 200 and r.json()["role"] == "bdm" and "admin.users" not in r.json()["permissions"]
+        u = conn.execute("SELECT display_name, role, active FROM users WHERE email='jan.kowalski@thecodest.test'").fetchone()
+        assert u == {"display_name": "Jan Kowalski", "role": "bdm", "active": True}
+        assert c.get("/api/me", headers=h("jan.kowalski@thecodest.test")).status_code == 200          # second visit: the same account
+        assert conn.execute("SELECT count(*) AS n FROM users WHERE email='jan.kowalski@thecodest.test'").fetchone()["n"] == 1
+        assert conn.execute("SELECT count(*) AS n FROM audit_events WHERE operation='user_auto_join'").fetchone()["n"] == 1
+    finally:
+        db.close()
+
+
+def test_other_domains_deactivated_people_and_a_switched_off_setting_stay_out(conn, db_url):
+    mk_user(conn, "gone@thecodest.test", "bdm")
+    conn.execute("UPDATE users SET active=false WHERE email='gone@thecodest.test'")
+    conn.commit()
+    db, c, h = _domain_app(db_url)
+    try:
+        assert c.get("/api/me", headers=h("someone@gmail.com")).status_code == 403
+        assert c.get("/api/me", headers=h("gone@thecodest.test")).status_code == 403                   # an administrator's decision holds
+        assert conn.execute("SELECT active FROM users WHERE email='gone@thecodest.test'").fetchone()["active"] is False
+    finally:
+        db.close()
+    db, c, h = _domain_app(db_url, auto_join_role=None)
+    try:
+        assert c.get("/api/me", headers=h("new@thecodest.test")).status_code == 403
+    finally:
+        db.close()
+    db, c, h = _domain_app(db_url, auto_join_role="admin")                                            # never hands out admin
+    try:
+        assert c.get("/api/me", headers=h("new2@thecodest.test")).status_code == 403
+    finally:
+        db.close()

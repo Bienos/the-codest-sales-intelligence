@@ -141,9 +141,30 @@ def principal_dep(request: Request) -> Principal:
     with request.app.state.db.tx() as conn:
         u = q1(conn, "SELECT * FROM users WHERE lower(email)=%s AND active", (email,))
         if not u:
+            u = _auto_join(conn, request.app.state.settings, email)
+        if not u:
             conn.execute("INSERT INTO audit_events(actor, operation, record_type, detail) VALUES (%s,'login_denied_unknown_user','user','{}')", (email,))
             raise HTTPException(403, "no active account for this identity")
         return principal_from_row(u)
+
+
+AUTO_JOIN_ROLES = {"bdm", "sales_manager", "research_analyst", "marketing", "delivery_expert", "compliance"}     # never admin
+
+
+def _auto_join(conn: Any, s: Settings, email: str) -> dict[str, Any] | None:
+    """Anyone with a verified address in the company's own domain gets an account the first time they sign in (role RI_AUTO_JOIN_ROLE,
+    a salesperson by default), so nobody has to be added by hand. Someone an administrator deactivated stays out; other domains never get in."""
+    dom, role = s.allowed_email_domain, s.auto_join_role
+    if not dom or role not in AUTO_JOIN_ROLES or not email.endswith("@" + dom):
+        return None
+    if q1(conn, "SELECT 1 FROM users WHERE lower(email)=%s", (email,)):           # exists but deactivated: an administrator's decision
+        return None
+    name = " ".join(w.capitalize() for w in email.split("@")[0].replace("_", ".").replace("-", ".").split(".") if w) or email
+    row = q1(conn, "INSERT INTO users(email, display_name, role) VALUES (%s,%s,%s) ON CONFLICT (email) DO NOTHING RETURNING *", (email, name, role))
+    if row:
+        conn.execute("INSERT INTO audit_events(actor, operation, record_type, detail) VALUES (%s,'user_auto_join','user',%s::jsonb)",
+                     (email, '{"role": "%s"}' % role))
+    return row or q1(conn, "SELECT * FROM users WHERE lower(email)=%s AND active", (email,))
 
 
 def require(perm: str) -> Callable[[Principal], Principal]:

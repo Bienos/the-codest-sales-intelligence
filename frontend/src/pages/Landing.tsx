@@ -59,7 +59,7 @@ function SignIn({ cfg, ready, err, signing, notice, onDone, theme }: {
   useEffect(() => { const timer = setTimeout(() => setSlow(true), 6000); return () => clearTimeout(timer); }, []);
   return (
     <div className="lp-si">
-      {notice?.kind === "denied" && <div className="lp-si-msg lp-err" role="alert"><b>{notice.email ?? tr("This Google account")}{" " + tr("has not been given access.")}</b><br />{tr("Ask an administrator to add you, then sign in again. If you have more than one Google account, choose your work account.")}</div>}
+      {notice?.kind === "denied" && <div className="lp-si-msg lp-err" role="alert"><b>{notice.email ?? tr("This Google account")}{" " + tr("has not been given access.")}</b><br />{tr("Sign in with your The Codest work Google account. If you have more than one Google account, choose the work one. If it still does not let you in, ask an administrator.")}</div>}
       {notice?.kind === "expired" && <div className="lp-si-msg lp-ok" role="status">{tr("Your session ended. Sign in again to continue.")}</div>}
       {cfg?.google_client_id ? <>
           <div className="lp-g-slot" data-theme={theme} aria-busy={!ready} />
@@ -124,7 +124,7 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
             <h1 className="lp-serif">{getLanguage() === "pl" ? <>{"Wiesz o kliencie "}<em>więcej</em>{" niż konkurencja."}</> : <>{"You know "}<em>more</em>{" about the client than the competition."}</>}</h1>
             <p>{tr("Revenue Intelligence watches banks, insurers and fintechs in the UK, DACH, the Nordics and Poland. It picks up buying signals from tenders, newsrooms and hiring, checks each one at the source and suggests the next move in the sale.")}</p>
             <SignIn {...sign} notice={notice} theme="filled_black" />
-            <div className="lp-note">{tr("Access only for people an administrator has added.")}</div>
+            <div className="lp-note">{tr("For everyone at The Codest: sign in with your work Google account.")}</div>
             <div className="lp-feed" aria-label={tr("Example signals")}>
               <div><i /><span><b>Example Bank AG</b> {tr("selected a core banking vendor")}</span><em>NEWSROOM</em></div>
               <div><i /><span><b>Example Pay AS</b> {tr("Series B, EUR 40 million")}</span><em>FUNDING</em></div>
@@ -191,7 +191,7 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
       <section className="lp-end lp-gut"><div className="lp-end-in"><div className="lp-end-copy">
         <h2 className="lp-serif">{tr("Your next move")} <em>{tr("is already waiting.")}</em></h2>
         <SignIn {...sign} theme="outline" />
-        <div className="lp-note">{tr("Internal tool of The Codest. Access is granted by an administrator.")}</div>
+        <div className="lp-note">{tr("Internal tool of The Codest. Sign in with your work Google account.")}</div>
       </div><div className="lp-mk"><canvas ref={mark} aria-hidden="true" /><span className="lp-mono lp-mk-c">{tr("4 812 signals → 1 move")}</span></div></div></section>
 
       {panel && <div className="lp-panel-bg" onClick={(e) => { if (e.target === e.currentTarget) setPanel(false); }}>
@@ -202,7 +202,7 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
           <h2 id="lp-panel-h" className="lp-serif">{tr("Sign in to")} <em>Revenue Intelligence</em></h2>
           <p>{tr("Use your The Codest Google account. You stay signed in on this device.")}</p>
           <SignIn {...sign} notice={notice} theme="filled_black" />
-          <div className="lp-note">{tr("Access only for people an administrator has added.")}</div>
+          <div className="lp-note">{tr("For everyone at The Codest: sign in with your work Google account.")}</div>
         </div>
       </div>}
       <footer className="lp-gut"><span>© The Codest · Revenue Intelligence</span><span>{tr("Numbers and companies shown are examples")}</span></footer>

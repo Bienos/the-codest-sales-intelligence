@@ -32,6 +32,7 @@ services:
       - {key: RI_PAID_ENRICHMENT_ENABLED, value: "false"}
       - {key: RI_AUTH_MODE, value: oidc}
       - {key: RI_ALLOWED_EMAIL_DOMAIN, value: thecodest.co}
+      - {key: RI_AUTO_JOIN_ROLE, value: bdm}            # anyone @thecodest.co gets an account (salesperson) on first sign-in; "off" = only people an administrator added
       - {key: RI_GOOGLE_REQUIRE_WORKSPACE, value: "false"}   # set "true" once confirmed that everyone signs in with a thecodest.co Google Workspace account
       - {key: RI_API_RATE_PER_MINUTE, value: "600"}           # per-caller API ceiling
       - {key: PIPEDRIVE_DOMAIN, value: thecodestltd}
