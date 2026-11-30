@@ -9,7 +9,17 @@ from typing import Any
 
 from .db import Conn, jb, qa
 
-GROUPS = {"SRC": "buying route", "CAP": "capacity", "MAN": "new leader", "PRG": "funded programme", "COM": "business event", "REG": "deadline", "REL": "relationship"}
+GROUPS = {"SRC": "buying route", "CAP": "capacity", "MAN": "new leader", "PRG": "funded programme", "COM": "business event", "REG": "deadline", "REL": "relationship",
+          "VEN": "competitor's client"}
+# Rules whose family for the convergence bonus is not their prefix. SRC-08 (a competitor's case study names the account: it already buys
+# outsourced engineering; "VEN-01" in docs/buying-signals-research-2026-11-29.md) and SRC-09 (that competitor is in trouble; "VEN-02") are a
+# fit and route story of their own, not a buying route like a tender: on its own the account stays in "watch" (strength 1), and with a
+# real trigger from another family (hiring, a programme, a new leader) it adds a family, so the score gets the convergence bonus.
+GROUP_OF = {"SRC-08": "VEN", "SRC-09": "VEN"}
+
+
+def group_of(rule_id: str) -> str:
+    return GROUP_OF.get(rule_id, rule_id[:3])
 DEMAND = {"D1": 1.5, "D2": 1.3, "D3": 1.1, "D4": 1.0}
 HOT, WARM = 9.0, 4.0
 
@@ -36,7 +46,7 @@ def score_account(signals: list[dict[str, Any]], *, stopped: bool, downgraded: b
         if w > best.get(s["rule_id"], 0):
             best[s["rule_id"]] = w
             detail[s["rule_id"]] = {"rule_id": s["rule_id"], "strength": s["strength"], "weight": round(w, 2), "expires_at": s["expires_at"].isoformat() if s["expires_at"] else None}
-    groups = sorted({r[:3] for r in best})
+    groups = sorted({group_of(r) for r in best})
     bonus = 1 + 0.25 * min(max(len(groups) - 1, 0), 3)
     raw = sum(best.values()) * bonus * (0.5 if downgraded else 1.0)
     score = 0.0 if stopped else round(raw, 1)

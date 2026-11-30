@@ -69,3 +69,29 @@ def test_a_case_study_older_than_two_years_is_not_a_known_client(conn, env):
     move(conn, firm, "Investigation into agreements; figures restated")
     conn.commit()
     assert tr.known_clients(conn, firm, NOW) == {} and tr.emit(conn, NOW)["events"] == 0
+
+
+def test_a_competitors_client_is_its_own_family_in_the_account_score():
+    """30 Nov 2026: SRC-08 ('VEN-01') and SRC-09 ('VEN-02') count as the family "competitor's client", not as a buying route."""
+    from ri.scoring import score_account
+
+    def sig(rule, strength, tier, window, age=5):
+        eff = NOW - timedelta(days=age)
+        return {"rule_id": rule, "strength": strength, "demand_tier": tier, "effective_from": eff, "expires_at": eff + timedelta(days=window)}
+    known = sig("SRC-08", 1, "D4", 730)
+    alone = score_account([known], stopped=False, downgraded=False, now=NOW)
+    assert alone["groups"] == ["VEN"] and alone["band"] == "watch"                       # on its own: context, not a hot account
+    hiring = sig("CAP-01", 2, "D3", 45)
+    without = score_account([hiring], stopped=False, downgraded=False, now=NOW)
+    both = score_account([hiring, known], stopped=False, downgraded=False, now=NOW)
+    assert both["groups"] == ["CAP", "VEN"] and both["bonus"] == 1.25 and both["score"] > without["score"] + known_weight(known)
+    tender = sig("SRC-01", 3, "D1", 30)
+    with_tender = score_account([tender, known], stopped=False, downgraded=False, now=NOW)
+    assert with_tender["groups"] == ["SRC", "VEN"] and with_tender["bonus"] == 1.25    # before: both were "SRC", no bonus
+    story = score_account([known, sig("SRC-09", 2, "D3", 120)], stopped=False, downgraded=False, now=NOW)
+    assert story["groups"] == ["VEN"] and story["bonus"] == 1.0                           # the same competitor story is one family
+
+
+def known_weight(s):
+    from ri.scoring import DEMAND, freshness
+    return s["strength"] * DEMAND[s["demand_tier"]] * freshness(s["effective_from"], s["expires_at"], NOW)
