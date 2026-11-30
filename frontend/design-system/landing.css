@@ -23,10 +23,12 @@
 .lp .lp-nav{position:fixed;inset:0 0 auto;z-index:50;display:flex;justify-content:space-between;align-items:center;padding-top:calc(18px + env(safe-area-inset-top,0px));padding-bottom:18px}
 .lp .lp-nav::before{content:"";position:absolute;inset:0;background:linear-gradient(rgba(247,245,252,.92),rgba(247,245,252,0));z-index:-1}
 .lp .lp-logo{display:flex;align-items:center;gap:12px;font:600 15px "Inter Tight";letter-spacing:.02em;color:var(--navy)}
-.lp span.lp-mark{width:22px;height:22px;position:relative}
-.lp span.lp-mark::before{content:"";position:absolute;inset:0;border:1.5px solid var(--lav);transform:translate(4px,-4px)}
-.lp span.lp-mark::after{content:"";position:absolute;inset:0;background:var(--pink)}
-.lp .lp-logo small{color:var(--dim);font-weight:400;margin-left:4px}
+/* The Codest logo is a white file (made for dark headers); on this light page it is shown black, as thecodest.co shows it on white */
+.lp .lp-logo-img,.lp .lp-panel-logo{display:block;flex:none;width:auto;filter:brightness(0)}
+.lp .lp-logo-img{height:30px}
+.lp .lp-panel-logo{height:28px}
+.lp .lp-logo small{color:var(--dim);font-weight:400;line-height:1.2;padding-left:12px;border-left:1px solid rgba(13,18,76,.18)}
+@media (max-width:560px){.lp .lp-logo-img{height:26px}}
 .lp .lp-pill{display:inline-flex;align-items:center;gap:10px;padding:10px 16px;border-radius:999px;border:1px solid var(--edge);background:var(--navy);color:#fff;border-color:var(--navy);text-decoration:none;font:500 14px "Inter Tight";transition:border-color .2s,background .2s}
 .lp .lp-pill:hover{background:var(--pink);border-color:var(--pink)}
 .lp .lp-dot{width:7px;height:7px;border-radius:50%;background:var(--pink);box-shadow:0 0 12px var(--pink)}
@@ -295,8 +297,6 @@
 .lp .lp-field.lp-off { opacity: 0; visibility: hidden; }
 .lp .lp-chapters { margin-top: 0; }
 @media (max-width: 900px) { .lp .lp-hero { justify-content: flex-start; } }
-.lp .lp-logo svg.lp-mark { width: 26px; height: 26px; flex: none; }
-.lp .lp-logo svg.lp-mark::before, .lp .lp-logo svg.lp-mark::after { content: none; }
 /* the sign-in block fills its column so Google can size its button to the real space (it was measured at 0 and cut on phones) */
 .lp .lp-si { width: 100%; max-width: 380px; }
 .lp .lp-g-slot { width: 100%; }

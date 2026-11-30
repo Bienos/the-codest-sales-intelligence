@@ -29,13 +29,16 @@ class Principal:
     team: str
     pipedrive_user_id: int | None
     perms: frozenset[str] = field(default_factory=frozenset)
+    name: str | None = None              # shown in the app only (from Google at each sign-in); never used for access decisions
+    avatar_url: str | None = None
 
     def can(self, perm: str) -> bool:
         return perm in self.perms
 
 
 def principal_from_row(u: dict[str, Any]) -> Principal:
-    return Principal(str(u["id"]), u["email"], u["role"], u["team"], u["pipedrive_user_id"], frozenset(PERMS.get(u["role"], set())))
+    return Principal(str(u["id"]), u["email"], u["role"], u["team"], u["pipedrive_user_id"], frozenset(PERMS.get(u["role"], set())),
+                     name=u.get("display_name"), avatar_url=u.get("avatar_url"))
 
 
 def org_scope_sql(p: Principal, org_col: str = "o.id") -> tuple[str, list[Any]]:

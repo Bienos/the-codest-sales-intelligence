@@ -31,7 +31,7 @@ const Assistant = lazy(() => import("./pages/Assistant"));
 const ConnectAuthorize = lazy(() => import("./pages/ConnectAuthorize"));
 import { Err, Skeleton, useScrollHints, Brand } from "./components/ui";
 
-type Me = { email: string; role: string; permissions: string[] };
+type Me = { email: string; name?: string | null; avatar_url?: string | null; role: string; permissions: string[] };
 
 function emailFromToken(t: string | null): string | undefined {
   try { return JSON.parse(atob((t ?? "").split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).email; } catch { return undefined; }

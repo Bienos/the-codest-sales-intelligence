@@ -44,7 +44,7 @@ const ICON = {
 type Counts = { today: number; signals: number; tenders: number; done?: number; next?: string | null };
 type Tab = { to: string; label: string; show: boolean; on: (path: string, search: string) => boolean; count?: number };
 export type Section = { key: string; label: string; icon: keyof typeof ICON; tabs: Tab[]; count?: number; urgent?: boolean };
-type Me = { email: string; role: string; permissions: string[] };
+type Me = { email: string; role: string; permissions: string[]; name?: string | null; avatar_url?: string | null };
 
 const starts = (...prefixes: string[]) => (path: string) => prefixes.some((p) => path === p || path.startsWith(p + "/"));
 const results = (path: string, search: string) => path === "/campaigns" && new URLSearchParams(search).get("view") === "results";
@@ -166,11 +166,15 @@ export default function Sidebar({ me, can, admin, waiting, onSignOut }: { me: Me
     return () => { document.removeEventListener("keydown", esc); document.documentElement.classList.remove("nav-open"); };
   }, [menu]);
 
-  const initials = me.email.split("@")[0].split(/[._-]+/).filter(Boolean).slice(0, 2).map((s) => s[0]).join("").toUpperCase() || "?";
+  // the account row: the name and photo from the person's Google account (saved at each Google sign-in), else the address and initials
+  const who = me.name?.trim() || me.email;
+  const initials = (me.name?.trim() ? me.name.trim().split(/\s+/) : me.email.split("@")[0].split(/[._-]+/)).filter(Boolean).slice(0, 2).map((s) => s[0]).join("").toUpperCase() || "?";
+  const [photoFailed, setPhotoFailed] = useState(false);
+  useEffect(() => { setPhotoFailed(false); }, [me.avatar_url]);
   return (
     <nav className={`nav snav${menu ? " open" : ""}${rail ? " is-rail" : ""}`} aria-label={tr("Primary")}>
       <div className="nav-top snav-top">
-        <Link to="/" className="snav-brand" aria-label={tr("Home")}><Brand /><span className="snav-mark" aria-hidden="true">C0</span></Link>
+        <Link to="/" className="snav-brand" aria-label={tr("Home")}><Brand /><img className="snav-mark" src="/brand/mark.png" alt="" width={28} height={21} aria-hidden="true" /></Link>
         <button type="button" className="snav-fold" onClick={() => setRail((v) => !v)} aria-label={rail ? tr("Expand the menu") : tr("Collapse the menu")}
           title={rail ? tr("Expand the menu") : tr("Collapse the menu")} aria-pressed={rail}>{rail ? <ICON.unfold /> : <ICON.fold />}</button>
         <button className="nav-toggle" aria-expanded={menu} aria-controls="nav-panel" onClick={() => setMenu(!menu)}>
@@ -222,12 +226,14 @@ export default function Sidebar({ me, can, admin, waiting, onSignOut }: { me: Me
             <ICON.ask /><span className="snav-text">{tr("Approvals")}</span><span className="snav-count is-urgent">{waiting}</span></NavLink>}
           <div className="snav-me-row">
             <details className="snav-me">
-              <summary aria-label={rail ? `${me.email}, ${lab("role", me.role)}` : undefined}>
-                <span className="snav-avatar" aria-hidden="true">{initials}</span>
-                <span className="snav-me-id snav-text"><b>{me.email}</b><small>{lab("role", me.role)}</small></span>
+              <summary aria-label={rail ? `${who}, ${lab("role", me.role)}` : undefined} title={me.email}>
+                <span className="snav-avatar" aria-hidden="true">{me.avatar_url && !photoFailed
+                  ? <img src={me.avatar_url} alt="" width={32} height={32} referrerPolicy="no-referrer" onError={() => setPhotoFailed(true)} /> : initials}</span>
+                <span className="snav-me-id snav-text"><b>{who}</b><small>{lab("role", me.role)}</small></span>
                 <span className="snav-me-chev snav-text" aria-hidden="true"><ICON.up /></span>
               </summary>
               <div className="snav-menu">
+                <div className="snav-menu-me"><b>{who}</b>{who !== me.email && <small>{me.email}</small>}</div>
                 {admin && <NavLink to="/admin"><ICON.admin />{tr("Administration")}</NavLink>}
                 <NavLink to="/connections"><ICON.plug />{tr("My connections")}</NavLink>
                 <NavLink to="/library"><ICON.book />{tr("Library")}</NavLink>

@@ -142,6 +142,26 @@ def test_sessions_last_twelve_hours_and_still_need_an_active_user(client, conn):
     assert c.get("/api/me", headers={"Authorization": f"Bearer {tok['token']}"}).status_code == 403
 
 
+
+def test_a_google_sign_in_saves_the_persons_name_and_picture_and_a_renewal_keeps_them(client, conn):
+    c, h = client
+    pic = "https://lh3.googleusercontent.com/a/ACg8oc-synthetic=s96-c"
+    first = {"Authorization": f"Bearer {make_dev_token(SECRET, 'bdm@x', name='  Ada   Lovelace ', picture=pic)}"}
+    tok = c.post("/api/auth/session", headers=first).json()["token"]
+    me = c.get("/api/me", headers={"Authorization": f"Bearer {tok}"}).json()
+    assert (me["email"], me["name"], me["avatar_url"], me["role"]) == ("bdm@x", "Ada Lovelace", pic, "bdm")
+    # renewing our own session, or a sign-in token without a profile, keeps what was saved
+    renewed = c.post("/api/auth/session", headers={"Authorization": f"Bearer {tok}"}).json()["token"]
+    c.post("/api/auth/session", headers=h("bdm"))
+    assert c.get("/api/me", headers={"Authorization": f"Bearer {renewed}"}).json()["avatar_url"] == pic
+    # only a picture Google serves over https is kept; the name still is
+    for bad in ("http://lh3.googleusercontent.com/a/x", "https://evil.example/lh3.googleusercontent.com/a.png",
+                "https://googleusercontent.com.evil.example/a", "javascript:alert(1)//googleusercontent.com"):
+        hdr = {"Authorization": f"Bearer {make_dev_token(SECRET, 'admin@x', name='Grace Hopper', picture=bad)}"}
+        assert c.post("/api/auth/session", headers=hdr).status_code == 200
+        assert c.get("/api/me", headers=hdr).json()["avatar_url"] is None, bad
+    assert c.get("/api/me", headers=h("admin")).json()["name"] == "Grace Hopper"
+
 def test_pipeline_funnel_shows_where_things_stop(client, conn):
     c, h = client
     _event(conn, "Synthetic Nordic Bank AB", "Synthetic Nordic Bank AB selected a vendor to replace its core platform")

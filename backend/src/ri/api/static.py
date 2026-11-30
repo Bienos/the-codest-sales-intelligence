@@ -17,7 +17,8 @@ def mount_frontend(app: FastAPI, dist: Path = DIST) -> bool:
 
     @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)      # HEAD too: some link-preview crawlers check the image first
     def spa(path: str):
-        if path.startswith(("api/", "webhooks/", "metrics", "healthz", "readyz", "kb/", "brand/logo", "mcp", "oauth/", ".well-known/")):
+        # "brand/logo" only exactly (the API route): the logo files beside it, such as brand/logo-white.svg, are served from the build
+        if path == "brand/logo" or path.startswith(("api/", "webhooks/", "metrics", "healthz", "readyz", "kb/", "mcp", "oauth/", ".well-known/")):
             from fastapi import HTTPException
             raise HTTPException(404)
         root = dist.resolve()
