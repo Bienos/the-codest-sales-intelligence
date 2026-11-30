@@ -35,5 +35,31 @@ list_signal(conn, o["p4"], "S9", "Vistula Bank selected a vendor to replace its 
 event(conn, o["checked"], "Kestrel Pay", "funding", days=3)
 person(conn, o["p1"], "Ada Clarke", "ada@helvetia.example"); person(conn, o["p1"], "Cat Lind"); person(conn, o["p4"], "Marek Wiśniewski", "marek@vistula.example")
 recompute_scores(conn, datetime.now(timezone.utc))
+
+# Competitors: every check has run, one is late and one failed; one firm's case studies were read (one client is our account)
+from ri.competitor_watch import remember, tracked  # noqa: E402
+now = datetime.now(timezone.utc)
+firms = [c for c in tracked(conn) if c["tier"] == 1]
+for i, c in enumerate(tracked(conn)):
+    for check in ("homepage", "sitemap", "feed", "careers", "clutch", "cases"):
+        remember(conn, c["key"], check, {}, now - timedelta(hours=3 + i, days=20 if (i == 0 and check == "homepage") else 0),
+                 "LookupError" if (i == 1 and check == "sitemap") else None)
+for check in ("awards", "tenders", "jobs", "partners"):
+    remember(conn, "_all", check, {}, now - timedelta(hours=7))
+conn.execute("insert into system_heartbeats(component, at, detail) values ('worker', now(), '{}') on conflict (component) do update set at=now()")
+f = firms[0]
+base = f["url"].rstrip("/")
+cases = [("Kestrel Pay", "Payments", "GB", True, "Rebuilt the card issuing platform and the mobile app behind it.", ["Kotlin", "TypeScript"], ["Spring Boot", "React", "PostgreSQL", "AWS"], "dedicated_team", 14, 18, 2025, "high", o["checked"]),
+         ("Nordlys Forsikring", "Insurance", "NO", True, "Moved claims handling from a mainframe to cloud services.", ["Java"], ["Spring Boot", "Kafka", "Azure"], "team_extension", 8, 24, 2024, "high", None),
+         (None, "E-commerce", "DE", False, "Built a recommendation engine for a large online retailer.", ["Python"], ["AWS", "Databricks"], "fixed_scope", None, 6, 2025, "medium", None)]
+for j, (client, ind, country, fs, built, langs, techs, eng, team, months, year, conf, org) in enumerate(cases):
+    conn.execute("insert into competitor_cases(competitor_key, url, url_hash, status, title, client_name, client_described, client_industry, client_country, finance, built, "
+                 "services, technologies, languages, engagement, team_size, duration_months, outcomes, year, quote, confidence, organization_id, model) "
+                 "values (%s,%s,%s,'read',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'sample')",
+                 (f["key"], f"{base}/case-studies/sample-{j}", f"sample{j}", client or "A retailer", client, None if client else "a large German online retailer", ind, country, fs, built,
+                  ["Backend development"], techs, langs, eng, team, months, ["Onboarding time down 60%"] if j == 0 else [], year, None, conf, org))
+conn.execute("insert into competitor_moves(competitor_key, happened_on, move_type, headline, source_url, grade, impact, status, added_by) "
+             "values (%s, %s, 'client', 'New case study: Kestrel Pay (Payments, GB)', %s, 'official', 1, 'candidate', 'collector:cases') on conflict do nothing",
+             (f["key"], now.date(), f"{base}/case-studies/sample-0"))
 conn.commit()
 print("sample data ready")

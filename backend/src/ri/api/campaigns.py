@@ -204,18 +204,18 @@ def register_campaigns(app: FastAPI, settings: Settings) -> None:
         """The list a new campaign would start with. Saves nothing and calls nothing outside the database."""
         with tx(request) as conn:
             known = {r["rule_id"] for r in qa(conn, "SELECT rule_id FROM signal_rule_versions WHERE status='active' AND rule_id = ANY(%s)", (body.rule_ids,))}
-            unknown = sorted(set(body.rule_ids) - known)
+            unknown = sorted(set(body.rule_ids) - (known - sc.NO_OUTREACH))
             if unknown:
-                raise HTTPException(422, f"Not an active signal: {', '.join(unknown)}")
+                raise HTTPException(422, f"Not an active signal for outreach: {', '.join(unknown)}")
             return plan_audience(conn, p, body.rule_ids, days=body.days, region=body.region, per_account=body.per_account)
 
     @app.post("/api/signal-campaigns")
     def create(body: CreateIn, request: Request, p: Principal = Depends(require("draft.create"))):
         with tx(request) as conn:
             known = {r["rule_id"] for r in qa(conn, "SELECT rule_id FROM signal_rule_versions WHERE status='active' AND rule_id = ANY(%s)", (body.rule_ids,))}
-            unknown = sorted(set(body.rule_ids) - known)
+            unknown = sorted(set(body.rule_ids) - (known - sc.NO_OUTREACH))
             if unknown:
-                raise HTTPException(422, f"Not an active signal: {', '.join(unknown)}")
+                raise HTTPException(422, f"Not an active signal for outreach: {', '.join(unknown)}")
             names = {r["id"]: r["signal"] for r in qa(conn, "SELECT id, signal FROM legacy_signals WHERE id = ANY(%s)", (body.rule_ids,))}
             short = lambda label: re.split(r"\s*[(:;,]", label, maxsplit=1)[0].strip()      # noqa: E731  ("Funding round (Series B+ ...)" -> "Funding round")
             name = (body.name or "").strip() or " + ".join(short(names[r]) for r in body.rule_ids)

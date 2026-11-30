@@ -22,7 +22,9 @@ from .util import excerpt, first_text, parse_dt, sha, tz_of, utcnow
 
 TED_URL = "https://api.ted.europa.eu/v3/notices/search"
 FTS_URL = "https://www.find-tender.service.gov.uk/api/1.0/ocdsReleasePackages"
-FTS_TAGS = {"tender", "tenderUpdate", "tenderAmendment", "tenderCancellation", "award", "awardUpdate"}
+# planning / planningUpdate: UK1 pipeline, UK2 preliminary market engagement and UK3 planned procurement notices (Procurement Act 2023), kept since
+# 30 Nov 2026 for the pre-tender rule SRC-07; before that they were dropped here although canonicalize already had a planning branch.
+FTS_TAGS = {"planning", "planningUpdate", "tender", "tenderUpdate", "tenderAmendment", "tenderCancellation", "award", "awardUpdate"}
 TED_NOTICE_PAGE = re.compile(r"^https://ted\.europa\.eu/[a-z]{2}/notice/")
 TED_FIELDS = ["publication-number", "notice-title", "buyer-name", "buyer-country", "notice-type", "publication-date",
               "deadline-receipt-tender-date-lot", "classification-cpv", "procedure-type", "links"]
@@ -184,7 +186,7 @@ class FindTenderConnector:
         tstatus = tender.get("status")
         if "award" in tags or "contract" in tags:
             kind = "award"
-        elif tstatus == "planned" or "planning" in tags:
+        elif tstatus == "planned" or tags & {"planning", "planningUpdate"}:
             kind = "planning"
         else:
             kind = "contract_notice"

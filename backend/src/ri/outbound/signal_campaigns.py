@@ -28,8 +28,13 @@ KIND, SYSTEM, OP = "signal_campaign_push", "lemlist", "create_campaign_with_lead
 CAMPAIGN_PLACEHOLDERS = frozenset(PLACEHOLDERS | {"{{signalHook}}", "{{signalAngle}}"})
 MAX_MEMBERS = 200
 
+# Signals that are never offered for outreach and are refused in a campaign: SRC-08 comes from a competitor's own case study, and naming a rival's
+# client relationship (or the case study) to the client is off limits. Sellers still see it on the account, as context for the conversation.
+NO_OUTREACH: frozenset[str] = frozenset({"SRC-08"})
+
 # One plain sentence per signal: why this kind of news tends to mean engineering work. No numbers, no claims beyond the evidence.
 ANGLES: dict[str, str] = {
+    "SRC-07": "If you are planning how to buy this work, I would like to understand the scope before the tender is written.",
     "SRC-01": "If you are choosing suppliers for this work, I would like to understand the scope before anything else.",
     "SRC-02": "If the panel is open to engineering suppliers, I would like to understand how you want suppliers to apply.",
     "SRC-04": "Programmes like this usually still need a team for the integration and custom work around the main platform.",
@@ -126,6 +131,8 @@ def signal_options(conn: Conn, p: Principal, days: int = 90, *, target: bool = F
                      "JOIN signal_rule_versions v ON v.rule_id=l.id WHERE v.status='active' AND l.id NOT LIKE 'NEG-%%' ORDER BY l.ordinal")
     out = []
     for r in rules:
+        if r["id"] in NO_OUTREACH:
+            continue
         c = counts.get(r["id"]) or {}
         out.append({"rule_id": r["id"], "group": r["grp"], "name": r["signal"], "strength": r["strength"], "what_it_means": ANGLES.get(r["id"], DEFAULT_ANGLE),
                     "how_to_spot": r["how_to_spot"], "who_to_contact": r["who_to_contact"], "check_it_is_real": r["check_it_is_real"],

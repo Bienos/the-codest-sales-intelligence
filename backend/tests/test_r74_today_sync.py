@@ -35,6 +35,14 @@ def _gmail(conn, uid, pid, at, direction="out", ext="g1"):
                  "values (%s,'email',%s,%s,%s,%s,'Re: claims','owner')", (uid, ext, pid, direction, at))
 
 
+def _today(minutes_ago: int = 0) -> datetime:
+    """A moment that is surely today (UTC) when the request is made: the real clock, never before today's midnight. NOW is fixed when the
+    module loads, so in the first minutes after midnight (or when a long run crosses it) "NOW" or "5 minutes ago" is yesterday, and an
+    answer stamped then rightly does not count as done today; that made these tests fail only around midnight UTC."""
+    now = datetime.now(timezone.utc)
+    return max(now - timedelta(minutes=minutes_ago), now.replace(hour=0, minute=0, second=1, microsecond=0))
+
+
 def _waiting(b):
     return [a["person"]["name"] for a in b["actions"] + b["queue"] if a["kind"] == "reply"]
 
@@ -59,7 +67,7 @@ def test_a_reply_answered_in_gmail_leaves_the_list_and_counts_as_done_today(worl
     conn.commit()
     assert _waiting(_brief(world)) == ["Ada Clarke"]
 
-    _gmail(conn, bdm, ada, NOW)
+    _gmail(conn, bdm, ada, _today())
     conn.commit()
     b = _brief(world)
     assert _waiting(b) == []
@@ -74,7 +82,7 @@ def test_a_colleagues_answer_counts_without_showing_what_they_wrote(world, conn)
     ada = _person(conn, "Ada Clarke")
     _reply(conn, ada, NOW - timedelta(days=1))
     ola = mk_user(conn, "ola@x", "bdm")
-    _gmail(conn, ola, ada, NOW)
+    _gmail(conn, ola, ada, _today())
     conn.commit()
     b = _brief(world)
     assert _waiting(b) == []
@@ -87,7 +95,7 @@ def test_still_waiting_puts_it_back_until_the_next_answer(world, conn):
     ada = _person(conn, "Ada Clarke")
     _reply(conn, ada, NOW - timedelta(days=1))
     bdm = _uid(conn, "bdm@x")
-    _gmail(conn, bdm, ada, NOW - timedelta(minutes=5))
+    _gmail(conn, bdm, ada, _today(minutes_ago=5))
     conn.commit()
     key = next(iter(_answered(_brief(world))))
     r = world["c"].post("/api/today/brief/items", headers=world["h"]("bdm"), json={"key": key, "outcome": "undo"})
@@ -110,7 +118,7 @@ def test_answers_from_this_app_and_lemlists_inbox_count_but_campaign_steps_do_no
     assert _waiting(_brief(world)) == ["Ada Clarke"]
     # an email from Lemlist's inbox (no campaign) is
     conn.execute("insert into lemlist_activities(id, type, email, person_id, happened_at, send_user_email) "
-                 "values ('m1','emailsSent','ada@prime.example',%s,%s,'bdm@x')", (ada, NOW))
+                 "values ('m1','emailsSent','ada@prime.example',%s,%s,'bdm@x')", (ada, _today()))
     conn.commit()
     b = _brief(world)
     assert _waiting(b) == [] and next(iter(_answered(b).values()))["answer"]["via"] == "lemlist"

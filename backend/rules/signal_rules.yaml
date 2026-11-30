@@ -627,3 +627,42 @@ rules:
     negative: {kind: soft_risk, effect: downgrade, scope_type: account, window_months: 6}
     min_verification: verified
     reason_code: pending_acquisition_before_close
+  # ---- added 30 Nov 2026 (extension rules, rules/signal_extensions.csv; docs/buying-signals-research-2026-11-29.md gaps 1 and 3)
+  - id: SRC-07
+    version: 1.0.0
+    status: active
+    kind: signal
+    # TED prior information / market consultation notices and Find a Tender UK1, UK2, UK3 are stored with status 'planning'
+    required_event_types: [procurement_published]
+    source_tiers: [S1]
+    required_fields: [buyer_entity, scope, authoritative_url, notice_status]
+    match: {all: [{attr: notice_status, eq: planning}, {attr: relevant_services, is_true: true}]}
+    exclusions: []
+    demand_tier: D2
+    strength: 2
+    min_verification: verified
+    expiry: {mode: days, days: 365}            # a PIN may come up to 12 months before the tender; the tender itself is SRC-01
+    reason_code: pre_tender_notice
+    backfill_days: 365                          # TED prior information notices stored before this rule existed are judged once (signals.persist.backfill_new_rules)
+    commercial_questions: ["When do they expect to publish the tender, and which lots are software work?", "Is there a market engagement session or a questionnaire to answer before the tender?", "Which framework or route will they use, and are we eligible for it?"]
+    related_play: SP-09
+    buyer_roles: [procurement_owner, technical_sponsor]
+    negative_rules: [NEG-05, NEG-12]
+  - id: SRC-08
+    version: 1.0.0
+    status: active
+    kind: signal
+    # one event per competitor case study whose named client matched one of our accounts exactly (ri/competitor_cases.py)
+    required_event_types: [competitor_client_case]
+    source_tiers: [S2]
+    required_fields: [competitor, client_name, case_url, case_date]
+    match: {all: [{attr: client_named, is_true: true}, {attr: confidence, in: [high, medium]}, {attr: case_date, days_since_in: [0, 730]}]}
+    exclusions: []
+    demand_tier: D4
+    strength: 1
+    min_verification: verified
+    expiry: {mode: date_field_window, field: case_date, days: 730}     # two years from the page's date: the rule for calling a supplier current
+    reason_code: known_outsourcer
+    commercial_questions: ["Is the work in the case study still running, and who owns it on their side?", "Where is their current supplier stretched (stack, capacity, time zone), and would a second supplier help?"]
+    related_play: SP-01
+    buyer_roles: [technical_sponsor, delivery_director]

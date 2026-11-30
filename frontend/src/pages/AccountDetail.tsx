@@ -800,7 +800,8 @@ function SuppliersSection({ c, d, s, canRun, start, busy, err }: { c: any; d: an
   const [all, setAll] = useState(false);
   const vendors: any[] = x?.vendors ?? [];
   const shown = all ? vendors : vendors.slice(0, 5);
-  if (!s && !c) return null;
+  const rivals: any[] = d.competitor_cases ?? [];
+  if (!s && !c && !rivals.length) return null;
   return <Part title="Suppliers and what is changing" purpose="Who they buy technology and engineering from, and what is happening with it. Every line from the web links to the page it came from." id="sec-vendors">
     {!s ? <Skeleton rows={2} /> : <>
       <SupplierState s={s} canRun={canRun} start={start} busy={busy} err={err} />
@@ -820,6 +821,15 @@ function SuppliersSection({ c, d, s, canRun, start, busy, err }: { c: any; d: an
       {shownExtra.length > 0 && <><h3 className="sup-h">{tr("Also named elsewhere on this page")}</h3>
         <ul className="vchips">{shownExtra.map((v: any, i: number) => <li key={i} className="vchip"><Monogram name={v.name} size="sm" /><div><b>{v.name}</b>{v.role && <span>{v.role}</span>}{v.cite}</div></li>)}</ul>{moreExtra}</>}
       <p className="ac-note mt-2 mb-0">{tr("A named supplier does not mean an exclusive contract or that they cover everything. A supplier is never called current on evidence older than two years.")}</p>
+    </>}
+    {rivals.length > 0 && <>
+      <h3 className="sup-h">{tr("Engineering firms we compete with that name them as a client")}</h3>
+      <p className="small m-0">{tr("From the firm's own case study, read by AI. They already buy outsourced engineering: ask how that work is going and what comes next.")}</p>
+      <ul className="vchips">{rivals.map((r: any) => <li key={r.id} className="vchip"><Monogram name={r.firm} size="sm" /><div>
+        <b><Link to={`/competitors/profile/${r.firmKey}`}>{r.firm}</Link>{r.year ? ` · ${r.year}` : ""}</b>
+        {r.built && <span>{r.built}</span>}
+        {(r.languages?.length > 0 || r.technologies?.length > 0) && <span className="small">{[...r.languages, ...r.technologies].slice(0, 8).join(" · ")}</span>}
+        <span className="ac-cite"><a href={r.url} target="_blank" rel="noopener noreferrer">{tr("Their case study")}</a></span></div></li>)}</ul>
     </>}
   </Part>;
 }

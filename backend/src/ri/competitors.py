@@ -34,7 +34,7 @@ SEED_PATH = Path(__file__).resolve().parents[2] / "rules" / "competitors_seed.js
 PL_PATH = Path(__file__).resolve().parents[2] / "rules" / "competitors_pl.json"     # English text of the seed -> Polish, for the Polish UI
 # Values that are names, quotes, links or codes: never translated (a homepage headline is quoted word for word).
 NO_TRANSLATE = {"name", "names", "aliases", "certs", "clients", "hero", "url", "source", "key", "id", "origin", "grade", "type", "status", "verdict",
-                "date", "asOf", "seedAsOf", "trend", "strength", "markets", "edited_by", "added_by", "defaultCompare", "watch", "overlap", "can", "updated_at"}
+                "date", "asOf", "seedAsOf", "trend", "strength", "markets", "edited_by", "added_by", "defaultCompare", "watch", "overlap", "can", "updated_at", "cases", "checkedAt"}
 _PL: dict[str, str] | None = None
 
 
@@ -400,8 +400,13 @@ def tracker(conn: Conn, scope_sql: str = "TRUE", scope_args: list[Any] | None = 
     per: dict[str, dict[str, Any]] = {}
     for w in qa(conn, "SELECT competitor_key, check_name, last_run_at, last_error FROM competitor_watch WHERE competitor_key <> '_all'"):
         per.setdefault(w["competitor_key"], {})[w["check_name"]] = {"at": w["last_run_at"].isoformat() if w["last_run_at"] else None, "error": w["last_error"]}
+    from .competitor_cases import summaries as case_summaries
+    cases = case_summaries(conn, scope_sql, scope_args or [])
     for c in comps:
         c["watch"] = per.get(c["key"], {})
+        ats = [w["at"] for w in c["watch"].values() if w.get("at")]
+        c["checkedAt"] = max(ats) if ats else None            # the last time any collector looked at this firm
+        c["cases"] = cases.get(c["key"])
     us["moves"] = [_move_out(m) for m in by_key.get(us["key"], [])]
     us["score"] = {**scorecard(us, by_key.get(us["key"], []), as_of), "moves": None}        # our own moves are not tracked here
     ind = indicators(comps, by_key, meta.get("asOf") or as_of)

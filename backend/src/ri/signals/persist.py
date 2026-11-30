@@ -14,7 +14,10 @@ LEGACY_FIELDS = ("grp", "signal", "strength", "fresh_for_days", "window_note", "
 
 def sync_rule_versions(conn: Conn, rules: list[dict[str, Any]] | None = None) -> dict[str, int]:
     """Every legacy ID gets a version row; only rules with validated detectors are active. Never activates silently:
-    activation requires fixture coverage (checked by tests/CI and by `assert_fixture_coverage`)."""
+    activation requires fixture coverage (checked by tests/CI and by `assert_fixture_coverage`). The extension rules
+    (rules/signal_extensions.csv, ri.signals.baseline.import_extensions) are stored first, so they get their version rows too."""
+    from .baseline import import_extensions
+    import_extensions(conn)
     rules = rules if rules is not None else load_rules()
     by_id = {r["id"]: r for r in rules}
     n_active = n_inactive = 0
@@ -65,7 +68,8 @@ def _cluster_count(conn: Conn, rule: dict[str, Any], ev: dict[str, Any], now: da
     return n
 
 
-def evaluate_event(conn: Conn, event_id: str, now: datetime | None = None) -> dict[str, Any]:
+def evaluate_event(conn: Conn, event_id: str, now: datetime | None = None, *, only: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Judge one event by every active rule (or by the rules in ``only``). Idempotent: a signal exists once per event, rule and version."""
     now = now or datetime.now(timezone.utc)
     ev = q1(conn, "SELECT * FROM events WHERE id=%s", (event_id,))
     assert ev
@@ -73,7 +77,7 @@ def evaluate_event(conn: Conn, event_id: str, now: datetime | None = None) -> di
     claim_ids = [r["claim_id"] for r in qa(conn, "SELECT claim_id FROM event_claims WHERE event_id=%s", (event_id,))]
     groups = [g for g in {ev["independent_origin_group"]} if g]
     out: dict[str, Any] = {"signals": [], "negatives": [], "trace": {}}
-    for rule in active_rules(conn):
+    for rule in (only if only is not None else active_rules(conn)):
         cc = _cluster_count(conn, rule, ev, now) if rule["kind"] == "cluster" and rule["required_event_types"] and ev["event_type"] in rule["required_event_types"] else None
         m, trace = evaluate(rule, eev, now, cluster_count=cc)
         out["trace"][rule["id"]] = trace
@@ -150,3 +154,28 @@ def assert_fixture_coverage(fixtures: list[dict[str, Any]], rules: list[dict[str
     if gaps:
         raise AssertionError(f"active rules lack required fixtures: {gaps}")
     return counts
+
+
+def backfill_new_rules(conn: Conn, now: datetime | None = None, limit: int = 300) -> dict[str, int]:
+    """Events stored before a rule became active are judged by that rule once (a rule with ``backfill_days`` in its definition, looking that
+    many days back). Only that rule is applied, so the others are not re-run. Each event is marked in attrs.rules_judged with the rule and
+    version, so it is judged once per version. The scheduler lane ``new_rules_backfilled`` runs it hourly, again at once while work is left."""
+    now = now or datetime.now(timezone.utc)
+    judged = made = 0
+    more = False
+    for v in qa(conn, "SELECT rule_id, version, definition, created_at FROM signal_rule_versions WHERE status='active' AND definition ? 'backfill_days' ORDER BY rule_id"):
+        rule = v["definition"]
+        mark = f"{v['rule_id']}@{v['version']}"
+        rows = qa(conn, "SELECT e.id FROM events e WHERE e.event_type = ANY(%s) AND e.first_observed_at < %s "
+                        "AND coalesce(e.event_at, e.pub_at, e.first_observed_at) > %s - make_interval(days => %s) "
+                        "AND NOT coalesce(e.attrs->'rules_judged', '[]'::jsonb) ? %s ORDER BY e.first_observed_at DESC LIMIT %s",
+                  (rule["required_event_types"], v["created_at"], now, int(rule["backfill_days"]), mark, limit - judged))
+        for r in rows:
+            made += len(evaluate_event(conn, str(r["id"]), now, only=[rule])["signals"])
+            conn.execute("UPDATE events SET attrs = jsonb_set(attrs, '{rules_judged}', coalesce(attrs->'rules_judged', '[]'::jsonb) || to_jsonb(%s::text)) WHERE id=%s",
+                         (mark, r["id"]))
+            judged += 1
+        if judged >= limit:
+            more = True
+            break
+    return {"events_judged": judged, "signals_made": made, "more": int(more)}

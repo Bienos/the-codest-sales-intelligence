@@ -12,6 +12,13 @@ from ..config import LIST_PRICES, Settings
 from ..db import Conn
 
 
+class ModelAnswerError(ValueError):
+    """The model answered, but not usably: cut off at the length limit, declined, or empty. Asking again with the same prompt gives the same
+    answer, so the job queue treats it as permanent (``invalid_payload``) instead of as a network failure that is retried and replayed for a
+    week. Still a ValueError, so callers that split a batch on these words keep working."""
+    error_class = "invalid_payload"
+
+
 def make_call(conn: Conn, st: Settings, *, org_id: str | None, operation: str, key_prefix: str, models: list[str], max_tokens: int = 4000,
               schema: dict[str, Any] | None = None) -> Callable[[str, str], Awaitable[tuple[str, int, int, str]]]:
     import httpx
@@ -48,11 +55,11 @@ def make_call(conn: Conn, st: Settings, *, org_id: str | None, operation: str, k
                 stop = data.get("stop_reason")
                 text = "".join(x.get("text", "") for x in data.get("content", []) if x.get("type") == "text")
                 if stop == "refusal":
-                    raise ValueError("the model declined to answer")
+                    raise ModelAnswerError("the model declined to answer")
                 if stop == "max_tokens":
-                    raise ValueError(f"the answer was cut off at the length limit ({max_tokens} tokens)")
+                    raise ModelAnswerError(f"the answer was cut off at the length limit ({max_tokens} tokens)")
                 if not text.strip():
-                    raise ValueError(f"empty model output (stop_reason: {stop})")
+                    raise ModelAnswerError(f"empty model output (stop_reason: {stop})")
                 u = data.get("usage") or {}
                 tin, tout = int(u.get("input_tokens", 0)), int(u.get("output_tokens", 0))
                 pin, pout = LIST_PRICES.get(model, (st.anthropic_price_in_per_mtok, st.anthropic_price_out_per_mtok))

@@ -52,12 +52,96 @@ function Markets({ c }: { c: Comp }) { const m = new Set(c.markets || []); retur
 const Chips = ({ a }: { a?: string[] }) => (a && a.length ? <span className="ct-chips">{a.map((x, i) => <span key={i} className="ct-chip">{x}</span>)}</span> : <p className="small muted">{tr("Not found")}</p>);
 const TierChip = ({ c }: { c: Comp }) => <span className={`ct-chip t${c.tier}`}>{tr(TIER[c.tier] || "")}</span>;
 
+/* ------------------------------------------------------------------ freshness (GET /api/competitors/freshness, ri/competitor_freshness.py) */
+/** "12 min ago", "5 h ago", "3 days ago": how long since a collector looked. */
+function since(iso?: string | null): string {
+  if (!iso) return tr("never");
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (isNaN(s)) return "";
+  return s < 3600 ? tr("{} min ago", Math.max(1, Math.round(s / 60))) : s < 172800 ? tr("{} h ago", Math.round(s / 3600)) : tr("{} days ago", Math.round(s / 86400));
+}
+type Fresh = { now: string; checks: any[]; shared: any[]; firms: Record<string, any>; review: { waiting: number; oldest: string | null; lastConfirmed: string | null };
+  cases: { read: number; named: number; linked: number; lastRead: string | null; paused: string | null }; worker: boolean; canRefresh: boolean; cooldownMinutes: number };
+
+/** Reads the freshness of every check; polls every 8 s while a "Check now" runs (and reloads the tracker when it ends), else every 2 min. */
+function useFresh(onFinished: () => void): [Fresh | null, () => void] {
+  const [f, setF] = useState<Fresh | null>(null);
+  const [n, setN] = useState(0);
+  const running = f ? Object.values(f.firms).some((x: any) => x.refreshing) : false;
+  useEffect(() => {
+    let live = true;
+    const load = () => api<Fresh>("/api/competitors/freshness").then((x) => {
+      if (!live) return;
+      setF((prev) => { const was = prev && Object.values(prev.firms).some((y: any) => y.refreshing); const now = Object.values(x.firms).some((y: any) => y.refreshing);
+        if (was && !now) onFinished(); return x; });
+    }).catch(() => undefined);
+    load();
+    const t = setInterval(load, running ? 8000 : 120000);
+    return () => { live = false; clearInterval(t); };
+  }, [n, running]);   // eslint-disable-line react-hooks/exhaustive-deps
+  return [f, () => setN((x) => x + 1)];
+}
+
+function FreshStrip({ f, manage }: { f: Fresh | null; manage?: boolean }) {
+  if (!f) return null;
+  const newest = f.checks.map((c) => c.newest).filter(Boolean).sort().pop() as string | undefined;
+  const late = f.checks.reduce((s, c) => s + c.late, 0) + f.shared.filter((x) => x.late).length;
+  const errors = f.checks.reduce((s, c) => s + c.errors, 0) + f.shared.filter((x) => x.error).length;
+  const state = !newest || (Date.now() - new Date(newest).getTime()) > 3 * 86400000 ? "failing" : late || errors ? "late" : "ok";
+  const every = (d: (number | null)[] | number) => Array.isArray(d)
+    ? d.map((x, i) => x ? `T${i + 1} ${x === 1 ? tr("daily") : x === 7 ? tr("weekly") : x === 14 ? tr("every 2 weeks") : tr("monthly")}` : null).filter(Boolean).join(" · ")
+    : d === 1 ? tr("daily") : d === 7 ? tr("weekly") : tr("monthly");
+  return <details className={`ct-fresh ${state}`}>
+    <summary><i className="dot" aria-hidden="true" />
+      <span><b>{tr("Checked automatically")}</b> · {tr("last check {}", since(newest))}</span>
+      {late > 0 && <span className="warn">{tr("Late checks: {}", late)}</span>}
+      {errors > 0 && <span className="warn">{tr("Failed on the last try: {}", errors)}</span>}
+      {f.cases.read > 0 && <span>{tr("Case studies read: {}", f.cases.read)}</span>}
+      {f.review.waiting > 0 && <span className="warn">{manage ? <Link to="/competitors/review">{tr("Waiting for review: {}", f.review.waiting)}</Link> : tr("Waiting for review: {}", f.review.waiting)}</span>}
+      <span className="more">{tr("Details")}</span>
+    </summary>
+    <p className="xs muted">{tr("Facts with a date (headcount, revenue, homepage headline) show the date of their source. Collectors re-check every firm on the schedule below; what they find about moves waits for a reviewer before it shows here, so a long review queue means this page is behind what was collected.")}</p>
+    <table className="ct-data"><thead><tr><th>{tr("Check")}</th><th>{tr("How often")}</th><th>{tr("Last run")}</th><th>{tr("Oldest firm")}</th><th>{tr("Firms")}</th><th>{tr("Late or failed")}</th></tr></thead><tbody>
+      {f.checks.map((c) => <tr key={c.key}><td><b>{tr(c.label)}</b><br /><span className="xs muted">{tr(c.what)}</span></td><td className="small">{every(c.everyDays)}</td>
+        <td className="small">{since(c.newest)}</td><td className="small">{c.oldest ? since(c.oldest) : "–"}</td><td className="small">{c.covered} / {c.firms}</td>
+        <td className="small">{c.late || c.errors ? <span className="ct-warn">{[c.late ? tr("{} late", c.late) : "", c.errors ? tr("{} failed", c.errors) : ""].filter(Boolean).join(", ")}</span> : "–"}</td></tr>)}
+      {f.shared.map((c) => <tr key={c.key}><td><b>{tr(c.label)}</b><br /><span className="xs muted">{tr(c.what)}</span></td><td className="small">{every(c.everyDays)}</td>
+        <td className="small">{since(c.at)}</td><td className="small">{tr("all firms at once")}</td><td className="small">–</td>
+        <td className="small">{c.late || c.error ? <span className="ct-warn">{c.error || tr("late")}</span> : "–"}</td></tr>)}
+    </tbody></table>
+    {f.cases.paused && <p className="xs muted">{f.cases.paused === "no_ai_budget" ? tr("Case studies are not read: no AI budget is set on the worker.") : tr("Case-study reading is paused: the last 30% of this month's AI budget is kept for people's own research.")}</p>}
+  </details>;
+}
+
+/** On a profile: when this firm was last looked at, what is late, and "Check now". */
+function FreshBadge({ c, f, refresh }: { c: Comp; f: Fresh | null; refresh: () => void }) {
+  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState("");
+  const x = f?.firms[c.key];
+  if (!x) return null;
+  const running = !!x.refreshing;
+  const state = running ? "is-run" : x.errors.length ? "is-err" : x.late.length ? "is-late" : x.checkedAt ? "is-ok" : "is-wait";
+  const check = () => { setBusy(true); setMsg(""); post(`/api/competitors/${c.key}/refresh`).then(() => { setMsg(tr("Checking every source for this firm. This takes a minute or two.")); refresh(); })
+    .catch((e) => setMsg(errText(e))).finally(() => setBusy(false)); };
+  const label = (k: string) => tr(CHECKS.find(([key]) => key === k)?.[1] || k);
+  return <div className={`ct-fbadge ${state}`} role="status">
+    <i className="dot" aria-hidden="true" />
+    <span>{running ? tr("Checking now…") : x.checkedAt ? tr("Checked {}", since(x.checkedAt)) : tr("Not checked yet")}</span>
+    {!running && x.late.length > 0 && <span className="xs" title={x.late.map(label).join(", ")}>{tr("{} late: {}", x.late.length, x.late.map(label).join(", "))}</span>}
+    {!running && x.errors.length > 0 && <span className="xs" title={x.errors.map(label).join(", ")}>{tr("last try failed: {}", x.errors.map(label).join(", "))}</span>}
+    {f?.canRefresh && <button type="button" className="ct-check-now" disabled={busy || running || !!x.cooldownUntil || !f.worker} onClick={check}
+      title={!f.worker ? tr("The background worker is not running") : x.cooldownUntil ? tr("Checked by hand less than {} minutes ago", f.cooldownMinutes) : tr("Run every check for this firm now")}>
+      {running ? tr("Checking…") : tr("Check now")}</button>}
+    {msg && <span className="xs">{msg}</span>}
+  </div>;
+}
+
 export default function Competitors() {
   const { view = "briefing", key } = useParams();
   const [d, setD] = useState<any>(null);
   const [err, setErr] = useState<unknown>(null);
   const [n, setN] = useState(0);
   const reload = () => setN((x) => x + 1);
+  const [fresh, refreshFresh] = useFresh(reload);
   const lang = useLanguage();          // the text is translated on the server; switching language fetches it again
   useEffect(() => { setErr(null); api(`/api/competitors?lang=${lang}`).then(setD).catch(setErr); }, [n, lang]);
   useEffect(() => { centreOpenTabs(); }, [view, d]);
@@ -68,7 +152,7 @@ export default function Competitors() {
   const byKey: Record<string, Comp> = Object.fromEntries(all.map((c) => [c.key, c]));
   const current = view === "profile" ? "profiles" : view;
   const tabs = [...VIEWS, ...(d.can?.manage ? [["review", d.waiting ? tr("Review ({})", d.waiting) : "Review"] as [string, string]] : [])];
-  const ctx = { d, all, byKey, reload, asOf: d.asOf as string };
+  const ctx = { d, all, byKey, reload, asOf: d.asOf as string, fresh, refreshFresh };
   return (
     <div className="ct">
       <div className="page-head">
@@ -76,7 +160,7 @@ export default function Competitors() {
         <h1>{tr("Who we compete with, and what they are doing")}</h1>
         <p className="sub">{d.lede}</p>
         <div className="ct-meta">
-          <span><b>{tr("Data as of {}", fmtD(d.asOf))}</b> · {tr("{} companies", d.competitors.length)} · {tr("{} dated moves", d.competitors.reduce((s: number, c: Comp) => s + c.moves.length, 0))}</span>
+          <span><b>{tr("Profiles as of {}", fmtD(d.asOf))}</b> · {tr("{} companies", d.competitors.length)} · {tr("{} dated moves", d.competitors.reduce((s: number, c: Comp) => s + c.moves.length, 0))}</span>
           <span className="ct-legend">
             <span><i className="ct-gr official" />{tr("Official: their own site or filing")}</span>
             <span><i className="ct-gr reported" />{tr("Reported: press, rankings, review sites")}</span>
@@ -93,6 +177,7 @@ export default function Competitors() {
           </details>
         </div>
       </div>
+      <FreshStrip f={fresh} manage={d.can?.manage} />
       <nav className="ct-tabs" aria-label={tr("Views")}>
         {tabs.map(([k, l]) => <NavLink key={k} to={`/competitors/${k}`} className={() => (k === current ? "active" : "")} aria-current={k === current ? "page" : undefined}>{tr(l)}</NavLink>)}
       </nav>
@@ -110,7 +195,7 @@ export default function Competitors() {
   );
 }
 
-type Ctx = { d: any; all: Comp[]; byKey: Record<string, Comp>; reload: () => void; asOf: string };
+type Ctx = { d: any; all: Comp[]; byKey: Record<string, Comp>; reload: () => void; asOf: string; fresh?: Fresh | null; refreshFresh?: () => void };
 const ProfileLink = ({ c, children }: { c: Comp; children?: ReactNode }) => <Link to={`/competitors/profile/${c.key}`}>{children ?? c.name}</Link>;
 
 /* ------------------------------------------------------------------ Briefing */
@@ -397,6 +482,7 @@ const CHECKS: [string, string, (c: Comp) => boolean][] = [
   ["gdelt", "News coverage (GDELT)", (c) => c.tier !== 3], ["news", "News search (Exa)", (c) => c.tier !== 3], ["clutch", "Clutch rating and reviews", (c) => !!c.track?.clutchUid],
   ["careers", "Their job system and NoFluffJobs", (c) => !!(c.track?.ats?.slug || c.track?.nfj)], ["krs", "Polish register (KRS)", (c) => !!c.track?.krs?.length],
   ["ch", "UK Companies House", (c) => !!c.track?.ukCompany], ["aws", "AWS partner finder", (c) => !!c.url],
+  ["cases", "Case studies read", (c) => !!c.url],
 ];
 function Tracking({ c }: { c: Comp }) {
   return <details className="card ct-track"><summary><h3 className="ct-h">{tr("How we track this firm")}</h3></summary>
@@ -410,7 +496,7 @@ function Tracking({ c }: { c: Comp }) {
 }
 
 /* ------------------------------------------------------------------ Profiles */
-function Profiles({ d, byKey, reload, asOf, selected }: Ctx & { selected?: string }) {
+function Profiles({ d, byKey, reload, asOf, selected, fresh, refreshFresh }: Ctx & { selected?: string }) {
   const nav = useNavigate();
   const [q, setQ] = useState(""); const [tier, setTier] = useState("all");
   const c = (selected && byKey[selected]) || d.competitors.slice().sort((a: Comp, b: Comp) => b.overlap.total - a.overlap.total)[0];
@@ -426,13 +512,13 @@ function Profiles({ d, byKey, reload, asOf, selected }: Ctx & { selected?: strin
             <Dot c={x} /><span className="pn">{x.name}</span><span className="xs muted">{x.tier === 0 ? tr("Us") : "T" + x.tier}</span><span className="pm">{x.archetype}</span></button>)}</div>
           {d.can?.manage && <AddFirm reload={reload} />}
         </div>
-        <Profile key={c.key} c={c} d={d} asOf={asOf} reload={reload} />
+        <Profile key={c.key} c={c} d={d} asOf={asOf} reload={reload} fresh={fresh ?? null} refreshFresh={refreshFresh ?? (() => undefined)} />
       </div>
     </section>
   );
 }
 
-function Profile({ c, d, asOf, reload }: { c: Comp; d: any; asOf: string; reload: () => void }) {
+function Profile({ c, d, asOf, reload, fresh, refreshFresh }: { c: Comp; d: any; asOf: string; reload: () => void; fresh: Fresh | null; refreshFresh: () => void }) {
   const [pres, setPres] = useState<any>(null);
   useEffect(() => { if (c.tier !== 0) api(`/api/competitors/${c.key}/presence`).then(setPres).catch(() => setPres({ error: true })); }, [c.key, c.tier]);
   const fact = (label: string, f: Fact) => <div className="ct-fact"><span className="ct-label">{tr(label)}</span><span className="fv"><Val f={f} /></span><Src f={f} asOf={asOf} /></div>;
@@ -447,6 +533,7 @@ function Profile({ c, d, asOf, reload }: { c: Comp; d: any; asOf: string; reload
           <h2>{c.name}</h2>
           <p className="small"><a href={c.url} target="_blank" rel="noopener noreferrer">{host(c.url)}</a> · {c.hq}{c.founded ? ` · ${tr("founded")} ${c.founded}` : ""}</p>
         </div>{c.overlap && <div className="ct-score"><span className="ct-label">{tr("Overlap with us")}</span><b>{c.overlap.total}</b><span className="xs muted">{tr("out of 100")}</span></div>}</div>
+        {c.tier !== 0 && <FreshBadge c={c} f={fresh} refresh={refreshFresh} />}
         {c.overlap && <Overlap o={c.overlap} big />}
         <p className="ct-one">{c.oneLiner}</p>
         {c.relevance && <p className="small muted">{c.relevance}</p>}
@@ -484,6 +571,7 @@ function Profile({ c, d, asOf, reload }: { c: Comp; d: any; asOf: string; reload
           <div className="ct-label">{tr("Named clients")}</div><Chips a={c.clients} />
           <div className="ct-label">{tr("Certifications and partners")}</div><Chips a={c.certs} /></div>
       </div>
+      {c.tier !== 0 && <WhatTheyBuild c={c} />}
       {c.tier !== 0 && <div className="card"><h3 className="ct-h">{tr("Where we meet them")}</h3>
         {!pres ? <Skeleton rows={2} /> : pres.error ? <p className="small muted">{tr("Could not load this list.")}</p> : <>
           <p className="xs muted">{tr("Accounts you can see where account research names them as a supplier, and public IT contracts they won (TED award notices).")}</p>
@@ -502,6 +590,52 @@ function Profile({ c, d, asOf, reload }: { c: Comp; d: any; asOf: string; reload
       </div>
     </div>
   );
+}
+
+/* ------------------------------------------------------------------ What they build (ri/competitor_cases.py) */
+const ENGAGE: Record<string, string> = { team_extension: "Team extension", dedicated_team: "Dedicated team", fixed_scope: "Fixed-scope project", consulting: "Consulting" };
+const Counts = ({ a, fmt }: { a?: { name: string; n: number }[]; fmt?: (s: string) => string }) => (a && a.length
+  ? <span className="ct-chips">{a.map((x) => <span key={x.name} className="ct-chip">{fmt ? fmt(x.name) : x.name}<span className="ct-n">{x.n}</span></span>)}</span>
+  : <p className="small muted">{tr("None named on their pages")}</p>);
+
+function WhatTheyBuild({ c }: { c: Comp }) {
+  const s = c.cases;
+  const [open, setOpen] = useState(false);
+  const [list, setList] = useState<any>(null);
+  useEffect(() => { if (open && !list) api(`/api/competitors/${c.key}/cases`).then(setList).catch(() => setList({ error: true })); }, [open, c.key]);   // eslint-disable-line react-hooks/exhaustive-deps
+  return <div className="card ct-build"><h3 className="ct-h">{tr("What they build, for whom, in which stack")}</h3>
+    {!s ? <p className="small muted">{tr("No case study read yet. Their case-study pages are read by AI weekly (tier 1) to monthly (tier 3); press Check now to read them today.")}</p> : <>
+      <p className="xs muted">{tr("From {} case studies on their own site ({} name the client, {} in financial services), read by AI; last read {}. Every item links to its page; names and technologies not on the page are dropped.", s.n, s.named, s.finance, since(s.lastRead))}</p>
+      <div className="ct-g2">
+        <div><div className="ct-label">{tr("Programming languages")}</div><Counts a={s.languages} />
+          <div className="ct-label">{tr("Technologies and platforms")}</div><Counts a={s.technologies} /></div>
+        <div><div className="ct-label">{tr("Client industries")}</div><Counts a={s.industries} />
+          <div className="ct-label">{tr("Client countries")}</div><Counts a={s.countries} />
+          {s.engagements?.length > 0 && <><div className="ct-label">{tr("How they engage")}</div><Counts a={s.engagements} fmt={(e) => tr(ENGAGE[e] || e)} /></>}</div>
+      </div>
+      {s.clients?.length > 0 && <><div className="ct-label">{tr("Named clients")}{s.ourAccounts ? ` · ${tr("our accounts: {}", s.ourAccounts)}` : ""}</div>
+        <span className="ct-chips">{s.clients.map((x: any) => <span key={x.url} className={`ct-chip${x.account ? " ours" : ""}`}>
+          {x.account ? <Link to={`/accounts/${x.account.id}`} title={tr("One of our accounts: it already buys outsourced engineering")}>{x.name}</Link> : <a href={x.url} target="_blank" rel="noopener noreferrer">{x.name}</a>}
+          {x.finance && <span className="ct-n">FS</span>}</span>)}</span></>}
+      <details className="ct-det" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}><summary>{tr("Every case study")}</summary>
+        {!list ? <Skeleton rows={2} /> : list.error ? <p className="small muted">{tr("Could not load this list.")}</p> :
+          <div className="ct-cases">{list.cases.map((x: any) => <div key={x.id} className="ct-case">
+            <div className="ct-row"><b>{x.client || x.described || tr("Client not named")}</b>
+              {x.industry && <span className="ct-chip dim">{x.industry}</span>}{x.country && <span className="ct-chip dim">{x.country}</span>}{x.year && <span className="ct-chip dim">{x.year}</span>}
+              {x.ongoing && <span className="ct-chip" title={tr("The page says the work still continues: a second-supplier play, not a displacement")}>{tr("Ongoing")}</span>}
+              {x.account && <Link className="ct-chip ours" to={`/accounts/${x.account.id}`}>{tr("Our account")}</Link>}
+              <span className={`ct-conf ${x.confidence}`} title={tr("Score {} of 10: client named +3, page dated +2, team size, duration and what was built +1 each, a quote found on the page +1; over two years old caps it at 4.", x.score ?? 0)}>
+                {tr(x.confidence === "high" ? "High confidence" : x.confidence === "medium" ? "Medium confidence" : "Low confidence")}</span></div>
+            {x.built && <p className="small">{x.built}</p>}
+            {(x.languages.length > 0 || x.technologies.length > 0) && <p className="xs">{[...x.languages, ...x.technologies].join(" · ")}</p>}
+            {(x.teamSize || x.months || x.engagement !== "unknown") && <p className="xs muted">{[x.engagement !== "unknown" ? tr(ENGAGE[x.engagement] || x.engagement) : "", x.teamSize ? tr("{} people", x.teamSize) : "", x.months ? tr("{} months", x.months) : ""].filter(Boolean).join(" · ")}</p>}
+            {x.outcomes.length > 0 && <ul className="ct-ul xs">{x.outcomes.map((o: string, i: number) => <li key={i}>{o}</li>)}</ul>}
+            <span className="ct-src"><Grade g="official" /><a href={x.url} target="_blank" rel="noopener noreferrer">{host(x.url)}</a>{x.published && <span className="ct-age">{tr("published {}", fmtD(x.published))}</span>}<span className="ct-age">{tr("read {}", since(x.readAt))}</span></span>
+          </div>)}
+          {list.left > 0 && <p className="xs muted">{tr("{} more case-study pages on their site are read over the next days.", list.left)}</p>}</div>}
+      </details>
+    </>}
+  </div>;
 }
 
 function Form({ title, children, onSubmit, busy, msg }: { title: string; children: ReactNode; onSubmit: () => void; busy: boolean; msg: string }) {

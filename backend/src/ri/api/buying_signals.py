@@ -57,6 +57,7 @@ log = logging.getLogger(__name__)
 # Kinds of event that start a buying conversation even before outside demand is proven (on top of every D1/D2 or strength-3 rule).
 HIGH_INTENT_RULES = (
     "SRC-01", "SRC-02", "SRC-03", "SRC-04", "SRC-05", "SRC-06",       # a buying route is open: tender, panel, re-tender, integrator or vendor chosen, contractor call
+    "SRC-07",                                                         # a pre-tender notice: the tender is coming (SRC-08, a rival's case study, is context, not a trigger)
     "CAP-01", "CAP-02", "CAP-03", "CAP-04", "CAP-05", "CAP-07",       # hiring beyond capacity, contract roles, hard-to-fill roles, two roles in our stacks,
                                                                       # production AI roles, a leader asking for a partner
     "PRG-01", "PRG-02", "PRG-03", "PRG-04", "PRG-05", "PRG-06", "PRG-07", "PRG-08",
@@ -81,6 +82,8 @@ RULE_WHY: dict[str, str] = {
     "SRC-04": "An integrator won the programme. The integration and custom work around it may still be open to partners.",
     "SRC-05": "A platform was chosen, and the integration work around it still needs a team.",
     "SRC-06": "They asked for contract engineers, so they are short of people on a named system.",
+    "SRC-07": "They have announced that they plan to buy this software work. We can talk to them before the tender is written.",
+    "SRC-08": "Another engineering firm shows them as a client, so they already buy outsourced engineering. This is background for the conversation: never name the competitor.",
     "CAP-01": "They are hiring several engineers for one platform. A team extension can start sooner than hiring.",
     "CAP-02": "Contract roles on a named system mean the work has a date and the team is short.",
     "CAP-03": "They have not filled an engineering role for two months or more, so the work waits. An engineer from us can start while they keep looking.",

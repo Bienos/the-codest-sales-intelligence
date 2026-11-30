@@ -332,5 +332,8 @@ The daily `competitor_watch` job (`backend/src/ri/competitor_watch.py` and `back
 | Public tenders | Award notices won by a tracked firm: TED (EU), BZP (Poland, CPV 72 and 48), Contracts Finder and Find a Tender (UK) | daily | all |
 | AWS Partner finder | Tier, certifications, competencies (searched with `kw=`, matched by website) | monthly | all |
 | Partner pages | Thought Machine, 10x Banking and per-firm vendor pages that list partners in plain HTML | monthly | all |
+| Case studies (AI, `competitor_cases.py`) | Each case-study page read once: client, industry, country, what was built, technologies, programming languages, engagement, team, duration, publication date, ongoing or not; a client that is one of our accounts is linked | weekly tier 1, every two weeks tier 2, monthly tier 3; backlog a few pages a day | firms with a sitemap |
+
+Freshness (29 Nov 2026, `docs/data-freshness-review.md`): the page shows when every check last ran and what is late or failed (`GET /api/competitors/freshness`), each profile says when the firm was last checked, and "Check now" runs every per-firm check for one firm at once (`POST /api/competitors/{key}/refresh`).
 
 Not covered, and why: LinkedIn (no permitted access), Salesforce, Microsoft, Google Cloud, Snowflake and Databricks partner directories (built in the browser or blocked), Clutch profile pages (Cloudflare; the widget is used instead), KRS financial statements (only as scanned documents).
