@@ -302,3 +302,15 @@
 .lp .lp-g-slot { width: 100%; }
 .lp .lp-end .lp-si { margin-inline: 0; }
 @media (max-width: 900px) { .lp .lp-end .lp-si { margin-inline: auto; } }
+/* proportions on large screens: content sits in a 1200px column instead of hugging the window edges,
+   headlines are capped so the hero (headline, copy, button, examples) fits one screen, and the header blends in */
+.lp .lp-gut{padding-left:max(24px,env(safe-area-inset-left,0px),calc((100% - 1200px) / 2));padding-right:max(24px,env(safe-area-inset-right,0px),calc((100% - 1200px) / 2))}
+.lp .lp-nav::before{display:none}
+@media (min-width:901px){
+  .lp .lp-hero h1{font-size:clamp(48px,4.8vw,76px);margin:0 0 20px}
+  .lp .lp-hero p{font-size:clamp(16px,1.2vw,18px);margin:0 0 26px}
+  .lp .lp-hero .lp-mono{margin-bottom:20px}
+  .lp .lp-hero > *{max-width:min(520px,44vw)}
+  .lp .lp-card h2{font-size:clamp(40px,3.8vw,60px)}
+  .lp .lp-card .lp-stat b{font-size:60px}
+}

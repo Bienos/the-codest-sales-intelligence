@@ -89,12 +89,14 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
   const root = useRef<HTMLDivElement>(null);
   const mark = useRef<HTMLCanvasElement>(null);
   useEffect(() => { if (!root.current) return; const a = startScene(root.current), b = startMark(mark.current); return () => { a(); b(); }; }, []);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => { const on = () => setScrolled(window.scrollY > 8); on(); window.addEventListener("scroll", on, { passive: true }); return () => window.removeEventListener("scroll", on); }, []);
   const toTop = (e: React.MouseEvent) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const sign = { cfg, ready, err, signing, onDone };
   return (
     <div className="lp" ref={root}>
       <div className="lp-sky" aria-hidden="true"><i /><i /><i /></div>
-      <header className="lp-nav lp-gut">
+      <header className={`lp-nav lp-gut${scrolled ? " lp-scrolled" : ""}`}>
         <div className="lp-logo"><RiMark size={26} className="lp-mark" />The Codest<small>Revenue Intelligence</small></div>
         <div className="lp-nav-r"><LanguageSwitcher /><a className="lp-pill" href="#signin" onClick={toTop}><span className="lp-dot" />{tr("Sign in")}</a></div>
       </header>

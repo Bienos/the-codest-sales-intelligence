@@ -84,4 +84,6 @@
   .main .hw-hero { margin: 12px var(--gutter) 0; border-radius: 22px; }
 }
 /* the sign-in page: the top bar gets a frosted ground, so the sign-in box no longer slides under the logo when the page scrolls */
-.lp header.lp-nav { background: rgba(247, 245, 252, .86); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+/* only once the page has scrolled: at the top the bar is clear, so there is no pale band above the hero */
+.lp header.lp-nav { transition: background-color .25s; }
+.lp header.lp-nav.lp-scrolled { background: rgba(247, 245, 252, .86); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
