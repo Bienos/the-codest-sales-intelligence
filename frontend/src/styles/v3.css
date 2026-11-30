@@ -9,6 +9,9 @@
 .main::after { content: ""; position: fixed; inset: 0; z-index: -2; pointer-events: none;
   background: radial-gradient(60vw 46vw at 0% -8%, #ECE3FF 0, transparent 60%), radial-gradient(48vw 38vw at 106% 6%, #FFE3F0 0, transparent 60%),
     radial-gradient(60vw 50vw at 40% 112%, #E3E9FF 0, transparent 60%); }
+/* fixed to the screen, the aurora would also lie over the sidebar (painted before .main) and wash its top-left corner, the logo and
+   the app name, out to lavender: on a computer it starts where the page starts (the sidebar is 264 px, 72 px folded; see sidebar.css) */
+@media (min-width: 861px) { .main::after { left: 264px; } html.nav-rail .main::after { left: 72px; } }
 .main::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background-image: linear-gradient(rgba(13, 18, 76, .035) 1px, transparent 1px), linear-gradient(90deg, rgba(13, 18, 76, .035) 1px, transparent 1px);
   background-size: 72px 72px; -webkit-mask-image: linear-gradient(#000, transparent 480px); mask-image: linear-gradient(#000, transparent 480px); }
