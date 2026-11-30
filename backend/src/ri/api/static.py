@@ -15,7 +15,7 @@ def mount_frontend(app: FastAPI, dist: Path = DIST) -> bool:
         return False
     app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
 
-    @app.get("/{path:path}", include_in_schema=False)
+    @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)      # HEAD too: some link-preview crawlers check the image first
     def spa(path: str):
         if path.startswith(("api/", "webhooks/", "metrics", "healthz", "readyz", "kb/", "brand/logo", "mcp", "oauth/", ".well-known/")):
             from fastapi import HTTPException
@@ -34,7 +34,7 @@ def mount_frontend(app: FastAPI, dist: Path = DIST) -> bool:
         public_url = getattr(settings, "public_url", None)
         if file == shell and public_url:
             # Link previews need an absolute image address; the build only knows the path.
-            html = shell.read_text(encoding="utf-8").replace('content="/og-image.png"', f'content="{public_url}/og-image.png"')
+            html = shell.read_text(encoding="utf-8").replace('content="/og-image.', f'content="{public_url}/og-image.')
             return HTMLResponse(html, headers=headers)
         return FileResponse(file, headers=headers)
     return True
