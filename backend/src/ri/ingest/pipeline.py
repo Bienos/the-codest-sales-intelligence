@@ -57,7 +57,9 @@ def upsert_document(conn: Conn, source_id: str, d: SourceDocumentDraft, retentio
 
 def upsert_notice(conn: Conn, source_id: str, rec: dict[str, Any], doc_id: str, org_id: str | None) -> tuple[str, str]:
     """Normalised tender record. A change in deadline/status/title updates the SAME notice (never a duplicate lead)."""
-    cur = q1(conn, "SELECT * FROM procurement_notices WHERE source_id=%s AND notice_id=%s", (source_id, rec["notice_id"]))
+    # Only what the change check needs: the whole row carries the summary and the official extra fields (about 2 KB), read 40 thousand times
+    # in ten days by the collectors re-reading notices they already have.
+    cur = q1(conn, "SELECT id, deadline_at, status, title, amended_at FROM procurement_notices WHERE source_id=%s AND notice_id=%s", (source_id, rec["notice_id"]))
     vals = (rec.get("buyer_name"), org_id, rec.get("title"), rec.get("scope"), rec.get("procedure"), rec.get("service_codes") or [], rec.get("country"),
             rec.get("published_at"), rec.get("amended_at"), rec.get("deadline_at"), rec.get("deadline_tz"), rec["status"], rec.get("official_url"),
             rec.get("value_if_reported"), doc_id)
@@ -84,7 +86,8 @@ def upsert_notice(conn: Conn, source_id: str, rec: dict[str, Any], doc_id: str, 
 
 
 def upsert_job(conn: Conn, rec: dict[str, Any], org_id: str | None, now) -> tuple[str, str]:
-    cur = q1(conn, "SELECT * FROM job_postings WHERE provider=%s AND board=%s AND job_id=%s", (rec["provider"], rec["board"], rec["job_id"]))
+    cur = q1(conn, "SELECT id, open_status, title, employment_type FROM job_postings WHERE provider=%s AND board=%s AND job_id=%s",
+             (rec["provider"], rec["board"], rec["job_id"]))
     if not cur:
         row = conn.execute(
             "INSERT INTO job_postings(provider, board, job_id, organization_id, employer_name, title, team, location, employment_type, posted_at, "

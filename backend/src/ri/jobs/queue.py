@@ -54,9 +54,11 @@ def claim(conn: Conn, worker: str, kinds: list[str] | None = None) -> dict[str, 
         "  SELECT id FROM jobs WHERE (kind = ANY(%s) OR %s::text[] IS NULL) AND ("
         "    (status IN ('scheduled','retryable_failed') AND run_after <= clock_timestamp()) OR "
         "    (status IN ('claimed','fetching','parsing','verifying','committing') AND lease_expires_at < clock_timestamp())) "
-        "  ORDER BY run_after, created_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING *",
+        "  ORDER BY run_after, created_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id",
         (worker, LEASE_SECONDS, kinds, kinds)).fetchone()
-    return row
+    # The workers ask every few seconds and almost always find nothing: returning only the id keeps an empty answer to a few bytes (RETURNING *
+    # describes all 21 columns every time: about 0.3 GB in ten days for nothing). The claimed job is read in full only when there is one.
+    return q1(conn, "SELECT * FROM jobs WHERE id=%s", (row["id"],)) if row else None
 
 
 def set_stage(conn: Conn, job_id: str, stage: str) -> None:

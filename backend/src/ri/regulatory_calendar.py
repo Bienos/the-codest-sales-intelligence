@@ -447,7 +447,10 @@ def today_events(conn: Conn, org_ids: list[str], now: datetime | None = None) ->
     now = now or datetime.now(timezone.utc)
     return qa(conn, """
         SELECT * FROM (
-          SELECT e.subject_org_id::text AS oid, e.event_key, e.summary, e.event_at, e.first_observed_at, e.attrs,
+          SELECT e.subject_org_id::text AS oid, e.event_key, e.summary, e.event_at, e.first_observed_at,
+                 -- only what Today shows of the deadline (the event keeps much more: about 0.8 KB a row, for every target company)
+                 jsonb_strip_nulls(jsonb_build_object('source_url', e.attrs->'source_url', 'deadline_title', e.attrs->'deadline_title',
+                     'ask_for', e.attrs->'ask_for', 'must', e.attrs->'must', 'regulation', e.attrs->'regulation')) AS attrs,
                  count(*) OVER (PARTITION BY e.subject_org_id) AS n,
                  row_number() OVER (PARTITION BY e.subject_org_id ORDER BY e.event_at, e.event_key) AS rn
           FROM events e

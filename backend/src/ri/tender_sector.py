@@ -354,7 +354,7 @@ def arrange(items: list[dict[str, Any]], *, view: str = "icp", region: str = "co
     """Filter the open notices (from ri.tenders.open_tenders, every region and sector) by the chips and filters, and count what each
     choice would show: every count leaves out its own filter and applies all the others (choosing a region also clears the country).
     Returns the shown notices (ICP groups in order, banks first; `sort` within each group, then soonest deadline), the counts and the facets."""
-    from .tenders import CORE_REGIONS, FIT_RANK, in_region
+    from .tenders import CORE_REGIONS, FIT_RANK, fit_level, has_summary, in_region, work_kind
     now = now or datetime.now(UTC)
     shown_groups = set(FINANCE_GROUPS) if view == "icp" else set(GROUPS) if view == "all" else {view}
     allowed_fit = {"strong": {"strong"}, "possible": {"strong", "possible"}}.get(fit)
@@ -372,8 +372,8 @@ def arrange(items: list[dict[str, Any]], *, view: str = "icp", region: str = "co
     too_soon = elsewhere = 0
     shown = []
     for i in items:
-        level = ((i.get("summary") or {}).get("fit") or {}).get("level")
-        wtype = (i.get("summary") or {}).get("work_type")
+        level = fit_level(i)
+        wtype = work_kind(i)
         i["group"] = group_of(i.get("sector"), i.get("sector_kind"))
         i["is_new"] = bool(i.get("published") and i["published"] >= fresh)
         veur = i.get("value_eur")
@@ -426,7 +426,7 @@ def arrange(items: list[dict[str, Any]], *, view: str = "icp", region: str = "co
         too_soon += fails == {"soon"}
 
     def key(i: dict[str, Any]) -> tuple:
-        level = ((i.get("summary") or {}).get("fit") or {}).get("level")
+        level = fit_level(i)
         published = i.get("published") or datetime.min.replace(tzinfo=UTC)
         primary = {"fit": FIT_RANK.get(level or "", 4), "value": -i["value_eur"] if i.get("value_eur") is not None else 1,
                    "newest": -published.timestamp()}.get(sort, 0)
@@ -437,7 +437,7 @@ def arrange(items: list[dict[str, Any]], *, view: str = "icp", region: str = "co
     regions["all"] = totals["region"]
     counts = {"total": len(shown), "finance": sum(1 for i in shown if i["group"] != "other"),
               "closing_this_week": sum(1 for i in shown if i["days_left"] <= 7), "closing_too_soon": too_soon, "other_regions": elsewhere,
-              "new": sum(1 for i in shown if i["is_new"]), "summarised": sum(1 for i in shown if i.get("summary")),
+              "new": sum(1 for i in shown if i["is_new"]), "summarised": sum(1 for i in shown if has_summary(i)),
               "waiting_summary": sum(1 for i in shown if i.get("summary_state") == "waiting"),
               "by_sector": by_sector, "icp": sum(groups[g] for g in FINANCE_GROUPS), "not_icp": groups["other"]}
     facets = {"groups": {**groups, "icp": counts["icp"], "all": sum(groups.values())}, "region": regions, "country": countries,
@@ -451,21 +451,17 @@ def icp_view(conn: Any, p: Any, *, q: str = "", view: str = "icp", region: str =
              limit: int = 30) -> dict[str, Any]:
     """The open tenders list by buyer chip (GET /api/tenders?group=...): every open software notice the person may see, matching the search
     (words in the notice and its summary, or a CPV code), then `arrange`d. Each item also says its `group`, whether it `is_new` and its CPV codes."""
-    from .db import qa
-    from .tenders import open_tenders
+    from .tenders import hydrate, open_tenders
     words, prefixes = split_search(q)
-    out = open_tenders(conn, p, q=words, region="", min_days=0, limit=100_000, offset=0, sort="deadline", sector="")
+    # Every open notice, light (no summaries yet) and with its CPV codes: only the page shown below is hydrated with its summary and facts.
+    out = open_tenders(conn, p, q=words, region="", min_days=0, limit=100_000, offset=0, sort="deadline", sector="", hydrated=False, cpv=True)
     items = out["items"]
-    codes = {r["id"]: list(dict.fromkeys(r["service_codes"] or [])) for r in qa(conn, "SELECT id::text AS id, service_codes FROM procurement_notices WHERE id = ANY(%s::uuid[])",
-                                                                    ([i["id"] for i in items],))} if items else {}
-    for i in items:
-        i["cpv"] = codes.get(i["id"], [])
     if prefixes:
         items = [i for i in items if any(c.startswith(pre) for c in i["cpv"] for pre in prefixes)]
     shown, counts, facets = arrange(items, view=view, region=region, country=country, min_days=min_days, max_days=max_days, min_value=min_value,
                                     fit=fit, work_type=work_type, status=status, sort=sort)
     start = (page - 1) * limit
-    rows = shown[start: start + limit]
+    rows = hydrate(conn, shown[start: start + limit])
     for i in rows:
         i["cpv"] = i["cpv"][:4]
     return {"items": rows, "has_more": start + limit < len(shown), "counts": counts, "facets": facets, "groups": facets["groups"], "view": view,

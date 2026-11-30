@@ -185,10 +185,16 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
     def healthz():
         return {"ok": True}
 
+    ready_at = [0.0]
+
     @app.get("/readyz")
     def readyz(request: Request):
-        with tx(request) as conn:
-            conn.execute("SELECT 1")
+        # The platform's health check calls this every few seconds (about 20 thousand times a day): the database is asked at most every 30 s.
+        import time as _time
+        if _time.monotonic() - ready_at[0] > 30:
+            with tx(request) as conn:
+                conn.execute("SELECT 1")
+            ready_at[0] = _time.monotonic()
         return {"ok": True}
 
     @app.get("/api/config")

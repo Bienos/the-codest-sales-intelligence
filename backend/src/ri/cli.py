@@ -182,7 +182,7 @@ def main(argv: list[str] | None = None) -> int:
                 handlers = make_handlers(own_conn)
                 kinds = kinds_fn(list(handlers))
                 print(f"lane {name} started; jobs: {kinds}")
-                last_beat, done = 0.0, 0
+                last_beat, done, idle = 0.0, 0, 0
                 while True:
                     try:
                         r = run_one(own_conn, f"{name}-{time.time_ns()}", handlers, kinds)
@@ -195,6 +195,7 @@ def main(argv: list[str] | None = None) -> int:
                         time.sleep(5)
                         continue
                     done += r is not None
+                    idle = 0 if r is not None else idle + 1
                     if time.time() - last_beat > 60:
                         beat(own_conn, "worker" if name == "background" else f"worker-{name}", {"jobs_since_start": done,
                              # what this worker can do: the web app enables research buttons from this, since the keys live here
@@ -202,7 +203,9 @@ def main(argv: list[str] | None = None) -> int:
                         own_conn.commit()
                         last_beat = time.time()
                     if r is None:
-                        time.sleep(3 if name == "interactive" else 5)
+                        # Interactive jobs (someone pressed a button) are picked up within 3 seconds. The background lane waits longer the longer
+                        # it finds nothing (5 s, then up to 30 s): every empty check is a round trip to the database, about 17 thousand a day at 5 s.
+                        time.sleep(3 if name == "interactive" else min(5 * (1 + idle // 6), 30))
 
             threading.Thread(target=lane, args=("interactive", connect(s.database_url), lambda all_: [k for k in INTERACTIVE if k in all_]), daemon=True).start()
             lane("background", conn, lambda all_: [k for k in all_ if k not in INTERACTIVE])

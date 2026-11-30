@@ -148,13 +148,12 @@ def _regulatory(conn: Conn, p: Principal, start: date, end: date, now: datetime,
 def _tenders(conn: Conn, p: Principal, start: date, end: date) -> list[dict[str, Any]]:
     """Open tenders from ICP buyers whose deadline falls in the range, as small calendar items."""
     from .tender_sector import GROUP_RANK, group_of
-    from .tenders import open_tenders
-    out = open_tenders(conn, p, sector="icp", min_days=0, limit=100_000, sort="deadline")
+    from .tenders import hydrate, open_tenders
+    out = open_tenders(conn, p, sector="icp", min_days=0, limit=100_000, sort="deadline", hydrated=False)
+    in_range = [t for t in out["items"] if start <= notice_day(t["deadline"], t["deadline_tz"]) <= end]
     items = []
-    for t in out["items"]:
+    for t in hydrate(conn, in_range):                # summaries are read only for the tenders in this range
         day = notice_day(t["deadline"], t["deadline_tz"])
-        if not start <= day <= end:
-            continue
         s = t.get("summary") or {}
         level = (s.get("fit") or {}).get("level")
         group = group_of(t.get("sector"), t.get("sector_kind"))

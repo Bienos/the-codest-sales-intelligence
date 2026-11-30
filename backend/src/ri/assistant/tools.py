@@ -9,6 +9,9 @@ from __future__ import annotations
 
 import json
 import re
+import threading
+import time
+from collections import OrderedDict
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -25,6 +28,58 @@ from ..api.auth import issue_internal
 DENY_EXACT = {"/api/config", "/api/leads.csv", "/api/me/connections/bluedot/events", "/api/me/email-signature", "/api/replies/config"}
 DENY_PREFIX = ("/api/auth/", "/api/assistant", "/api/oauth", "/api/admin/kb")
 MAX_RESULT_CHARS = 40_000            # about 10k tokens per tool result: enough for a page of records, small enough to keep a conversation going
+
+# Every look-up runs the same SQL as the page it reads, and a page such as Today or Tenders reads far more from the database than the 40k
+# characters the model is shown. An assistant often asks the same thing twice (in one answer, or in the next question of the conversation),
+# so a person's identical read within READ_CACHE_SECONDS is answered from memory. Keyed by the person and their role, so nobody ever sees
+# another person's rows; bounded in bytes so it can never crowd the server's memory.
+READ_CACHE_SECONDS = 120
+READ_CACHE_MAX_BYTES = 24 * 1024 * 1024
+READ_CACHE_MAX_ITEM = 3 * 1024 * 1024
+
+
+class ReadCache:
+    """A small time- and size-bounded memory of JSON answers (raw bytes, parsed again on each hit so callers can never change a shared copy)."""
+
+    def __init__(self, ttl: float = READ_CACHE_SECONDS, max_bytes: int = READ_CACHE_MAX_BYTES, max_item: int = READ_CACHE_MAX_ITEM):
+        self.ttl, self.max_bytes, self.max_item = ttl, max_bytes, max_item
+        self._items: OrderedDict[tuple, tuple[float, bytes]] = OrderedDict()
+        self._bytes = 0
+        self._lock = threading.Lock()
+
+    def get(self, key: tuple) -> Any:
+        with self._lock:
+            hit = self._items.get(key)
+            if hit is None:
+                return None
+            if time.monotonic() - hit[0] > self.ttl:
+                self._drop(key)
+                return None
+            self._items.move_to_end(key)
+            raw = hit[1]
+        return json.loads(raw)
+
+    def put(self, key: tuple, raw: bytes) -> None:
+        if len(raw) > self.max_item:
+            return
+        with self._lock:
+            self._drop(key)
+            self._items[key] = (time.monotonic(), raw)
+            self._bytes += len(raw)
+            while self._bytes > self.max_bytes and self._items:
+                self._drop(next(iter(self._items)))
+
+    def _drop(self, key: tuple) -> None:
+        old = self._items.pop(key, None)
+        if old is not None:
+            self._bytes -= len(old[1])
+
+
+def read_cache(app: FastAPI) -> ReadCache:
+    c = getattr(app.state, "assistant_read_cache", None)
+    if c is None:
+        c = app.state.assistant_read_cache = ReadCache()
+    return c
 
 
 @dataclass
@@ -142,6 +197,12 @@ class ToolContext:
             raise ToolError(f"your role ({self.principal.role}) cannot read {ep.path} (it needs {ep.perm})")
         clean = {k: (str(v).lower() if isinstance(v, bool) else v) for k, v in (params or {}).items() if v is not None and v != ""}
         self.calls.append(path)
+        p = self.principal
+        key = (p.user_id, p.role, p.team, path, json.dumps(clean, sort_keys=True, default=str))
+        cache = read_cache(self.app)
+        hit = cache.get(key)
+        if hit is not None:
+            return hit
         transport = httpx.ASGITransport(app=self.app)
         async with httpx.AsyncClient(transport=transport, base_url="http://ri.internal", timeout=120) as c:
             r = await c.get(path, params=clean, headers={"Authorization": f"Bearer {self._token}"})
@@ -155,7 +216,9 @@ class ToolContext:
             raise ToolError(f"the app answered {r.status_code}: {_detail(r) or 'error'}")
         if "json" not in r.headers.get("content-type", ""):
             raise ToolError("that endpoint does not return data an assistant can read")
-        return r.json()
+        data = r.json()
+        cache.put(key, r.content)
+        return data
 
     def link(self, path: str) -> str:
         return self.base_url.rstrip("/") + path

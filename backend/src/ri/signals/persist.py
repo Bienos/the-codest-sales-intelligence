@@ -1,6 +1,7 @@
 """Rule version sync + signal/negative persistence (spec 03 §6.7-§6.9, §9, §13)."""
 from __future__ import annotations
 
+import copy
 from datetime import datetime, timezone
 from typing import Any
 
@@ -34,8 +35,20 @@ def sync_rule_versions(conn: Conn, rules: list[dict[str, Any]] | None = None) ->
     return {"active": n_active, "defined_not_activated": n_inactive}
 
 
+_RULES: dict[str, list[dict[str, Any]]] = {}       # the active rule set by its fingerprint (one entry: the rules change only on a release)
+
+
 def active_rules(conn: Conn) -> list[dict[str, Any]]:
-    return [r["definition"] for r in qa(conn, "SELECT definition FROM signal_rule_versions WHERE status='active' ORDER BY rule_id")]
+    """The active rule definitions, in rule order. Every event is judged by all of them, so instead of reading every definition (about 13 KB)
+    for each event, the database answers a 32-character fingerprint of the active set and the definitions are read again only when it changes."""
+    h = q1(conn, "SELECT md5(coalesce(string_agg(rule_id || '@' || version || ':' || md5(definition::text), ',' ORDER BY rule_id, version), '')) AS h "
+                 "FROM signal_rule_versions WHERE status='active'")["h"]  # type: ignore[index]
+    rules = _RULES.get(h)
+    if rules is None:
+        rules = [r["definition"] for r in qa(conn, "SELECT definition FROM signal_rule_versions WHERE status='active' ORDER BY rule_id")]
+        _RULES.clear()
+        _RULES[h] = rules
+    return copy.deepcopy(rules)
 
 
 def to_eval(conn: Conn, ev: dict[str, Any]) -> EvalEvent:

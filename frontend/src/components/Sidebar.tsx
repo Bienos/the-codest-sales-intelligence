@@ -102,7 +102,8 @@ export function SectionTabs({ can }: { can: (p: string) => boolean }) {
 }
 
 /** Counts beside Today, Buying signals and Open tenders. Read on sign-in, then every five minutes and when the page changes (the server keeps
- *  them two minutes); Today sends its own count as items are marked, so the number follows the list at once. */
+ *  them two minutes); Today sends its own count as items are marked, so the number follows the list at once. A tab in the background does not
+ *  ask (each answer is worked out from the whole Today brief, a heavy read of the database); it asks again when it comes back into view. */
 let shared: Counts | null = null;                 // the last counts read, shared by the sidebar and the page tabs
 const share = (c: Counts) => { shared = c; window.dispatchEvent(new CustomEvent("ri:nav-counts", { detail: c })); };
 function useCounts(enabled: boolean, path: string): Counts | null {
@@ -111,9 +112,12 @@ function useCounts(enabled: boolean, path: string): Counts | null {
   useEffect(() => {
     if (!enabled) return;
     const read = () => { last.current = Date.now(); api<Counts>("/api/nav/counts").then(share).catch(() => undefined); };
-    if (Date.now() - last.current > 60_000) read();
-    const t = window.setInterval(read, REFRESH_MS);
-    return () => window.clearInterval(t);
+    const tick = () => { if (document.visibilityState !== "hidden") read(); };
+    const back = () => { if (document.visibilityState === "visible" && Date.now() - last.current > REFRESH_MS) read(); };
+    if (Date.now() - last.current > 60_000) tick();
+    const t = window.setInterval(tick, REFRESH_MS);
+    document.addEventListener("visibilitychange", back);
+    return () => { window.clearInterval(t); document.removeEventListener("visibilitychange", back); };
   }, [enabled, path]);
   useEffect(() => {
     const got = (e: Event) => setN((e as CustomEvent<Counts>).detail);
