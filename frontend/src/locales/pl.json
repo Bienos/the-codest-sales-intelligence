@@ -6895,5 +6895,12 @@
   "competitor's client": "klient konkurenta",
   "Sign in to": "Zaloguj się do",
   "Use your The Codest Google account. You stay signed in on this device.": "Użyj konta Google The Codest. To urządzenie zapamięta logowanie.",
-  "More pages in {}": "Więcej stron w sekcji {}"
+  "More pages in {}": "Więcej stron w sekcji {}",
+  "The AI key was refused. If you saved your own key, check it under My connections.": "Klucz AI został odrzucony. Jeśli zapisano własny klucz, sprawdź go w Moich połączeniach.",
+  "The AI service is busy or the key's rate limit was reached. Try again in a minute.": "Usługa AI jest zajęta albo osiągnięto limit zapytań dla klucza. Spróbuj ponownie za minutę.",
+  "The AI service is overloaded right now. Try again in a minute.": "Usługa AI jest teraz przeciążona. Spróbuj ponownie za minutę.",
+  "The AI service could not answer this question. Try again, or ask it in other words.": "Usługa AI nie mogła odpowiedzieć na to pytanie. Spróbuj ponownie albo zadaj je innymi słowami.",
+  "Ask a question first.": "Najpierw zadaj pytanie.",
+  "This month's AI allowance for the assistant is used up. An administrator can raise it (RI_ASSISTANT_MONTHLY_TOKEN_CAP), you can save your own Anthropic key under My connections, or connect your own Claude or ChatGPT there.": "Miesięczny limit AI dla asystenta się wyczerpał. Administrator może go podnieść (RI_ASSISTANT_MONTHLY_TOKEN_CAP), możesz zapisać własny klucz Anthropic w Moich połączeniach albo podłączyć tam własnego Claude lub ChatGPT.",
+  "Something went wrong while answering. Try again.": "Coś poszło nie tak podczas odpowiadania. Spróbuj ponownie."
 }

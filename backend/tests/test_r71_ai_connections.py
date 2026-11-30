@@ -465,6 +465,30 @@ def test_a_streamed_reply_is_put_back_together_with_its_tool_call():
     assert split_followups("No list here.") == ("No list here.", [])
 
 
+def test_the_models_thinking_before_a_tool_call_goes_back_whole_with_its_signature():
+    """A thinking block sent back empty is refused by the API ("each thinking block must contain thinking")."""
+    from ri.assistant.chat import assemble
+    events = [
+        {"type": "content_block_start", "index": 0, "content_block": {"type": "thinking", "thinking": "", "signature": ""}},
+        {"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "The biggest open "}},
+        {"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "opportunity: look it up."}},
+        {"type": "content_block_delta", "index": 0, "delta": {"type": "signature_delta", "signature": "EqQBCkYIARgC"}},
+        {"type": "content_block_start", "index": 1, "content_block": {"type": "redacted_thinking", "data": "opaque"}},
+        {"type": "content_block_start", "index": 2, "content_block": {"type": "tool_use", "id": "tu_1", "name": "search", "input": {}}},
+        {"type": "content_block_delta", "index": 2, "delta": {"type": "input_json_delta", "partial_json": "{}"}},
+        {"type": "message_delta", "delta": {"stop_reason": "tool_use"}}]
+    m = assemble(events)
+    assert m["content"][0] == {"type": "thinking", "thinking": "The biggest open opportunity: look it up.", "signature": "EqQBCkYIARgC"}
+    assert m["content"][1] == {"type": "redacted_thinking", "data": "opaque"}
+    assert m["content"][2]["type"] == "tool_use"
+
+
+def test_a_refusal_from_the_ai_service_reads_plainly():
+    from ri.assistant.chat import _explain
+    assert _explain(400, "messages.1.content.0.thinking: each thinking block must contain thinking") == \
+        "The AI service could not answer this question. Try again, or ask it in other words."
+
+
 def test_in_production_the_answer_streams_as_it_is_written_and_the_follow_ups_are_kept(env, monkeypatch):
     from ri.assistant import chat as chat_mod
     calls = []

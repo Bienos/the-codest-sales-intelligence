@@ -77,6 +77,10 @@ def assemble(events: list[dict[str, Any]]) -> dict[str, Any]:
             d, b = ev.get("delta") or {}, blocks.setdefault(ev["index"], {"type": "text", "text": ""})
             if d.get("type") == "text_delta":
                 b["text"] = b.get("text", "") + d.get("text", "")
+            elif d.get("type") == "thinking_delta":          # the model's thinking before a tool call must go back to it whole, with its signature,
+                b["thinking"] = b.get("thinking", "") + d.get("thinking", "")      # or the next call is refused ("each thinking block must contain thinking")
+            elif d.get("type") == "signature_delta":
+                b["signature"] = b.get("signature", "") + d.get("signature", "")
             elif d.get("type") == "input_json_delta":
                 partial[ev["index"]] = partial.get(ev["index"], "") + d.get("partial_json", "")
         elif t == "message_delta":
@@ -143,7 +147,9 @@ def _explain(status: int, msg: str) -> str:
         return "The AI service is busy or the key's rate limit was reached. Try again in a minute."
     if status == 529 or status >= 500:
         return "The AI service is overloaded right now. Try again in a minute."
-    return f"The AI service refused the request: {msg}"
+    import logging
+    logging.getLogger("ri.assistant").warning("AI service refused the request (%s): %s", status, msg)
+    return "The AI service could not answer this question. Try again, or ask it in other words."
 
 
 def system_prompt(ctx: T.ToolContext, lang: str) -> str:

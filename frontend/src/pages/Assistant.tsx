@@ -36,6 +36,10 @@ function dropLegacy(email: string) { try { localStorage.removeItem(legacyKey(ema
 
 type Head = { id: string; title: string; created: boolean };
 
+/** An error the server wrote in English, in the page's language. Errors saved before the plain wording (the AI service's own
+ *  technical message) show the plain one. */
+const errorText = (m: string) => tr(m.startsWith("The AI service refused the request:") ? "The AI service could not answer this question. Try again, or ask it in other words." : m);
+
 /** The text as it is written, without the closing follow-up block the model adds (it arrives last). */
 const visible = (t: string) => { const i = t.indexOf("<<next>>"); return (i >= 0 ? t.slice(0, i) : t.replace(/<{1,2}n?e?x?t?>?>?$/, "")).trimEnd(); };
 
@@ -277,7 +281,7 @@ export default function Assistant({ email }: { email: string }) {
           <span className="as-sr">{m.role === "user" ? tr("You asked") : tr("The assistant answered")}</span>
           {m.steps && m.steps.length > 0 && <details className="as-steps"><summary>{tr("Looked up {} things", m.steps.length)}</summary>
             <ol>{m.steps.map((s, j) => <li key={j}><b>{tr(s.title)}</b>{argText(s.args) && <span> {argText(s.args)}</span>}</li>)}</ol></details>}
-          {m.role === "assistant" && !m.error ? <Markdown text={m.content} /> : <p className="m-0">{m.content}</p>}
+          {m.role === "assistant" && !m.error ? <Markdown text={m.content} /> : <p className="m-0">{m.error ? errorText(m.content) : m.content}</p>}
           {m.role === "assistant" && !m.error && <div className="as-acts">
             <button type="button" className="as-act" onClick={() => copy(i, m.content)} aria-label={tr("Copy the answer")}>
               <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M9 9h10v11H9zM5 15V4h10" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" /></svg>
