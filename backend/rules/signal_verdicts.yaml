@@ -1,0 +1,88 @@
+# How far each buying signal can be trusted to predict a company buying outside engineering help, from the audit of 30 Nov 2026
+# (docs/buying-signal-map-2026-11-30.md, section 10). Read by ri/signal_verdicts.py and shown on the Buying signals page.
+#
+#   verdict   core  good evidence, or the signal is the purchase itself, and a source we can check: counts towards the ranking
+#             test  plausible; shown with a "Test" mark and measured against meetings in Pipedrive before it counts
+#             cut   weak, unusable or legally risky; kept here so a rule that still fires is shown as such
+#   evidence  A  a measured study with numbers      B  practitioner or analyst guidance
+#             C  logic only                         D  direct: the signal is the purchase itself
+#   note      one line on the evidence, shown on the page
+#
+# A rule that is not listed here is treated as "test". Rule ids are the ones in signal_rules.yaml; merged rules keep their own id and
+# take the verdict of the rule they were merged into. Re-rank every quarter from outcomes (Pipedrive meetings within 60 days), not opinion.
+reviewed: 2026-11-30
+verdicts:
+  # buying routes
+  SRC-01: {verdict: core, evidence: D, note: "An open tender: they are buying now."}
+  SRC-02: {verdict: core, evidence: D, note: "A supplier panel or framework is open: a route to buy, with a date."}
+  SRC-03: {verdict: core, evidence: A, note: "About 65% of outsourcing deals are at risk of not renewing with the incumbent (ISG 2018, services)."}
+  SRC-04: {verdict: test, evidence: C, note: "An integrator won a programme: a subcontracting route, not yet measured."}
+  SRC-05: {verdict: test, evidence: C, note: "A platform vendor signed them: implementations need connectors, not yet measured."}
+  SRC-06: {verdict: core, evidence: D, note: "A call for contract engineers: they are buying people now."}
+  SRC-07: {verdict: core, evidence: D, note: "A tender announced ahead: the decision to buy is made and the scope is public."}
+  SRC-08: {verdict: core, evidence: A, note: "They already buy outside engineering: repeat buyers made 38% more purchases (Bloomberry 2025, software)."}
+  SRC-09: {verdict: test, evidence: C, note: "Their supplier is in trouble: plausible, not yet measured. Never say it to them."}
+  SRC-10: {verdict: test, evidence: C, note: "Merged into SRC-09."}
+  # hiring
+  CAP-01: {verdict: test, evidence: A, note: "Weak: 20%+ more job openings gave only 7% more purchases (Bloomberry 2025, software)."}
+  CAP-02: {verdict: core, evidence: D, note: "Contract engineering roles: they already buy outside engineers."}
+  CAP-03: {verdict: core, evidence: B, note: "Access to talent is the top reason to outsource, ahead of cost (Deloitte outsourcing survey)."}
+  CAP-04: {verdict: test, evidence: A, note: "Merged into CAP-01: stack match is a weight, not a signal on its own."}
+  CAP-05: {verdict: core, evidence: A, note: "Firms that bought an enterprise AI tool made 46% more purchases (Bloomberry 2025, a proxy)."}
+  CAP-06: {verdict: test, evidence: C, note: "QA and reliability roles: plausible, not yet measured."}
+  CAP-07: {verdict: core, evidence: D, note: "A named leader asks in public for contractors or a partner."}
+  CAP-08: {verdict: test, evidence: C, note: "Technical debt named in job ads: cheap, but boilerplate gives false alarms."}
+  CAP-09: {verdict: core, evidence: A, note: "Engineering headcount up 20%+: 38% more purchases (Bloomberry 2025, software)."}
+  CAP-10: {verdict: test, evidence: C, note: "First hire of a kind: plausible, not yet measured."}
+  CAP-11: {verdict: cut, evidence: C, note: "Freelance platforms: no usable source (Upwork RSS ended, API terms forbid monitoring)."}
+  CAP-12: {verdict: test, evidence: C, note: "Agency ads for their account: the client is usually anonymised."}
+  CAP-13: {verdict: cut, evidence: C, note: "Employee reviews: Glassdoor and Kununu terms forbid scraping."}
+  # capital and deals
+  COM-01: {verdict: core, evidence: A, note: "Recently funded companies made 25% more purchases (Bloomberry 2025, software)."}
+  COM-02: {verdict: core, evidence: B, note: "Integration costs 1 to 7% of deal value (EY); transition services last about 17 months."}
+  COM-03: {verdict: test, evidence: A, note: "Weak: a new office gave 11% more purchases (Bloomberry 2025)."}
+  COM-04: {verdict: test, evidence: C, note: "A new licence: a fact, little about intent."}
+  COM-05: {verdict: test, evidence: C, note: "Enterprise go-live on the vendor side: not yet measured."}
+  COM-06: {verdict: test, evidence: C, note: "New product line: not yet measured."}
+  COM-07: {verdict: cut, evidence: C, note: "Partnership announcements: press-release noise."}
+  COM-08: {verdict: test, evidence: B, note: "Cost is the second reason to outsource, but cuts can freeze spend."}
+  COM-09: {verdict: test, evidence: B, note: "Public grant: Polish SMART grants let up to 70% of R&D costs go to subcontractors."}
+  COM-10: {verdict: test, evidence: C, note: "Investment named in results or by a leader: not yet measured."}
+  COM-11: {verdict: cut, evidence: C, note: "IPO or refinancing preparation: rare in our market, no evidence."}
+  # new leaders
+  MAN-01: {verdict: core, evidence: A, note: "A new VP-level hire went with 28% more purchases (Bloomberry 2025); supplier review in days 30 to 90."}
+  MAN-02: {verdict: core, evidence: A, note: "Merged into MAN-01."}
+  MAN-03: {verdict: core, evidence: A, note: "Merged into MAN-01."}
+  MAN-04: {verdict: test, evidence: C, note: "Merged into COM-10: a leader naming a priority."}
+  MAN-05: {verdict: cut, evidence: C, note: "Reorganisation: cannot be detected reliably."}
+  MAN-06: {verdict: test, evidence: C, note: "A sourcing or vendor manager hired: a proxy for a private supplier review."}
+  MAN-07: {verdict: core, evidence: A, note: "Merged into MAN-01."}
+  # programmes
+  PRG-01: {verdict: test, evidence: C, note: "A named programme with systems and waves: not yet measured."}
+  PRG-02: {verdict: test, evidence: C, note: "Merged into PRG-01: cloud or data migration."}
+  PRG-03: {verdict: test, evidence: C, note: "Merged into PRG-01: digital channel rebuild."}
+  PRG-04: {verdict: test, evidence: C, note: "A named lending programme: not yet measured."}
+  PRG-05: {verdict: test, evidence: C, note: "A post-trade programme: not yet measured."}
+  PRG-06: {verdict: test, evidence: C, note: "A named payments programme: not yet measured."}
+  PRG-07: {verdict: test, evidence: C, note: "A cards programme: not yet measured."}
+  PRG-08: {verdict: test, evidence: C, note: "A fraud or AML programme: not yet measured."}
+  PRG-09: {verdict: test, evidence: C, note: "Operations automation: not yet measured."}
+  PRG-10: {verdict: core, evidence: A, note: "Merged into CAP-05: AI moving to production."}
+  PRG-11: {verdict: test, evidence: C, note: "Merged into PRG-01: API or open-banking rebuild."}
+  PRG-12: {verdict: test, evidence: B, note: "End of support: a dated, forced reason to modernise; lead time not yet measured."}
+  PRG-13: {verdict: test, evidence: C, note: "Commerce replatforming: not yet measured."}
+  PRG-14: {verdict: test, evidence: C, note: "SaaS platform change: not yet measured."}
+  PRG-15: {verdict: test, evidence: C, note: "Merged into SRC-05: platform implementation."}
+  PRG-16: {verdict: test, evidence: C, note: "A delayed programme: not yet measured. Never cite it."}
+  # regulation
+  REG-01: {verdict: test, evidence: B, note: "A deadline that applies to them plus their own programme: convergence, not yet measured."}
+  REG-02: {verdict: test, evidence: C, note: "A supervisory finding: never cite it."}
+  REG-03: {verdict: test, evidence: C, note: "Merged into REG-01: scheme or standard dates."}
+  # relationships
+  REL-01: {verdict: core, evidence: A, note: "Buyers make first contact at 59% of the journey; their own research is the first sign (6sense 2026)."}
+  REL-02: {verdict: core, evidence: A, note: "Contacting within an hour made qualifying about 7 times likelier (HBR 2011)."}
+  REL-03: {verdict: core, evidence: A, note: "A past champion in the deal gave a 114% higher win rate (UserGems 2023)."}
+  REL-04: {verdict: test, evidence: C, note: "A warm path: not yet measured."}
+  REL-05: {verdict: test, evidence: C, note: "An existing client starts a new programme: not yet measured."}
+  REL-06: {verdict: test, evidence: C, note: "A lost deal with a new trigger: not yet measured."}
+  REL-07: {verdict: core, evidence: D, note: "They asked us: replying in minutes gives far better odds (MIT and InsideSales)."}

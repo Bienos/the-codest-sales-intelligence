@@ -10,6 +10,7 @@ import { Feedback } from "../components/Feedback";
 import { REGIONS, countryName } from "./targetMarket";
 import "../styles/accounts.css";
 import "../styles/signals.css";
+import "../styles/signals-verdict.css";
 
 /** Nav icon: a pulse line. */
 export const IconSignals = (p: { className?: string }) => (
@@ -42,23 +43,29 @@ type Org = { id: string; name: string; country: string | null; region: string; s
 type Tender = { deadline: string | null; url: string | null; title: string | null; scope?: string | null; buyer?: string | null; value?: number | null; currency?: string | null;
   value_eur?: number | null; days_left?: number | null; title_en?: string | null; title_pl?: string | null; summary_en?: string | null; summary_pl?: string | null;
   wants?: string[]; wants_pl?: string[]; work_type?: string | null };
+/** Until when a signal stays useful (a tender's deadline, else the signal's expiry) and the share of that time left, 1 to 0. */
+type Warm = { until: string | null; left: number | null; closes?: boolean };
+/** How far the kind of signal can be trusted (rules/signal_verdicts.yaml): core counts towards the ranking, test is measured first. */
+type Verdict = "core" | "test" | "cut";
 type Signal = {
+  verdict?: Verdict; evidence_grade?: "A" | "B" | "C" | "D"; evidence_note?: string | null; warm?: Warm;
   id: string; rule_id: string; strength: number; demand_tier: string; intent: string; event_id: string; event_type: string;
   summary: string; summary_en?: string | null; summary_pl?: string | null; happened: string | null; age_days: number | null; more: number;
   fit?: { level?: string; service?: string; reason?: string } | null;
   /** Why it matters to us in one sentence (and in Polish when the notice has one). */
   why?: string | null; why_pl?: string | null; why_specific?: boolean;
   tender: Tender | null;
-  evidence: { quote: string | null; translation: string | null; url: string | null; source: string | null; published_at: string | null };
+  evidence: { quote: string | null; translation: string | null; url: string | null; source: string | null; published_at: string | null; grade?: "official" | "reported" };
 };
-type Company = { organization: Org; signals: Signal[]; strength: number; strength_reason: string; kinds: number; families?: string[]; latest: string | null; age_days: number | null };
+type Company = { organization: Org; signals: Signal[]; strength: number; strength_reason: string; kinds: number; families?: string[]; latest: string | null; age_days: number | null;
+  verdict?: Verdict; family_counts?: Record<string, number>; warm?: Warm };
 type Kind = { rule_id: string; name: string; group: string | null; strength: number; meaning: string; who_to_contact: string | null; companies: number; fresh: number; latest: string | null };
 type Top = { window: number; organization: { id: string; name: string; country: string | null; region: string; logo_url?: string | null }; company_strength: number; strength_reason: string;
   signal: { rule_id: string; event_id: string; summary: string; summary_en?: string | null; summary_pl?: string | null; happened: string | null; age_days: number | null; strength: number; tender: Tender | null;
     why?: string | null; why_pl?: string | null } };
 type Pulse = { days: number; windows: number[]; families: { family: string; d7: number; d30: number; d90: number }[];
   weeks: { start: string; end: string; news: number; companies: number }[]; week: { news: number; companies: number }; companies: number; top: Top | null };
-type Data = { days: number; sort: string; rule: string; family?: string; companies: Company[]; kinds: Kind[]; all: { companies: number; signals: number }; fresh_days: number;
+type Data = { days: number; sort: string; rule: string; family?: string; verdict?: string; verdicts?: { core: number; test: number }; companies: Company[]; kinds: Kind[]; all: { companies: number; signals: number }; fresh_days: number;
   totals: { companies: number; signals: number; reachable: number; fresh: number; strong: number; held_back: number }; best_fit?: boolean; pulse?: Pulse };
 type Fresh = {
   now: string; tick_minutes: number; sources: { watched: number; checked_24h: number; failing: number; every_hours: [number, number] | null };
@@ -103,6 +110,42 @@ function Bars({ n }: { n: number }) {
   return <span className={`bs-bars is-s${n}`} aria-hidden="true">{[1, 2, 3].map((i) => <i key={i} className={i <= n ? "on" : ""} />)}</span>;
 }
 const Swatch = ({ ruleId, family }: { ruleId?: string; family?: string }) => <i className={`bs-fam bs-fam-${(family ?? familyOf(ruleId)).toLowerCase()}`} aria-hidden="true" />;
+
+const VERDICT_LABEL: Record<Verdict, string> = { core: "Core", test: "To test", cut: "Cut" };
+const VERDICT_MEANS: Record<Verdict, string> = {
+  core: "Good evidence that this kind of signal leads to buying, or it is the purchase itself. Counts towards the ranking.",
+  test: "Plausible, but not yet proven. Shown, and measured against meetings before it counts.",
+  cut: "Weak evidence or an unreliable source.",
+};
+const EVIDENCE_LABEL: Record<string, string> = { A: "Measured in a study", B: "Practitioner guidance", C: "Reasoning only", D: "The purchase itself" };
+
+/** Core or test: how far this kind of signal can be trusted, with what the evidence is on hover and for screen readers. */
+function VerdictMark({ v, note }: { v?: Verdict; note?: string | null }) {
+  if (!v) return null;
+  const means = tr(VERDICT_MEANS[v]);
+  return <span className={`bs-verdict is-${v}`} title={note ? `${means} ${note}` : means}>{tr(VERDICT_LABEL[v])}<span className="bs-vh">. {means}</span></span>;
+}
+
+/** Which families of signal a company shows, one square each in the page's family order, with how many signals sit in it. */
+function Fingerprint({ counts }: { counts?: Record<string, number> }) {
+  if (!counts) return null;
+  const said = FAMILIES.filter((f) => counts[f]).map((f) => `${familyName(f, true)} ${counts[f]}`).join(", ");
+  return <span className="bs-fp" role="img" aria-label={tr("Kinds of signal: {}", said)} title={said}>
+    {FAMILIES.map((f) => <i key={f} className={counts[f] ? `bs-fam-${f.toLowerCase()}` : "is-none"}>{counts[f] ? counts[f] : ""}</i>)}
+  </span>;
+}
+
+/** How long a company's signals stay useful: a bar that empties as the window runs out, and the date it ends (or the tender's deadline). */
+function WarmBar({ w }: { w?: Warm }) {
+  if (!w || !w.until || w.left == null) return null;
+  const days = daysUntil(w.until);
+  const soon = days <= 14;
+  const text = w.closes ? closesIn(w.until) : days <= 0 ? tr("Going cold now") : tr("Warm until {}", fmtDate(w.until));
+  return <span className={`bs-warm${soon ? " is-soon" : ""}`} title={fmtDate(w.until)}>
+    <span className="bs-warm-bar" aria-hidden="true"><i style={{ inlineSize: `${Math.round(Math.max(0.04, w.left) * 100)}%` }} /></span>
+    <span className="bs-warm-t">{text}</span>
+  </span>;
+}
 
 /** The summary often starts with the company's name, which the row already shows next to it. */
 function plain(text: string, name: string) {
@@ -229,13 +272,16 @@ export default function BuyingSignals({ canCampaign = false, canPeople = false }
   const sort = Object.prototype.hasOwnProperty.call(DEFAULT_DIR, params.get("sort") ?? "") ? params.get("sort")! : "strength";
   const dir: "asc" | "desc" = params.get("dir") === "asc" || params.get("dir") === "desc" ? params.get("dir") as "asc" | "desc" : DEFAULT_DIR[sort];
   const q = params.get("q") ?? "";
+  /** Core signals only, unless the address says otherwise: the kinds of signal with good evidence lead the list (rules/signal_verdicts.yaml). */
+  const coreOnly = params.get("evidence") !== "all";
   const urlView = params.get("view");
   const phone = useMedia("(max-width: 760px)");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [view, setView] = useState<View>(() => urlView === "cards" || urlView === "summary" || urlView === "table" ? urlView : urlView === "type" ? "summary" : storedView());
   const [search, setSearch] = useState(q);
   const serverSort = SERVER_SORTS.includes(sort) ? sort : "strength";
-  const query = new URLSearchParams(Object.entries({ days: days === "90" ? "" : days, region, rule, family, q, sort: serverSort === "strength" ? "" : serverSort })
+  const query = new URLSearchParams(Object.entries({ days: days === "90" ? "" : days, region, rule, family, q, sort: serverSort === "strength" ? "" : serverSort,
+    verdict: coreOnly ? "core" : "" })
     .filter(([, v]) => v)).toString();
   const [state, setState] = useState<{ query: string; data?: Data; error?: unknown } | null>(null);
   const [revision, setRevision] = useState(0);
@@ -355,6 +401,13 @@ export default function BuyingSignals({ canCampaign = false, canPeople = false }
           <Swatch family={family} />{familyName(family)}<span aria-hidden="true">×</span></button>}
         {filtered && Boolean(data) && <button type="button" className="linkish" onClick={clear}>{tr("Clear filters")}</button>}
       </p>
+      <label className="bs-core" title={tr(VERDICT_MEANS.core)}>
+        <input type="checkbox" role="switch" checked={coreOnly} onChange={() => update({ evidence: coreOnly ? "all" : "" })} />
+        <span><b>{tr("Core signals only")}</b>
+          {data?.verdicts && <span className="bs-core-n">{coreOnly
+            ? (data.verdicts.test > 0 ? tr("{} more with test signals", number(data.verdicts.test)) : tr("nothing hidden"))
+            : tr("{} with a core signal", number(data.verdicts.core))}</span>}</span>
+      </label>
       <div className="bs-seg" role="group" aria-label={tr("Show as")}>
         {views.map(([k, label, Icon]) =>
           <button key={k} type="button" aria-pressed={shownView === k} onClick={() => chooseView(k)}><Icon />{tr(label)}</button>)}
@@ -363,7 +416,11 @@ export default function BuyingSignals({ canCampaign = false, canPeople = false }
 
     {error ? <Err e={error} onRetry={() => setRevision((n) => n + 1)} /> : null}
     {!data && !error && <Skeleton rows={4} label={tr("Loading buying signals")} />}
-    {data && data.companies.length === 0 && (data.all.companies === 0 && !q && !region
+    {data && data.companies.length === 0 && coreOnly && (data.verdicts?.test ?? 0) > 0 && <Empty title={tr("No core signals in the {}", windowLabel)}>
+      <p>{tr("{} with test signals only. These are plausible but not yet proven to lead to buying.", counted(data.verdicts!.test, ["company", "companies"], ["firma", "firmy", "firm"]))}</p>
+      <p className="bs-empty-links"><button type="button" className="linkish" onClick={() => update({ evidence: "all" })}>{tr("Show test signals too")}</button></p>
+    </Empty>}
+    {data && data.companies.length === 0 && !(coreOnly && (data.verdicts?.test ?? 0) > 0) && (data.all.companies === 0 && !q && !region
       ? <Empty title={tr("No strong signals in the {}", windowLabel)}>
           <p>{tr("Nothing at companies on your list points to a need right now. New signals appear here as sources are read and checked.")}</p>
           <p className="bs-empty-links">{days !== "365" && <button type="button" className="linkish" onClick={() => update({ days: "365" })}>{tr("Look at the last 12 months")}</button>}
@@ -422,10 +479,13 @@ function HowItWorks() {
     <div className="bs-how-body">
       <p>{tr("A company is listed when a signal from the chosen time window points to a need: they asked for outside help or probably will, or the kind of signal usually starts a buying conversation, such as an open tender, a funded programme, a new technology leader, funding for a stated build or hiring beyond capacity. Every signal was checked against the original page.")}</p>
       <dl className="bs-legend">
+        <div><dt><span className="bs-verdict is-core">{tr("Core")}</span></dt><dd>{tr(VERDICT_MEANS.core)}</dd></div>
+        <div><dt><span className="bs-verdict is-test">{tr("To test")}</span></dt><dd>{tr(VERDICT_MEANS.test)} {tr("Switch off “Core signals only” to see them.")}</dd></div>
         <div><dt><Bars n={3} /> {tr("Strong")}</dt><dd>{tr("They asked for outside help or probably will, or several signals at once.")}</dd></div>
         <div><dt><Bars n={2} /> {tr("Good")}</dt><dd>{tr("A clear sign of new engineering work.")}</dd></div>
         <div><dt><Bars n={1} /> {tr("Possible")}</dt><dd>{tr("An early sign worth watching, such as funding without a named build.")}</dd></div>
       </dl>
+      <p>{tr("Each row also shows which kinds of signal the company has (one square per family, with the count) and how long they stay warm: until a tender's deadline, or until the signal's window ends.")}</p>
       <p>{tr("Context-only news, such as a market launch, stays in")} <Link to="/feed">{tr("All findings")}</Link>. {tr("Companies with a reason to stop or wait, such as a hiring freeze, are held back.")}</p>
     </div>
   </details>;
@@ -627,7 +687,7 @@ function SignalTable({ companies, kinds, sort, dir, onSort, showFit, canPeople, 
     <thead><tr>
       <SortHead k="company" label="Company" sort={sort} dir={dir} onSort={onSort} className="c-co" />
       <SortHead k="signal" label="Signal and what happened" sort={sort} dir={dir} onSort={onSort} className="c-sig" />
-      <SortHead k="strength" label="Strength" sort={sort} dir={dir} onSort={onSort} className="c-str" />
+      <SortHead k="strength" label="Evidence" sort={sort} dir={dir} onSort={onSort} className="c-str" />
       <SortHead k="newest" label="When" sort={sort} dir={dir} onSort={onSort} className="c-when" />
       <SortHead k="region" label="Region" sort={sort} dir={dir} onSort={onSort} className="c-reg" />
       <SortHead k="email" label="Email" sort={sort} dir={dir} onSort={onSort} className="c-mail" />
@@ -675,9 +735,10 @@ function TableRow({ c, kinds, cols, showFit, canPeople, canCampaign, focus, onKe
           {c.signals.length > 1 && <span className="bs-plus" title={c.signals.slice(1).map((s) => signalName(s.rule_id, kinds.get(s.rule_id)?.name)).join(", ")}>{tr("+{} more", c.signals.length - 1)}</span>}</span>
         <span className="bs-sig-line" title={d.what}>{d.what}{top.tender?.deadline && <span className="bs-sig-closes"> · {closesIn(top.tender.deadline)}</span>}</span>
       </td>
-      <td className="c-str" data-label={tr("Strength")}><span className="bs-str" title={reason || undefined}><Bars n={c.strength} /><b>{level}</b><span className="bs-vh">{reason ? `. ${reason}` : ""}</span></span></td>
+      <td className="c-str" data-label={tr("Evidence")}><span className="bs-ev-cell" title={reason ? `${level}: ${reason}` : level}>
+        <VerdictMark v={c.verdict} note={(c.signals.find((s) => s.verdict === c.verdict) ?? top).evidence_note} /><Fingerprint counts={c.family_counts} /><span className="bs-vh">{level}{reason ? `. ${reason}` : ""}</span></span></td>
       <td className="c-when" data-label={tr("When")}><time className={fresh ? "is-fresh" : ""} dateTime={c.latest ?? undefined} title={c.latest ? fmtDate(c.latest) : undefined}>
-        {fresh && <i className="bs-new" aria-hidden="true" />}{ago(c.latest) || tr("Date unknown")}</time></td>
+        {fresh && <i className="bs-new" aria-hidden="true" />}{ago(c.latest) || tr("Date unknown")}</time><WarmBar w={c.warm} /></td>
       <td className="c-reg" data-label={tr("Region")} title={REGION_SHORT[org.region] ? tr(REGION_SHORT[org.region]) : undefined}>{REGION_SHORT[org.region] ? tr(REGION_SHORT[org.region]) : "—"}</td>
       <td className="c-mail" data-label={tr("Email")}><Reach org={org} canPeople={canPeople} /></td>
       {showFit && <td className="c-fit" data-label={tr("Best fit")}>{org.best_fit
@@ -742,6 +803,8 @@ function Source({ s, org, shown }: { s: Signal; org: Org; shown: (string | null 
     <p className="bs-evi-src">
       {href && <a href={href} target="_blank" rel="noreferrer noopener" onClick={() => trackSourceOpened({ organization_id: org.id, where: "evidence" })}>{tr("Open the source")} ↗</a>}
       <span className="bs-evi-meta">
+        {s.evidence.grade && <span className={`bs-grade is-${s.evidence.grade}`} title={s.evidence.grade === "official"
+          ? tr("Official: their own site, a filing or a notice") : tr("Reported: press or a third party")}><i aria-hidden="true" />{s.evidence.grade === "official" ? tr("Official source") : tr("Reported source")}</span>}
         {where && <span>{where}</span>}
         {published && <span>{tr("published {}", fmtDate(published))}</span>}
         <span>{s.tender ? tr("Confirmed by the official notice") : tr("Checked against the original page")}</span>
@@ -759,13 +822,15 @@ function SignalBlock({ s, org, kind, full }: { s: Signal; org: Org; kind?: Kind;
   const wants = (getLanguage() === "pl" && s.tender?.wants_pl?.length ? s.tender.wants_pl : s.tender?.wants) ?? [];
   return <li className="bs-sd">
     {full && <>
-      <p className="bs-sd-k"><Swatch ruleId={s.rule_id} /><b>{signalName(s.rule_id, kind?.name)}</b>
+      <p className="bs-sd-k"><Swatch ruleId={s.rule_id} /><b>{signalName(s.rule_id, kind?.name)}</b><VerdictMark v={s.verdict} note={s.evidence_note} />
         <time className={fresh ? "is-fresh" : ""} dateTime={s.happened ?? undefined}>{fresh && <i className="bs-new" aria-hidden="true" />}{ago(s.happened) || tr("Date unknown")}</time></p>
       <p className="bs-sd-t">{d.what}</p>
       {d.more && <p className="bs-sd-scope">{d.more}</p>}
       {s.tender && <TenderFacts t={s.tender} />}
       {wants.length > 0 && <ul className="bs-wants" aria-label={tr("What the buyer asks for")}>{wants.slice(0, 4).map((w) => <li key={w}>{w}</li>)}</ul>}
       {why && <p className="bs-sd-why"><b>{tr("Why it matters")}</b> {why}</p>}
+      {s.evidence_note && <p className="bs-sd-proof"><b>{tr("Evidence for this kind of signal")}</b> {s.evidence_grade && EVIDENCE_LABEL[s.evidence_grade] ? `${tr(EVIDENCE_LABEL[s.evidence_grade])}. ` : ""}{tr(s.evidence_note)}</p>}
+      <WarmBar w={s.warm} />
     </>}
     <Source s={s} org={org} shown={[d.what, d.more, s.summary, s.tender?.title]} />
     {full && <Feedback itemKey={`signal:${org.id}:${s.id}`} shownOn="signals" />}
@@ -783,7 +848,9 @@ function CompanyDetail({ c, kinds, canPeople, canCampaign, focus }: { c: Company
     <ol className="bs-dt-sigs">{c.signals.map((s) => <SignalBlock key={s.id} s={s} org={org} kind={kinds.get(s.rule_id)} full />)}</ol>
     <aside className="bs-dt-side">
       <dl>
+        <div><dt>{tr("Evidence")}</dt><dd><VerdictMark v={c.verdict} /> <Fingerprint counts={c.family_counts} /></dd></div>
         <div><dt>{tr("Strength")}</dt><dd><Bars n={c.strength} /> {tr(LEVEL[c.strength] ?? "Good")}{reason && <span className="muted"> · {reason}</span>}</dd></div>
+        {c.warm?.until && <div><dt>{tr("Stays warm")}</dt><dd><WarmBar w={c.warm} /></dd></div>}
         {org.best_fit && <div><dt>{tr("Best fit")}</dt><dd><b>{tr(org.best_fit.name)}</b></dd></div>}
         {kind?.who_to_contact && !org.contacts?.length && <div><dt>{tr("Who to contact")}</dt><dd>{tr(kind.who_to_contact)}</dd></div>}
         {(org.list_priority || org.list_score != null) && <div><dt>{tr("Lead list")}</dt><dd><ListRank priority={org.list_priority} score={org.list_score} /></dd></div>}
@@ -829,7 +896,8 @@ function SignalCard({ c, kinds, canPeople, canCampaign }: { c: Company; kinds: M
       </Link>
     </header>
 
-    <p className="bs-c4-kind"><Swatch ruleId={top.rule_id} /><span>{signalName(top.rule_id, kind?.name)}</span></p>
+    <p className="bs-c4-kind"><Swatch ruleId={top.rule_id} /><span>{signalName(top.rule_id, kind?.name)}</span>
+      <span className="bs-c4-ev"><VerdictMark v={c.verdict} note={(c.signals.find((s) => s.verdict === c.verdict) ?? top).evidence_note} /><Fingerprint counts={c.family_counts} /></span></p>
     <p className="bs-c4-t">{d.what}</p>
     {d.more && <p className="bs-c4-m">{d.more}</p>}
 
@@ -841,6 +909,7 @@ function SignalCard({ c, kinds, canPeople, canCampaign }: { c: Company; kinds: M
       {top.tender && worth(top.tender) && <span className="bs-c4-pill">{worth(top.tender)}</span>}
       <AccountTier t={org.tier} />
     </p>
+    {!c.warm?.closes && <WarmBar w={c.warm} />}
 
     {why && <p className="bs-c4-why"><b>{tr("Why it matters")}</b> {why}</p>}
     {(org.best_fit || otherNames.length > 0) && <p className="bs-c4-tags">
@@ -918,7 +987,7 @@ function SummaryView({ companies, kinds, family }: { companies: Company[]; kinds
           <Link className="bs-sum-co" to={`/accounts/${c.organization.id}?event=${s.event_id}`}><CompanyAvatar name={c.organization.name} tiny logo={c.organization.logo_url} /><span>{c.organization.name}</span></Link>
           <span className="bs-sum-t" title={describe(s, c.organization).what}><b>{signalName(s.rule_id, kinds.get(s.rule_id)?.name)}</b> · {describe(s, c.organization).what}</span>
           <time className={fresh ? "is-fresh" : ""} dateTime={s.happened ?? undefined}>{fresh && <i className="bs-new" aria-hidden="true" />}{ago(s.happened)}</time>
-          <span className="bs-sum-s" role="img" aria-label={tr("Signal strength: {}", tr(LEVEL[c.strength] ?? "Good"))}><Bars n={c.strength} /></span>
+          <span className="bs-sum-s"><VerdictMark v={s.verdict} note={s.evidence_note} /></span>
         </li>;
       })}</ul>
       {list.length > 8 && <button type="button" className="linkish bs-sum-more" aria-expanded={Boolean(more[f])} onClick={() => setMore((m) => ({ ...m, [f]: !m[f] }))}>

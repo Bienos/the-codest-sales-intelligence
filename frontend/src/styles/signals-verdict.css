@@ -1,0 +1,60 @@
+/* Buying signals: how far each signal can be trusted (core or test), which kinds of signal a company shows (the fingerprint), how long its
+   signals stay warm, whether a source is official or reported, and the "core signals only" switch. Scoped to the Buying signals page. */
+
+/* core or test */
+.bs-page .bs-verdict { display: inline-flex; align-items: center; flex: none; min-block-size: 22px; padding: 0 9px; border-radius: 999px;
+  font: 600 11.5px/1 "Inter Tight", var(--font-body); letter-spacing: .01em; white-space: nowrap; cursor: help; }
+.bs-page .bs-verdict.is-core { background: var(--navy); color: #fff; }
+.bs-page .bs-verdict.is-test { background: #F4EEFF; color: #5B2FB0; box-shadow: inset 0 0 0 1px rgba(138, 79, 224, .25); }
+.bs-page .bs-verdict.is-cut { background: #F1F1F6; color: var(--muted); }
+
+/* the fingerprint: one square per family of signal, filled with the family's colour when the company has it */
+.bs-page .bs-fp { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+.bs-page .bs-fp i { inline-size: 16px; block-size: 16px; border-radius: 5px; display: inline-grid; place-items: center; font: 600 9.5px/1 "Inter Tight", var(--font-body);
+  font-style: normal; color: var(--navy); background: var(--navy); }
+/* the same family colours as the swatches (signals.css), restated here because the rule above is more specific */
+.bs-page .bs-fp i.bs-fam-src { background: var(--navy); color: #fff; }
+.bs-page .bs-fp i.bs-fam-cap { background: var(--dot-ok); }
+.bs-page .bs-fp i.bs-fam-prg { background: var(--purple); }
+.bs-page .bs-fp i.bs-fam-man { background: var(--orange); }
+.bs-page .bs-fp i.bs-fam-com { background: var(--tint-2); box-shadow: inset 0 0 0 2px var(--purple); }
+.bs-page .bs-fp i.bs-fam-rel { background: var(--white); box-shadow: inset 0 0 0 2px var(--dot-ok); }
+.bs-page .bs-fp i.is-none { background: transparent; box-shadow: inset 0 0 0 1.5px #E2E0F0; }
+.bs-page .bs-ev-cell { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+
+/* how long the signals stay warm */
+.bs-page .bs-warm { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; min-inline-size: 96px; max-inline-size: 180px; font-size: 12px; color: var(--muted); }
+.bs-page .bs-warm-bar { block-size: 4px; border-radius: 999px; background: #EFEDF8; overflow: hidden; }
+.bs-page .bs-warm-bar i { display: block; block-size: 100%; border-radius: 999px; background: linear-gradient(90deg, #F2096E, #B87DFF); }
+.bs-page .bs-warm.is-soon { color: #CC085D; font-weight: 600; }
+.bs-page .bs-warm.is-soon .bs-warm-bar i { background: #F2096E; }
+
+/* official or reported source */
+.bs-page .bs-grade { display: inline-flex; align-items: center; gap: 6px; color: var(--navy); font-weight: 600; }
+.bs-page .bs-grade i { inline-size: 9px; block-size: 9px; border-radius: 2px; border: 1.5px solid var(--navy); }
+.bs-page .bs-grade.is-official i { background: var(--navy); }
+.bs-page .bs-grade.is-reported i { background: linear-gradient(135deg, var(--navy) 50%, transparent 50%); }
+
+/* the evidence behind a kind of signal, in an opened row */
+.bs-page .bs-sd-proof { margin-top: 6px !important; max-width: 76ch; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
+.bs-page .bs-sd-proof b { margin-right: 6px; color: var(--navy); }
+.bs-page .bs-sd-k .bs-verdict { margin-left: 4px; }
+
+/* the card: the verdict and fingerprint sit at the end of the kind line */
+.bs-page .bs-c4-kind { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.bs-page .bs-c4-ev { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+
+/* "core signals only" */
+.bs-page .bs-core { display: inline-flex; align-items: center; gap: 10px; min-block-size: 40px; padding: 0 14px 0 10px; border-radius: 999px; background: #fff;
+  border: 1px solid rgba(13, 18, 76, .1); cursor: pointer; font-size: var(--fs-sm); color: var(--navy); }
+.bs-page .bs-core input { appearance: none; -webkit-appearance: none; position: relative; inline-size: 34px; block-size: 20px; margin: 0; flex: none; border-radius: 999px;
+  background: #DCDAEE; cursor: pointer; transition: background .2s; }
+.bs-page .bs-core input::after { content: ""; position: absolute; inset-block-start: 3px; inset-inline-start: 3px; inline-size: 14px; block-size: 14px; border-radius: 50%; background: #fff;
+  box-shadow: 0 2px 6px rgba(13, 18, 76, .25); transition: transform .2s; }
+.bs-page .bs-core input:checked { background: var(--navy); }
+.bs-page .bs-core input:checked::after { transform: translateX(14px); }
+.bs-page .bs-core input:focus-visible { outline: 3px solid var(--purple); outline-offset: 2px; }
+.bs-page .bs-core > span { display: flex; flex-direction: column; line-height: 1.25; }
+.bs-page .bs-core-n { font-size: 12px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .bs-page .bs-core input, .bs-page .bs-core input::after { transition: none; } }
+@media (max-width: 760px) { .bs-page .bs-core { inline-size: 100%; } .bs-page .bs-c4-ev { margin-left: 0; } }
