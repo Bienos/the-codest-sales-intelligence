@@ -275,3 +275,22 @@ Each source was opened and the quote confirmed on it. Official = the company's o
 | Endava (competitor) | UK | SRC-09 restatement, NYSE notice, interim CEO | 19 Nov | Official | https://stockhouse.com/news/press-releases/2026/11/19/endava-receives-notice-from-nyse-regarding-delayed-filing-of-annual-report-on |
 
 Searched with nothing found: e-commerce replatforming in our markets; bank, insurer or payments tenders on BZP (all 80 open IT notices were public bodies); new CTOs in Polish and Swedish news; core banking selections in our markets; trouble at rivals other than Endava.
+
+## 12. Build spec: the Buying signals tab and Today
+
+Mockups: the "Final" page of the canvas, frames "Today, improved" and "Buying signals tab, redesigned". Both keep the current pages' structure (`frontend/src/pages/BuyingSignals.tsx`, `frontend/src/pages/Today.tsx`) and change only what the audit supports.
+
+**Buying signals tab (`/signals`)**
+1. Keep: header and lede, freshness box with "Refresh now", signal pulse (new this week, companies by kind over 7/30/90 days, news per week), search and filters, rows that open into evidence, people and next step, "How companies get on this list", the closing "Ready to reach out" call to action.
+2. Add a `verdict` (core or test) to each rule in `backend/rules/signal_rules.yaml` from section 10, and a "Core signals only" switch, on by default. Rank by Core signals only; show Test signals with a Test badge.
+3. One row per company (already true) showing every signal as a chip with its date, a fingerprint of the eight families, and a "stays warm" bar from each rule's window or deadline. Replace the 1 to 3 strength bars with the verdict.
+4. In the opened row: each signal's exact quote, grade (official or reported) and source link; "why it matters"; "check first"; people; Start a campaign, Add to Pipedrive; "Was this useful?" (the feedback endpoint exists).
+5. A view switch: Companies, Sector map (sector × family, last 30 days), and links to the Signal library and Competitors' clients.
+6. Competitor moves stay on the Competitors page; a rival's client gets a badge only when it shows its own signal.
+
+**Today (`/today`)**
+1. Keep: greeting, purpose line, progress squares, glance tiles, two-week tender strip, list and brief, Mark done and Not now.
+2. Group items per company (KfW's tender and its new CIO are one item), with the fingerprint, a warmth bar and the verdict on each row; "Core signals only" on by default.
+3. In the brief: every signal with quote, grade and source, what to offer, who to contact, what to say, check first, "Was this useful?".
+
+**Measure:** for each rule, the share of companies that reach a meeting within 60 days (Pipedrive). Re-rank Core and Test every quarter from that, not from the published studies.
