@@ -88,11 +88,11 @@ def test_search_respects_account_scope(api, conn):
 def test_library_signals_filters_and_urls_exclude_social_and_scope(api):
     c, h, org, _ = api
     s = c.get("/api/library/signals", headers=h("bdm")).json()
-    assert len(s["items"]) == 66 and s["groups"]          # 64 original rules + 2 extension rules
+    assert len(s["items"]) == 67 and s["groups"]          # 64 original rules + 3 extension rules
     ids = {i["rule_id"] for i in s["items"]}
     assert "SRC-01" in ids
     active = c.get("/api/library/signals?status=active", headers=h("bdm")).json()["items"]
-    assert 0 < len(active) < 66 and {i["status"] for i in active} == {"active"}
+    assert 0 < len(active) < 67 and {i["status"] for i in active} == {"active"}
     assert any(i["fed_by"] for i in s["items"] if i["rule_id"] == "SRC-01")        # which sources feed each rule
     u = c.get("/api/library/urls", headers=h("bdm")).json()
     urls = [i["url"] for i in u["items"]]

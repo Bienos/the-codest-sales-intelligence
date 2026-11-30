@@ -471,3 +471,17 @@
     - {kind: ambiguous, name: copied_on_an_aggregator, top: {source_tier: S4}, expect: none, trace: source_tier_not_allowed}
     - {kind: expiry, name: case_older_than_two_years, set: {case_date: "2024-09-01"}, expect: none, trace: positive_pattern_not_matched}
     - {kind: expiry, name: window_ends_two_years_after_the_page, set: {case_date: "2024-11-20"}, expect: none, trace: expired}
+- rule: SRC-09
+  base: {event_type: competitor_in_trouble, source_tier: S1, days_ago: 5, attrs: {competitor: Example Software House, competitor_key: example-sh, move_id: m1, move_headline: "Investigation into agreements; figures to be restated, CFO resigned", move_type: leadership, trouble_kind: investigation, move_date: "2026-11-10", impact: 3, grade: official, source_url: "https://competitor.invalid/ir/1", client_basis: case_study}}
+  cases:
+    - {kind: positive, name: investigation_at_a_known_supplier, expect: match, tier: D3}
+    - {kind: positive, name: competitor_sold_reported, top: {source_tier: S3}, set: {trouble_kind: ownership, move_type: ma_sold, impact: 2, grade: reported}, expect: match}
+    - {kind: positive, name: falling_demand_three_months_ago, set: {trouble_kind: demand, move_date: "2026-08-25", impact: 2}, expect: match}
+    - {kind: negative, name: low_impact_move, set: {impact: 1}, expect: none, trace: positive_pattern_not_matched}
+    - {kind: negative, name: not_a_trouble_kind, set: {trouble_kind: growth}, expect: none, trace: positive_pattern_not_matched}
+    - {kind: negative, name: no_source, drop: [source_url], expect: none, trace: "missing_required_field:source_url"}
+    - {kind: negative, name: other_event_type, top: {event_type: competitor_client_case}, expect: none, trace: event_type_not_applicable}
+    - {kind: ambiguous, name: client_link_unverified, top: {verified: false}, expect: none, trace: event_unverified}
+    - {kind: ambiguous, name: social_post_only, top: {source_tier: S5}, expect: none, trace: source_tier_not_allowed}
+    - {kind: expiry, name: move_older_than_120_days, set: {move_date: "2026-07-01"}, expect: none, trace: positive_pattern_not_matched}
+    - {kind: expiry, name: window_ends_120_days_after_the_move, set: {move_date: "2026-07-23"}, expect: none, trace: expired}

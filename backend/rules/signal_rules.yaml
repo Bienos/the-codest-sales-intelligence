@@ -666,3 +666,21 @@ rules:
     commercial_questions: ["Is the work in the case study still running, and who owns it on their side?", "Where is their current supplier stretched (stack, capacity, time zone), and would a second supplier help?"]
     related_play: SP-01
     buyer_roles: [technical_sponsor, delivery_director]
+  - id: SRC-09
+    version: 1.0.0
+    status: active
+    kind: signal
+    # one event per confirmed troubled competitor move and known client account (ri/competitor_trouble.py)
+    required_event_types: [competitor_in_trouble]
+    source_tiers: [S1, S2, S3]
+    required_fields: [competitor, move_headline, source_url, trouble_kind, move_date]
+    match: {all: [{attr: trouble_kind, in: [ownership, investigation, cuts, leadership, demand]}, {attr: impact, in: [2, 3]}, {attr: move_date, days_since_in: [0, 120]}]}
+    exclusions: []
+    demand_tier: D3
+    strength: 2
+    min_verification: verified
+    expiry: {mode: date_field_window, field: move_date, days: 120}
+    reason_code: incumbent_supplier_in_trouble
+    commercial_questions: ["Is that supplier still delivering for them, and on what work?", "Do they want a second supplier or a fallback for that work while the supplier sorts itself out?"]
+    related_play: SP-01
+    buyer_roles: [technical_sponsor, delivery_director]

@@ -69,6 +69,9 @@ LANES: tuple[Lane, ...] = (
     Lane("competitor_cases", "Competitor case studies",
          "Once a day, queues the reader of competitor case-study pages: client, industry, country, what was built and in which technologies and languages (weekly for tier 1, every two weeks tier 2, monthly tier 3; at most 25 pages a run, while the AI budget has more than 30% left).",
          HOUR, can_pause=True, main=True, queues="competitor_cases"),
+    Lane("competitor_trouble", "Competitor trouble at our accounts",
+         "Every hour, crosses confirmed competitor moves that mean trouble (ownership change, investigation, cuts, sudden change at the top, falling demand) with that competitor's known clients among our accounts; each becomes a SRC-09 signal for 120 days.",
+         HOUR, can_pause=True, main=True),
     Lane("research_sprint", "Company research for P1 and P2 accounts",
          "Every hour, queues Exa company research for up to three P1 accounts without a profile (then P2), at most 40 a day, while automatic web search is under 60% of this month's Exa budget.",
          HOUR, can_pause=True, main=True, queues="account_profile"),
@@ -143,7 +146,7 @@ def _figures(r: Any) -> dict[str, Any]:
     return {}
 
 
-PREFIXED_LANES = ("scan_rotation", "freshness", "dead_letters_replayed", "new_rules_backfilled")         # lanes whose result figures are named for the lane in the scheduler's output ("scan_rotation_queued"), so they cannot clash with another step's
+PREFIXED_LANES = ("scan_rotation", "freshness", "dead_letters_replayed", "new_rules_backfilled", "competitor_trouble")         # lanes whose result figures are named for the lane in the scheduler's output ("scan_rotation_queued"), so they cannot clash with another step's
 MORE_WORK = "system:more-work"      # a slow lane that stopped at its batch limit runs again at the next tick, not an hour later
 
 
@@ -447,6 +450,8 @@ def run_maintenance(conn: Conn, now: datetime | None = None) -> dict:
     step("competitor_watch", lambda: schedule_competitor_watch(conn, now))
     from .competitor_cases import schedule as schedule_competitor_cases
     step("competitor_cases", lambda: schedule_competitor_cases(conn, now))
+    from .competitor_trouble import schedule as schedule_competitor_trouble
+    step("competitor_trouble", lambda: schedule_competitor_trouble(conn, now))
     from .research.sprint import schedule as schedule_research_sprint
     step("research_sprint", lambda: schedule_research_sprint(conn, now))
     from .crm.relationships import fill_from_pipedrive

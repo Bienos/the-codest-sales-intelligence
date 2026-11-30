@@ -120,7 +120,7 @@ export default function App() {
           <Route path="/campaigns/:id" element={<div className="page"><CampaignDetail key={loc.pathname} canDecide={can("approvals.decide")} /></div>} />
           <Route path="/guide" element={<Guide can={can} />} />
           <Route path="/connections" element={<div className="page"><Connections /></div>} />
-          <Route path="/assistant" element={<div className="page"><Assistant email={me.email} /></div>} />
+          <Route path="/assistant/:cid?" element={<div className="page page-wide"><Assistant email={me.email} /></div>} />
           <Route path="/feed" element={<div className="page"><Feed /></div>} />
           <Route path="/renewals" element={<div className="page"><Renewals canAdd={can("research.request")} /></div>} />
           <Route path="/search" element={<div className="page"><Search /></div>} />

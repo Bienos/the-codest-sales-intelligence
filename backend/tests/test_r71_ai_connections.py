@@ -332,7 +332,8 @@ def test_the_assistant_looks_things_up_as_the_person_and_answers(env):
     env["app"].state.assistant_post = fake
     r, evs = ask(env)
     assert r.status_code == 200 and r.headers["content-type"].startswith("application/x-ndjson")
-    assert [e["type"] for e in evs] == ["tool", "answer", "done"]
+    assert [e["type"] for e in evs] == ["conversation", "tool", "answer", "done"]      # first: the conversation the answer is kept in
+    evs = evs[1:]
     assert evs[0]["name"] == "search" and evs[1]["text"] == "You own **Orchard Bank**." and evs[2]["personal_key"] is False
     key, second = fake.bodies[1]
     assert key == "sk-ant-company-000000000000"
@@ -389,3 +390,54 @@ def test_the_assistant_answers_even_when_it_keeps_asking_for_tools(env):
     env["app"].state.assistant_post = Greedy()
     _, evs = ask(env)
     assert evs[-2] == {"type": "answer", "text": "Here is what I found."} and Greedy.n == 9
+
+
+def test_conversations_are_kept_per_person_and_can_be_continued_renamed_pinned_and_deleted(env):
+    """30 Nov 2026: the assistant page lists past conversations like a chat app."""
+    c, h = env["c"], env["h"]
+    env["app"].state.assistant_post = FakeModel()
+    r, evs = ask(env, q="What do we know about Orchard and its suppliers this quarter, in short?")
+    head = evs[0]
+    assert head["type"] == "conversation" and head["created"] is True and head["title"].endswith("…") and len(head["title"]) <= 61
+    cid = head["id"]
+    one = c.get(f"/api/assistant/conversations/{cid}", headers=h("ann")).json()
+    assert [m["role"] for m in one["messages"]] == ["user", "assistant"]
+    assert one["messages"][1]["content"] == "You own **Orchard Bank**." and one["messages"][1]["steps"][0]["name"] == "search"
+    # continuing it adds to the same conversation
+    env["app"].state.assistant_post = FakeModel()
+    r2 = c.post("/api/assistant/chat", headers=h("ann"), json={"conversation_id": cid, "messages": [
+        {"role": "user", "content": "x"}, {"role": "assistant", "content": "y"}, {"role": "user", "content": "And Orchard Lending?"}]})
+    assert json.loads(r2.text.splitlines()[0])["created"] is False
+    assert len(c.get(f"/api/assistant/conversations/{cid}", headers=h("ann")).json()["messages"]) == 4
+    # another person never sees, continues, renames or deletes it
+    other = next(w for w in ("bob", "admin", "mgr") if w != "ann" and c.get("/api/me", headers=h(w)).status_code == 200)
+    assert c.get("/api/assistant/conversations", headers=h(other)).json()["items"] == []
+    assert c.get(f"/api/assistant/conversations/{cid}", headers=h(other)).status_code == 404
+    assert c.post("/api/assistant/chat", headers=h(other), json={"conversation_id": cid, "messages": [{"role": "user", "content": "hi"}]}).status_code == 404
+    assert c.patch(f"/api/assistant/conversations/{cid}", headers=h(other), json={"title": "mine"}).status_code == 404
+    assert c.delete(f"/api/assistant/conversations/{cid}", headers=h(other)).status_code == 404
+    # rename, pin, search, delete
+    assert c.patch(f"/api/assistant/conversations/{cid}", headers=h("ann"), json={"title": "Orchard  suppliers", "pinned": True}).status_code == 200
+    items = c.get("/api/assistant/conversations", headers=h("ann")).json()["items"]
+    assert items[0]["id"] == cid and items[0]["title"] == "Orchard suppliers" and items[0]["pinned"] and items[0]["messages"] == 4
+    assert c.get("/api/assistant/conversations?q=Lending", headers=h("ann")).json()["items"][0]["id"] == cid     # found by a message
+    assert c.get("/api/assistant/conversations?q=nothing-like-this", headers=h("ann")).json()["items"] == []
+    assert c.delete(f"/api/assistant/conversations/{cid}", headers=h("ann")).status_code == 200
+    assert c.get(f"/api/assistant/conversations/{cid}", headers=h("ann")).status_code == 404
+
+
+def test_the_conversation_an_older_page_kept_in_the_browser_is_imported_once(env):
+    c, h = env["c"], env["h"]
+    r = c.post("/api/assistant/conversations", headers=h("ann"), json={"messages": [
+        {"role": "user", "content": "Which tenders fit us?"}, {"role": "assistant", "content": "Two do.", "steps": [{"name": "tenders", "title": "Tenders"}]}]})
+    cid = r.json()["id"]
+    one = c.get(f"/api/assistant/conversations/{cid}", headers=h("ann")).json()
+    assert one["title"] == "Which tenders fit us?" and [m["content"] for m in one["messages"]] == ["Which tenders fit us?", "Two do."]
+
+
+def test_nothing_is_stored_when_the_assistant_is_not_set_up(env, monkeypatch):
+    from ri.assistant import chat as chat_mod
+    monkeypatch.setattr(chat_mod, "monthly_cap", lambda: 0)
+    r = env["c"].post("/api/assistant/chat", headers=env["h"]("ann"), json={"messages": [{"role": "user", "content": "hi"}]})
+    assert r.status_code == 503
+    assert env["c"].get("/api/assistant/conversations", headers=env["h"]("ann")).json()["items"] == []

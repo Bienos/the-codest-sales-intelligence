@@ -30,7 +30,7 @@ MAX_MEMBERS = 200
 
 # Signals that are never offered for outreach and are refused in a campaign: SRC-08 comes from a competitor's own case study, and naming a rival's
 # client relationship (or the case study) to the client is off limits. Sellers still see it on the account, as context for the conversation.
-NO_OUTREACH: frozenset[str] = frozenset({"SRC-08"})
+NO_OUTREACH: frozenset[str] = frozenset({"SRC-08", "SRC-09"})      # SRC-09: a rival's trouble is never named to its client
 
 # One plain sentence per signal: why this kind of news tends to mean engineering work. No numbers, no claims beyond the evidence.
 ANGLES: dict[str, str] = {

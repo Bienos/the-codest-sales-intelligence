@@ -1,7 +1,13 @@
 """The in-app assistant's API: ask a question (streamed), see whether the assistant is ready, and save or remove one's own Anthropic key.
 
 The answer streams as newline-delimited JSON events (see ri/assistant/chat.py) so the page can show what is being looked up. The person's key is
-sealed with ri/vault.py (bound to them), never returned and never logged."""
+sealed with ri/vault.py (bound to them), never returned and never logged.
+
+Conversations (migration 0078) are kept per person, like a chat app: GET /api/assistant/conversations lists them (pinned first, then the most
+recent), GET .../{id} returns one with its messages, PATCH renames or pins it, DELETE removes it, POST imports the conversation an older page
+kept in the browser. /api/assistant/chat takes an optional conversation_id; without one it starts a conversation named after the question and
+says so in its first event ({"type": "conversation"}). Every question and answer is stored. Only the owner can read, change or continue a
+conversation; another person's id answers 404, as if it did not exist."""
 from __future__ import annotations
 
 import json
@@ -17,7 +23,7 @@ from ..access import Principal
 from ..assistant import chat
 from ..assistant import tools as T
 from ..audit import audit
-from ..db import jb, q1
+from ..db import jb, q1, qa
 from .auth import principal_dep
 from .oauth import issuer
 
@@ -30,6 +36,41 @@ class Turn(BaseModel):
 class AskIn(BaseModel):
     messages: list[Turn] = Field(min_length=1, max_length=60)
     lang: str = Field("en", pattern="^(en|pl)$")
+    conversation_id: str | None = Field(None, pattern=r"^[0-9a-fA-F-]{36}$")
+
+
+class ConvoPatch(BaseModel):
+    title: str | None = Field(None, min_length=1, max_length=120)
+    pinned: bool | None = None
+
+
+class SavedTurn(Turn):
+    steps: list[dict] = Field(default_factory=list, max_length=40)
+    model: str | None = Field(None, max_length=80)
+    error: bool = False
+
+
+class ImportIn(BaseModel):
+    messages: list[SavedTurn] = Field(min_length=1, max_length=80)
+
+
+def title_from(question: str) -> str:
+    """A conversation's first name: its first question on one line, cut at a word near 60 characters."""
+    t = re.sub(r"\s+", " ", question).strip()
+    if len(t) <= 60:
+        return t or "New conversation"
+    cut = t[:60].rsplit(" ", 1)[0]
+    return (cut if len(cut) > 20 else t[:60]).rstrip(",.;:") + "…"
+
+
+def _own(conn, p: Principal, cid: str) -> dict | None:
+    return q1(conn, "SELECT * FROM assistant_conversations WHERE id=%s AND user_id=%s", (cid, p.user_id))
+
+
+def _save_message(conn, cid: str, role: str, content: str, *, steps: list | None = None, model: str | None = None, error: bool = False) -> None:
+    conn.execute("INSERT INTO assistant_messages(conversation_id, role, content, steps, model, error) VALUES (%s,%s,%s,%s,%s,%s)",
+                 (cid, role, content[:20000], jb(steps or []), model, error))
+    conn.execute("UPDATE assistant_conversations SET updated_at=now() WHERE id=%s", (cid,))
 
 
 class KeyIn(BaseModel):
@@ -84,31 +125,108 @@ def register(app: FastAPI) -> None:
                 "company": {"configured": company, "tokens_left": left if company else 0, "cap": cap}, "vault_ready": vault.available(st.vault_key),
                 "tools": [{"name": t.name, "title": t.title} for t in T.tools_for(request.app, p)], "mcp_url": issuer(request) + "/mcp"}
 
+    @app.get("/api/assistant/conversations")
+    def conversations(request: Request, q: str | None = None, p: Principal = Depends(principal_dep)):
+        """This person's conversations, pinned first, then the most recent; `q` searches titles and messages."""
+        with tx(request) as conn:
+            like = f"%{(q or '').strip()[:80]}%"
+            rows = qa(conn, """
+                SELECT c.id::text AS id, c.title, c.pinned, c.created_at, c.updated_at,
+                       (SELECT count(*) FROM assistant_messages m WHERE m.conversation_id=c.id) AS messages
+                FROM assistant_conversations c WHERE c.user_id=%s
+                  AND (%s = '%%%%' OR c.title ILIKE %s OR EXISTS (SELECT 1 FROM assistant_messages m WHERE m.conversation_id=c.id AND m.content ILIKE %s))
+                ORDER BY c.pinned DESC, c.updated_at DESC LIMIT 300""", (p.user_id, like, like, like))
+        return {"items": rows}
+
+    @app.get("/api/assistant/conversations/{cid}")
+    def conversation(cid: str, request: Request, p: Principal = Depends(principal_dep)):
+        with tx(request) as conn:
+            c = _own(conn, p, cid) if re.fullmatch(r"[0-9a-fA-F-]{36}", cid) else None
+            if not c:
+                raise HTTPException(404, "No such conversation.")
+            msgs = qa(conn, "SELECT role, content, steps, model, error, created_at FROM assistant_messages WHERE conversation_id=%s ORDER BY id", (cid,))
+        return {"id": str(c["id"]), "title": c["title"], "pinned": c["pinned"], "created_at": c["created_at"], "updated_at": c["updated_at"], "messages": msgs}
+
+    @app.patch("/api/assistant/conversations/{cid}")
+    def rename(cid: str, body: ConvoPatch, request: Request, p: Principal = Depends(principal_dep)):
+        with tx(request) as conn:
+            if not re.fullmatch(r"[0-9a-fA-F-]{36}", cid) or not _own(conn, p, cid):
+                raise HTTPException(404, "No such conversation.")
+            if body.title is not None:
+                conn.execute("UPDATE assistant_conversations SET title=%s WHERE id=%s", (re.sub(r"\s+", " ", body.title).strip()[:120] or "Conversation", cid))
+            if body.pinned is not None:
+                conn.execute("UPDATE assistant_conversations SET pinned=%s WHERE id=%s", (body.pinned, cid))
+        return {"ok": True}
+
+    @app.delete("/api/assistant/conversations/{cid}")
+    def delete(cid: str, request: Request, p: Principal = Depends(principal_dep)):
+        with tx(request) as conn:
+            if not re.fullmatch(r"[0-9a-fA-F-]{36}", cid) or not _own(conn, p, cid):
+                raise HTTPException(404, "No such conversation.")
+            conn.execute("DELETE FROM assistant_conversations WHERE id=%s", (cid,))
+        return {"ok": True}
+
+    @app.post("/api/assistant/conversations")
+    def import_conversation(body: ImportIn, request: Request, p: Principal = Depends(principal_dep)):
+        """Keeps the conversation an older version of the page held in the browser (once, when the page first loads)."""
+        first = next((m.content for m in body.messages if m.role == "user"), "Conversation")
+        with tx(request) as conn:
+            cid = str(conn.execute("INSERT INTO assistant_conversations(user_id, title) VALUES (%s,%s) RETURNING id", (p.user_id, title_from(first))).fetchone()["id"])
+            for m in body.messages:
+                _save_message(conn, cid, m.role, m.content, steps=m.steps, model=m.model, error=m.error)
+        return {"id": cid}
+
     @app.post("/api/assistant/chat")
     async def ask(body: AskIn, request: Request, p: Principal = Depends(principal_dep)):
         st = request.app.state.settings
+        question = body.messages[-1].content if body.messages[-1].role == "user" else ""
         with tx(request) as conn:
             mine = personal_key(conn, st, p)
+            key = mine or st.anthropic_api_key
+            if not key or (not mine and chat.monthly_cap() <= 0):     # refused before anything is stored
+                raise HTTPException(503, "The assistant is not set up yet: an administrator adds the company AI key, or you save your own Anthropic key under My connections.")
+            if body.conversation_id:
+                c = _own(conn, p, body.conversation_id)
+                if not c:
+                    raise HTTPException(404, "No such conversation.")
+                cid, title, created = str(c["id"]), c["title"], False
+            else:
+                title = title_from(question or "Conversation")
+                cid, created = str(conn.execute("INSERT INTO assistant_conversations(user_id, title) VALUES (%s,%s) RETURNING id", (p.user_id, title)).fetchone()["id"]), True
+            if question:
+                _save_message(conn, cid, "user", question)
             if mine:
                 conn.execute("UPDATE ai_personal_keys SET last_used_at=now() WHERE user_id=%s AND provider='anthropic'", (p.user_id,))
             conn.execute("INSERT INTO product_events(user_id, event, detail) VALUES (%s,'assistant_question',%s)",
                          (p.user_id, jb({"turns": len(body.messages), "chars": len(body.messages[-1].content), "personal_key": bool(mine)})))
-        key = mine or st.anthropic_api_key
-        if not key or (not mine and chat.monthly_cap() <= 0):
-            raise HTTPException(503, "The assistant is not set up yet: an administrator adds the company AI key, or you save your own Anthropic key under My connections.")
         ctx = T.ToolContext(request.app, p, "in-app", issuer(request))
         post = getattr(request.app.state, "assistant_post", None)          # tests put a fake model here
 
+        def keep(content: str, *, steps: list | None = None, model: str | None = None, error: bool = False) -> None:
+            with tx(request) as c2:
+                _save_message(c2, cid, "assistant", content, steps=steps, model=model, error=error)
+
         async def events():
+            yield json.dumps({"type": "conversation", "id": cid, "title": title, "created": created}, ensure_ascii=False) + "\n"
+            steps: list[dict] = []
+            answer = None
             try:
                 async for ev in chat.run(ctx, st, request.app.state.db, [m.model_dump() for m in body.messages], api_key=key, personal=bool(mine),
                                          lang=body.lang, post=post):
+                    if ev.get("type") == "tool":
+                        steps.append({k: ev.get(k) for k in ("name", "title", "args")})
+                    elif ev.get("type") == "answer":
+                        answer = ev.get("text") or ""
+                    elif ev.get("type") == "done" and answer is not None:
+                        keep(answer, steps=steps, model=ev.get("model"))
                     yield json.dumps(ev, ensure_ascii=False, default=str) + "\n"
             except chat.AssistantError as exc:
+                keep(str(exc), steps=steps, error=True)
                 yield json.dumps({"type": "error", "message": str(exc)}, ensure_ascii=False) + "\n"
             except Exception:  # noqa: BLE001 - never leak internals into the page
                 import logging
                 logging.getLogger("ri.assistant").exception("assistant failed")
+                keep("Something went wrong while answering. Try again.", steps=steps, error=True)
                 yield json.dumps({"type": "error", "message": "Something went wrong while answering. Try again."}) + "\n"
         return StreamingResponse(events(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
