@@ -99,6 +99,9 @@ LIST_FIT = {"development": {"delivery_team": 1.0}, "ai": {"ai_data": 1.0}, "augm
 CONFIDENCE = {"high": 1.0, "medium": .8, "low": .5}
 ENG_TITLE = re.compile(r"engineer|developer|programmer|architect|devops|\bsre\b|data|machine learning|\bml\b|\bai\b|\bqa\b|test|software|platform|"
                        r"cloud|backend|frontend|full[- ]?stack|mobile|ios|android|java|python|\.net|scrum|tech lead|cto|vp eng", re.I)
+# The same test in the database's regex dialect (\m and \M are its word edges). It lets through at least what ENG_TITLE does, which still decides.
+ENG_TITLE_SQL = (r"engineer|developer|programmer|architect|devops|\msre\M|data|machine learning|\mml\M|\mai\M|\mqa\M|test|software|platform|"
+                 r"cloud|backend|frontend|full[- ]?stack|mobile|ios|android|java|python|\.net|scrum|tech lead|cto|vp eng")
 CONTRACT_TYPES = {"contract", "interim", "freelance"}
 BIG_SI = re.compile(r"\b(accenture|capgemini|infosys|tcs|tata consultancy|wipro|cognizant|hcl|ibm|deloitte|kpmg|pwc|ey\b|ernst|atos|sopra|"
                     r"dxc|ntt data|luxoft|epam|globallogic|endava|thoughtworks)\b", re.I)
@@ -251,8 +254,15 @@ def _awards(conn: Conn, ids: list[str]) -> list[dict[str, Any]]:
 
 
 def _jobs(conn: Conn, ids: list[str]) -> list[dict[str, Any]]:
-    return qa(conn, "SELECT organization_id::text AS org, title, team, employment_type, posted_at, first_seen_at, url, tech_keywords FROM job_postings "
-                    "WHERE organization_id = ANY(%s::uuid[]) AND open_status='open' ORDER BY coalesce(posted_at, first_seen_at) DESC", (ids,))
+    """Open postings that look like engineering roles, newest first, plus the newest posting of each company (so "they have open roles"
+    stays true for a company hiring no engineers). About two thirds of open postings are other roles, and one company alone lists hundreds:
+    those stay in the database."""
+    return qa(conn, "SELECT org, title, team, employment_type, posted_at, first_seen_at, url, tech_keywords FROM ("
+                    "  SELECT organization_id::text AS org, title, team, employment_type, posted_at, first_seen_at, url, tech_keywords,"
+                    "         (coalesce(title, '') || ' ' || coalesce(team, '')) ~* %s AS eng,"
+                    "         row_number() OVER (PARTITION BY organization_id ORDER BY coalesce(posted_at, first_seen_at) DESC) AS n"
+                    "  FROM job_postings WHERE organization_id = ANY(%s::uuid[]) AND open_status='open') j "
+                    "WHERE eng OR n = 1 ORDER BY coalesce(posted_at, first_seen_at) DESC", (ENG_TITLE_SQL, ids))
 
 
 def _profiles(conn: Conn, ids: list[str]) -> dict[str, dict[str, Any]]:

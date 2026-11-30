@@ -28,6 +28,17 @@ def _title_norm(t: str | None) -> str:
     return re.sub(r"[^a-z0-9]+", " ", (t or "").lower()).strip()
 
 
+PREFILTER = 0.25                 # trigram similarity a candidate needs to be compared at all; mirrors share far more than this
+_TRGM: list[bool] = []           # whether pg_trgm's similarity() is reachable (asked once per process)
+
+
+def _can_prefilter(conn: Conn) -> bool:
+    if not _TRGM:
+        r = q1(conn, "SELECT to_regprocedure('similarity(text,text)') IS NOT NULL AS ok")
+        _TRGM.append(bool(r and r["ok"]))
+    return _TRGM[0]
+
+
 def assign_origin(conn: Conn, doc_id: str, text: str | None = None, window_days: int = 14) -> str:
     """Sets origin_document_id / independent_origin_group on the document; returns the group id."""
     d = q1(conn, "SELECT d.*, s.source_tier FROM source_documents d JOIN sources s USING (source_id) WHERE d.id=%s", (doc_id,))
@@ -37,11 +48,25 @@ def assign_origin(conn: Conn, doc_id: str, text: str | None = None, window_days:
     body = text if text is not None else (d["content_text"] or d["excerpt"] or d["title"] or "")
     mine = shingles(body)
     anchor = d["published_at"] or d["fetched_at"]
-    cands = qa(conn,
-               "SELECT d.id, d.title, d.content_text, d.excerpt, d.published_at, d.fetched_at, d.independent_origin_group, d.origin_document_id, s.source_tier "
-               "FROM source_documents d JOIN sources s USING (source_id) WHERE d.id<>%s AND d.independent_origin_group IS NOT NULL "
-               "AND coalesce(d.published_at, d.fetched_at) BETWEEN %s AND %s",
-               (doc_id, anchor - timedelta(days=window_days), anchor + timedelta(days=window_days)))
+    window = (anchor - timedelta(days=window_days), anchor + timedelta(days=window_days))
+    if _can_prefilter(conn):
+        # Only the documents that could be the same release leave the database: the same title, or text that shares most of its words with this
+        # one (trigram similarity well below what a 0.55 shingle overlap implies). The exact test below still decides. Reading every grouped
+        # document of the four-week window for each new document was about half a gigabyte in ten days.
+        cands = qa(conn,
+                   "SELECT d.id, d.title, d.content_text, d.excerpt, d.published_at, d.fetched_at, d.independent_origin_group, d.origin_document_id, s.source_tier "
+                   "FROM source_documents d JOIN sources s USING (source_id) WHERE d.id<>%s AND d.independent_origin_group IS NOT NULL "
+                   "AND coalesce(d.published_at, d.fetched_at) BETWEEN %s AND %s "
+                   "AND (btrim(regexp_replace(lower(coalesce(d.title, '')), '[^a-z0-9]+', ' ', 'g')) = %s "
+                   "     OR similarity(coalesce(nullif(d.content_text, ''), nullif(d.excerpt, ''), nullif(d.title, ''), ''), %s) >= %s "
+                   "     OR similarity(coalesce(d.title, ''), %s) >= %s)",
+                   (doc_id, *window, _title_norm(d["title"]) if d["title"] else "-", body.replace("\x00", ""), PREFILTER, d["title"] or "", PREFILTER))
+    else:
+        cands = qa(conn,
+                   "SELECT d.id, d.title, d.content_text, d.excerpt, d.published_at, d.fetched_at, d.independent_origin_group, d.origin_document_id, s.source_tier "
+                   "FROM source_documents d JOIN sources s USING (source_id) WHERE d.id<>%s AND d.independent_origin_group IS NOT NULL "
+                   "AND coalesce(d.published_at, d.fetched_at) BETWEEN %s AND %s",
+                   (doc_id, *window))
     best = None
     for c in cands:
         other = c["content_text"] or c["excerpt"] or c["title"] or ""

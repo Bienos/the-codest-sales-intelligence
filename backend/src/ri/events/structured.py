@@ -13,7 +13,8 @@ _EVENT_FOR_STATUS = {"open": "procurement_published", "amended": "procurement_am
 
 
 def emit_procurement_events(conn: Conn, notice_id: str, change: str, *, replay: bool = False) -> str | None:
-    n = q1(conn, "SELECT * FROM procurement_notices WHERE id=%s", (notice_id,))
+    n = q1(conn, "SELECT id, source_id, notice_id, buyer_name, buyer_org_id, title, scope, service_codes, country, status, deadline_at, deadline_tz, "
+                 "official_url, document_id, published_at, amended_at, last_status_check_at FROM procurement_notices WHERE id=%s", (notice_id,))
     if not n:
         return None
     status = n["status"]

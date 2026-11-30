@@ -80,7 +80,10 @@ def resolve(
                    "JOIN organization_aliases a ON a.organization_id=o.id WHERE a.alias_norm = ANY(%s)", (variants,))
     # defence in depth: an org without an alias row must still match on its normalised display name (never duplicate an account)
     seen = {str(c["id"]) for c in cands}
-    for c in qa(conn, "SELECT id, display_name, canonical_domain, country_code FROM organizations WHERE display_name %% %s LIMIT 25", (name,)):
+    # One trigram search serves both the exact-name check here and the fuzzy ranking below (it ran twice per name: about 340 thousand
+    # searches and 2,000 s of database time in ten days, mostly from the relink job).
+    similar = qa(conn, "SELECT id, display_name, canonical_domain, country_code FROM organizations WHERE display_name %% %s LIMIT 25", (name,))
+    for c in similar:
         if str(c["id"]) not in seen and normalize_name(c["display_name"]) in variants:
             cands.append(c)
     compatible = [c for c in cands if _country_compatible(country, c["country_code"])]
@@ -103,7 +106,7 @@ def resolve(
             score = max((fuzz.token_set_ratio(v, normalize_name(c["display_name"])) for v in variants), default=0)
             ranked.append((score, str(c["id"]), "domain"))
     if variants:
-        for c in qa(conn, "SELECT id, display_name, country_code FROM organizations WHERE display_name %% %s LIMIT 25", (name,)):
+        for c in similar:
             if not _country_compatible(country, c["country_code"]):
                 continue
             score = max(fuzz.token_set_ratio(v, normalize_name(c["display_name"])) for v in variants)

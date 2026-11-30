@@ -129,8 +129,75 @@ def worth(r: dict[str, Any], detail: dict[str, Any], summary: dict[str, Any] | N
     return out
 
 
+# What the list needs from the two big JSON columns to filter, count and sort every open notice. The columns themselves (the English and
+# Polish summary, the official extra fields: about 2 MB for all open notices) are read only for the notices on the page (`hydrate`), so
+# paging, filtering and the assistant's look-ups no longer move every summary out of the database on each call.
+_LIGHT_SQL = """
+        SELECT n.id, n.source_id, n.notice_id, n.buyer_name, n.title, n.country, n.deadline_at, n.deadline_tz, n.status, n.official_url,
+               n.value_if_reported, n.published_at, n.last_status_check_at, n.procedure, n.summary_at, n.summary_skipped,
+               n.buyer_sector, n.buyer_kind, n.buyer_public, n.sector_sure, n.sector_source,
+               n.summary->'title_en' AS s_title_en, n.summary->'fit'->'level' AS s_fit_level, n.summary->'work_type' AS s_work_type,
+               n.source_detail->'value' AS d_value, n.source_detail->'currency' AS d_currency, n.source_detail->'value_basis' AS d_value_basis,
+               {cpv} AS cpv,
+               o.id AS org_id, o.display_name AS org_name
+        FROM procurement_notices n
+        LEFT JOIN organizations o ON o.id = n.buyer_org_id
+        WHERE {rel}
+          AND (n.buyer_org_id IS NULL OR ({where}))
+          AND ({match})
+        ORDER BY n.deadline_at, n.id"""
+# Internal keys a light item carries until it is hydrated (or handed to ri.tender_sector.arrange, which reads them).
+LIGHT_KEYS = ("_fit_level", "_work_type", "_has_summary", "_procedure")
+
+
+def _kept(v: Any) -> Any:
+    """A summary value as public_summary keeps it (None for an empty one)."""
+    return None if v in (None, "", []) else v
+
+
+def fit_level(i: dict[str, Any]) -> Any:
+    """The AI summary's fit level of a list item, light or hydrated."""
+    if "_fit_level" in i:
+        return i["_fit_level"]
+    return ((i.get("summary") or {}).get("fit") or {}).get("level")
+
+
+def work_kind(i: dict[str, Any]) -> Any:
+    """The AI summary's kind of work of a list item, light or hydrated."""
+    if "_work_type" in i:
+        return i["_work_type"]
+    return (i.get("summary") or {}).get("work_type")
+
+
+def has_summary(i: dict[str, Any]) -> bool:
+    return bool(i["_has_summary"]) if "_has_summary" in i else bool(i.get("summary"))
+
+
+def hydrate(conn: Conn, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Fills in the summary, scope and bid facts of light list items (in place) with one read for just these notices; returns them."""
+    light = [i for i in items if "_has_summary" in i]
+    if not light:
+        return items
+    rows = {str(r["id"]): r for r in qa(conn, "SELECT id, scope, summary, source_detail FROM procurement_notices WHERE id = ANY(%s::uuid[])",
+                                        ([i["id"] for i in light],))}
+    for i in light:
+        r = rows.get(i["id"]) or {}
+        detail = r.get("source_detail") if isinstance(r.get("source_detail"), dict) else {}
+        summary = public_summary(r.get("summary"))
+        i["scope"] = ((r.get("scope") or detail.get("description") or "")[:400]) or None
+        i["summary"] = summary
+        i["summary_at"] = i["summary_at"] if summary else None
+        i["lots"] = detail.get("lot_count")
+        i["duration"] = detail.get("duration")
+        i["worth"] = worth({"procedure": i["_procedure"]}, detail, summary)
+        for k in LIGHT_KEYS:
+            i.pop(k, None)
+    return items
+
+
 def open_tenders(conn: Conn, p: Principal, *, q: str = "", region: str = "", buyer: str = "", min_days: int = 3, limit: int = 50, offset: int = 0,
-                 fit: str = "", work_type: str = "", max_days: int = 0, min_value: float = 0, sort: str = "deadline", sector: str = "") -> dict[str, Any]:
+                 fit: str = "", work_type: str = "", max_days: int = 0, min_value: float = 0, sort: str = "deadline", sector: str = "",
+                 hydrated: bool = True, cpv: bool = False) -> dict[str, Any]:
     """`sector`: "" for every buyer, "icp" for our ICP sectors (banks, other financial services, other ICP sectors), or one sector
     (banking, financial_services, other_icp, not_icp; "finance" is banks and other financial services). Whatever the choice, banks come
     first, then other financial services, then the other ICP sectors, then everyone else; `sort` orders the tenders within each sector.
@@ -140,24 +207,17 @@ def open_tenders(conn: Conn, p: Principal, *, q: str = "", region: str = "", buy
     `max_days`: only tenders closing within this many days (0: no limit). `min_value`: only tenders whose stated value is at least this many
     euros (converted at the fixed rates; a tender without a stated value is left out when this is set). `sort`: deadline (soonest first), fit
     (best first, then deadline), value (largest first) or newest (latest published first). `buyer` ("finance" or "public") is the older
-    buyer filter, kept for links that still use it."""
+    buyer filter, kept for links that still use it.
+    `hydrated=False` returns light items (no summary, scope or bid facts yet: see `hydrate`) for a caller that filters or ranks them further and
+    shows only a page; `cpv=True` adds each notice's CPV codes as `cpv`."""
     classify_open(conn)
     shown = SECTOR_VIEWS.get(sector, SECTOR_VIEWS[""])
     where, params = org_scope_sql(p, "o.id")
     rel, rargs = open_relevant_sql("n")
     toks = _tokens(q)
     match, margs = _all_like(SEARCH_TEXT, toks) if toks else ("TRUE", [])
-    rows = qa(conn, f"""
-        SELECT n.id, n.source_id, n.notice_id, n.buyer_name, n.title, n.scope, n.country, n.deadline_at, n.deadline_tz, n.status, n.official_url,
-               n.value_if_reported, n.published_at, n.last_status_check_at, n.service_codes, n.procedure, n.summary, n.summary_at, n.summary_skipped,
-               n.source_detail, n.buyer_sector, n.buyer_kind, n.buyer_public, n.sector_sure, n.sector_source,
-               o.id AS org_id, o.display_name AS org_name
-        FROM procurement_notices n
-        LEFT JOIN organizations o ON o.id = n.buyer_org_id
-        WHERE {rel}
-          AND (n.buyer_org_id IS NULL OR ({where}))
-          AND ({match})
-        ORDER BY n.deadline_at, n.id""", [*rargs, *params, *margs])      # noqa: S608
+    rows = qa(conn, _LIGHT_SQL.format(cpv="n.service_codes" if cpv else "NULL::text[]", rel=rel, where=where, match=match),
+              [*rargs, *params, *margs])      # noqa: S608
     now = datetime.now(timezone.utc)
     allowed_fit = {"strong": {"strong"}, "possible": {"strong", "possible"}}.get(fit)
     items, too_late, elsewhere = [], 0, 0
@@ -172,10 +232,10 @@ def open_tenders(conn: Conn, p: Principal, *, q: str = "", region: str = "", buy
         if buyer and kind != buyer:
             continue
         days_left = max(0, int((r["deadline_at"] - now).total_seconds() // 86400))
-        summary = public_summary(r["summary"])
-        level = ((summary or {}).get("fit") or {}).get("level")
-        wtype = (summary or {}).get("work_type")
-        detail = r["source_detail"] if isinstance(r["source_detail"], dict) else {}
+        summarised = bool(r["s_title_en"])                 # what public_summary needs to show a summary at all
+        level = r["s_fit_level"] if summarised else None
+        wtype = _kept(r["s_work_type"]) if summarised else None
+        detail = {k: v for k, v in (("value", r["d_value"]), ("currency", r["d_currency"]), ("value_basis", r["d_value_basis"])) if v is not None}
         value, currency, basis = notice_value(r["source_id"], r["value_if_reported"], detail)
         veur = value_eur(value, currency)
         kept = ((not allowed_fit or level in allowed_fit) and (not work_type or wtype == work_type)
@@ -204,21 +264,25 @@ def open_tenders(conn: Conn, p: Principal, *, q: str = "", region: str = "", buy
         own, category = split_title(r["title"])
         checked = r["last_status_check_at"]
         icp = sec in ICP or r["sector_sure"] is False
-        state = "written" if summary else ("skipped" if r["summary_skipped"] else "waiting" if icp else "not_needed")
+        state = "written" if summarised else ("skipped" if r["summary_skipped"] else "waiting" if icp else "not_needed")
         published = r["published_at"] or datetime.min.replace(tzinfo=timezone.utc)
-        items.append({"id": str(r["id"]), "notice_id": r["notice_id"], "title": own, "category": category, "buyer": r["buyer_name"], "buyer_kind": kind,
-                      "sector": sec, "sector_kind": r["buyer_kind"], "sector_public": bool(r["buyer_public"]), "sector_sure": r["sector_sure"] is not False,
-                      "sector_source": r["sector_source"],
-                      "account": {"id": str(r["org_id"]), "name": r["org_name"]} if r["org_id"] else None,
-                      "country": country, "region": reg, "deadline": r["deadline_at"], "deadline_tz": r["deadline_tz"],
-                      "days_left": days_left, "status": r["status"], "url": r["official_url"],
-                      "source": SOURCE_LABEL.get(r["source_id"], r["source_id"]), "scope": ((r["scope"] or detail.get("description") or "")[:400]) or None,
-                      "value": value, "currency": currency, "value_eur": veur, "value_basis": basis,
-                      "published": r["published_at"], "checked_at": checked,
-                      "check_is_old": bool(checked and (now - checked).total_seconds() > 3 * 86400),
-                      "summary": summary, "summary_at": r["summary_at"] if summary else None, "summary_state": state,
-                      "lots": detail.get("lot_count"), "duration": detail.get("duration"), "worth": worth(r, detail, summary),
-                      "_sort": (SECTOR_RANK.get(sec, 9), FIT_RANK.get(level or "", 4), -(veur if veur is not None else -1), -published.timestamp())})
+        item = {"id": str(r["id"]), "notice_id": r["notice_id"], "title": own, "category": category, "buyer": r["buyer_name"], "buyer_kind": kind,
+                "sector": sec, "sector_kind": r["buyer_kind"], "sector_public": bool(r["buyer_public"]), "sector_sure": r["sector_sure"] is not False,
+                "sector_source": r["sector_source"],
+                "account": {"id": str(r["org_id"]), "name": r["org_name"]} if r["org_id"] else None,
+                "country": country, "region": reg, "deadline": r["deadline_at"], "deadline_tz": r["deadline_tz"],
+                "days_left": days_left, "status": r["status"], "url": r["official_url"],
+                "source": SOURCE_LABEL.get(r["source_id"], r["source_id"]), "scope": None,
+                "value": value, "currency": currency, "value_eur": veur, "value_basis": basis,
+                "published": r["published_at"], "checked_at": checked,
+                "check_is_old": bool(checked and (now - checked).total_seconds() > 3 * 86400),
+                "summary": None, "summary_at": r["summary_at"], "summary_state": state,
+                "lots": None, "duration": None, "worth": None,
+                "_fit_level": level, "_work_type": wtype, "_has_summary": summarised, "_procedure": r["procedure"],
+                "_sort": (SECTOR_RANK.get(sec, 9), FIT_RANK.get(level or "", 4), -(veur if veur is not None else -1), -published.timestamp())}
+        if cpv:
+            item["cpv"] = list(dict.fromkeys(r["cpv"] or []))
+        items.append(item)
     key = {"fit": lambda i: i["_sort"][:2], "value": lambda i: (i["_sort"][0], i["_sort"][2]),
            "newest": lambda i: (i["_sort"][0], i["_sort"][3])}.get(sort, lambda i: i["_sort"][0])
     items.sort(key=key)                              # stable: ties keep the soonest deadline first
@@ -226,9 +290,12 @@ def open_tenders(conn: Conn, p: Principal, *, q: str = "", region: str = "", buy
         del i["_sort"]
     counts = {"total": len(items), "finance": sum(1 for i in items if i["buyer_kind"] == "finance"),
               "closing_this_week": sum(1 for i in items if i["days_left"] <= 7), "closing_too_soon": too_late, "other_regions": elsewhere,
-              "summarised": sum(1 for i in items if i["summary"]), "waiting_summary": sum(1 for i in items if i["summary_state"] == "waiting"),
+              "summarised": sum(1 for i in items if i["_has_summary"]), "waiting_summary": sum(1 for i in items if i["summary_state"] == "waiting"),
               "by_sector": by_sector, "icp": sum(by_sector[k] for k in ICP), "not_icp": by_sector["not_icp"]}
-    return {"items": items[offset: offset + limit], "counts": counts, "facets": {"fit": by_fit, "work_type": by_work}, "has_more": offset + limit < len(items),
+    page = items[offset: offset + limit]
+    if hydrated:
+        hydrate(conn, page)
+    return {"items": page, "counts": counts, "facets": {"fit": by_fit, "work_type": by_work}, "has_more": offset + limit < len(items),
             "eur_rates": {"date": EUR_RATES_DATE, "source": EUR_RATES_SOURCE, "per_eur": EUR_PER}}
 
 

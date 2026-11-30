@@ -194,12 +194,19 @@ def _targets(conn: Conn, p: Principal) -> dict[str, dict[str, Any]]:
     return out
 
 
+# The columns of the research log this page reads. Only these leave the database (about half of each row: the log also keeps engineering
+# relevance, commercial implication, evidence type, service fit, sources and scores the page does not show).
+_LOG_KEYS = ("Status", "Verified event", "Verified Event", "Source Notes", "Recommended Action", "Signal type", "Signal Category", "Event date",
+             "Event Date", "Last Verified", "Research date", "Signal Strength", "Relevant Buyer Persona", "Source URL", "Signal ID")
+_LOG_FIELDS = "jsonb_strip_nulls(jsonb_build_object(" + ", ".join(f"'{k}', original->'{k}'" for k in _LOG_KEYS) + "))"
+
+
 def _list_signals(conn: Conn, targets: dict[str, dict[str, Any]], today: date) -> list[dict[str, Any]]:
     """The lead list's research log ("BUYING SIGNAL LOG") at target companies, minus what it marks as past or closed."""
     if not targets:
         return []
     out = []
-    for r in qa(conn, "SELECT organization_id::text AS oid, original FROM legacy_account_research "
+    for r in qa(conn, f"SELECT organization_id::text AS oid, {_LOG_FIELDS} AS original FROM legacy_account_research "
                       "WHERE kind='buying_signal_log' AND organization_id = ANY(%s::uuid[])", (list(targets),)):
         x = r["original"] or {}
         status = _clean(x.get("Status"))
@@ -241,9 +248,19 @@ def _checked_signals(conn: Conn, p: Principal) -> dict[str, Any]:
 
 def _tenders(conn: Conn, p: Principal) -> tuple[list[dict[str, Any]], int]:
     """Open official tenders from buyers in our ICP sectors (banks, other financial services, other ICP sectors), and how many there are."""
-    from ..tenders import open_tenders
-    out = open_tenders(conn, p, sector="icp", min_days=0, limit=100, sort="deadline")
+    from ..tenders import LIGHT_KEYS, open_tenders
+    out = open_tenders(conn, p, sector="icp", min_days=0, limit=100, sort="deadline", hydrated=False)
     items = list(out.get("items") or [])
+    # Today shows a tender's English title, summary and fit, nothing else of the summary or the official extra fields (about 3 KB a tender,
+    # for up to 100 tenders, on every Today and sidebar load): only those three are read, for the tenders that have a summary.
+    ids = [i["id"] for i in items if i.get("_has_summary")]
+    short = {str(r["id"]): r for r in qa(conn, "SELECT id, summary->>'title_en' AS title_en, summary->>'summary_en' AS summary_en, "
+                                               "summary->'fit'->'level' AS level FROM procurement_notices WHERE id = ANY(%s::uuid[])", (ids,))} if ids else {}
+    for i in items:
+        s = short.get(i["id"])
+        i["summary"] = {"title_en": s["title_en"], "summary_en": s["summary_en"], "fit": {"level": s["level"]}} if s else None
+        for k in LIGHT_KEYS:
+            i.pop(k, None)
     return items, int((out.get("counts") or {}).get("total") or len(items))
 
 
