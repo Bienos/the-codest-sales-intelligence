@@ -50,11 +50,11 @@ Status: **Live** = an active rule today; **Backlog** = proposed in the earlier d
 | CAP-03 | Stalled vacancy (60+ days or reposted) | CAP | Trigger | 1 | 30 d from day 60 | Live | First-seen dates, reposts |
 | CAP-08 | Technical debt named in job ads | CAP | Trigger | 2 | 60 d | New | Job ad text classifier |
 | CAP-02 | Contract engineering roles | CAP | Trigger | 3 | 30 d | Live | Job feeds |
-| CAP-09 | Engineering headcount growth (15%+ in 6 months) | CAP | Trigger | 2 | 90 d | New | Statements, filings, profile counts (looked at, not scraped) |
+| CAP-09 | Engineering headcount growth (20%+ in 6 months) | CAP | Trigger | 2 | 90 d | New | Statements, filings, profile counts (looked at, not scraped) |
 | CAP-05 | AI roles in production | CAP | Trigger | 2 | 60 d | Live | Job feeds |
 | CAP-06 | QA and reliability roles | CAP | Trigger | 1 | 45 d | Live | Job feeds |
 | CAP-10 | First hire of a kind (first platform, data, mobile, security engineer) | CAP | Trigger | 2 | 90 d | New | Job feeds against the company's earlier ads |
-| CAP-11 | Projects posted on freelance platforms | CAP | Trigger | 2 | 30 d | New | Upwork API (approved key; RSS ended Aug 2024), Useme |
+| CAP-11 | Projects posted on freelance platforms | CAP | Trigger | 2 | 30 d | Cut (30 Nov) | No usable source: Upwork RSS ended Aug 2024, API is approval-only and its terms forbid ongoing monitoring |
 | CAP-12 | Agency or integrator ads for their account | CAP | Trigger | 1 | 30 d | Backlog (B6) | Job boards by employer |
 | CAP-13 | Engineers say it is hard (reviews mention legacy, on-call, burnout) | CAP | Trigger | 1 | 90 d | New | Glassdoor, Kununu, GoWork by hand; ranks only, never cited |
 | COM-01 | Funding with a build use | COM | Trigger | 1–2 | 90 d | Live | Press, SH01, KRS |
@@ -135,15 +135,15 @@ Each new signal passes the five tests in `docs/buying-signals-expansion.md` §5 
 
 | Signal | Why | Main false alarm | Evidence |
 |---|---|---|---|
-| CAP-09 Headcount growth | Strongest correlate of buying in about 1M software purchases (+38%); talent access is now the top reason to outsource (42%, against cost at 34%) | Growth by acquisition | [Bloomberry 2025](https://bloomberry.com/blog/i-analyzed-1m-software-purchases-to-find-the-strongest-buyer-intent-signals/); [Deloitte 2024 via secondary](https://thearcforth.com/blogs/software-outsourcing-statistics/) |
+| CAP-09 Headcount growth | +38% software purchases at 20%+ growth in about 1M purchases (an enterprise AI-tool purchase showed +46%); talent access is now the top reason to outsource (42%, against cost at 34%) | Growth by acquisition | [Bloomberry 2025](https://bloomberry.com/blog/i-analyzed-1m-software-purchases-to-find-the-strongest-buyer-intent-signals/); [Deloitte 2024 via secondary](https://thearcforth.com/blogs/software-outsourcing-statistics/) |
 | CAP-08 Technical debt in ads | The company states its own bottleneck | Boilerplate | judgement |
 | TEC-05 Forced vendor change | Hard dates nobody planned for. Shopify script tags stop running 1 Mar 2027; Adobe Commerce 2.4.7 regular support ends 31 May 2027; Heroku went to maintenance-only on 6 Feb 2026; Google Play needs API level 36 from 31 Aug 2026 | Already migrated | [Shopify](https://shopify.dev/changelog/posts/online-store-script-tags-deprecation), [Adobe](https://experienceleague.adobe.com/en/docs/commerce-operations/release/planning/lifecycle-policy), [Heroku](https://www.heroku.com/blog/an-update-on-heroku), [Google Play](https://support.google.com/googleplay/android-developer/answer/11926878) |
 | TEC-02 Stack change detected | A stack decision was just made | Marketing tags | [HG Insights (vendor)](https://hginsights.com/blog/how-to-accelerate-deals-with-technographic-intent-triggers/) |
-| REG-04 Accessibility gap | The Act has applied since 28 Jun 2025; French courts ordered Auchan and Carrefour to fix their sites in 2026; 95.9% of top home pages fail automated checks | Microenterprises are exempt | [Directive 2019/882](https://eur-lex.europa.eu/eli/dir/2019/882/oj), [WebAIM Million](https://webaim.org/projects/million), [enforcement tracker](https://accessmandate.com/eaa-enforcement-tracker/) |
+| REG-04 Accessibility gap | The Act has applied since 28 Jun 2025; Carrefour was ordered to comply on 4 Jun 2026 (the Auchan case was dismissed and is under appeal); 95.9% of top home pages fail automated checks | Microenterprises are exempt | [Directive 2019/882](https://eur-lex.europa.eu/eli/dir/2019/882/oj), [WebAIM Million](https://webaim.org/projects/million), [enforcement tracker](https://accessmandate.com/eaa-enforcement-tracker/) |
 | COM-09 Public grant | Funded, time-boxed projects where outside services are often eligible costs | Research-only grants | [PARP list](https://www.parp.gov.pl/storage/grants/documents/743/18112026Sciezka-SMART-1_2026---Aktualizacja-nr-1-listy-ocenionych-projektow-Etap-2.pdf), [Gateway to Research API](https://gtr.ukri.org/find-research-and-innovation/getting-started-with-the-gtr-api), [Kohesio](https://kohesio.ec.europa.eu/en/faq) |
 | SRC-10 Unhappy with their outsourcer | They are already looking | Generic complaints | judgement |
 | MAN-06 Sourcing manager hired | Banks rarely tender in public; this is a proxy for a private review | Routine vendor admin | judgement (as in the 29 Nov doc, gap 10) |
-| REL-08 Site visits | Buyers first contact sellers about 61% of the way through, so their own research is the first visible step | Partners, job seekers | [6sense 2025](https://6sense.com/science-of-b2b/buyer-experience-report-2025) |
+| REL-08 Site visits | Buyers make first contact about 59% of the way through, so their own research is the first visible step | Partners, job seekers | [6sense 2026](https://6sense.com/buyer-experience-report-2026) |
 
 Also found and worth a later look: Core Web Vitals getting worse (free CrUX API; 0.1 s faster gave +8.4% retail conversions, [web.dev](https://web.dev/case-studies/milliseconds-make-millions)), regulatory sandbox cohorts ([FCA accepted firms](https://www.fca.org.uk/firms/innovation/regulatory-sandbox/accepted-firms)), marketplace or developer-portal launches, enterprise features added to the site (SSO, audit logs, trust centre), and cloud exits ahead of the EU Data Act ban on switching charges from 12 Jan 2027 ([Commission](https://digital-strategy.ec.europa.eu/en/factpages/data-act-explained)). Bought intent data (Bombora, G2) is left out, as before: it cannot be checked by a seller.
 
@@ -232,3 +232,46 @@ Timing: answering a reply within 24 hours led to meetings 21.4% of the time agai
 ## 9. Sources not cited above
 
 Signal-tool design: [6sense buying stages](https://support.6sense.com/docs/predictive-buying-stages), [Apollo intent](https://knowledge.apollo.io/hc/en-us/articles/8047704465933-Buying-Intent-Overview), [Common Room scoring](https://www.commonroom.io/product/ai-scoring/), [UserGems signals](https://help.usergems.com/article/signals-overview), [Clay signals](https://docs.clay.com/docs/signals), [lemlist signals](http://help.lemlist.com/en/articles/14321798-signals-overview), [HG Insights data](https://data-docs.hginsights.com/v2/guides/understanding-hg-data). Response time: [HBR 2011](https://hbr.org/2011/03/the-short-life-of-online-sales-leads).
+
+## 10. Audit of all 79 signals (30 Nov 2026)
+
+Every signal was checked for two things: evidence that it predicts buying (A = measured study, B = practitioner or analyst guidance, C = logic only, D = the signal is the purchase itself), and whether its source is real and allowed. Core = good evidence or direct, with a working source. Test = plausible; measure against Pipedrive meetings within 60 days before weighting it. Cut = weak, unusable or legally risky. The Bloomberry and UserGems figures are about software purchases, not services; ISG is the only services-specific measured figure, and it is from 2018.
+
+**Core (17):** SRC-01 open tender (D), SRC-07 tender announced ahead (D), SRC-02 panel open (D), SRC-03 contract ending (A: ~65% of outsourcing deals at risk of not renewing with the incumbent, [ISG 2018](https://www.prnewswire.com/news-releases/digital-urgency-driving-demand-for-outsourcing-services-isg-report-says-300622348.html)), SRC-06 contract engineers requested (D), SRC-08 client of a rival (fit), CAP-03 stalled vacancy (B: talent access is the top reason to outsource, [Deloitte](https://www.deloitte.com/global/en/issues/work/global-outsourcing-survey.html)), CAP-02 contract roles (D), CAP-09 headcount growth 20%+ (A: +38%), CAP-05 AI roles (A, proxy: +46%), COM-01 funding (A: +25%), COM-02 acquisition with integration (B: [EY](https://www.ey.com/content/dam/ey-unified-site/ey-com/en-cn/insights/strategy-transactions/documents/ey-integration-costs-mergers-and-acquisitions.pdf)), MAN-01 new tech leader (A: +28%), REL-03 known contact in a new role (A: +114% win rate, [UserGems 2023](https://www.usergems.com/news/new-study-reveals-past-customers-can-substantially-boost-revenue)), REL-02 replied (A: [HBR 2011](https://hbr.org/2011/03/the-short-life-of-online-sales-leads)), REL-01 downloaded or attended (A: [6sense 2026](https://6sense.com/buyer-experience-report-2026)), REL-07 asked us (D). Purchase figures without a link are from [Bloomberry 2025](https://bloomberry.com/blog/i-analyzed-1m-software-purchases-to-find-the-strongest-buyer-intent-signals/).
+
+**Test (33):** CAP-01 (weak A: +7%), CAP-08, CAP-06, CAP-10, CAP-12; COM-03 (weak A: +11%), COM-04, COM-09, COM-10, COM-06, COM-05, COM-08; MAN-06; PRG-16, PRG-01·04·06·08, PRG-19, PRG-22 (the Apple review feed is unreliable); PRG-12, TEC-01, TEC-02 (start with HTTP Archive, free; BuiltWith is $295–995 a month); REG-01, REG-04 (a message hook, not a ranking signal: it fires on almost every site), REG-08, REG-05, REG-02; SRC-04, SRC-05, SRC-09; REL-06, REL-08 (company level only; Leadfeeder Lite is free), REL-09, REL-04, REL-11.
+
+**Cut (10):** CAP-11 freelance platforms (no usable source; terms), CAP-13 employee reviews (Glassdoor and Kununu terms ban scraping), COM-07 partnership, COM-11 IPO, MAN-05 reorganisation, PRG-18 roadmap slip, PRG-20 maintenance drift, TEC-03 new subdomain (certificates renew every 90 days: noise), TEC-04 open-source shift, REG-09 data residency (not observable).
+
+**Merged (19):** CAP-04→CAP-01 (stack match becomes a weight), PRG-10→CAP-05, MAN-02/03/07→MAN-01, MAN-04→COM-10, PRG-17→COM-06, PRG-21→PRG-19, PRG-03/02/11→PRG-01·04·06·08, TEC-05→PRG-12, PRG-15→SRC-05, REG-03/06/07→REG-01, REG-10→REG-02, SRC-10→SRC-09, REL-10→REL-04.
+
+## 11. Verified signals found, 1 Sep – 30 Nov 2026
+
+Each source was opened and the quote confirmed on it. Official = the company's own site, a filing or a notice; reported = press.
+
+| Company | Country | Signal | Date | Grade | Source |
+|---|---|---|---|---|---|
+| Financial Conduct Authority | UK | SRC-07 Digital Capability Framework, market engagement (reply by 8 Dec) | 27 Nov | Official | https://www.find-tender.service.gov.uk/Notice/112811-2026 |
+| Bank of Lithuania | LT | SRC-02 dynamic purchasing system, ~€8.7m, open to 2031 | 10 Nov | Official | https://ted.europa.eu/en/notice/-/detail/782182-2026 |
+| Deutsche Bundesbank | DE | SRC-01 tender, IBM MQ and T2 data work, due 14 Dec | 16 Nov | Official | https://ted.europa.eu/en/notice/-/detail/794553-2026 |
+| Bankowy Fundusz Gwarancyjny | PL | SRC-01 tender, finance system with migration, due 15 Dec | 16 Oct | Official | https://ted.europa.eu/en/notice/-/detail/715186-2026 |
+| KfW Bankengruppe | DE | SRC-01 tender, IT financial management, participation due 7 Dec | 5 Nov | Official | https://ted.europa.eu/en/notice/-/detail/770873-2026 |
+| KfW Bankengruppe | DE | MAN-01 new CIO and COO | Oct | Reported | https://www.cio.de/article/4243218/die-cio-auf-und-aussteiger-im-oktober-2026.html |
+| Pliant | DE | COM-01 Series C $80m; COM-03 US and Canada; CAP-01 five engineering roles | 4 Nov | Official | https://www.getpliant.com/en/press/80-million-series-c |
+| Payhawk | UK | COM-01 Series C $280m | 18 Nov | Official | https://payhawk.com/en-us/blog/payhawk-series-c-280m-funding |
+| Griffin | UK | COM-01 Series B $20m (check size) | 12 Nov | Official | https://griffin.com/blog/series-b-announcement |
+| Bizcap | PL | COM-03 launched in Poland | 25 Nov | Official | https://www.prnewswire.com/pl/komunikat-prasowy/bizcap-launches-in-poland-accelerating-european-expansion-302950066.html |
+| Fourthline + Veridas | NL | COM-02 merger closed, phased integration | 3 Nov | Official | https://www.fourthline.com/news/fourthline-and-veridas-complete-merger |
+| Liberis + Qred | UK/SE | COM-02 merger completed | 2 Nov | Official | https://www.liberis.com/insights/liberis-and-qred-complete-merger-following-regulatory-approval-to-create-global-s |
+| Morrow Bank | SE | COM-02 MedMera portfolio transfer, 1 Dec | 25 Nov | Official | https://www.tradingview.com/news/modular_finance:d8822b73e96d6:0-morrow-bank-receives-sfsa-approval-to-transfer-medmera-bank-s-consumer-loan-and-deposit-portfolios/ |
+| BayernLB | DE | MAN-01 new CTO (wants less reliance on outside providers) | 1 Nov | Reported | https://www.ciomatch.de/henning-soller-mckinsey-cto-bayernlb/ |
+| Hiscox | UK | MAN-01 new Group CIO (internal) | 10 Nov | Reported | https://businesscloud.co.uk/news/hiscox-appoints-london-market-tech-chief-as-group-cio/ |
+| LiveMore | UK | MAN-01 new CTO | 9 Nov | Reported | https://www.credit-connect.co.uk/news/livemore-appoints-new-chief-technology-officer/ |
+| Coop Norge | NO | SRC-05 live on Mambu, Knowit integrator | 17 Nov | Official | https://www.knowit.no/nyheter-og-presse/coop-norge-i-drift-pa-ny-kjernebankplattform-fra-knowit-og-mambu/ |
+| Docplanner | PL/ES | CAP-01 19 of 38 open roles are engineering | Oct–Nov | Official | https://jobs.ashbyhq.com/docplanner |
+| Allica Bank | UK | CAP-01 60 roles planned in Manchester | 27 Nov | Reported | https://www.investmanchester.co.uk/news/allica-bank-opens-expanded-manchester-office-with-plans-to-create-60-new-jobs/ |
+| Bitpanda | AT | CAP-01 Java roles in Vienna | 17–20 Nov | Official | https://boards.greenhouse.io/bitpanda |
+| Monzo | UK | CAP-05 four Lead ML roles (builds in-house) | Nov | Official | https://boards.greenhouse.io/monzo |
+| Endava (competitor) | UK | SRC-09 restatement, NYSE notice, interim CEO | 19 Nov | Official | https://stockhouse.com/news/press-releases/2026/11/19/endava-receives-notice-from-nyse-regarding-delayed-filing-of-annual-report-on |
+
+Searched with nothing found: e-commerce replatforming in our markets; bank, insurer or payments tenders on BZP (all 80 open IT notices were public bodies); new CTOs in Polish and Swedish news; core banking selections in our markets; trouble at rivals other than Endava.
