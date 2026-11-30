@@ -37,6 +37,14 @@ its stored summary when there is one: ``value``/``currency``, ``days_left``, ``b
 
 ``organization.best_fit`` is the service of ours that fits the company best, from ``ri.solutions.best_fit_many`` when that module is
 present; without it the field is ``None`` and the page leaves the column out.
+
+How far each signal can be trusted comes from ``rules/signal_verdicts.yaml`` (``ri.signal_verdicts``): every signal carries ``verdict``
+(core, test or cut), ``evidence_grade`` (A measured, B guidance, C logic, D direct) and ``evidence_note``; its evidence carries ``grade``
+(``official`` for an S1/S2 source, an official URL or a page on the company's own domain; ``reported`` otherwise); and ``warm`` says until when
+it stays useful (a tender's deadline, else the signal's expiry) and the share of that time left. Each company carries ``verdict`` (core when
+any of its signals is core), ``family_counts`` (signals per family, for the fingerprint) and ``warm`` (its soonest deadline when it has an open
+tender, else when its last signal goes cold). ``verdict=core`` keeps only companies with a core signal; ``verdicts`` counts companies by verdict
+before that filter, so the page can say how many the switch hides.
 """
 from __future__ import annotations
 
@@ -46,6 +54,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, Query, Request
 
+from .. import signal_verdicts
 from ..access import Principal, org_scope_sql
 from ..db import Conn, qa
 from ..events.classify import non_engineering_title_sql_pattern
@@ -147,6 +156,50 @@ def _ts(v: Any) -> float:
     return v.timestamp() if isinstance(v, datetime) else 0.0
 
 
+def _verdict(rule_id: str) -> dict[str, Any]:
+    v = signal_verdicts.of(rule_id)
+    return {"verdict": v["verdict"], "evidence_grade": v["evidence"], "evidence_note": v["note"]}
+
+
+def _host(url: Any) -> str:
+    from urllib.parse import urlparse
+    try:
+        return (urlparse(str(url or "")).hostname or "").lower().removeprefix("www.")
+    except ValueError:
+        return ""
+
+
+def _grade(tier: Any, official_url: Any, url: Any, domain: Any) -> str:
+    """official: the company's own site, a filing or a notice (an S1/S2 source, an official URL, or a page on the company's own domain); else reported."""
+    if tier in ("S1", "S2") or official_url:
+        return "official"
+    host, own = _host(url), str(domain or "").lower().removeprefix("www.")
+    return "official" if own and host and (host == own or host.endswith("." + own)) else "reported"
+
+
+def _when(v: Any) -> datetime | None:
+    if isinstance(v, datetime):
+        return v if v.tzinfo else v.replace(tzinfo=timezone.utc)
+    if isinstance(v, str) and v:
+        try:
+            d = datetime.fromisoformat(v.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+    return None
+
+
+def _warm(happened: Any, until: Any, now: datetime) -> dict[str, Any]:
+    """Until when a signal stays useful and the share of that time left (1 just after it happened, 0 when it goes cold); None when it never expires."""
+    end, start = _when(until), _when(happened)
+    if end is None:
+        return {"until": None, "left": None}
+    total = (end - start).total_seconds() if start else None
+    left = (end - now).total_seconds()
+    share = max(0.0, min(1.0, left / total)) if total and total > 0 else (1.0 if left > 0 else 0.0)
+    return {"until": end, "left": round(share, 3)}
+
+
 def _strength(signals: list[dict[str, Any]]) -> tuple[int, str]:
     """How strongly one company's signals point to a need right now (1 to 3), and the main reason, as a code the page turns into words."""
     kinds = len({s["rule_id"] for s in signals})
@@ -172,9 +225,9 @@ def _signals(conn: Conn, p: Principal, *, days: int, q: str) -> list[dict[str, A
                l.signal AS rule_name, l.grp AS rule_group, l.ordinal, l.who_to_contact,
                e.id::text AS event_id, e.event_type, e.summary, e.attrs->'fit' AS fit,
                e.attrs->>'summary_en' AS summary_en, e.attrs->>'summary_pl' AS summary_pl,
-               coalesce(e.event_at, e.pub_at, s.effective_from) AS happened,
-               o.id::text AS organization_id, o.country_code, coalesce(st.stopped, false) AS stopped,
-               ev.excerpt, ev.translation, ev.url, ev.source_name, ev.published_at
+               coalesce(e.event_at, e.pub_at, s.effective_from) AS happened, s.expires_at,
+               o.id::text AS organization_id, o.country_code, o.canonical_domain AS org_domain, coalesce(st.stopped, false) AS stopped,
+               ev.excerpt, ev.translation, ev.url, ev.source_name, ev.published_at, ev.source_tier, ev.official_url
         FROM signals s
         JOIN events e ON e.id=s.event_id AND e.subject_org_id=s.organization_id
         JOIN organizations o ON o.id=s.organization_id
@@ -183,7 +236,8 @@ def _signals(conn: Conn, p: Principal, *, days: int, q: str) -> list[dict[str, A
         JOIN LATERAL (
             SELECT c.evidence_anchor AS excerpt, c.object_json->>'anchor_en' AS translation,
                    coalesce(sd.canonical_url, c.object_json->>'official_url', c.object_json->>'url') AS url,
-                   src.display_name AS source_name, coalesce(sd.published_at, e.pub_at) AS published_at
+                   src.display_name AS source_name, coalesce(sd.published_at, e.pub_at) AS published_at,
+                   src.source_tier, c.object_json->>'official_url' AS official_url
             FROM event_claims ec JOIN claims c ON c.id=ec.claim_id
             LEFT JOIN source_documents sd ON sd.id=c.source_document_id
             LEFT JOIN sources src ON src.source_id=sd.source_id
@@ -373,11 +427,13 @@ def _collect(conn: Conn, p: Principal, *, days: int, region: str, q: str) -> tup
                     "summary_en": t.get("summary_en"), "summary_pl": t.get("summary_pl"), "happened": t["happened"], "fit": t.get("why"),
                     "tender": {k: t["tender"].get(k) for k in ("deadline", "url", "title", "scope", "notice_id", "checked_at")},
                     "evidence": {"quote": ev["claim"], "translation": ev.get("translation"), "url": ev["url"], "source": ev["source"],
-                                 "published_at": ev["published_at"]} if ev else {"quote": None, "translation": None, "url": t["tender"]["url"],
-                                                                                 "source": None, "published_at": None},
-                    "organization_id": str(t["organization"]["id"])})
+                                 "published_at": ev["published_at"], "grade": "official"} if ev else {"quote": None, "translation": None, "url": t["tender"]["url"],
+                                                                                                      "source": None, "published_at": None, "grade": "official"},
+                    "organization_id": str(t["organization"]["id"]), **_verdict("SRC-01")})
 
     now = datetime.now(timezone.utc)
+    for item in raw:           # an open tender stays useful until its deadline
+        item["warm"] = _warm(item["happened"], (item["tender"] or {}).get("deadline"), now)
     extras = _notice_extras(conn, raw, now)
     for item in raw:           # the tenders so far: what the notice says, and why it matters
         extra = extras.get((item["organization_id"], (item["tender"] or {}).get("notice_id")))
@@ -400,8 +456,9 @@ def _collect(conn: Conn, p: Principal, *, days: int, region: str, q: str) -> tup
                     "intent": _intent(r["rule_id"], r["demand_tier"], int(r["strength"])),
                     "event_id": r["event_id"], "event_type": r["event_type"], "summary": r["summary"],
                     "summary_en": r["summary_en"], "summary_pl": r["summary_pl"], "happened": r["happened"], "fit": r["fit"], "tender": None,
-                    "evidence": {"quote": r["excerpt"], "translation": r["translation"], "url": r["url"], "source": r["source_name"], "published_at": r["published_at"]},
-                    "organization_id": r["organization_id"],
+                    "evidence": {"quote": r["excerpt"], "translation": r["translation"], "url": r["url"], "source": r["source_name"], "published_at": r["published_at"],
+                                 "grade": _grade(r["source_tier"], r["official_url"], r["url"], r["org_domain"])},
+                    "organization_id": r["organization_id"], "warm": _warm(r["happened"], r["expires_at"], now), **_verdict(r["rule_id"]),
                     **dict(zip(("why", "why_pl", "why_specific"), _why(r["rule_id"], r["fit"]), strict=True))})
 
     if any(i["rule_id"] == "SRC-01" for i in raw) and "SRC-01" not in meta:
@@ -440,8 +497,26 @@ def _group(raw: list[dict[str, Any]], orgs: dict[str, dict[str, Any]], now: date
         c["families"] = sorted({s["rule_id"][:3] for s in c["signals"]}, key=lambda f: FAMILIES.index(f) if f in FAMILIES else 99)
         c["latest"] = max((s["happened"] for s in c["signals"] if s["happened"]), default=None)
         c["age_days"] = min((s["age_days"] for s in c["signals"] if s["age_days"] is not None), default=None)
+        c["verdict"] = "core" if any(s["verdict"] == "core" for s in c["signals"]) else "test"
+        counts: dict[str, int] = {}
+        for s in c["signals"]:
+            counts[s["rule_id"][:3]] = counts.get(s["rule_id"][:3], 0) + 1 + s["more"]
+        c["family_counts"] = counts
+        c["warm"] = _company_warm(c["signals"])
         companies.append(c)
     return companies
+
+
+def _company_warm(signals: list[dict[str, Any]]) -> dict[str, Any]:
+    """The soonest deadline when the company has an open tender (``closes``), else when its last signal goes cold."""
+    deadlines = [s["warm"] for s in signals if s.get("tender") and s["warm"]["until"]]
+    if deadlines:
+        return {**min(deadlines, key=lambda w: w["until"]), "closes": True}
+    open_ended = [s["warm"] for s in signals if s["warm"]["until"] is None]
+    if open_ended:
+        return {"until": None, "left": None, "closes": False}
+    timed = [s["warm"] for s in signals if s["warm"]["until"]]
+    return {**max(timed, key=lambda w: w["until"]), "closes": False} if timed else {"until": None, "left": None, "closes": False}
 
 
 def _pulse(raw: list[dict[str, Any]], companies: list[dict[str, Any]], now: datetime) -> dict[str, Any]:
@@ -477,7 +552,7 @@ def _pulse(raw: list[dict[str, Any]], companies: list[dict[str, Any]], now: date
 
 
 def buying_signals(conn: Conn, p: Principal, *, days: int = 90, region: str = "", q: str = "", rule: str = "", sort: str = "strength",
-                   family: str = "", pulse: bool = False) -> dict[str, Any]:
+                   family: str = "", pulse: bool = False, verdict: str = "") -> dict[str, Any]:
     from ..outbound.signal_campaigns import ANGLES, DEFAULT_ANGLE
 
     now = datetime.now(timezone.utc)
@@ -523,7 +598,10 @@ def buying_signals(conn: Conn, p: Principal, *, days: int = 90, region: str = ""
     for k in kind_list:
         k.pop("ordinal", None)
     everything = {"companies": len(companies), "signals": sum(len(c["signals"]) for c in companies)}
+    verdicts = {"core": sum(1 for c in companies if c["verdict"] == "core"), "test": sum(1 for c in companies if c["verdict"] != "core")}
 
+    if verdict == "core":
+        companies = [c for c in companies if c["verdict"] == "core"]
     if rule:
         companies = [c for c in companies if any(s["rule_id"] == rule for s in c["signals"])]
         for c in companies:      # the picked kind first, the rest of the company's signals after it
@@ -534,7 +612,8 @@ def buying_signals(conn: Conn, p: Principal, *, days: int = 90, region: str = ""
             c["signals"].sort(key=lambda s: s["rule_id"][:3] != family)
     companies.sort(key=_sort_key(sort))
     signals = [s for c in companies for s in c["signals"]]
-    out = {"days": days, "sort": sort, "rule": rule, "family": family, "companies": companies, "kinds": kind_list, "all": everything,
+    out = {"days": days, "sort": sort, "rule": rule, "family": family, "verdict": verdict, "verdicts": verdicts,
+           "companies": companies, "kinds": kind_list, "all": everything,
            "totals": {"companies": len(companies), "signals": len(signals),
                       "reachable": sum(1 for c in companies if c["organization"]["people_with_email"]),
                       "fresh": sum(1 for c in companies if c["age_days"] is not None and c["age_days"] <= FRESH_DAYS),
@@ -554,7 +633,7 @@ def register_buying_signals(app: FastAPI) -> None:
                             q: str = Query("", max_length=120), rule: str = Query("", pattern=r"^(|[A-Z]{3}-\d{2})$"),
                             family: str = Query("", pattern=f"^(|{'|'.join(FAMILIES)})$"),
                             sort: str = Query("strength", pattern=f"^({'|'.join(SORTS)})$"),
-                            pulse: bool = Query(True),
+                            pulse: bool = Query(True), verdict: str = Query("", pattern="^(|core)$"),
                             p: Principal = Depends(require("accounts.read"))):
         with request.app.state.db.tx() as conn:
-            return buying_signals(conn, p, days=days, region=region, q=q, rule=rule, sort=sort, family=family, pulse=pulse)
+            return buying_signals(conn, p, days=days, region=region, q=q, rule=rule, sort=sort, family=family, pulse=pulse, verdict=verdict)
