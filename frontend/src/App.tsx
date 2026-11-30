@@ -105,6 +105,7 @@ export default function App() {
         <Suspense fallback={<div className="page"><Skeleton rows={6} label={tr("Loading")} /></div>}>
         <Routes>
           <Route path="/" element={<Navigate to={can("today.read") ? "/today" : "/admin"} replace />} />
+          <Route path="/login" element={<Navigate to="/" replace />} />
           <Route path="/today" element={<Today canReview={can("research.request")} canCampaign={can("draft.create")} />} />
           <Route path="/signals" element={<BuyingSignals canCampaign={can("draft.create")} canPeople={can("contacts.read")} />} />
           <Route path="/tenders" element={<div className="page"><Tenders canRefresh={can("admin.sources")} /></div>} />

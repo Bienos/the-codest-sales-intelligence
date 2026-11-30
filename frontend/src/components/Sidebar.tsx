@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
-import { api, clearToken } from "../api";
+import { api, clearToken, forgetSignIn } from "../api";
 import { LanguageSwitcher, tr } from "../locale";
 import { Brand, lab } from "./ui";
 
@@ -49,6 +49,7 @@ type Me = { email: string; role: string; permissions: string[] };
 const starts = (...prefixes: string[]) => (path: string) => prefixes.some((p) => path === p || path.startsWith(p + "/"));
 const results = (path: string, search: string) => path === "/campaigns" && new URLSearchParams(search).get("view") === "results";
 const COLLAPSED_KEY = "ri_nav_collapsed";
+const OPEN_KEY = "ri_nav_open";          // sections unfolded with their arrow, remembered per browser
 const REFRESH_MS = 5 * 60_000;
 
 /** The six sections in the sidebar. Each groups the pages that answer one job; those pages show as tabs at the top of the page
@@ -131,6 +132,12 @@ export default function Sidebar({ me, can, admin, waiting, onSignOut }: { me: Me
   const [rail, setRail] = useState(() => { try { return localStorage.getItem(COLLAPSED_KEY) === "1"; } catch { return false; } });
   const counts = useCounts(can("today.read"), loc.pathname);
   const all = sections(can, counts);
+  // Each section with more than one page has an arrow that unfolds its pages, so they can be reached without opening the section first.
+  // The section you are in is always unfolded; it can be folded away until you leave it.
+  const [unfolded, setUnfolded] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(OPEN_KEY) || "[]"); } catch { return []; } });
+  const [folded, setFolded] = useState<string | null>(null);
+  useEffect(() => { try { localStorage.setItem(OPEN_KEY, JSON.stringify(unfolded)); } catch { /* this visit only */ } }, [unfolded]);
+  useEffect(() => { setFolded(null); }, [loc.pathname]);
   const approver = waiting > 0 && (can("approvals.read_own") || can("approvals.read_all"));
 
   useEffect(() => { setMenu(false); document.querySelectorAll<HTMLDetailsElement>(".snav details[open]").forEach((d) => { d.open = false; }); }, [loc.key]);
@@ -186,13 +193,23 @@ export default function Sidebar({ me, can, admin, waiting, onSignOut }: { me: Me
             const on = x.tabs.some((t) => t.on(loc.pathname, loc.search));
             const Icon = ICON[x.icon];
             const n = x.count ?? 0;
-            return <div key={x.key} className="snav-sec">
-              <Link to={x.tabs[0].to} className={`snav-link${on ? " active" : ""}`} aria-current={on && x.tabs.length < 2 ? "page" : undefined}
-                title={rail ? (n > 0 ? `${tr(x.label)} (${n})` : tr(x.label)) : undefined}>
-                <span className="snav-tile" aria-hidden="true"><Icon /></span><span className="snav-text">{tr(x.label)}</span>
-                {n > 0 && <span className={`snav-count${x.urgent ? " is-urgent" : ""}`}><span className="sr-only">, </span>{n > 99 ? "99+" : n}<span className="sr-only"> {tr(x.urgent ? "to do" : "new")}</span></span>}
-              </Link>
-              {on && x.tabs.length > 1 && !rail && <div className="snav-tree">
+            const many = x.tabs.length > 1;
+            const open = many && (on ? folded !== x.key : unfolded.includes(x.key));
+            const toggle = () => {
+              if (on) setFolded(open ? x.key : null);
+              else setUnfolded((list) => (open ? list.filter((k) => k !== x.key) : [...list, x.key]));
+            };
+            return <div key={x.key} className={`snav-sec${many ? " has-tree" : ""}${open ? " is-open" : ""}`}>
+              <div className="snav-row">
+                <Link to={x.tabs[0].to} className={`snav-link${on ? " active" : ""}`} aria-current={on && !many ? "page" : undefined}
+                  title={rail ? (n > 0 ? `${tr(x.label)} (${n})` : tr(x.label)) : undefined}>
+                  <span className="snav-tile" aria-hidden="true"><Icon /></span><span className="snav-text">{tr(x.label)}</span>
+                  {n > 0 && <span className={`snav-count${x.urgent ? " is-urgent" : ""}`}><span className="sr-only">, </span>{n > 99 ? "99+" : n}<span className="sr-only"> {tr(x.urgent ? "to do" : "new")}</span></span>}
+                </Link>
+                {many && !rail && <button type="button" className="snav-exp" onClick={toggle} aria-expanded={open} aria-controls={`snav-tree-${x.key}`}
+                  aria-label={tr("More pages in {}", tr(x.label))} title={tr("More pages in {}", tr(x.label))}><ICON.chevron /></button>}
+              </div>
+              {open && !rail && <div className="snav-tree" id={`snav-tree-${x.key}`}>
                 {x.tabs.map((t) => { const here = t.on(loc.pathname, loc.search);
                   return <Link key={t.to} to={t.to} className={here ? "active" : undefined} aria-current={here ? "page" : undefined}>{tr(t.label)}
                     {(t.count ?? 0) > 0 && <b>{t.count}</b>}</Link>; })}
@@ -216,7 +233,7 @@ export default function Sidebar({ me, can, admin, waiting, onSignOut }: { me: Me
                 <NavLink to="/library"><ICON.book />{tr("Library")}</NavLink>
                 <NavLink to="/knowledge"><ICON.bulb />{tr("Knowledge base")}</NavLink>
                 <div className="snav-lang"><span><ICON.globe />{tr("Language")}</span><LanguageSwitcher /></div>
-                <button type="button" className="snav-out" onClick={() => { clearToken(); onSignOut(); }}><ICON.out />{tr("Sign out")}</button>
+                <button type="button" className="snav-out" onClick={() => { clearToken(); forgetSignIn(); try { window.google?.accounts?.id?.disableAutoSelect(); } catch { /* Google script not loaded */ } onSignOut(); }}><ICON.out />{tr("Sign out")}</button>
               </div>
             </details>
             <NavLink to="/guide" className="snav-help" aria-label={tr("How it works")} title={tr("How it works")}><ICON.help /></NavLink>

@@ -11,7 +11,8 @@ const KEY = "ri_token";
 export const AUTH_EXPIRED = "ri-auth-expired";
 
 /** The sign-in is kept in localStorage: every tab shares it and it survives closing the browser (or the phone discarding a tab).
- *  It still ends on its own: 12 hours without use, and never later than 7 days after the last Google sign-in (the server decides). */
+ *  It still ends on its own: two weeks without use, and never later than 30 days after the last Google sign-in (the server decides).
+ *  When it does, Google signs a returning person straight back in (see the landing page), so in practice nobody has to sign in again. */
 export function getToken(): string | null {
   try { const t = localStorage.getItem(KEY); if (t) return t; } catch { /* storage unavailable: look at this tab's own copy */ }
   try {
@@ -24,7 +25,11 @@ export function clearToken() {
   try { localStorage.removeItem(KEY); } catch { /* storage unavailable */ }
   try { sessionStorage.removeItem(KEY); } catch { /* storage unavailable */ }
 }
+const SEEN_KEY = "ri_signed_in_before";   // this browser has signed in before: the landing page may ask Google to sign the person straight back in
+export function signedInBefore(): boolean { try { return localStorage.getItem(SEEN_KEY) === "1"; } catch { return false; } }
+export function forgetSignIn() { try { localStorage.removeItem(SEEN_KEY); } catch { /* storage unavailable */ } }
 export function setToken(t: string) {
+  try { localStorage.setItem(SEEN_KEY, "1"); } catch { /* storage unavailable */ }
   try { localStorage.setItem(KEY, t); try { sessionStorage.removeItem(KEY); } catch { /* storage unavailable */ } return; } catch { /* private window: this tab only */ }
   try { sessionStorage.setItem(KEY, t); } catch { /* storage unavailable */ }
 }
@@ -34,7 +39,7 @@ function expiresIn(t: string): number | null {        // seconds left on one of 
   try { const c = JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); return c.typ === "session" ? c.exp - Date.now() / 1000 : null; } catch { return null; }
 }
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-/** Swap a Google token for our 12-hour session (so people are not signed out every hour). A server that is still waking up is tried again;
+/** Swap a Google token for our own session (two weeks) (so people are not signed out every hour). A server that is still waking up is tried again;
  *  a refusal is final. Returns whether a session was started. */
 export async function startSession(): Promise<boolean> {
   const t = token(); if (!t) return false;
@@ -49,7 +54,7 @@ export async function startSession(): Promise<boolean> {
   return false;
 }
 
-const KEEP_HOURS = 6;               // while the app is open, keep at least this much of the session in hand
+const KEEP_HOURS = 13 * 24;         // while the app is open, keep at least this much of the session in hand (renews about once a day of use)
 const RENEW_EVERY_MS = 5 * 60 * 1000;
 let renewing = false;
 let lastRenew = 0;

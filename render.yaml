@@ -10,7 +10,7 @@ envVarGroups:
       - {key: ANTHROPIC_API_KEY, value: ""}            # set later
       - {key: PIPEDRIVE_API_TOKEN, value: ""}          # set later (read-only token)
       - {key: PIPEDRIVE_WEBHOOK_SECRET, value: ""}     # set later
-      - {key: RI_SESSION_SECRET, generateValue: true}  # signs 12-hour sessions (renewable up to 7 days); without it people are signed out hourly
+      - {key: RI_SESSION_SECRET, generateValue: true}  # signs sessions (two weeks without use, renewable up to 30 days); without it people are signed out hourly
       - {key: LEMLIST_API_KEY, sync: false}              # set later: signal campaigns are pushed (not launched) and activity is read back hourly
       - {key: RI_LEMLIST_WEBHOOK_SECRET, sync: false}    # set later: long random string; register https://<app>/webhooks/lemlist/<secret> in Lemlist
       - {key: APOLLO_API_KEY, sync: false}               # set later: find decision makers; reveals need RI_PAID_ENRICHMENT_ENABLED, a price and approval

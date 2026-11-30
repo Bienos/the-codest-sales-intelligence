@@ -198,7 +198,7 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
 
     @app.post("/api/auth/session")
     def start_session(request: Request, p: Principal = Depends(principal_dep)):
-        """Exchange a valid Google (or current session) token for a fresh 12-hour session."""
+        """Exchange a valid Google (or current session) token for a fresh session (two weeks without use, renewable up to 30 days after the Google sign-in)."""
         from .auth import issue_session
         presented = request.headers.get("authorization", "")[7:]
         prior = request.app.state.verifier.session_claims(presented) if hasattr(request.app.state.verifier, "session_claims") else None

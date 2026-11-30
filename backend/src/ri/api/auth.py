@@ -14,8 +14,8 @@ from ..access import Principal, principal_from_row
 from ..config import Settings
 from ..db import q1
 
-SESSION_HOURS = 12
-MAX_SESSION_DAYS = 7          # a session can be renewed, but never beyond this long after the person last signed in with Google
+SESSION_HOURS = 14 * 24       # a session lasts two weeks without use, and is renewed while the app is in use (so people stay signed in between visits)
+MAX_SESSION_DAYS = 30         # a session can be renewed, but never beyond this long after the person last signed in with Google
 GOOGLE_ISSUERS = {"https://accounts.google.com", "accounts.google.com"}
 
 

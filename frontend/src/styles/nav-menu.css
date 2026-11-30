@@ -73,3 +73,15 @@
   .snav-me-row { align-items: flex-end; }
   .snav a.snav-help { height: 56px; }
 }
+
+/* A section with several pages: an arrow beside it unfolds its pages, so they can be reached without opening the section first */
+.snav-row { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.snav-row > a.snav-link { flex: 1; min-width: 0; }
+.snav-exp { flex: none; display: grid; place-items: center; width: 32px; height: 32px; min-height: 0; padding: 0; margin-right: 2px; border: 0; border-radius: 10px;
+  background: transparent; color: var(--on-navy, rgba(255,255,255,.7)); cursor: pointer; }
+.snav-exp svg { width: 16px; height: 16px; transition: transform .18s ease; }
+.snav-exp:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+.snav-exp:focus-visible { outline: 2px solid #F2096E; outline-offset: 1px; }
+.snav-sec.is-open .snav-exp svg { transform: rotate(90deg); }
+@media (max-width: 860px) { .snav-exp { width: 44px; height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .snav-exp svg { transition: none; } }

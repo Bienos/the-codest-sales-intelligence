@@ -91,7 +91,7 @@ def test_session_renewal_never_extends_past_the_original_sign_in():
     s = _settings()
     now = int(time.time())
     tok, exp = issue_session(s, "bdm@x", auth_time=now - (MAX_SESSION_DAYS * 86400 - 3600))
-    assert exp <= now + 3600 + 5                                     # capped at sign-in + 7 days, not now + 12 hours
+    assert exp <= now + 3600 + 5                                     # capped at sign-in + MAX_SESSION_DAYS, not now + SESSION_HOURS
     assert TokenVerifier(s).session_claims(tok)["auth_time"] == now - (MAX_SESSION_DAYS * 86400 - 3600)
     with pytest.raises(Exception):
         issue_session(s, "bdm@x", auth_time=now - MAX_SESSION_DAYS * 86400 - 10)

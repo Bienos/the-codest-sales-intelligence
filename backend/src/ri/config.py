@@ -58,7 +58,7 @@ class Settings:
     google_credentials_file: str | None = field(default=None, repr=False)
     google_service_account_json: str | None = field(default=None, repr=False)
     anthropic_research_model: str = "claude-sonnet-5-5"       # writes account briefs (low volume, so quality over price); falls back to the reading model on any error
-    session_secret: str | None = field(default=None, repr=False)      # signs 12-hour sessions; falls back to RI_LINK_SECRET
+    session_secret: str | None = field(default=None, repr=False)      # signs sign-in sessions; falls back to RI_LINK_SECRET
     anthropic_model: str = "claude-haiku-5-5"      # reads and verifies pages; switch with RI_ANTHROPIC_MODEL (prices below follow the model unless overridden)
     pipedrive_api_token: str | None = field(default=None, repr=False)
     pipedrive_webhook_secret: str | None = field(default=None, repr=False)

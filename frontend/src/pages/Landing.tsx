@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { setToken, startSession } from "../api";
+import { setToken, signedInBefore, startSession } from "../api";
 import { LanguageSwitcher, getLanguage, tr, useLanguage } from "../locale";
 import { startMark, startScene } from "./landingScene";
 import { RiMark } from "../components/RiMark";
@@ -11,7 +11,7 @@ type Cfg = { google_client_id?: string | null; env?: string; allowed_domain?: st
 
 /* Sign-in: Google renders its own button into every `.g-slot` on the page (hero and closing band).
    In development, without a Google client id, a signed development token can be pasted instead. */
-function useGoogleButtons(cfg: Cfg, onDone: () => void, setErr: (e: string) => void, setSigning: (b: boolean) => void) {
+function useGoogleButtons(cfg: Cfg, onDone: () => void, setErr: (e: string) => void, setSigning: (b: boolean) => void, notice: Notice, panel: boolean) {
   const locale = useLanguage();
   const initialized = useRef<string>();
   const [ready, setReady] = useState(false);
@@ -22,8 +22,12 @@ function useGoogleButtons(cfg: Cfg, onDone: () => void, setErr: (e: string) => v
       if (!active) return;
       if (initialized.current !== cfg.google_client_id) {
         window.google.accounts.id.initialize({ client_id: cfg.google_client_id, ...(cfg.allowed_domain ? { hd: cfg.allowed_domain } : {}), ux_mode: "popup", itp_support: true,
+          auto_select: true, cancel_on_tap_outside: false, use_fedcm_for_prompt: true,
           callback: async (r: any) => { setSigning(true); setToken(r.credential); await startSession(); onDone(); } });
         initialized.current = cfg.google_client_id ?? undefined;
+        // Someone who has signed in on this browser before (and did not sign out) is signed straight back in by Google, without a click,
+        // when their session ends; anyone else sees Google's one-tap card. Not after "this account has no access", or it would loop.
+        if (notice?.kind !== "denied" && (signedInBefore() || notice?.kind === "expired")) window.google.accounts.id.prompt();
       }
       document.querySelectorAll<HTMLElement>(".lp .lp-g-slot").forEach((slot) => {
         slot.replaceChildren();
@@ -43,7 +47,7 @@ function useGoogleButtons(cfg: Cfg, onDone: () => void, setErr: (e: string) => v
     script.onerror = () => { if (active) setErr(tr("Google Sign-In could not be loaded.")); };
     document.head.appendChild(script);
     return () => { active = false; window.removeEventListener("resize", onResize); script.remove(); };
-  }, [cfg, locale]);
+  }, [cfg, locale, panel]);         // the sign-in panel has a slot of its own: draw the button into it when it opens
   return ready;
 }
 
@@ -85,20 +89,30 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
   const [err, setErr] = useState("");
   const [signing, setSigning] = useState(false);
   useEffect(() => { fetch("/api/config").then((r) => r.json()).then(setCfg).catch(() => setErr(tr("Cannot reach the server."))); }, []);
-  const ready = useGoogleButtons(cfg, onDone, setErr, setSigning);
+  // The sign-in panel: opened by the Sign in button (on a phone too), and open straight away on the shared address /login (or #signin),
+  // or when a session has just ended, so nobody has to scroll to find Google's button.
+  const [panel, setPanel] = useState(() => window.location.pathname === "/login" || window.location.hash === "#signin" || notice !== null);
+  const ready = useGoogleButtons(cfg, onDone, setErr, setSigning, notice, panel);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!panel) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setPanel(false); };
+    document.addEventListener("keydown", esc);
+    panelRef.current?.focus();
+    return () => document.removeEventListener("keydown", esc);
+  }, [panel]);
   const root = useRef<HTMLDivElement>(null);
   const mark = useRef<HTMLCanvasElement>(null);
   useEffect(() => { if (!root.current) return; const a = startScene(root.current), b = startMark(mark.current); return () => { a(); b(); }; }, []);
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => { const on = () => setScrolled(window.scrollY > 8); on(); window.addEventListener("scroll", on, { passive: true }); return () => window.removeEventListener("scroll", on); }, []);
-  const toTop = (e: React.MouseEvent) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const sign = { cfg, ready, err, signing, onDone };
   return (
     <div className="lp" ref={root}>
       <div className="lp-sky" aria-hidden="true"><i /><i /><i /></div>
       <header className={`lp-nav lp-gut${scrolled ? " lp-scrolled" : ""}`}>
         <div className="lp-logo"><RiMark size={26} className="lp-mark" />The Codest<small>Revenue Intelligence</small></div>
-        <div className="lp-nav-r"><LanguageSwitcher /><a className="lp-pill" href="#signin" onClick={toTop}><span className="lp-dot" />{tr("Sign in")}</a></div>
+        <div className="lp-nav-r"><LanguageSwitcher /><button type="button" className="lp-pill" onClick={() => setPanel(true)} aria-haspopup="dialog" aria-expanded={panel}><span className="lp-dot" />{tr("Sign in")}</button></div>
       </header>
       <nav className="lp-prog" id="lp-prog" aria-hidden="true"><i className="lp-on" /><i /><i /><i /><i /></nav>
 
@@ -179,6 +193,18 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
         <SignIn {...sign} theme="outline" />
         <div className="lp-note">{tr("Internal tool of The Codest. Access is granted by an administrator.")}</div>
       </div><div className="lp-mk"><canvas ref={mark} aria-hidden="true" /><span className="lp-mono lp-mk-c">{tr("4 812 signals → 1 move")}</span></div></div></section>
+
+      {panel && <div className="lp-panel-bg" onClick={(e) => { if (e.target === e.currentTarget) setPanel(false); }}>
+        <div className="lp-panel" role="dialog" aria-modal="true" aria-labelledby="lp-panel-h" tabIndex={-1} ref={panelRef}>
+          <button type="button" className="lp-panel-x" onClick={() => setPanel(false)} aria-label={tr("Close")}>
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg></button>
+          <RiMark size={40} className="lp-panel-mark" />
+          <h2 id="lp-panel-h" className="lp-serif">{tr("Sign in to")} <em>Revenue Intelligence</em></h2>
+          <p>{tr("Use your The Codest Google account. You stay signed in on this device.")}</p>
+          <SignIn {...sign} notice={notice} theme="filled_black" />
+          <div className="lp-note">{tr("Access only for people an administrator has added.")}</div>
+        </div>
+      </div>}
       <footer className="lp-gut"><span>© The Codest · Revenue Intelligence</span><span>{tr("Numbers and companies shown are examples")}</span></footer>
     </div>
   );

@@ -6892,5 +6892,8 @@
   "The assistant can be wrong. Check important facts on the linked pages. Your conversations are kept for you only and you can delete them.": "Asystent może się mylić. Ważne fakty sprawdzaj na podlinkowanych stronach. Rozmowy są zapisane tylko dla Ciebie i możesz je usunąć.",
   "Copy the answer": "Kopiuj odpowiedź",
   "Ask next": "Zapytaj dalej",
-  "competitor's client": "klient konkurenta"
+  "competitor's client": "klient konkurenta",
+  "Sign in to": "Zaloguj się do",
+  "Use your The Codest Google account. You stay signed in on this device.": "Użyj konta Google The Codest. To urządzenie zapamięta logowanie.",
+  "More pages in {}": "Więcej stron w sekcji {}"
 }

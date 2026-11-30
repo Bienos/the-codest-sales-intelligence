@@ -314,3 +314,25 @@
   .lp .lp-card h2{font-size:clamp(40px,3.8vw,60px)}
   .lp .lp-card .lp-stat b{font-size:60px}
 }
+
+/* Sign-in panel: the Sign in button (shown on a phone too) and the shared address /login open it, so Google's button is one tap away */
+.lp .lp-nav-r button.lp-pill{cursor:pointer;min-height:40px;text-transform:none;letter-spacing:0}
+.lp .lp-panel-bg{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:16px;background:rgba(13,18,76,.38);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:lp-fade .18s ease-out}
+.lp .lp-panel{position:relative;width:100%;max-width:440px;max-height:calc(100dvh - 32px);overflow:auto;padding:36px 32px 28px;border-radius:24px;background:#fff;border:1px solid var(--edge);box-shadow:0 30px 80px -20px rgba(13,18,76,.45);outline:none;animation:lp-rise .22s ease-out}
+.lp .lp-panel h2{margin:16px 0 8px;font-size:34px;line-height:1.1}
+.lp .lp-panel p{margin:0 0 22px;color:var(--soft);font-size:15px}
+.lp .lp-panel .lp-si{max-width:none}
+.lp .lp-panel .lp-note{margin-top:18px;font-size:13px;color:var(--dim)}
+.lp .lp-panel-x{position:absolute;top:14px;right:14px;width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:999px;background:transparent;color:var(--soft);cursor:pointer}
+.lp .lp-panel-x:hover{background:#F1EFFA;color:var(--navy)}
+@keyframes lp-fade{from{opacity:0}to{opacity:1}}
+@keyframes lp-rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@media (max-width:560px){
+  .lp .lp-nav-r{gap:8px}
+  .lp .lp-nav-r .lp-pill{display:inline-flex;padding:8px 14px;font-size:13px}
+  .lp .lp-nav-r .lp-pill .lp-dot{display:none}
+  .lp .lp-nav-r .language-switch button{padding:6px 9px;font-size:12px}
+  .lp .lp-panel-bg{place-items:end center;padding:0}
+  .lp .lp-panel{max-width:none;border-radius:24px 24px 0 0;padding:32px 20px calc(24px + env(safe-area-inset-bottom,0px))}
+}
+@media (prefers-reduced-motion:reduce){.lp .lp-panel-bg,.lp .lp-panel{animation:none}}
