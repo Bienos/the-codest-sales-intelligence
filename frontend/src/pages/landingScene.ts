@@ -32,7 +32,7 @@ export function startScene(root: HTMLElement): () => void {
   var TYPES=[{n:tr('Tender'),en:tr('TENDERS'),c:[242,9,110]},{n:tr('Hiring'),en:tr('HIRING'),c:[138,79,224]},{n:tr('Funding'),en:tr('FUNDING'),c:[255,122,180]},{n:tr('New leadership'),en:tr('LEADERSHIP'),c:[47,56,160]}];
   function sig(p){return p.r<.07}function typeOf(p){return TYPES[Math.floor(p.k*4)%4]}
   function col(st,p){if(st===0)return sig(p)?typeOf(p).c:(p.r<.3?[170,150,225]:[120,124,170]);if(st===1)return p.r<.035?[242,9,110]:[138,79,224];if(st===2)return p.cl===2?[242,9,110]:(p.cl%2?[13,18,76]:[138,79,224]);if(st===3)return[13,18,76];return[242,9,110]}
-  function size(){dpr=Math.min(2,devicePixelRatio||1);W=cv.clientWidth||innerWidth;H=cv.clientHeight||innerHeight;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);mob=W<900;GUT=Math.max(24,(W-1200)/2);R=mob?Math.min(W*.3,H*.19):Math.min((W-2*GUT)*.23,H*.34);
+  function size(){dpr=Math.min(2,devicePixelRatio||1);W=cv.clientWidth||innerWidth;H=cv.clientHeight||innerHeight;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);mob=W<900;GUT=Math.max(24,(W-1200)/2);R=mob?Math.min(W*.3,H*.19):Math.min((W-2*GUT)*.215,H*.34);
     // on a phone the sphere sits above the headline: leave exactly its height free so they never overlap
     if(hero)hero.style.paddingTop=mob?Math.round(70+R*2.25+28)+'px':'';}
   function sm(x){x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)}
@@ -52,7 +52,7 @@ export function startScene(root: HTMLElement): () => void {
     var st=Math.min(3,Math.floor(ps)),fr=ps-st;if(ps>=4){st=3;fr=1}
     var act=Math.min(4,Math.round(pr));if(act!==lastAct){lastAct=act;chs.forEach(function(c,i){c.classList.toggle('lp-in',i===act)})}
     mx+=(tmx-mx)*.04;my+=(tmy-my)*.04;
-    var tcx=mob?W/2:GUT+(W-2*GUT)*.7,tcy=H*.52,fade=1;
+    var tcx=mob?W/2:GUT+(W-2*GUT)*.75,tcy=H*.52,fade=1;
     if(mob){ // phone: the hero sphere scrolls away with the headline (never under the text), fades, and the next shape fades in at a fixed spot
       var kk=sm((pr-.4)/.5);tcy=(70+R*1.12-pr*H)*(1-kk)+H*.3*kk;
       fade=pr<.12?1:pr<.5?1-(pr-.12)/.38:pr<.85?(pr-.5)/.35:1;fade=Math.max(0,Math.min(1,fade));}
@@ -113,7 +113,7 @@ export function startScene(root: HTMLElement): () => void {
       var shown=0;for(var j=0;j<TAG_I.length&&shown<(mob?3:6);j++){var p2=P[TAG_I[j]],q2=proj(p2.x,p2.y,p2.z,C);if(q2[2]>-.15)continue;shown++;
         var lx=q2[0]+(q2[0]>cx?34:-34),ly=q2[1]-22,txt=TAGS[j%TAGS.length],tw=ctx.measureText(txt).width+14;
         ctx.strokeStyle='rgba(242,9,110,'+(.6*sa)+')';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(q2[0],q2[1]);ctx.lineTo(lx,ly);ctx.stroke();
-        var bx=q2[0]>cx?lx:lx-tw;ctx.fillStyle='rgba(255,255,255,'+(.92*sa)+')';ctx.fillRect(bx,ly-10,tw,18);ctx.strokeStyle='rgba(13,18,76,'+(.15*sa)+')';ctx.strokeRect(bx,ly-10,tw,18);
+        var bx=q2[0]>cx?lx:lx-tw;if(bx+tw>W-8){lx=q2[0]-34;bx=lx-tw}else if(bx<8){lx=q2[0]+34;bx=lx}ctx.fillStyle='rgba(255,255,255,'+(.92*sa)+')';ctx.fillRect(bx,ly-10,tw,18);ctx.strokeStyle='rgba(13,18,76,'+(.15*sa)+')';ctx.strokeRect(bx,ly-10,tw,18);
         ctx.fillStyle='rgba(13,18,76,'+sa+')';ctx.fillText(txt,bx+7,ly+3);ctx.fillStyle='rgba(242,9,110,'+sa+')';ctx.fillRect(q2[0]-3,q2[1]-3,6,6)}}
     // flares: a fresh signal lights up with its type and place, so the dots read as real events
     if(ps<.8&&!still&&pts.length){
