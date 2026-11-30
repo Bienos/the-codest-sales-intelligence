@@ -127,7 +127,8 @@ export function startScene(root: HTMLElement): () => void {
         ctx.strokeStyle='rgba('+T3.c+','+(.6*k)+')';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(q3[0],q3[1]);ctx.lineTo(lx<q3[0]?lx+tw:lx,ly+11);ctx.stroke()});
       flares=flares.filter(function(f){return f.t<3.2});
       // legend: what the coloured dots are
-      if(!mob){var lgx=cx-R,lgy=cy+R+44;ctx.font='500 10.5px "JetBrains Mono",monospace';var xx=lgx;
+      if(!mob){var lgy=cy+R+44;ctx.font='500 10.5px "JetBrains Mono",monospace';
+      var lgw=TYPES.reduce(function(w,T4,j){return w+13+ctx.measureText(T4.en+' '+CNT[j]).width+(j<TYPES.length-1?30:0)},0),xx=cx-lgw/2;   // centred under the globe
       TYPES.forEach(function(T4,j){var lab=T4.en+' '+CNT[j];ctx.fillStyle='rgba('+T4.c+','+fa+')';ctx.fillRect(xx,lgy-8,8,8);ctx.fillStyle='rgba(13,18,76,'+(.75*fa)+')';ctx.fillText(lab,xx+13,lgy);xx+=ctx.measureText(lab).width+30});}
     }
     // pink signals: a pulse travels from a lit dot into the centre, leaving a fading line

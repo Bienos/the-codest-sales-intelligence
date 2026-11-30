@@ -84,7 +84,7 @@ const GATES = [
 ];
 
 export default function Landing({ onDone, notice }: { onDone: () => void; notice: Notice }) {
-  useLanguage();
+  const lang = useLanguage();
   const [cfg, setCfg] = useState<Cfg>(null);
   const [err, setErr] = useState("");
   const [signing, setSigning] = useState(false);
@@ -103,7 +103,8 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
   }, [panel]);
   const root = useRef<HTMLDivElement>(null);
   const mark = useRef<HTMLCanvasElement>(null);
-  useEffect(() => { if (!root.current) return; const a = startScene(root.current), b = startMark(mark.current); return () => { a(); b(); }; }, []);
+  // started again when the language changes, so the labels drawn on the globe follow it
+  useEffect(() => { if (!root.current) return; const a = startScene(root.current), b = startMark(mark.current); return () => { a(); b(); }; }, [lang]);
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => { const on = () => setScrolled(window.scrollY > 8); on(); window.addEventListener("scroll", on, { passive: true }); return () => window.removeEventListener("scroll", on); }, []);
   const sign = { cfg, ready, err, signing, onDone };
