@@ -70,3 +70,18 @@
   .fp-bulk button { flex: 1 1 auto; }
   .main .fp-grid { padding: 12px 12px 4px; }
 }
+
+/* People on a phone and a tablet: each person its own rounded card (they were one box split by thick navy bars) */
+@media (max-width: 1280px) {
+  .main .plc-list { background: transparent; border: 0; box-shadow: none; border-radius: 0; overflow: visible; }
+  .main .plc-list > .plc { border: 1px solid var(--v3-edge, var(--line)); border-radius: 18px; overflow: hidden; background: var(--white); box-shadow: var(--v3-shadow, none); }
+  .main .plc-li { white-space: nowrap; }
+}
+/* Renewals and other filter bars on a phone: every field the full width, so none is cut or ragged */
+@media (max-width: 700px) {
+  .main .feedbar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .main .feedbar > input, .main .feedbar > select { width: 100%; max-width: none; box-sizing: border-box; }
+  .main .hw-hero { margin: 12px var(--gutter) 0; border-radius: 22px; }
+}
+/* the sign-in page: the top bar gets a frosted ground, so the sign-in box no longer slides under the logo when the page scrolls */
+.lp header.lp-nav { background: rgba(247, 245, 252, .86); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
