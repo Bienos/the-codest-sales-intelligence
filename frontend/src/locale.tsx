@@ -26,7 +26,7 @@ let language = initialLanguage();
 
 function applyDocumentLanguage() {
   document.documentElement.lang = language;
-  document.title = tr("Revenue Intelligence");
+  document.title = "The Codest Revenue Intelligence";      // the product's name, the same in every language
 }
 
 export function getLanguage() {

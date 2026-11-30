@@ -200,15 +200,23 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
     def start_session(request: Request, p: Principal = Depends(principal_dep)):
         """Exchange a valid Google (or current session) token for a fresh session (two weeks without use, renewable up to 30 days after the Google sign-in)."""
         from .auth import issue_session
+        verifier = request.app.state.verifier
         presented = request.headers.get("authorization", "")[7:]
-        prior = request.app.state.verifier.session_claims(presented) if hasattr(request.app.state.verifier, "session_claims") else None
+        prior = verifier.session_claims(presented) if hasattr(verifier, "session_claims") else None
         # renewing a session keeps the original sign-in time, so a stolen session cannot keep itself alive forever
         token, exp = issue_session(request.app.state.settings, p.email, auth_time=int(prior["auth_time"]) if prior else None)
+        # a fresh Google sign-in (not a renewal) carries the person's name and picture: keep them for the account row in the sidebar
+        profile = verifier.profile_for(presented) if prior is None and hasattr(verifier, "profile_for") else None
+        if profile and (profile["name"] or profile["picture"]):
+            with tx(request) as conn:
+                conn.execute("UPDATE users SET display_name=coalesce(%s, display_name), avatar_url=coalesce(%s, avatar_url) WHERE id=%s",
+                             (profile["name"], profile["picture"], p.user_id))
         return {"token": token, "expires_at": exp}
 
     @app.get("/api/me")
     def me(p: Principal = Depends(principal_dep)):
-        return {"email": p.email, "role": p.role, "team": p.team, "permissions": sorted(p.perms), "pipedrive_user_id": p.pipedrive_user_id}
+        return {"email": p.email, "name": p.name, "avatar_url": p.avatar_url, "role": p.role, "team": p.team,
+                "permissions": sorted(p.perms), "pipedrive_user_id": p.pipedrive_user_id}
 
     # ------------------------------------------------------------------ Today
     @app.get("/api/today")

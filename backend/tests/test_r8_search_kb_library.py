@@ -227,3 +227,21 @@ def test_link_preview_image_is_absolute_when_the_public_url_is_known(tmp_path):
     assert 'content="https://ri.example.com/og-image.png"' in body
     app.state.settings.public_url = None
     assert 'content="/og-image.png"' in TestClient(app).get("/").text
+
+
+def test_the_brand_files_are_served_from_the_build_but_the_logo_route_stays_the_apis(tmp_path):
+    from types import SimpleNamespace
+    from fastapi import FastAPI
+    from ri.api.static import mount_frontend
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "brand").mkdir()
+    (dist / "index.html").write_text("<title>shell</title>")
+    (dist / "brand" / "logo-white.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
+    app = FastAPI()
+    app.state.settings = SimpleNamespace(google_client_id=None, public_url=None)
+    mount_frontend(app, dist)
+    c = TestClient(app)
+    r = c.get("/brand/logo-white.svg")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg+xml")   # was a 404: "brand/logo" matched as a prefix
+    assert c.get("/brand/logo").status_code == 404                                         # left to the API's own route, never the app shell

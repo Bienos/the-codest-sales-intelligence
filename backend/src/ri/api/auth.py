@@ -6,6 +6,7 @@ import hmac
 import time
 from collections.abc import Callable
 from typing import Any
+from urllib.parse import urlparse
 
 import jwt
 from fastapi import Depends, HTTPException, Request
@@ -77,6 +78,23 @@ class TokenVerifier:
             if dom and not sess.endswith("@" + dom):
                 raise HTTPException(403, "email domain not allowed")
             return sess
+        claims = self._sign_in_claims(token)
+        email = str(claims["email"]).lower()
+        dom = self.s.allowed_email_domain
+        if dom and not email.endswith("@" + dom):
+            raise HTTPException(403, "email domain not allowed")
+        return email
+
+    def profile_for(self, token: str) -> dict[str, str | None] | None:
+        """The person's name and picture from a Google (or dev) sign-in token, checked exactly as for signing in.
+        None for one of our own sessions, which carry neither. Only a picture served by Google over https is accepted."""
+        if self.session_claims(token) is not None:
+            return None
+        claims = self._sign_in_claims(token)
+        return {"name": clean_name(claims.get("name")), "picture": clean_picture(claims.get("picture"))}
+
+    def _sign_in_claims(self, token: str) -> dict[str, Any]:
+        """The verified claims of a sign-in token from the identity provider (or a dev token outside production)."""
         try:
             if self.s.auth_mode == "dev":
                 if not self.s.dev_auth_allowed or not self.s.dev_auth_secret:
@@ -96,15 +114,32 @@ class TokenVerifier:
                     raise HTTPException(403, "sign in with your company Google Workspace account")
         except jwt.PyJWTError as exc:
             raise HTTPException(401, "invalid or expired sign-in, please sign in again") from exc
-        email = str(claims["email"]).lower()
-        dom = self.s.allowed_email_domain
-        if dom and not email.endswith("@" + dom):
-            raise HTTPException(403, "email domain not allowed")
-        return email
+        return claims
 
 
-def make_dev_token(secret: str, email: str, ttl: int = 3600) -> str:
-    return jwt.encode({"email": email, "exp": int(time.time()) + ttl}, secret, algorithm="HS256")
+PICTURE_HOST = "googleusercontent.com"       # where Google serves profile pictures (lh3.googleusercontent.com and siblings)
+
+
+def clean_name(v: Any) -> str | None:
+    if not isinstance(v, str):
+        return None
+    v = " ".join(v.split())[:120]
+    return v or None
+
+
+def clean_picture(v: Any) -> str | None:
+    if not isinstance(v, str) or len(v) > 1000:
+        return None
+    try:
+        u = urlparse(v)
+        host = (u.hostname or "").lower()
+    except ValueError:
+        return None
+    return v if u.scheme == "https" and (host == PICTURE_HOST or host.endswith("." + PICTURE_HOST)) else None
+
+
+def make_dev_token(secret: str, email: str, ttl: int = 3600, **claims: Any) -> str:
+    return jwt.encode({"email": email, "exp": int(time.time()) + ttl, **claims}, secret, algorithm="HS256")
 
 
 INTERNAL_PREFIX = "ri-internal."

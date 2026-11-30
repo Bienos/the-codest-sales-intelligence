@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { setToken, signedInBefore, startSession } from "../api";
 import { LanguageSwitcher, getLanguage, tr, useLanguage } from "../locale";
 import { startMark, startScene } from "./landingScene";
-import { RiMark } from "../components/RiMark";
+
+/** The Codest's official logo, unchanged; on this light page it is shown black (styled in landing.css), as thecodest.co does on white. */
+const CodestLogo = ({ className }: { className: string }) => <img className={className} src="/brand/logo-white.svg" alt="The Codest" width={144} height={36} />;
 
 export type Notice = { kind: "denied" | "expired"; email?: string } | null;
 declare global { interface Window { google?: any } }
@@ -112,7 +114,7 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
     <div className="lp" ref={root}>
       <div className="lp-sky" aria-hidden="true"><i /><i /><i /></div>
       <header className={`lp-nav lp-gut${scrolled ? " lp-scrolled" : ""}`}>
-        <div className="lp-logo"><RiMark size={26} className="lp-mark" />The Codest<small>Revenue Intelligence</small></div>
+        <div className="lp-logo"><CodestLogo className="lp-logo-img" /><small>Revenue Intelligence</small></div>
         <div className="lp-nav-r"><LanguageSwitcher /><button type="button" className="lp-pill" onClick={() => setPanel(true)} aria-haspopup="dialog" aria-expanded={panel}><span className="lp-dot" />{tr("Sign in")}</button></div>
       </header>
       <nav className="lp-prog" id="lp-prog" aria-hidden="true"><i className="lp-on" /><i /><i /><i /><i /></nav>
@@ -121,7 +123,7 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
         <div className="lp-field" aria-hidden="true"><canvas id="lp-cv" /></div>
         <div className="lp-chapters">
           <section className="lp-ch lp-hero lp-gut" id="signin">
-            <span className="lp-mono"><span className="lp-dot" />Revenue Intelligence · The Codest</span>
+            <span className="lp-mono"><span className="lp-dot" />The Codest Revenue Intelligence</span>
             <h1 className="lp-serif">{getLanguage() === "pl" ? <>{"Każdy nowy projekt zaczyna się od sygnału."}<br /><em>Nie przegap żadnego.</em></> : <>{"Every new project starts with a signal."}<br /><em>Don't miss one.</em></>}</h1>
             <p>{tr("Tenders, hiring, vendor changes and fresh funding at banks, insurers and fintechs across the UK, DACH, the Nordics and Poland. Every day, checked at the source, with a ready reason to call.")}</p>
             <SignIn {...sign} notice={notice} theme="filled_black" />
@@ -199,14 +201,14 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
         <div className="lp-panel" role="dialog" aria-modal="true" aria-labelledby="lp-panel-h" tabIndex={-1} ref={panelRef}>
           <button type="button" className="lp-panel-x" onClick={() => setPanel(false)} aria-label={tr("Close")}>
             <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg></button>
-          <RiMark size={40} className="lp-panel-mark" />
+          <CodestLogo className="lp-panel-logo" />
           <h2 id="lp-panel-h" className="lp-serif">{tr("Sign in to")} <em>Revenue Intelligence</em></h2>
           <p>{tr("Use your The Codest Google account. You stay signed in on this device.")}</p>
           <SignIn {...sign} notice={notice} theme="filled_black" />
           <div className="lp-note">{tr("For everyone at The Codest: sign in with your work Google account.")}</div>
         </div>
       </div>}
-      <footer className="lp-gut"><span>© The Codest · Revenue Intelligence</span><span>{tr("Numbers and companies shown are examples")}</span></footer>
+      <footer className="lp-gut"><span>© The Codest Revenue Intelligence</span><span>{tr("Numbers and companies shown are examples")}</span></footer>
     </div>
   );
 }
