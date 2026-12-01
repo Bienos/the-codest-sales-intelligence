@@ -373,6 +373,10 @@ class GmailClient:
             return r
 
     def _json(self, r: httpx.Response) -> dict[str, Any]:
+        if r.status_code == 204:
+            # No content: with a `fields` mask and nothing to return (a search that matched no message) Google answers 204 instead of 200
+            # with an empty object. That is an empty answer, never a refusal.
+            return {}
         if r.status_code == 200:
             try:
                 body = r.json()

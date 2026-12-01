@@ -44,6 +44,8 @@ DEEP_EVERY = timedelta(days=7)             # a full look-back again this often (
 GROUP_SIZE = 10                            # addresses per Gmail search
 MAX_QUERY_CHARS = 900                      # and no search longer than this (Gmail refuses very long searches; long addresses go fewer to a search)
 MIN_QUERY_CHARS = 300                      # what a mailbox that refused long searches is never squeezed below
+WAITING_DAYS = 14                          # a contact who wrote in this many days and was not answered yet is checked first, every run
+WAITING_MAX = 60                           # at most this many such contacts per run
 MAX_CONTACTS_PER_RUN = 200                 # addresses checked per run (about 20 searches); the rest waits for the next run
 MAX_MESSAGES_PER_RUN = 150                 # messages read per run by the rotation
 MAX_SEARCHES_PER_RUN = 80                  # searches per run, splits of refused searches included
@@ -356,6 +358,31 @@ class _Run:
         return {"seen": len(ids), "read": n, "new_interactions": self.new - before}
 
 
+def waiting_contacts(conn: Conn, uid: str, index: dict[str, "Contact"], now: datetime) -> list[tuple[str, date]]:
+    """Contacts who wrote to us (a Lemlist reply, or an incoming email in this mailbox) in the last WAITING_DAYS and to whom this mailbox has
+    not written since: (search address, the day to search from). They are checked first on every run, from the day they wrote, so an answer
+    sent from Gmail ticks their reply off on Today within the hour instead of when the rotation reaches them. Someone who wrote within the
+    fast path's window is left to the fast path, which already reads everything since then."""
+    by_person = {c.person_id: c.query for c in index.values()}
+    if not by_person:
+        return []
+    from ..api.today import REPLY_TYPES
+    rows = qa(conn, """
+        SELECT x.person_id::text AS person_id, min(x.at) AS at FROM (
+            SELECT la.person_id, la.happened_at AS at FROM lemlist_activities la
+             WHERE la.type = ANY(%s) AND la.happened_at > %s AND la.person_id = ANY(%s::uuid[])
+            UNION ALL
+            SELECT ci.person_id, ci.occurred_at FROM contact_interactions ci
+             WHERE ci.user_id = %s AND ci.channel = 'email' AND ci.direction = 'in' AND ci.occurred_at > %s AND ci.person_id = ANY(%s::uuid[])
+        ) x
+        WHERE NOT EXISTS (SELECT 1 FROM contact_interactions o WHERE o.user_id = %s AND o.person_id = x.person_id AND o.channel = 'email'
+                          AND o.direction = 'out' AND o.occurred_at > x.at)
+        GROUP BY x.person_id HAVING min(x.at) < %s ORDER BY min(x.at) DESC LIMIT %s""",
+              (list(REPLY_TYPES), now - timedelta(days=WAITING_DAYS), list(by_person), uid, now - timedelta(days=WAITING_DAYS), list(by_person), uid,
+               now - FAST_WINDOW, WAITING_MAX))
+    return [(by_person[r["person_id"]], (r["at"] - timedelta(days=1)).date()) for r in rows if r["person_id"] in by_person]
+
+
 def _signature_once(conn: Conn, uid: str, email: str, gm: Any) -> None:
     """The first time Gmail is connected (and no signature is kept yet): take the signature from this Gmail account as the default under
     replies sent from the app. Never replaces one that is kept, never fails the sync: the "Import from Gmail" button reports what went wrong."""
@@ -445,7 +472,19 @@ def run(conn: Conn, job: dict[str, Any], *, settings: Any, now: datetime | None 
             r.gm = gm
             _signature_once(conn, uid, user["email"], gm)
             try:
-                fast = r.fast(cur, now)
+                # first the contacts who wrote earlier and wait for an answer (replies recorded in earlier runs), then the last two days
+                waited = waiting_contacts(conn, uid, index, now)
+                conn.commit()
+                since = min((d for _, d in waited), default=None)
+                for group in pack([a for a, _ in waited], since, r.query_max) if since else []:
+                    ids = r.search_group(group, since)
+                    known = _known(conn, uid, ids)
+                    metas, n, _complete = r.read([i for i in ids if i not in known and i not in r.examined], MAX_MESSAGES_PER_RUN - fetched)
+                    fetched += n
+                    r.store(metas)
+                    conn.commit()
+                out["waiting_checked"] = len(waited)
+                fast = r.fast(cur, now) if not r.stopped else fast
                 stopped = r.stopped
                 for group in [] if stopped else groups:
                     if fetched >= MAX_MESSAGES_PER_RUN:
