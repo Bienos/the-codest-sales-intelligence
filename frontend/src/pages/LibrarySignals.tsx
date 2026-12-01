@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { api } from "../api";
+import { api, fmtDate } from "../api";
 import { counted, number, tr } from "../locale";
 import { Err, Skeleton, reloadPage } from "../components/ui";
 import { DIRECTORY_FAMILIES, EVIDENCE_LABEL, GradeMark, VerdictMark, famName, shortName, symbols } from "../components/SignalMarks";
@@ -9,6 +9,7 @@ import type { Verdict } from "../components/SignalMarks";
 import { FAMILY } from "../components/Signals";
 import "../styles/signals.css";
 import "../styles/signal-directory.css";
+import "../styles/signal-coverage.css";
 
 /* The Signal library as a periodic table (design: Directory.dc.html and Library.dc.html): one square per kind of buying signal, in columns by
    family, each with its code, name, verdict (core, to test, cut), evidence grade, how many companies show it now and what followed it: the
@@ -22,7 +23,30 @@ export type DirSignal = {
   check_it_is_real: string; pairs_best_with: string; stop_effect: string; status: string; fed_by: string[];
   family: string; verdict: Verdict | null; evidence_grade: string | null; evidence_note: string | null; commercial_questions: string[];
   play: { id: string; name: string; primary_buyer?: string } | null; angle: string | null; live: number; outreach: boolean; outcome: Outcome | null;
+  /** Is this kind really being found: companies with a new finding of it in 30 days, the last one, which collectors can produce it, and
+   *  `quiet` for an active core rule with nothing in 60 days. Null for the reasons to wait. */
+  coverage?: Coverage | null;
 };
+type Collector = "sources" | "scan" | "search" | "registry";
+type Coverage = { found_30: number; last_found: string | null; collectors: Collector[]; active: boolean; quiet: boolean };
+const COLLECTOR_LABEL: Record<Collector, string> = { sources: "Sources", scan: "Company pages", search: "Web search", registry: "Registry" };
+const COLLECTOR_MEANS: Record<Collector, string> = {
+  sources: "feeds, tender portals, competitor and relationship data",
+  scan: "each account's own news, careers and supplier pages and job boards",
+  search: "saved Exa web searches, including the weekly search for new companies",
+  registry: "official company registers",
+};
+
+/** "Found 4 in 30 days · last 12 Nov" on a square, or the warning for an active core kind that has gone quiet. */
+function CoverageLine({ c, long = false }: { c?: Coverage | null; long?: boolean }) {
+  if (!c || !c.active) return null;
+  const last = c.last_found ? fmtDate(c.last_found) : null;
+  if (c.quiet) {
+    return <span className="sd-cov is-quiet" title={tr("An active core signal that nothing found in the last 60 days. Check its collectors.")}>
+      {tr("Not found in 60 days")}{long && last ? ` · ${tr("last found {}", last)}` : ""}</span>;
+  }
+  return <span className="sd-cov">{tr("{} found in 30 days", number(c.found_30))}{last ? ` · ${tr("last found {}", last)}` : ""}</span>;
+}
 type Data = { items: DirSignal[]; outcomes: { days: number; settle_days: number; follow_days: number; min_companies: number } | null };
 
 const VERDICTS: [string, string][] = [["", "Any verdict"], ["core", "Core"], ["test", "To test"], ["cut", "Cut"]];
@@ -73,6 +97,7 @@ export default function SignalDirectory({ q, canCampaign }: { q: string; canCamp
       <span role="listitem"><b>{number(n("core"))}</b>{tr("core")}</span>
       <span role="listitem"><b>{number(n("test"))}</b>{tr("to test")}</span>
       <span role="listitem"><b>{number(waits.length)}</b>{tr("reasons to wait")}</span>
+      {buying.some((s) => s.coverage?.quiet) && <span role="listitem" className="sd-stat-quiet"><b>{number(buying.filter((s) => s.coverage?.quiet).length)}</b>{tr("core, not found in 60 days")}</span>}
     </div>
 
     <div className="sd-tools">
@@ -123,8 +148,9 @@ function Tile({ s, sym, on, delay, onPick, wait = false }: { s: DirSignal; sym: 
   const vLabel = s.verdict ? tr(s.verdict === "core" ? "Core" : s.verdict === "test" ? "To test" : "Cut") : "";
   const aria = [name, s.rule_id, famName(s.family), vLabel, s.evidence_grade ? tr("Evidence grade {}: {}", s.evidence_grade, tr(EVIDENCE_LABEL[s.evidence_grade] ?? "")) : "",
     strength ? tr("Strength {} of 3", strength) : "", wait ? s.stop_effect : tr("{} companies now", number(s.live)), out ?? "",
-    s.status === "active" ? tr("Detected automatically") : tr("Written down, not detected yet")].filter(Boolean).join(", ");
-  return <button type="button" className={`sd-tile${wait ? " is-wait" : ""}${s.status === "active" ? "" : " is-draft"}${on ? " on" : ""}`} aria-label={aria} aria-haspopup="dialog"
+    s.status === "active" ? tr("Detected automatically") : tr("Written down, not detected yet"),
+    s.coverage?.active ? (s.coverage.quiet ? tr("Not found in 60 days") : tr("{} found in 30 days", number(s.coverage.found_30))) : ""].filter(Boolean).join(", ");
+  return <button type="button" className={`sd-tile${wait ? " is-wait" : ""}${s.status === "active" ? "" : " is-draft"}${s.coverage?.quiet ? " is-quiet" : ""}${on ? " on" : ""}`} aria-label={aria} aria-haspopup="dialog"
     aria-expanded={on} style={{ animationDelay: `${Math.min(delay, 900)}ms` }} onClick={(e) => onPick(s, e.currentTarget)}>
     <span className="sd-t-top"><span>{s.rule_id}</span>{strength > 0 && <Bars n={strength} />}</span>
     <span className="sd-t-sym" aria-hidden="true">{sym}</span>
@@ -135,6 +161,7 @@ function Tile({ s, sym, on, delay, onPick, wait = false }: { s: DirSignal; sym: 
       <span className={s.live ? "sd-live" : ""}>{tr("{} now", number(s.live))}</span>
       {out && <span className={s.outcome?.enough ? "sd-rate" : "sd-few"}>{out}</span>}
     </span>
+    {!wait && <CoverageLine c={s.coverage} />}
   </button>;
 }
 
@@ -187,6 +214,12 @@ function Panel({ s, sym, outcomes, canCampaign, onClose }: { s: DirSignal; sym: 
           </div>}
           {o && <div><b>{number(o.useful.yes)}<span className="sd-sl">/</span>{number(o.useful.no)}</b><span>{tr("sellers said useful / not useful")}</span></div>}
         </div>
+        {!wait && s.coverage?.active && <div className={`sd-p-cov${s.coverage.quiet ? " is-quiet" : ""}`}>
+          <p><b>{tr("Is it being found?")}</b> <CoverageLine c={s.coverage} long /></p>
+          <p className="small">{tr("Found by")}: {s.coverage.collectors.length
+            ? s.coverage.collectors.map((k, i) => <span key={k}>{i > 0 && ", "}<span title={tr(COLLECTOR_MEANS[k])}>{tr(COLLECTOR_LABEL[k])}</span></span>)
+            : <span className="muted">{tr("No collector produces it yet")}</span>}</p>
+        </div>}
         {o && o.recent > 0 && <p className="xs muted sd-p-note">{tr("First seen in the last {} days, too soon to count: {}", outcomes?.settle_days ?? 60, number(o.recent))}</p>}
 
         <dl className="sd-facts">

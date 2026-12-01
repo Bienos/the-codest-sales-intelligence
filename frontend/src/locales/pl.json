@@ -7231,5 +7231,21 @@
   "Build a campaign from this recipe": "Zbuduj kampanię z tego przepisu",
   "Today's heat is already stored": "Dzisiejsza temperatura jest już zapisana",
   "Heat stored for {} companies": "Zapisano temperaturę {} firm",
-  "Daily heat of each company": "Dzienna temperatura każdej firmy"
+  "Daily heat of each company": "Dzienna temperatura każdej firmy",
+  "Found by the platform in the news on {}": "Platforma znalazła firmę w wiadomościach {}",
+  "Found in the last 30 days": "Znalezione w ostatnich 30 dniach",
+  "New in this list:": "Nowe na tej liście:",
+  "Not found in 60 days": "Nie znaleziono od 60 dni",
+  "An active core signal that nothing found in the last 60 days. Check its collectors.": "Aktywny sygnał kluczowy, którego nic nie znalazło w ostatnich 60 dniach. Sprawdź jego źródła.",
+  "last found {}": "ostatnio znaleziony {}",
+  "{} found in 30 days": "{} znalezionych w 30 dni",
+  "Is it being found?": "Czy jest znajdowany?",
+  "Found by": "Znajdują go",
+  "No collector produces it yet": "Żadne źródło go jeszcze nie wykrywa",
+  "Registry": "Rejestr",
+  "feeds, tender portals, competitor and relationship data": "kanały, portale przetargowe, dane o konkurencji i relacjach",
+  "each account's own news, careers and supplier pages and job boards": "własne strony aktualności, kariery i dla dostawców każdego konta oraz portale ogłoszeń",
+  "saved Exa web searches, including the weekly search for new companies": "zapisane wyszukiwania Exa, w tym cotygodniowe szukanie nowych firm",
+  "official company registers": "oficjalne rejestry firm",
+  "core, not found in 60 days": "kluczowych, nieznalezionych od 60 dni"
 }

@@ -73,7 +73,7 @@ def verify_event(conn: Conn, event_id: str, *, recheck_notice: Callable[[str], d
 def tag_market(conn: Conn, event_id: str) -> None:
     """Which market the event belongs to and whether the buyer is public sector. Country comes from the linked account, else the official notice, else a single-country source."""
     from ..market import alpha2, lane_for, tier_for
-    ev = q1(conn, "SELECT e.subject_org_id, e.subject_name_raw, e.summary, e.event_type, e.attrs ? 'notice_id' AS from_tender, o.display_name, o.country_code, o.entity_type FROM events e LEFT JOIN organizations o ON o.id=e.subject_org_id WHERE e.id=%s", (event_id,))
+    ev = q1(conn, "SELECT e.subject_org_id, e.subject_name_raw, e.summary, e.event_type, e.attrs, e.attrs ? 'notice_id' AS from_tender, o.display_name, o.country_code, o.entity_type FROM events e LEFT JOIN organizations o ON o.id=e.subject_org_id WHERE e.id=%s", (event_id,))
     if not ev:
         return
     country, name = ev["country_code"], ev["display_name"] or ev["subject_name_raw"]
@@ -81,12 +81,34 @@ def tag_market(conn: Conn, event_id: str) -> None:
         pn = q1(conn, "SELECT pn.country, pn.buyer_name FROM event_documents ed JOIN procurement_notices pn ON pn.document_id=ed.document_id WHERE ed.event_id=%s LIMIT 1", (event_id,))
         if pn:
             country, name = country or pn["country"], name or pn["buyer_name"]
+    tier = None
     if not country:
-        src = q1(conn, "SELECT s.countries FROM event_documents ed JOIN source_documents d ON d.id=ed.document_id JOIN sources s ON s.source_id=d.source_id WHERE ed.event_id=%s LIMIT 1", (event_id,))
+        src = q1(conn, "SELECT s.countries, d.canonical_url, d.language FROM event_documents ed JOIN source_documents d ON d.id=ed.document_id "
+                       "JOIN sources s ON s.source_id=d.source_id WHERE ed.event_id=%s LIMIT 1", (event_id,))
         cs = [c for c in ((src or {}).get("countries") or []) if alpha2(c) and len(c) <= 3]
         country = cs[0] if len(cs) == 1 else None
+        if not country and ev["subject_org_id"] is None:
+            # a company we do not know yet: what the finding itself says (attributes, its own web address, a place in the name or summary,
+            # the page's language). A page on the company's own site counts as its web address; a news site's address does not.
+            from ..geo import infer_country
+            url = (src or {}).get("canonical_url")
+            own = [url] if url and _own_site(url, ev["subject_name_raw"]) else []
+            country, tier, _basis = infer_country(attrs=ev["attrs"] or {}, domains=own, summary=ev["summary"], subject_name=ev["subject_name_raw"],
+                                                  source_countries=(), language=(src or {}).get("language"))
     conn.execute("UPDATE events SET market_tier=%s, lane=%s, market_country=%s, market_tagged_at=now() WHERE id=%s",
-                 (tier_for(country), lane_for(name, ev["entity_type"], ev["event_type"], bool(ev["from_tender"])), alpha2(country), event_id))
+                 (tier_for(country) if country or not tier else tier, lane_for(name, ev["entity_type"], ev["event_type"], bool(ev["from_tender"])),
+                  alpha2(country), event_id))
+
+
+def _own_site(url: str, name: str | None) -> bool:
+    """Is this page on the company's own website? Its registrable name (bank in bank.co.uk) is one of the words of the company's name."""
+    from urllib.parse import urlparse
+
+    from ..sheets.parsers import normalize_domain, normalize_name
+    dom = normalize_domain(urlparse(url).hostname or "") or ""
+    label = dom.split(".")[0] if dom else ""
+    words = set(normalize_name(name).split())
+    return len(label) >= 4 and (label in words or label == "".join(normalize_name(name).split()))
 
 
 def tag_untagged(conn: Conn, limit: int = 1500) -> int:

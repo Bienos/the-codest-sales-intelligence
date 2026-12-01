@@ -95,9 +95,16 @@ def no_website_sql(alias: str = "o") -> str:
     return f"(nullif(btrim({alias}.canonical_domain), '') IS NULL)"
 
 
+def candidate_sql(alias: str = "o") -> str:
+    """A new company the platform found in the news, waiting for qualification (``identity.discovery``): it needs its facts to be qualified."""
+    return (f"EXISTS (SELECT 1 FROM new_company_candidates nf WHERE nf.organization_id={alias}.id AND nf.status='pending_qualification' "
+            f"AND nf.origin='discovery')")
+
+
 def queue_sql(alias: str = "o") -> str:
-    """Companies Exa fills in: those still being filled in, and target accounts without a website (whatever made them a target)."""
-    return f"({target_sql(alias, review=True)} OR ({target_sql(alias)} AND {no_website_sql(alias)}))"
+    """Companies Exa fills in: those still being filled in, target accounts without a website (whatever made them a target), and, after
+    them, new companies found in the news that wait for qualification."""
+    return f"({target_sql(alias, review=True)} OR ({target_sql(alias)} AND {no_website_sql(alias)}) OR {candidate_sql(alias)})"
 
 
 def due_sql(alias: str = "o") -> str:
@@ -105,18 +112,36 @@ def due_sql(alias: str = "o") -> str:
             f"{alias}.facts_checked_at < now() - make_interval(days => {RECHECK_DAYS})))")
 
 
+CANDIDATE_TIER = 4
 _TIER = (f"CASE WHEN {target_sql('o')} AND {no_website_sql('o')} THEN 0 WHEN o.list_eligibility = 'Review' THEN 1 "
-         "WHEN o.list_eligibility = 'Eligible' THEN 2 ELSE 3 END")
+         f"WHEN o.list_eligibility = 'Eligible' THEN 2 WHEN {target_sql('o', review=True)} THEN 3 ELSE {CANDIDATE_TIER} END")
 
 
 def due(conn: Conn, limit: int) -> list[dict[str, Any]]:
-    return qa(conn, f"""
+    """The companies to look at next: our own accounts first; new companies found in the news only after them, at most
+    ``identity.discovery`` ``facts_per_day`` a day, and none while the check of our own accounts is behind."""
+    rows = qa(conn, f"""
         SELECT o.id::text AS id, o.display_name, o.legal_name, o.canonical_domain, o.country_code, o.segment, o.employees_estimate,
                o.company_ownership, o.list_eligibility, {_TIER} AS tier
         FROM organizations o WHERE {due_sql()}
         ORDER BY {_TIER}, CASE o.list_priority WHEN 'P1' THEN 0 WHEN 'P2' THEN 1 WHEN 'P3' THEN 2 ELSE 3 END,
                  o.list_score DESC NULLS LAST, o.created_at, o.id
         LIMIT %s""", (limit,))      # noqa: S608 - fixed SQL fragments
+    if not any(r["tier"] == CANDIDATE_TIER for r in rows):
+        return rows
+    from ..identity.discovery import Limits
+    from ..sources.scan_rotation import account_work_behind
+    room = 0 if account_work_behind(conn) else max(0, Limits.from_env().facts_per_day - int((q1(
+        conn, f"SELECT count(*) AS n FROM organizations o WHERE {candidate_sql('o')} AND o.facts_checked_at > now() - interval '24 hours'")
+        or {"n": 0})["n"]))      # noqa: S608
+    out = []
+    for r in rows:
+        if r["tier"] == CANDIDATE_TIER:
+            if room <= 0:
+                continue
+            room -= 1
+        out.append(r)
+    return out
 
 
 def checked_recently(conn: Conn) -> int:
