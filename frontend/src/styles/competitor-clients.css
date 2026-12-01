@@ -3,6 +3,7 @@
 .cc { --cc-edge: rgba(13, 18, 76, .09); --cc-ease: cubic-bezier(.2, .8, .2, 1); }
 .cc-intro h2 { margin: 0 0 6px; }
 .cc-intro .sub { margin: 0; max-width: 76ch; }
+.cc-links { margin: 8px 0 0; font-size: 14px; }
 .cc-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
 .cc-kpis > div { display: flex; flex-direction: column; gap: 6px; padding: 16px 18px; border-radius: 18px; border: 1px solid var(--cc-edge); background: rgba(255, 255, 255, .88); }
 .cc-kpis b { font: 300 44px/1 "Inter Tight", sans-serif; letter-spacing: -.04em; color: var(--navy); }

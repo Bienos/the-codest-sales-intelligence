@@ -36,7 +36,7 @@ _WORDS: list[tuple[str, re.Pattern[str]]] = [
                                  r"lawsuit|sued|\bfine[ds]?\b|sanction|regulator", re.I)),
     ("cuts", re.compile(r"layoff|lay[- ]offs|redundanc|job cuts|cuts? (\d+ )?(jobs|staff|people|roles)|restructur|closes? (its |an? )?office|"
                         r"exits? (the )?(market|uk|dach|nordic|poland|germany)|withdraws? from", re.I)),
-    ("ownership", re.compile(r"\bacquired by\b|\bsold to\b|\bjoins [A-Z]|sale .{0,40}(falls through|collapsed|failed|abandoned)|take control|"
+    ("ownership", re.compile(r"\bacquired by\b|\bsold to\b|(?-i:\b[Jj]oins [A-Z])|sale .{0,40}(falls through|collapsed|failed|abandoned)|take control|"
                              r"strategic investor|change of (ownership|control)", re.I)),
     ("demand", re.compile(r"reduced significantly|demand (fell|fall|drop|declin|reduc)|revenue (down|fell|declin)|\bdown \d+%|profit warning|"
                           r"\bnet loss\b|\bloss of\b|clients paused", re.I)),
