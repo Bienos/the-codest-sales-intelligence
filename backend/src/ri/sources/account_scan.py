@@ -19,6 +19,27 @@ from .webwatch import RobotsCache
 
 NEWS_PATH = re.compile(r"/(news|newsroom|press|press-releases?|media|media-centre|media-center|presse|pressemitteilungen|medien|medienmitteilungen|biuro-prasowe|aktualnosci|pressrum|pressemeddelelser|insights|stories|blog)(/|$|\?)", re.I)
 CAREERS_PATH = re.compile(r"/(careers?|jobs|join-us|work-with-us|vacancies|karriere|offene-stellen|kariera|oferty-pracy|ledige-stillinger|lediga-jobb)(/|$|\?)", re.I)
+INVESTOR_PATH = re.compile(r"/(investors?|investor-relations|investor-centre|investor-center|ir|aktionaere|aktionare|investoren|"
+                           r"relacje-inwestorskie|inwestorzy|dla-inwestorow|sijoittajat|investerare|investorer)(/|$|\?)", re.I)
+BLOG_PATH = re.compile(r"/(blogs?|insights|stories|articles|magazine|journal)(/|$|\?)", re.I)
+# Career sites on a provider's own host that we watch as a careers page (their listing pages are usually plain HTML) because they have no
+# reader of their own. Workday, Personio, Teamtailor, Recruitee, Workable, Greenhouse, Lever, Ashby and SmartRecruiters are read through
+# their public interfaces instead (job_board endpoints). JavaScript-heavy sites (SuccessFactors) still get the whole-page check.
+CAREERS_HOSTS = [("successfactors", re.compile(r"^(career\d*|jobs)\.(sapsf|successfactors)\.(com|eu)$|(^|\.)jobs\.sap\.com$", re.I)),
+                 ("softgarden", re.compile(r"\.softgarden\.io$", re.I)),
+                 ("jobylon", re.compile(r"^emp\.jobylon\.com$", re.I)),
+                 ("varbi", re.compile(r"\.varbi\.com$", re.I)),
+                 ("reachmee", re.compile(r"\.reachmee\.com$", re.I)),
+                 ("homerun", re.compile(r"\.homerun\.co$", re.I)),
+                 ("breezy", re.compile(r"\.breezy\.hr$", re.I)),
+                 ("bamboohr", re.compile(r"\.bamboohr\.com$", re.I)),
+                 ("dvinci", re.compile(r"\.dvinci(-hr)?\.(com|de)$", re.I)),
+                 ("rexx", re.compile(r"\.rexx-systems\.com$", re.I)),
+                 ("icims", re.compile(r"\.icims\.com$", re.I)),
+                 ("taleo", re.compile(r"\.taleo\.net$", re.I)),
+                 ("jobvite", re.compile(r"^jobs\.jobvite\.com$", re.I)),
+                 ("webcruiter", re.compile(r"\.webcruiter\.(no|com)$", re.I)),
+                 ("erecruiter", re.compile(r"\.erecruiter\.pl$", re.I))]
 PROCUREMENT_PATH = re.compile(r"/(procurement|suppliers?|supplier-portal|become-a-supplier|supplier-registration|supplying-goods-and-services|tenders?|ausschreibungen|lieferanten|zamowienia|przetargi|dostawcy|upphandling|anskaffelser|udbud)(/|$)", re.I)
 ATS = [("greenhouse", re.compile(r"(?:boards|job-boards)\.greenhouse\.io/(?:embed/job_board(?:/js)?\?for=)?([a-z0-9_-]+)", re.I)),
        ("greenhouse_eu", re.compile(r"(?:boards|job-boards)\.eu\.greenhouse\.io/(?:embed/job_board(?:/js)?\?for=)?([a-z0-9_-]+)", re.I)),
@@ -215,6 +236,8 @@ def remember_guesses(conn, org_id: str, outcomes: list[tuple[str, str, str, str 
 MAX_CAREERS_PAGES = 4                     # careers pages read when looking for a job board (home page links first, then what those pages link to)
 EMPTY_LISTING = "Listing was empty"      # marker kept in `account_endpoints.last_detail` after a first empty read of a job board
 FEED_GUESSES = ("/feed", "/rss.xml", "/news/feed", "/blog/feed")
+MORE_FEED_GUESSES = {"blog": ("/blog/feed", "/blog/rss.xml"), "newsroom": ("/news/rss", "/rss")}   # tried only when the site has that section and no feed
+SITEMAP_MAX_LOCS = 20000
 MAX_BYTES = 2_000_000
 
 # --- the account's engineering/tech blog and its press/insights feed -----------------------------------------------------------------------------------
@@ -332,7 +355,7 @@ def parse_page(html: str, page_url: str, domain: str) -> dict[str, list]:
     p.feed(html[:MAX_BYTES])
     feeds = [urljoin(page_url, f) for f in p.feeds
              if not re.search(r"/comments/feed/?$", urlparse(f).path, re.I)]
-    news, careers, procurement, ats, unread = [], [], [], [], []
+    news, careers, procurement, ats, unread, investor, career_sites = [], [], [], [], [], [], []
     for raw in p.links:
         u = urljoin(page_url, raw.strip())
         if not u.startswith("http"):
@@ -358,6 +381,12 @@ def parse_page(html: str, page_url: str, domain: str) -> dict[str, list]:
                 careers.append(u.split("#")[0])
             if PROCUREMENT_PATH.search(last):
                 procurement.append(u.split("#")[0])
+            if INVESTOR_PATH.search(last) or (last == "//" and host.lower().split(".")[0] in ("ir", "investors", "investor")):
+                investor.append(u.split("#")[0])
+        else:
+            site = careers_site(u)
+            if site:
+                career_sites.append(site)
     tech, medium = [], []
     for raw in p.links:
         u = urljoin(page_url, raw.strip())
@@ -370,7 +399,60 @@ def parse_page(html: str, page_url: str, domain: str) -> dict[str, list]:
             medium.append(feed)
     dedupe = lambda xs: list(dict.fromkeys(xs))   # noqa: E731
     return {"feeds": dedupe(feeds), "news": dedupe(news), "careers": dedupe(careers), "procurement": dedupe(procurement), "ats": dedupe(ats), "unread": dedupe(unread),
-            "tech": dedupe(tech), "medium": dedupe(medium)}
+            "tech": dedupe(tech), "medium": dedupe(medium), "investor": dedupe(investor), "career_sites": dedupe(career_sites)}
+
+
+def careers_site(url: str) -> tuple[str, str] | None:
+    """(provider, address) for a link to a career site on a provider's host that has no reader of its own (CAREERS_HOSTS): watched as a
+    careers page. None for anything else."""
+    host = (urlparse(url).hostname or "").lower()
+    for prov, rx in CAREERS_HOSTS:
+        if rx.search(host):
+            return prov, url.split("#")[0]
+    return None
+
+
+def is_blog(url: str) -> bool:
+    """A news-like section that is a blog or an insights hub rather than a press page: kept as kind 'blog'."""
+    u = urlparse(url)
+    last = "/" + ([x for x in u.path.split("/") if x] or [""])[-1].removesuffix(".html") + "/"
+    return bool(BLOG_PATH.search(last)) or (last == "//" and u.netloc.lower().split(".")[0] in ("blog", "insights"))
+
+
+def sitemap_sections(xml_text: str, domain: str) -> dict[str, list[str]]:
+    """Section index pages a sitemap lists: {careers, news, blog, investor, sitemaps}. Only addresses on the company's own site at most two
+    path segments deep whose last segment names the section (an article under /news/ is not the newsroom). A sitemap index gives its
+    child sitemaps under "sitemaps"."""
+    out: dict[str, list[str]] = {"careers": [], "news": [], "blog": [], "investor": [], "sitemaps": []}
+    root = _xml_root(xml_text[:MAX_BYTES])
+    if root is None:
+        return out
+    is_index = _local(root.tag) == "sitemapindex"
+    for n, el in enumerate(e for e in root.iter() if _local(e.tag) == "loc" and (e.text or "").strip()):
+        if n >= SITEMAP_MAX_LOCS:
+            break
+        u = (el.text or "").strip()
+        if is_index:
+            out["sitemaps"].append(u)
+            continue
+        pu = urlparse(u)
+        if not _same_site(pu.netloc, domain):
+            continue
+        segs = [x for x in pu.path.split("/") if x and not re.fullmatch(r"[a-z]{2}(-[a-z]{2})?", x, re.I)]
+        if not segs or len(segs) > 2:
+            continue
+        last = "/" + segs[-1].removesuffix(".html") + "/"
+        if CAREERS_PATH.search(last):
+            out["careers"].append(u)
+        elif INVESTOR_PATH.search(last):
+            out["investor"].append(u)
+        elif BLOG_PATH.search(last):
+            out["blog"].append(u)
+        elif NEWS_PATH.search(last):
+            out["news"].append(u)
+    for k, v in out.items():
+        out[k] = list(dict.fromkeys(v)) if k == "sitemaps" else sorted(dict.fromkeys(v), key=lambda x: (len(urlparse(x).path), x))
+    return out
 
 
 def boards_in_links(links: list[str], base_url: str, readable: set[str]) -> list[tuple[str, str]]:
@@ -408,6 +490,22 @@ async def _get(client: httpx.AsyncClient, robots: RobotsCache, url: str) -> str 
     return (await _get_page(client, robots, url))[0]
 
 
+async def _sitemap(client: httpx.AsyncClient, robots: RobotsCache, home_url: str, domain: str) -> dict[str, list[str]]:
+    """Section pages from /sitemap.xml: one read, and one more when it is an index (its first child sitemap that looks like pages, not
+    products or posts). Robots.txt honoured; nothing found is not an error."""
+    empty: dict[str, list[str]] = {"careers": [], "news": [], "blog": [], "investor": [], "sitemaps": []}
+    body = await _get(client, robots, urljoin(home_url, "/sitemap.xml"))
+    if not body or "<" not in body[:200]:
+        return empty
+    sm = sitemap_sections(body, domain)
+    if sm["sitemaps"]:
+        child = next((u for u in sm["sitemaps"] if re.search(r"page|main|general|static", urlparse(u).path, re.I)), sm["sitemaps"][0])
+        if _same_site(urlparse(child).netloc, domain):
+            body = await _get(client, robots, child)
+            sm = sitemap_sections(body, domain) if body else empty
+    return sm
+
+
 def board_at(url: str) -> tuple[str, str] | None:
     """The job board an address belongs to (a careers link that redirects to boards.greenhouse.io/acme is that board), else None."""
     for prov, rx in ATS:
@@ -436,7 +534,13 @@ async def discover(client: httpx.AsyncClient, domain: str, robots: RobotsCache |
     medium = [f for f in found["medium"] if f not in feeds]          # the account's own Medium publication, if its site links to one (kept apart: it must not stop the plain feed guesses)
     feed_class: dict[str, str | None] = {f: classify_feed(f, domain) for f in feeds}
     feed_class.update({f: classify_feed(f, domain) or "blog" for f in medium})        # a publication the account links to is its own blog
-    to_read, read_pages = list(careers[:2]), set[str]()      # job-board links usually sit on the careers page (a company often has a second, local one)
+    investor, career_sites = list(found["investor"]), list(found["career_sites"])
+    if not careers or not news or not investor:          # the home page does not link every section: the sitemap often lists them (one or two reads)
+        sm = await _sitemap(client, robots, home_url, domain)
+        careers += [u for u in sm["careers"] if u not in careers][:1] if not careers else []
+        news += [u for u in sm["news"] + sm["blog"] if u not in news][:2] if not news else []
+        investor += [u for u in sm["investor"] if u not in investor][:1] if not investor else []
+    to_read, read_pages = list(careers[:2]), set[str]()     # job-board links usually sit on the careers page (a company often has a second, local one)
     while to_read and len(read_pages) < MAX_CAREERS_PAGES:
         careers_url = to_read.pop(0)
         if careers_url in read_pages:
@@ -450,6 +554,7 @@ async def discover(client: httpx.AsyncClient, domain: str, robots: RobotsCache |
             more = parse_page(page, careers_url, domain)
             ats += more["ats"]
             unread += more["unread"]
+            career_sites += more["career_sites"]
             if not ats:                          # nothing yet: the careers page may point to the company's real jobs site (careers.bank.example)
                 to_read += [u for u in more["careers"] if u not in read_pages and u not in to_read][:2]
     eu = [b for p, b in ats if p == "greenhouse_eu"]
@@ -483,8 +588,11 @@ async def discover(client: httpx.AsyncClient, domain: str, robots: RobotsCache |
             if own:
                 feed_class[own[0]] = "engineering"
                 feeds.append(own[0])
+    blogs = [u for u in news if is_blog(u)]
+    press = [u for u in news if u not in blogs]
     if not feeds:
-        for g in FEED_GUESSES[:3]:
+        feed_tries = list(FEED_GUESSES[:3]) + [g for kind, gs in MORE_FEED_GUESSES.items() if (blogs if kind == "blog" else press) for g in gs]
+        for g in dict.fromkeys(feed_tries):
             body = await _get(client, robots, urljoin(home_url, g))
             if body and re.match(r"\s*(<\?xml|<rss|<feed)", body):
                 feeds.append(urljoin(home_url, g))
@@ -499,28 +607,168 @@ async def discover(client: httpx.AsyncClient, domain: str, robots: RobotsCache |
             chosen.append(extra)
     for u in chosen:
         eps.append({"kind": "feed", "url": u, "provider": FEED_LABEL.get(feed_class.get(u) or ""), "board": None})
-    for u in news[:2]:
+    for u in press[:2]:
         eps.append({"kind": "newsroom", "url": u, "provider": None, "board": None})
+    for u in blogs[:1]:
+        eps.append({"kind": "blog", "url": u, "provider": None, "board": None})
+    for u in investor[:1]:
+        eps.append({"kind": "investor", "url": u, "provider": None, "board": None})
     for u in found["procurement"][:2]:
         eps.append({"kind": "procurement", "url": u, "provider": None, "board": None})
     for u in careers[:1]:
         eps.append({"kind": "careers", "url": u, "provider": None, "board": None})
+    have = {e["url"] for e in eps}
+    for prov, u in list(dict.fromkeys(career_sites))[:1]:          # a career site on SuccessFactors, softgarden, Jobylon, Varbi...: watched as a careers page
+        if u not in have:
+            eps.append({"kind": "careers", "url": u, "provider": prov, "board": None})
     for prov, board in list(dict.fromkeys(ats))[:3]:
         eps.append({"kind": "job_board", "url": board_url(prov, board), "provider": prov, "board": board})
     if not eps:
-        notes.append(f"{domain}: no news feed, press page, careers page or job board found on the home page")
+        notes.append(f"{domain}: no news feed, press page, blog, investor page, careers page or job board found on the home page")
     return {"endpoints": eps, "notes": notes, "guesses": guesses}
 
 
+REDISCOVER_DAYS = 30            # a company's pages are looked for again at most this often by the background check (a person's button always looks)
+FAIL_PAUSE_STREAK = 5           # an endpoint that failed this many checks in a row ...
+FAIL_PAUSE_DAYS = 14            # ... is left alone this long, then tried again
+KIND_ORDER = {"feed": 0, "job_board": 1, "newsroom": 2, "blog": 3, "investor": 4, "careers": 5, "procurement": 6}   # feeds first: a page item already read from a feed is not read again
+CAREERS_PROVIDER = "careers_page"          # job_postings.provider for adverts read from a company's own careers page
+
+
+class PoliteClient:
+    """At most one request per ``min_interval`` seconds to the same host during a scan (a company's site, a job board's interface).
+    Wraps the safe client; everything else passes through unchanged."""
+
+    def __init__(self, inner, min_interval: float = 1.0):
+        import time
+        self.inner, self.min_interval, self._last, self._clock = inner, min_interval, {}, time.monotonic
+
+    async def get(self, url: str, **kw):
+        import asyncio
+        host = (urlparse(url).hostname or "").lower()
+        wait = self._last.get(host, -1e9) + self.min_interval - self._clock()
+        if wait > 0:
+            await asyncio.sleep(wait)
+        self._last[host] = self._clock()
+        return await self.inner.get(url, **kw)
+
+    def __getattr__(self, name):
+        return getattr(self.inner, name)
+
+
+def discovered_recently(conn, org_id: str, now, days: int = REDISCOVER_DAYS) -> bool:
+    from ..db import q1
+    from datetime import timedelta
+    r = q1(conn, "SELECT discovered_at FROM page_watch_discovery WHERE organization_id=%s", (org_id,))
+    return bool(r and r["discovered_at"] > now - timedelta(days=days))
+
+
+def paused(ep: dict[str, Any], now) -> bool:
+    """Failed FAIL_PAUSE_STREAK checks in a row, the last less than FAIL_PAUSE_DAYS ago: not read this time."""
+    from datetime import timedelta
+    return int(ep.get("fail_streak") or 0) >= FAIL_PAUSE_STREAK and ep.get("last_scanned_at") is not None \
+        and ep["last_scanned_at"] > now - timedelta(days=FAIL_PAUSE_DAYS)
+
+
+def _board_key(url: str) -> str:
+    """The `job_postings.board` of a careers page: its address without scheme or www (unique per page)."""
+    from .page_items import norm_url
+    return norm_url(url).split("://", 1)[-1][:300]
+
+
+async def _fetch_html(client: httpx.AsyncClient, robots: RobotsCache, url: str) -> tuple[str, str, int]:
+    """(html, the address it ended at, bytes) of a page we may read; raises the classified error otherwise (robots.txt refusal included)."""
+    from .base import PolicyBlocked
+    from .http import classify
+    if not await robots.allowed(client, url):
+        raise PolicyBlocked(robots.refusal(url))
+    resp = await client.get(url, headers={"User-Agent": UA}, follow_redirects=True)
+    classify(resp)
+    return resp.text[:MAX_BYTES], str(resp.url), len(resp.content)
+
+
+def _scan_page(conn, ep: dict[str, Any], org: dict[str, Any], *, client, robots, res, retention: str, now) -> tuple[int, list[str], str | None]:
+    """One careers page, newsroom, blog or investor page, item by item (``page_items``). Returns (items on the page, the page's links,
+    a note). New adverts become job postings (and so the hiring rules' findings); new posts become documents that go on to the word
+    check, the article read and the AI reading. A page with no list we can read is watched as a whole, as before."""
+    from ..db import q1
+    from ..ingest.pipeline import upsert_document, upsert_job
+    from . import page_items
+    from .ats import classify_employment, tech_keywords
+    from .base import SourceDocumentDraft
+    from .util import excerpt, sha
+    from .webwatch import extract_section
+    sid = "corporate-ir-newsrooms"
+    html, landed, _ = _run_async(_fetch_html(client, robots, ep["url"]))
+    text, links = extract_section(html, None)
+    items = page_items.extract_items(html, landed, ep["kind"], org["canonical_domain"])
+    if not items:
+        # no list we can read (a page drawn by JavaScript, or a single text): the whole page's text, compared with the last version
+        d = SourceDocumentDraft(ep["url"], sha(text), ep["url"], None, None, text, excerpt(text), raw_meta={"links": links[:50]})
+        doc_id, st = upsert_document(conn, sid, d, retention)
+        if st == "new":
+            res.new_doc_ids.append(doc_id)
+        elif st == "changed":
+            res.changed_doc_ids.append(doc_id)
+        return 1, links, "no list of items found on the page: watched as a whole"
+    out = page_items.diff(conn, ep, items, now)
+    if ep["kind"] == "careers":
+        board = _board_key(ep["url"])
+        new_fps = {it["fp"] for it in out["new"]}
+        for it in items:
+            rec = {"provider": CAREERS_PROVIDER, "board": board, "job_id": it["fp"], "employer_name": org["display_name"], "title": it["title"],
+                   "employment_type": classify_employment(None, it["title"]), "posted_at": it.get("published_at"), "url": it["url"],
+                   "tech_keywords": tech_keywords(it["title"])}
+            jid, ch = upsert_job(conn, rec, str(org["id"]), now)
+            conn.execute("UPDATE endpoint_items SET job_posting_id=%s WHERE endpoint_id=%s AND fp=%s AND job_posting_id IS NULL", (jid, ep["id"], it["fp"]))
+            if it["fp"] in new_fps and ch in ("new", "reopened"):
+                res.structured_changes.append(("job", jid, ch))
+        for g in out["gone"]:
+            if g.get("job_posting_id"):
+                closed = conn.execute("UPDATE job_postings SET open_status='closed', closed_at=%s WHERE id=%s AND open_status='open' RETURNING id",
+                                      (now, g["job_posting_id"])).fetchone()
+                if closed:
+                    res.structured_changes.append(("job", str(closed["id"]), "closed"))
+    else:
+        for it in out["new"]:
+            twin = q1(conn, "SELECT id FROM source_documents WHERE canonical_url=%s ORDER BY fetched_at LIMIT 1", (it["url"],))
+            if twin:            # already read (from the company's feed, or a news source): linked, not read again
+                conn.execute("UPDATE endpoint_items SET document_id=%s WHERE endpoint_id=%s AND fp=%s", (twin["id"], ep["id"], it["fp"]))
+                continue
+            body = f"Published by {org['display_name']}. {it['title']}."
+            d = SourceDocumentDraft(it["url"], it["fp"], it["url"], it["title"], it.get("published_at"), body, excerpt(body),
+                                    raw_meta={"feed_item": True, "page_item": ep["kind"], "endpoint_url": ep["url"]})
+            doc_id, st = upsert_document(conn, sid, d, retention)
+            conn.execute("UPDATE endpoint_items SET document_id=%s WHERE endpoint_id=%s AND fp=%s", (doc_id, ep["id"], it["fp"]))
+            if st == "new":
+                res.new_doc_ids.append(doc_id)
+    note = f"{len(out['new'])} new of {len(items)} items" + (" (first check: only items dated in the last 30 days count as new)" if out["first_scan"] else "")
+    return len(items), links, note
+
+
+def _run_async(coro):
+    from ..ingest.pipeline import _run
+    return _run(coro)
+
+
+def eligible(conn, org_id: str) -> bool:
+    """Is this company one whose pages the background check watches (``scan_rotation.watch_sql``)?"""
+    from ..db import q1
+    from .scan_rotation import watch_sql
+    return bool(q1(conn, f"SELECT 1 FROM organizations o WHERE o.id=%s AND {watch_sql('o')}", (org_id,)))     # noqa: S608 - fixed SQL
+
+
 def run_scan(conn, org_id: str, *, client: httpx.AsyncClient, extractor=None, resolver=None, now=None, force_discover: bool = False,
-             fetch_article=None) -> dict[str, Any]:
+             fetch_article=None, require_icp: bool = False) -> dict[str, Any]:
     """Discover (or re-use) the account's endpoints, read each one, and push what was found through the normal pipeline. `fetch_article`
-    reads the full article behind a feed item that passed the word check (``sources.article``)."""
+    reads the full article behind a feed item that passed the word check (``sources.article``). `require_icp`: the background check
+    reads only ICP companies (``scan_rotation.watch_sql``); anything else is left alone without a single request."""
     from ..db import q1, qa
     from ..ingest.pipeline import RunResult, _run, close_unseen_jobs, upsert_document, upsert_job
     from ..ingest.process import process_run
+    from . import page_items
     from .factory import ats_connectors
-    from .util import utcnow
+    from .util import sha, utcnow
     from .webwatch import FeedConnector, PageWatchConnector
     now = now or utcnow()
     org = q1(conn, "SELECT id, display_name, canonical_domain FROM organizations WHERE id=%s", (org_id,))
@@ -528,11 +776,12 @@ def run_scan(conn, org_id: str, *, client: httpx.AsyncClient, extractor=None, re
         return {"status": "failed", "error": "account not found"}
     if not org["canonical_domain"]:
         return {"status": "no_website", "error": f"{org['display_name']} has no website recorded, so there is nothing to scan"}
+    if require_icp and not eligible(conn, org_id):
+        return {"status": "skipped_not_icp", "error": f"{org['display_name']} is not an ICP company (or is a seller, a public body or set aside): its pages are not watched"}
     existing = qa(conn, "SELECT * FROM account_endpoints WHERE organization_id=%s", (org_id,))
     notes: list[str] = []
-    if force_discover or not existing or not q1(
-        conn, "SELECT 1 FROM account_source_coverage WHERE organization_id=%s AND source_family='procurement'", (org_id,)
-    ):
+    no_procurement = not q1(conn, "SELECT 1 FROM account_source_coverage WHERE organization_id=%s AND source_family='procurement'", (org_id,))
+    if force_discover or ((not existing or no_procurement) and not (not existing and discovered_recently(conn, org_id, now))):
         d = _run(discover(client, org["canonical_domain"], org_name=org["display_name"], skip_guesses=recent_misses(conn, org_id)))
         notes += d["notes"]
         remember_guesses(conn, org_id, d.get("guesses") or [])
@@ -540,55 +789,71 @@ def run_scan(conn, org_id: str, *, client: httpx.AsyncClient, extractor=None, re
             conn.execute("INSERT INTO account_endpoints(organization_id, kind, url, provider, board) VALUES (%s,%s,%s,%s,%s) "
                          "ON CONFLICT (organization_id, url) DO UPDATE SET provider = EXCLUDED.provider WHERE account_endpoints.kind = 'feed' AND account_endpoints.provider IS NULL AND EXCLUDED.provider IS NOT NULL",
                          (org_id, e["kind"], e["url"], e["provider"], e["board"]))
+        conn.execute("INSERT INTO page_watch_discovery(organization_id, discovered_at, endpoints, note) VALUES (%s,%s,%s,%s) "
+                     "ON CONFLICT (organization_id) DO UPDATE SET discovered_at=EXCLUDED.discovered_at, endpoints=EXCLUDED.endpoints, note=EXCLUDED.note",
+                     (org_id, now, len(d["endpoints"]), "; ".join(d["notes"])[:300] or None))
         conn.commit()
         existing = qa(conn, "SELECT * FROM account_endpoints WHERE organization_id=%s", (org_id,))
     res = RunResult("account-scan", "completed")
     robots = RobotsCache()
     retention = {r["source_id"]: r["retention_policy"] for r in qa(conn, "SELECT source_id, retention_policy FROM sources WHERE source_id = 'corporate-ir-newsrooms' OR source_id LIKE 'ats-%'")}
     ats_cls = ats_connectors()
-    scanned = 0
-    queue = list(existing)          # a job board found on a careers page during this scan is appended and read in the same run
+    scanned, skipped = 0, 0
+    queue = sorted(existing, key=lambda e: (KIND_ORDER.get(e["kind"], 9), e["url"]))     # a job board found on a careers page during this scan is appended and read in the same run
     for ep in queue:
+        if paused(ep, now):
+            skipped += 1
+            continue
         status, detail, seen = "ok", None, 0
         found_boards: list[dict[str, Any]] = []
         try:
             with conn.transaction():
-                if ep["kind"] in ("feed", "newsroom", "careers", "procurement"):
-                    sid = "corporate-ir-newsrooms"
-                    con = FeedConnector(client, ep["url"], source_id=sid, robots=robots, publisher=org["display_name"]) if ep["kind"] == "feed" else PageWatchConnector(client, ep["url"], source_id=sid, robots=robots)
+                sid = "corporate-ir-newsrooms"
+                links: list[str] = []
+                if ep["kind"] in page_items.PAGE_KINDS:
+                    seen, links, detail = _scan_page(conn, ep, org, client=client, robots=robots, res=res, retention=retention.get(sid) or "excerpt", now=now)
+                elif ep["kind"] == "feed":
+                    first = page_items.is_first_scan(ep)
+                    con = FeedConnector(client, ep["url"], source_id=sid, robots=robots, publisher=org["display_name"])
+                    batch = _run(con.fetch(None, 30))
+                    fresh = 0
+                    for item in batch.items:
+                        d = con.canonicalize(item)
+                        doc_id, st = upsert_document(conn, sid, d, retention.get(sid) or "excerpt")
+                        seen += 1
+                        new = st == "new" and page_items.counts_as_new(first, d.published_at, now)
+                        if st == "new" and not new:     # there at the feed's first read and older than 30 days: kept, not read
+                            conn.execute("UPDATE source_documents SET raw_meta = raw_meta || '{\"triage\": \"baseline\"}'::jsonb WHERE id=%s", (doc_id,))
+                        elif st == "new":
+                            res.new_doc_ids.append(doc_id)
+                        elif st == "changed":
+                            res.changed_doc_ids.append(doc_id)
+                        fresh += int(new)
+                        page_items.record_seen(conn, ep, sha("feed", item.external_id), url=d.canonical_url, title=d.title, published_at=d.published_at,
+                                               now=now, new=new, document_id=doc_id)
+                    if first:
+                        conn.execute("UPDATE account_endpoints SET baseline_at=%s WHERE id=%s", (now, ep["id"]))
+                    detail = f"{fresh} new of {seen} items" if batch.items else None
+                elif ep["kind"] == "procurement":
+                    con = PageWatchConnector(client, ep["url"], source_id=sid, robots=robots)
                     batch = _run(con.fetch(None, 30))
                     for item in batch.items:
                         d = con.canonicalize(item)
                         doc_id, st = upsert_document(conn, sid, d, retention.get(sid) or "excerpt")
                         seen += 1
-                        if ep["kind"] == "procurement":
-                            # Recertify an unchanged notice from the exact same bytes.
-                            # New content must pass extraction again before it can stay open.
-                            conn.execute("""UPDATE procurement_notices
-                                SET last_status_check_at=CASE WHEN document_id=%s THEN %s ELSE last_status_check_at END,
-                                    status=CASE WHEN document_id=%s THEN status ELSE 'unknown' END
-                                WHERE buyer_org_id=%s AND official_url=%s AND source_id=%s AND status IN ('open','amended')""",
-                                (doc_id, now, doc_id, org_id, ep["url"], sid))
+                        # Recertify an unchanged notice from the exact same bytes.
+                        # New content must pass extraction again before it can stay open.
+                        conn.execute("""UPDATE procurement_notices
+                            SET last_status_check_at=CASE WHEN document_id=%s THEN %s ELSE last_status_check_at END,
+                                status=CASE WHEN document_id=%s THEN status ELSE 'unknown' END
+                            WHERE buyer_org_id=%s AND official_url=%s AND source_id=%s AND status IN ('open','amended')""",
+                            (doc_id, now, doc_id, org_id, ep["url"], sid))
                         if st == "new":
                             res.new_doc_ids.append(doc_id)
                         elif st == "changed":
                             res.changed_doc_ids.append(doc_id)
-                    if ep["kind"] == "careers" and batch.items:
-                        # boards linked from the careers page we just read (no extra request): accounts scanned before a career system was
-                        # recognised pick it up here. At most three boards an account, as in discovery.
-                        have = {(e["provider"], e["board"]) for e in queue if e["kind"] == "job_board"}
-                        for prov, board in boards_in_links(batch.items[0].payload.get("links") or [], ep["url"], set(ats_cls)):
-                            if len(have) >= 3:
-                                break
-                            if (prov, board) in have:
-                                continue
-                            row = conn.execute("INSERT INTO account_endpoints(organization_id, kind, url, provider, board) VALUES (%s,'job_board',%s,%s,%s) "
-                                               "ON CONFLICT (organization_id, url) DO NOTHING RETURNING *", (org_id, board_url(prov, board), prov, board)).fetchone()
-                            if row:
-                                have.add((prov, board))
-                                found_boards.append(dict(row))
-                                notes.append(f"{org['canonical_domain']}: job board {prov}/{board} found on the careers page")
                 elif ep["kind"] == "job_board" and ep["provider"] in ats_cls:
+                    first = page_items.is_first_scan(ep)
                     cls = ats_cls[ep["provider"]]
                     extra_kw: dict[str, Any] = {"robots": robots} if getattr(cls, "USES_ROBOTS", False) else {}
                     if getattr(cls, "USES_KNOWN", False):       # big boards: stored adverts are not asked for again (see WorkdayConnector)
@@ -600,14 +865,23 @@ def run_scan(conn, org_id: str, *, client: httpx.AsyncClient, extractor=None, re
                         notes.append(w)
                         detail = detail or w[:300]
                     ids: set[str] = set()
+                    fresh = 0
                     for item in batch.items:
                         d = con.canonicalize(item)
                         upsert_document(conn, ats_source(ep["provider"]), d, retention.get(ats_source(ep["provider"])) or "excerpt")
                         jid, ch = upsert_job(conn, d.structured, org_id, now)
                         ids.add(d.structured["job_id"])
                         seen += 1
+                        if ch in ("new", "reopened") and not page_items.counts_as_new(first, d.structured.get("posted_at"), now):
+                            continue            # the board's first read: an advert older than 30 days (or undated) is the baseline, not news
                         if ch != "unchanged":
                             res.structured_changes.append(("job", jid, ch))
+                        if ch in ("new", "reopened"):
+                            fresh += 1
+                            page_items.record_seen(conn, ep, f"job:{d.structured['job_id']}", url=d.structured.get("url"), title=d.structured.get("title"),
+                                                   published_at=d.structured.get("posted_at"), now=now, new=True, job_posting_id=jid)
+                    if first:
+                        conn.execute("UPDATE account_endpoints SET baseline_at=%s WHERE id=%s", (now, ep["id"]))
                     if batch.complete_listing:
                         # The newer readers (XML, RSS and widget feeds) can answer 200 with an empty list when a feed is switched off or moved. An empty list
                         # that would close every open advert of the board is believed only on the SECOND check in a row (the first leaves a marker).
@@ -619,8 +893,24 @@ def run_scan(conn, org_id: str, *, client: httpx.AsyncClient, extractor=None, re
                         else:
                             for closed in close_unseen_jobs(conn, ep["provider"], ep["board"], ids, now):   # only after an affirmative full listing
                                 res.structured_changes.append(("job", closed, "closed"))
+                    detail = detail or (f"{fresh} new of {seen} adverts" if seen else None)
                 else:
                     raise ValueError("Account endpoint has no supported connector")
+                if ep["kind"] == "careers" and links:
+                    # boards linked from the careers page we just read (no extra request): accounts scanned before a career system was
+                    # recognised pick it up here. At most three boards an account, as in discovery.
+                    have = {(e["provider"], e["board"]) for e in queue if e["kind"] == "job_board"}
+                    for prov, board in boards_in_links(links, ep["url"], set(ats_cls)):
+                        if len(have) >= 3:
+                            break
+                        if (prov, board) in have:
+                            continue
+                        row = conn.execute("INSERT INTO account_endpoints(organization_id, kind, url, provider, board) VALUES (%s,'job_board',%s,%s,%s) "
+                                           "ON CONFLICT (organization_id, url) DO NOTHING RETURNING *", (org_id, board_url(prov, board), prov, board)).fetchone()
+                        if row:
+                            have.add((prov, board))
+                            found_boards.append(dict(row))
+                            notes.append(f"{org['canonical_domain']}: job board {prov}/{board} found on the careers page")
             queue.extend(found_boards)
             scanned += 1
         except Exception as exc:   # noqa: BLE001 - one bad endpoint must not stop the others
@@ -630,26 +920,27 @@ def run_scan(conn, org_id: str, *, client: httpx.AsyncClient, extractor=None, re
                     WHERE buyer_org_id=%s AND official_url=%s AND source_id='corporate-ir-newsrooms'""",
                     (org_id, ep["url"]))
         conn.execute("UPDATE account_endpoints SET last_scanned_at=%s, last_success_at=CASE WHEN %s='ok' THEN %s ELSE last_success_at END, "
-                     "last_status=%s, last_detail=%s, docs_seen=%s WHERE id=%s",
-                     (now, status, now, status, detail, seen, ep["id"]))
+                     "last_status=%s, last_detail=%s, docs_seen=%s, fail_streak=CASE WHEN %s='ok' THEN 0 ELSE fail_streak + 1 END WHERE id=%s",
+                     (now, status, now, status, (detail or None) and str(detail)[:300], seen, status, ep["id"]))
         conn.commit()
-    for fam, kinds in (("newsroom", ("feed", "newsroom")), ("jobs", ("job_board", "careers")), ("procurement", ("procurement",))):
+    for fam, kinds in (("newsroom", ("feed", "newsroom", "blog", "investor")), ("jobs", ("job_board", "careers")), ("procurement", ("procurement",))):
         rows = qa(conn, "SELECT url, last_status FROM account_endpoints WHERE organization_id=%s AND kind = ANY(%s)", (org_id, list(kinds)))
         state = "source_not_found" if not rows else ("monitored_healthy" if any(r["last_status"] == "ok" for r in rows) else "monitored_degraded")
         conn.execute("INSERT INTO account_source_coverage(organization_id, source_family, coverage_state, source_ids, last_success_at, note, updated_at) VALUES (%s,%s,%s,%s,%s,%s,now()) "
                      "ON CONFLICT (organization_id, source_family) DO UPDATE SET coverage_state=EXCLUDED.coverage_state, source_ids=EXCLUDED.source_ids, last_success_at=coalesce(EXCLUDED.last_success_at,account_source_coverage.last_success_at), note=EXCLUDED.note, updated_at=now()",
                      (org_id, fam, state, [r["url"] for r in rows][:5], now if state == "monitored_healthy" else None, "; ".join(notes)[:300] or None))
     conn.commit()
-    existing = queue
-    if not existing:
+    existing = [e for e in queue if not paused(e, now)] if skipped else queue
+    if not queue:
         outcome = "no_sources"
     elif not scanned:
-        outcome = "all_sources_failed"
+        outcome = "all_sources_failed" if existing else "all_sources_paused"
     elif scanned < len(existing):
         outcome = "partially_checked"
     else:
         outcome = "ok"
-    out: dict[str, Any] = {"status": outcome, "endpoints": len(existing), "scanned": scanned, "documents": len(res.new_doc_ids) + len(res.changed_doc_ids), "job_changes": len(res.structured_changes), "notes": notes}
+    out: dict[str, Any] = {"status": outcome, "endpoints": len(queue), "scanned": scanned, "paused": skipped,
+                           "documents": len(res.new_doc_ids) + len(res.changed_doc_ids), "job_changes": len(res.structured_changes), "notes": notes}
     if res.new_doc_ids or res.changed_doc_ids or res.structured_changes:
         from ..verify.run import org_aware_resolver
         res_resolver = first_party_resolver(str(org_id), org["display_name"], org_aware_resolver(conn, resolver, org_id))

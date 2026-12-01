@@ -323,6 +323,9 @@ def record(conn: Conn, org_id: str, facts: dict[str, dict[str, Any]], src: dict[
     cols = {**sets, "facts_checked_at": now, "facts_status": final, "facts_source": jb(source)}
     assignments = ", ".join(f"{c}=%({c})s" for c in cols)
     conn.execute(f"UPDATE organizations SET {assignments}, updated_at=now() WHERE id=%(id)s", {**cols, "id": org_id})      # noqa: S608 - fixed column names
+    if {"website", "sector"} & set(written):
+        from ..sources.scan_rotation import queue_new_company
+        queue_new_company(conn, org_id)                 # the website or the sector was the missing piece: its own pages can be watched now
     if written:
         audit(conn, actor=ACTOR, operation="company_facts_filled", record_type="organization", record_id=org_id,
               before={k: cur[k] for k in ("company_ownership", "employees_estimate", "country_code", "segment", "canonical_domain")},

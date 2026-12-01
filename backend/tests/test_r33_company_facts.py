@@ -313,15 +313,17 @@ def test_targets_without_a_website_come_first_get_one_and_then_join_the_page_che
     assert [r["id"] for r in cf.due(conn, 3)] == [p1, fits, review]
     assert "official website" in cf.query_for({"display_name": "Kestrel Eligible Bank", "country_code": "GB"})["query"]
     assert "official website" not in cf.query_for({"display_name": "X", "canonical_domain": "x.example"})["query"]
-    assert scan_rotation.schedule(conn)["targets_without_website"] == 2
+    assert scan_rotation.schedule(conn)["targets_without_website"] == 3       # every watched ICP company without a website, the Review row too
     conn.rollback()
     calls: list = []
     res = run_job(conn, fake_post(calls), fake_model(answer()), limit=2)
     assert res["checked"] == 2 and "official website" in calls[0]["query"]
     assert q1(conn, "select canonical_domain from organizations where id=%s", (fits,))["canonical_domain"] == "harbourmutual.example"
     assert fits not in [r["id"] for r in cf.due(conn, 10)]                 # looked at: not again for 30 days, website or not
+    # the page check now reads it: the website found queued its first look at once (scan_rotation.queue_new_company)
+    assert q1(conn, "select count(*) as n from jobs where idempotency_key=%s", (f"page-watch-new:{fits}",))["n"] == 1
     out = scan_rotation.schedule(conn)
-    assert out["targets_without_website"] == 1 and out["queued"] >= 1      # the page check now reads it
+    assert out["targets_without_website"] == 2
     conn.rollback()
     budget.reserve(conn, "exa", "monthly", usage.period_now(), 3.6, key="sellers")      # 72% of Exa used: the 30% reserve holds
     conn.commit()

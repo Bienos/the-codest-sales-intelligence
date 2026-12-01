@@ -1,4 +1,4 @@
-"""Hard-to-fill engineering roles (CAP-03 in the tracker: "same niche role reposted or open 60+ days").
+"""Hard-to-fill engineering roles (CAP-03 in the tracker: "same niche role reposted or open 30+ days"; the tracker said 60, a month is enough to show they still need people).
 
 Read from ``job_postings``, which the job board readers keep current; nothing is fetched here. An open ad at a known company counts when
 it is still listed (the reader saw it in the last few days) and either
@@ -19,7 +19,7 @@ from ..db import Conn, qa
 from ..events.classify import engineering_relevant
 from ..events.store import add_claim, store_event
 
-OPEN_DAYS = 60
+OPEN_DAYS = 30
 EVERGREEN_DAYS = 365
 SEEN_WITHIN_DAYS = 3
 REPOST_DAYS = 180

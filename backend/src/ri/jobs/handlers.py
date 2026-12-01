@@ -310,13 +310,15 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
     sources_validate_all.own_transactions = True  # type: ignore[attr-defined]
     verify_url.own_transactions = True  # type: ignore[attr-defined]
     def account_scan(conn: Conn, job: dict[str, Any]) -> dict[str, Any]:
-        from ..sources.account_scan import run_scan
+        from ..sources.account_scan import PoliteClient, run_scan
         from ..sources.safe import SafeClient
         resolver = resolve_org_factory(conn) if resolve_org_factory else None
         ex = extractor_factory(conn) if extractor_factory else None
         if ex is not None and hasattr(ex, "reserve_fraction"):
             ex.reserve_fraction = 0.3
-        return run_scan(conn, job["payload"]["organization_id"], client=SafeClient(timeout=30), extractor=ex, resolver=resolver, force_discover=bool(job["payload"].get("rediscover")),
+        # the background check (rotation, a new company's first look) reads only ICP companies, at most one request a second per host
+        return run_scan(conn, job["payload"]["organization_id"], client=PoliteClient(SafeClient(timeout=30)), extractor=ex, resolver=resolver,
+                        force_discover=bool(job["payload"].get("rediscover")), require_icp=bool(job["payload"].get("rotation")),
                         fetch_article=article_factory() if article_factory and ex is not None else None)
 
     def ted_awards_window(conn: Conn, job: dict[str, Any]) -> dict[str, Any]:
