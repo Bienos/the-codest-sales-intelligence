@@ -472,7 +472,7 @@ def _tier1_account(conn: Conn, ct: C.SheetContract, row: dict[str, str], oid: st
         "Recommended Action": row.get("Actionable next step (1 Dec pass)", ""), "Service Fit": row.get("The Codest proposal", ""),
         "Source Notes": f"{TIER1_NAME}, {ct.title}", "Workbook": TIER1_NAME}, st["observed_at"], st["workbook_id"])
     if name:
-        upsert_person(conn, c, oid=oid, link_id=link_id, name=name, email=row.get("Work email"), email_status=None,
+        upsert_person(conn, c, oid=oid, link_id=link_id, name=name, email=row.get("Work email"), email_status=row.get("Email verification status"),
                       linkedin=row.get("LinkedIn profile"), title=title, lane=None, evidence=row.get("Decision maker source"), dnc=None,
                       source_id=f"D:{_clean(row.get('Company')).casefold()}|{name.casefold()}",
                       detail={"workbook": TIER1_NAME, "decision_maker": "Tier 1 target decision maker", "source": row.get("Decision maker source")})
@@ -505,7 +505,7 @@ def _tier1_committee(conn: Conn, ct: C.SheetContract, row: dict[str, str], oid: 
         name = _clean(row.get("Contact"))
     if not name:
         return                                   # a role without a name is not a person
-    upsert_person(conn, c, oid=oid, link_id=link_id, name=name, email=row.get("Work email"), email_status=None, linkedin=row.get("LinkedIn"),
+    upsert_person(conn, c, oid=oid, link_id=link_id, name=name, email=row.get("Work email"), email_status=row.get("Email verification status"), linkedin=row.get("LinkedIn"),
                   title=_clean(row.get("Current role")) or title, lane=None, evidence=first_url(row.get("Verification note")), dnc=None,
                   source_id=f"D:{_clean(row.get('Company')).casefold()}|{name.casefold()}",
                   detail={"workbook": TIER1_NAME, "committee_role": row.get("Likely buying role (inferred)"),

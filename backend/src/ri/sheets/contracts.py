@@ -202,13 +202,14 @@ CONTRACTS += [
 ]
 
 # Workbook D, the Tier 1 research workbook (seen 1 Dec 2026). No IDs: rows are keyed by company (and country, source or contact).
-# Source columns are often linked text ("Signal source"), so their cell links are read.
+# Source columns are often linked text ("Signal source"), so their cell links are read. "Email verification status" was added to the
+# Tier 1 and Buying committee tabs on 1 Dec 2026 (last column).
 CONTRACTS += [
     _c("D", "Tier 1 | Priority Accounts", "tier1_account", tuple([
         "Company", "Country", "Industry", "Employees", "Website", "Target decision maker", "LinkedIn profile", "Work email",
         "Recent buying signals", "Engineering evidence", "Potential needs (inferred)", "The Codest proposal", "Signal date",
         "Buying signal source", "Vendor / contract source", "Decision maker source", "30–90 day priority (1 Dec pass; provisional)",
-        "Actionable next step (1 Dec pass)"]),
+        "Actionable next step (1 Dec pass)", "Email verification status"]),
        company="Company", identity=("Company", "Country"), country="Country", website="Website", segment="Industry",
        employees="Employees", creates_orgs=True, order=10,
        hyperlink_cols=("Website", "LinkedIn profile", "Buying signal source", "Vendor / contract source", "Decision maker source")),
@@ -222,7 +223,7 @@ CONTRACTS += [
        hyperlink_cols=("Website", "Headcount source", "Signal source 1", "Signal source 2", "Vendor source")),
     _c("D", "Buying committee", "tier1_committee", tuple([
         "Company", "Contact", "Current role", "LinkedIn", "Work email", "Signal alignment", "Likely buying role (inferred)",
-        "Verification note"]),
+        "Verification note", "Email verification status"]),
        company="Company", identity=("Company", "Contact"), person="Contact", order=40, hyperlink_cols=("LinkedIn",)),
     _c("D", "Deep buying signals", "tier1_deep_signal", tuple([
         "Company", "Decision maker", "Date / period", "Signal strength", "New verified evidence", "Source URL", "Commercial hypothesis",
