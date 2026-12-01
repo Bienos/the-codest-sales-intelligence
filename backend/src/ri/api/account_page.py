@@ -18,6 +18,7 @@ TIER_SCORE = {"D1": 100, "D2": 85, "D3": 65, "D4": 45}
 LIST_CONFIDENCE = {"high": 70, "medium": 55}
 MAX_REASONS = 3
 MAX_AGE_DAYS = 365
+CLOSED = re.compile(r"\b(closed|past|rejected)\b", re.I)       # a lead-list status that says the signal is over
 
 
 def plain_title(title: str | None) -> str:
@@ -158,11 +159,14 @@ def why_now(*, lead_signal: dict[str, Any] | None, signals: Iterable[dict[str, A
         age = _age_days(d, now)
         if age is not None and age > MAX_AGE_DAYS:
             continue
+        if CLOSED.search(str(x.get("status") or "")):
+            continue                                            # the research itself says it is closed or past
         text = x.get("category") or x.get("event")
         if not text:
             continue
         cands.append({"kind": "lead_list", "text": text, "detail": x.get("event") if x.get("event") != text else None, "date": d, "url": x.get("source_url"),
-                      "repeats": x.get("repeats", 1), "score": _fresh(LIST_CONFIDENCE.get(str(x.get("confidence") or "").strip().casefold(), 40), age)})
+                      "repeats": x.get("repeats", 1), "score": _fresh(LIST_CONFIDENCE.get(str(x.get("confidence") or "").strip().casefold(), 40), age),
+                      **({"origin": x["origin"], "workbook": x.get("workbook")} if x.get("origin") else {})})
 
     for r in recent:
         d = _day(r.get("date"))
@@ -276,7 +280,31 @@ def _merge(had: dict[str, Any], node: dict[str, Any]) -> dict[str, Any]:
     return lead
 
 
-def signal_story(signals: Iterable[dict[str, Any]], *, domain: str | None = None, now: datetime | None = None) -> dict[str, Any]:
+def _research_node(r: dict[str, Any], now: datetime) -> dict[str, Any]:
+    """A workbook signal ("your research", ``ri.research_signals``) as a node: live while its warm window lasts, its source as the workbook gave it."""
+    ev = r.get("evidence") or {}
+    until = _when((r.get("warm") or {}).get("until"))
+    return {"id": str(r["id"]), "rule_id": r["rule_id"], "family": r["rule_id"][:3], "rule_name": r.get("label"), "rules": [r["rule_id"]], "at": r["happened"],
+            "summary": r.get("summary"), "strength": int(r.get("strength") or 1), "demand_tier": r.get("demand_tier"), "verdict": r.get("verdict") or "test",
+            "evidence_grade": r.get("evidence_grade"), "who_to_contact": r.get("persona"), "live": until is None or until > now, "until": until,
+            "source": {"url": ev.get("url"), "name": ev.get("source"), "grade": ev.get("grade") or "reported", "quote": None, "published_at": ev.get("published_at")},
+            "origin": r.get("origin"), "workbook": r.get("workbook"), "label": r.get("label"), "why": r.get("why"), "next_step": r.get("next_step")}
+
+
+def _twin(node: dict[str, Any], nodes: Iterable[dict[str, Any]]) -> dict[str, Any] | None:
+    """The platform node telling the same story as a research node: the same page, or the same date and very similar words."""
+    from ..research_signals import SAME_DAY_SLACK, similar
+    key = url_key((node.get("source") or {}).get("url"))
+    for n in nodes:
+        if key and key == url_key((n.get("source") or {}).get("url")):
+            return n
+        if abs((n["at"].date() - node["at"].date()).days) <= SAME_DAY_SLACK and similar(n.get("summary"), node.get("summary")):
+            return n
+    return None
+
+
+def signal_story(signals: Iterable[dict[str, Any]], *, domain: str | None = None, now: datetime | None = None,
+                 research: Iterable[dict[str, Any]] = ()) -> dict[str, Any]:
     """A company's verified signals over the last 12 months as one story, oldest first, for the timeline on the company page.
 
     One node per piece of news (the same story under two kinds of signal is one node, led by its strongest kind), each with its family,
@@ -284,7 +312,11 @@ def signal_story(signals: Iterable[dict[str, Any]], *, domain: str | None = None
     useful. Only checked signals count: the signal and its event verified, not a stop signal, with a source that links out.
     ``window`` is the warm window of the live signals (from the first of them to when the last goes cold; ``until`` is None when one never
     expires). ``lead`` is the strongest live signal (else the strongest at all) with why it matters, what to check first and who to look
-    for: the "why now". ``contacts`` is filled by the caller for people who may read contacts (``story_contacts``)."""
+    for: the "why now". ``contacts`` is filled by the caller for people who may read contacts (``story_contacts``).
+
+    ``research`` adds the owner's own workbook signals (``ri.research_signals``, already shaped): each is a node marked ``origin:
+    "your_research"`` with its workbook, unless it repeats a checked node (the same page, or the same date and very similar words), which
+    then says ``also_in_research``. A research node can lead the "why now" like any other; its "why" is the workbook's commercial implication."""
     from .. import signal_verdicts
     from .buying_signals import DEFAULT_WHY, FAMILY_WHY, RULE_WHY, _check_first
 
@@ -310,6 +342,17 @@ def signal_story(signals: Iterable[dict[str, Any]], *, domain: str | None = None
                 "live": s.get("status") == "active" and (until is None or until > now), "until": until, "source": src}
         key = str(s.get("story_key") or s.get("event_id"))
         stories[key] = _merge(stories[key], node) if key in stories else node
+    checked = list(stories.values())
+    for r in research:
+        at = _when(r.get("happened"))
+        if at is None or not (start < at <= now):
+            continue
+        node = _research_node({**r, "happened": at}, now)
+        twin = _twin(node, checked)
+        if twin is not None:
+            twin.setdefault("also_in_research", node["workbook"])
+            continue
+        stories[node["id"]] = node
     nodes = sorted(stories.values(), key=lambda n: n["at"])[-MAX_STORY:]
 
     live = [n for n in nodes if n["live"]]
@@ -320,16 +363,18 @@ def signal_story(signals: Iterable[dict[str, Any]], *, domain: str | None = None
     pick = min(live or nodes, key=_lead_key) if nodes else None
     lead = None
     if pick:
+        mine = pick.get("origin") == "your_research"
         lead = {"id": pick["id"], "rule_id": pick["rule_id"], "rule_name": pick["rule_name"], "family": pick["family"], "summary": pick["summary"],
                 "date": pick["at"], "verdict": pick["verdict"], "live": pick["live"],
-                "why": RULE_WHY.get(pick["rule_id"]) or FAMILY_WHY.get(pick["family"]) or DEFAULT_WHY,
-                "check_first": _check_first(pick["rule_id"]), "who_to_contact": pick["who_to_contact"], "source": pick["source"]}
+                "why": (pick.get("why") if mine else None) or RULE_WHY.get(pick["rule_id"]) or FAMILY_WHY.get(pick["family"]) or DEFAULT_WHY,
+                "check_first": _check_first(pick["rule_id"]), "who_to_contact": pick["who_to_contact"], "source": pick["source"],
+                **({"origin": pick["origin"], "workbook": pick.get("workbook"), "next_step": pick.get("next_step")} if mine else {})}
     end = now + timedelta(days=30)
     if window and window["until"]:
         end = max(end, min(window["until"], now + timedelta(days=STORY_AHEAD_DAYS)))
     elif window:
         end = now + timedelta(days=60)                          # open-ended: the band runs off the edge
-    out = [{**{k: v for k, v in n.items() if k != "at"}, "date": n["at"]} for n in nodes]
+    out = [{**{k: v for k, v in n.items() if k not in ("at", "why", "next_step")}, "date": n["at"]} for n in nodes]
     return {"days": STORY_DAYS, "axis": {"start": start, "end": end, "today": now}, "nodes": out, "window": window, "lead": lead,
             "kinds": len({n["family"] for n in live}), "live": len(live), "contacts": []}
 

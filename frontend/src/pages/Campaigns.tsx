@@ -3,7 +3,9 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from "reac
 import { api, fmtDate, fmtDateTime, post, put } from "../api";
 import { counted, number, tr } from "../locale";
 import { Badge, Empty, Err, Skeleton, groupName, safeHref } from "../components/ui";
-import { FAMILIES, SignalOption, familyName, familyOf, signalName } from "../components/Signals";
+import { FAMILIES, ResearchMark, SignalOption, YOUR_RESEARCH, familyName, familyOf, signalName } from "../components/Signals";
+import { relevanceText } from "../components/PersonSignals";
+import type { Relevance } from "../components/PersonSignals";
 import { Fingerprint, Swatch, VerdictMark } from "../components/SignalMarks";
 import { REGIONS } from "./targetMarket";
 import "../styles/campaigns.css";
@@ -241,7 +243,9 @@ type Preview = { companies: number; reachable: number; people: number; left_out:
   plays: { rule_id: string; angle: string; play: { id: string; name: string; primary_buyer?: string } | null }[];
   draft: { company: string; organization_id: string; day: number; subject: string; body: string } | null;
   items: { organization_id: string; company: string; country: string | null; segment?: string | null; signal: { rule_id: string; name: string; date: string | null; source_url: string | null }; hook: string;
-    rules?: string[]; family_counts?: Record<string, number>; people: { name: string; title: string | null }[]; reason: string | null }[] };
+    rules?: string[]; family_counts?: Record<string, number>;
+    /** ``relevant``: why one of the company's buying signals (checked or from your research) is relevant to this person, when one is. */
+    people: { name: string; title: string | null; relevant?: (Relevance & { rule_id: string; name?: string | null; origin?: string | null }) | null }[]; reason: string | null }[] };
 
 /** What the recipe asks the server for: every "must" signal at the same company (and one of the "either" ones), or, with no "must", any one. */
 function recipeBody(must: string[], either: string[]) {
@@ -439,7 +443,9 @@ export function NewCampaign() {
                 <div className="cg-pv-co"><div><b>{i.company}</b>{i.country && <span className="small muted"> · {i.country}</span>}</div>
                   <div className="cg-pv-sig"><SigChip id={i.signal.rule_id} />{i.signal.date && <span className="small muted">{fmtDate(i.signal.date)}</span>}</div></div>
                 <p className="cg-hook">{i.hook}</p>
-                <ul className="cg-pv-people">{i.people.map((x) => <li key={x.name}><b>{x.name}</b>{x.title && <span className="muted">, {x.title}</span>} <span className="cg-mailok">{tr("Email ✓")}</span></li>)}</ul>
+                <ul className="cg-pv-people">{i.people.map((x) => <li key={x.name}><b>{x.name}</b>{x.title && <span className="muted">, {x.title}</span>} <span className="cg-mailok">{tr("Email ✓")}</span>
+                  {x.relevant && <span className="psig-cell" title={relevanceText(x.relevant)}> <span className="psig-relmark">{tr("Relevant to them")}</span>
+                    {x.relevant.origin === YOUR_RESEARCH && <ResearchMark className="is-small" />}</span>}</li>)}</ul>
               </li>)}</ul>}
             {shownItems.length > 8 && <button type="button" className="linkish mt-2" onClick={() => setShowAll(!showAll)}>{showAll ? tr("Show fewer") : tr("Show all {} companies", shownItems.length)}</button>}
             {leftOut.length > 0 && <details className="cg-quiet"><summary>{tr("Companies with the signal but nobody to write to: {}", leftOut.length)}</summary>
