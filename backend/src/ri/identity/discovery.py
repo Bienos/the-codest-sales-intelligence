@@ -334,6 +334,9 @@ def qualify_candidates(conn: Conn, *, now: datetime | None = None, limit: int = 
                      ("qualified" if verdict == "qualified" else "rejected", reason, jb(merged), note, now, ACTOR, r["oid"]))
         if verdict == "rejected":
             _set_aside(conn, r["oid"])
+        else:
+            from ..sources.scan_rotation import queue_new_company
+            queue_new_company(conn, str(r["oid"]))    # now a target account: find and watch its careers page, newsroom, blog and job boards
         audit(conn, actor=ACTOR, operation=f"candidate_{verdict}", record_type="organization", record_id=r["oid"], detail={"reason": reason, "checks": checks})
     return out
 

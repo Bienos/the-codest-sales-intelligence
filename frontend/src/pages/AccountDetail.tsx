@@ -1399,8 +1399,16 @@ function Tenders({ orgId, route }: { orgId: string; route?: string }) {
 }
 
 /* ---- sources and links ---- */
-function SourcesView({ d, eps, accountId, canScan, scanBusy, runScan }: { d: any; eps: any[]; accountId: string; canScan: boolean; scanBusy: boolean; runScan: () => void }) {
+/** What each watched page is, in a seller's words (account_endpoints.kind), and what one new item on it is. */
+const PAGE_KIND: Record<string, string> = { careers: "Careers page", job_board: "Jobs board", newsroom: "Newsroom", blog: "Blog", investor: "Investor relations",
+  feed: "Feed", procurement: "Supplier page" };
+const ITEM_KIND: Record<string, string> = { careers: "New role", job_board: "New role", newsroom: "Press release", blog: "Blog post", investor: "Investor news", feed: "Post" };
+
+function SourcesView({ d, eps, watch, accountId, canScan, scanBusy, runScan }: { d: any; eps: any[]; watch: any; accountId: string; canScan: boolean; scanBusy: boolean; runScan: () => void }) {
   const [links, setLinks] = useState(false);
+  const sum = watch?.summary;
+  const recent: any[] = watch?.recent ?? [];
+  const week = [sum?.roles_7d ? tr("New roles this week: {}", number(sum.roles_7d)) : "", sum?.posts_7d ? tr("New posts and announcements this week: {}", number(sum.posts_7d)) : ""].filter(Boolean);
   return <>
     <details className="ac-fold" onToggle={(e) => setLinks((e.currentTarget as HTMLDetailsElement).open)}>
       <summary>{tr("Links you added")}</summary>
@@ -1408,16 +1416,27 @@ function SourcesView({ d, eps, accountId, canScan, scanBusy, runScan }: { d: any
     </details>
     {eps.length === 0 && d.coverage.length === 0 ? <div className="ac-empty">
       <p><b>{tr("We have not read this company's pages yet.")}</b> {tr("That means we cannot see, not that nothing is happening.")}</p>
-      <p>{tr("Check for news looks for its news feed, press page, careers page and job board.")}</p>
+      <p>{tr("Check for news looks for its careers page, job boards, newsroom, blog, investor page and feeds.")}</p>
       {canScan && <button type="button" disabled={scanBusy} onClick={runScan}>{tr("Check for news")}</button>}
     </div> : <>
-    {eps.length > 0 && <><h3 className="ac-sub-h">{tr("Pages and feeds we read")}</h3>
-      <ul className="ac-rows">{eps.map((e: any, i: number) => <li key={i}>
-        <div className="ac-rows-main"><b>{humanize(e.kind)}{e.provider ? ` (${e.provider})` : ""}</b>
+    {eps.length > 0 && <><h3 className="ac-sub-h">{tr("Watched pages")}</h3>
+      <p className="ac-note">{week.length ? week.join(" · ") + "." : tr("No new roles or posts this week.")} {tr("Only new items are read; the first check of a page counts only items dated in the last 30 days.")}</p>
+      <ul className="ac-rows">{eps.map((e: any, i: number) => <li key={e.id ?? i}>
+        <div className="ac-rows-main"><b>{tr(PAGE_KIND[e.kind] ?? humanize(e.kind))}{e.provider ? ` (${e.provider})` : ""}</b>
           <a className="break-all" href={safeHref(e.url)} target="_blank" rel="noreferrer noopener">{e.url} ↗</a></div>
         <div className="ac-rows-side">{e.last_scanned_at ? <><Badge kind={e.last_status === "ok" ? "ok" : "bad"}>{e.last_status === "ok" ? tr("Worked") : tr("Problem")}</Badge>
-          <span>{tr("Checked {}", fmtDateTime(e.last_scanned_at))}</span>{e.docs_seen > 0 && <span>{tr("{} items read", e.docs_seen)}</span>}</> : <span>{tr("Not checked yet")}</span>}
+          <span>{tr("Checked {}", fmtDateTime(e.last_scanned_at))}</span>
+          <span>{e.last_new_item_at ? tr("Last new item {}", fmtDate(e.last_new_item_at)) : tr("No new items yet")}</span>
+          {e.new_7d > 0 && <span>{tr("New this week: {}", number(e.new_7d))}</span>}
+          {e.docs_seen > 0 && <span>{tr("Items on the page: {}", number(e.docs_seen))}</span>}</> : <span>{tr("Not checked yet")}</span>}
+          {e.fail_streak >= 5 && <span className="muted">{tr("Failed {} times in a row: resting for 14 days.", e.fail_streak)}</span>}
           {e.last_detail && <span className="muted">{e.last_detail}</span>}</div>
+      </li>)}</ul></>}
+    {recent.length > 0 && <><h3 className="ac-sub-h">{tr("Newest items found")}</h3>
+      <ul className="ac-rows">{recent.map((r: any, i: number) => <li key={i}>
+        <div className="ac-rows-main"><b>{tr(ITEM_KIND[r.kind] ?? "New item")}</b>
+          {safeHref(r.url) ? <a href={safeHref(r.url)} target="_blank" rel="noreferrer noopener">{r.title || r.url} ↗</a> : <span>{r.title}</span>}</div>
+        <div className="ac-rows-side"><span>{tr("Found {}", fmtDate(r.first_seen_at))}</span>{r.published_at && <span>{tr("Dated {}", fmtDate(r.published_at))}</span>}</div>
       </li>)}</ul></>}
     {d.coverage.length > 0 && <><h3 className="ac-sub-h">{tr("What we can see")}</h3>
       <ul className="ac-rows">{d.coverage.map((c: any, i: number) => <li key={i}>
@@ -1429,7 +1448,7 @@ function SourcesView({ d, eps, accountId, canScan, scanBusy, runScan }: { d: any
   </>;
 }
 
-function Activity({ d, eps, sub, setSub, params, sigNames, canScan, scanBusy, runScan }: any) {
+function Activity({ d, eps, watch, sub, setSub, params, sigNames, canScan, scanBusy, runScan }: any) {
   const [signalStatus, setSignalStatus] = useState("all");
   const [signalTier, setSignalTier] = useState("all");
   const [signalOrder, setSignalOrder] = useState("newest");
@@ -1480,7 +1499,7 @@ function Activity({ d, eps, sub, setSub, params, sigNames, canScan, scanBusy, ru
         {canScan && <button type="button" disabled={scanBusy} onClick={runScan}>{tr("Check for news")}</button>}
       </div>}
     </>}
-    {sub === "sources" && <SourcesView d={d} eps={eps} accountId={a.id} canScan={canScan} scanBusy={scanBusy} runScan={runScan} />}
+    {sub === "sources" && <SourcesView d={d} eps={eps} watch={watch} accountId={a.id} canScan={canScan} scanBusy={scanBusy} runScan={runScan} />}
   </>;
 }
 
@@ -1502,13 +1521,14 @@ export function Account({ me }: { me: { permissions: string[] } }) {
   const [sigNames, setSigNames] = useState<Record<string, string>>({});
   useEffect(() => { api("/api/library/signals").then((r) => setSigNames(Object.fromEntries(r.items.map((x: any) => [x.rule_id, x.signal])))).catch(() => undefined); }, []);
   const [eps, setEps] = useState<any[]>([]);
+  const [watch, setWatch] = useState<any>(null);
   const [context, setContext] = useState<any[]>([]);
   const [scan, setScan] = useState<{ busy: boolean; msg: string; err: unknown }>({ busy: false, msg: "", err: null });
   useEffect(() => {
     const request = new AbortController();
-    setD(null); setErr(null); setEps([]);
+    setD(null); setErr(null); setEps([]); setWatch(null);
     api(`/api/accounts/${id}?target=true`, { signal: request.signal }).then((data) => { if (!request.signal.aborted) setD(data); }).catch((error) => { if (!request.signal.aborted) setErr(error); });
-    api(`/api/accounts/${id}/endpoints`, { signal: request.signal }).then((data) => { if (!request.signal.aborted) setEps(data.items); }).catch(() => undefined);
+    api(`/api/accounts/${id}/endpoints`, { signal: request.signal }).then((data) => { if (!request.signal.aborted) { setEps(data.items); setWatch(data); } }).catch(() => undefined);
     api(`/api/accounts/${id}/context`, { signal: request.signal }).then((data) => { if (!request.signal.aborted) setContext(data.items); }).catch(() => undefined);
     return () => request.abort();
   }, [id]);
@@ -1667,7 +1687,7 @@ export function Account({ me }: { me: { permissions: string[] } }) {
           scanBusy={scan.busy} runScan={runScan} solutions={solutions} solutionsErr={solutionsErr}
           vendors={vendors} startVendors={startVendors} vendorsBusy={vendorsBusy} vendorsErr={vendorsErr} />}
         {tab === "people" && <PeopleTab orgId={a.id} company={a.display_name} me={me} people={people} err={peopleErr} reload={() => { loadPeople(); loadRel(); }} />}
-        {tab === "activity" && <Activity d={d} eps={eps} sub={sub} setSub={setSub} params={params} sigNames={sigNames} canScan={canScan} scanBusy={scan.busy} runScan={runScan} />}
+        {tab === "activity" && <Activity d={d} eps={eps} watch={watch} sub={sub} setSub={setSub} params={params} sigNames={sigNames} canScan={canScan} scanBusy={scan.busy} runScan={runScan} />}
         {tab === "outreach" && <CampaignTab camps={camps} canDraft={me.permissions.includes("draft.create")} orgId={a.id} make={makeCampaign} decide={decideCampaign} />}
       </Tabs>
       </div>
