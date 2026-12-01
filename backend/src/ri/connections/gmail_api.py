@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import html
 import logging
+import re
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -58,9 +59,10 @@ logging.getLogger("httpx").addFilter(_QuietGoogle())
 class GmailError(Exception):
     """Base class. The message is plain English, safe to show; `reason` is Google's short code (for example invalid_grant) when it gave one."""
 
-    def __init__(self, message: str, reason: str = ""):
+    def __init__(self, message: str, reason: str = "", status: int | None = None):
         super().__init__(message)
         self.reason = reason
+        self.status = status            # the HTTP status Google answered with, when there was one (safe to log: no content)
 
 
 class GmailAuthError(GmailError):
@@ -225,12 +227,37 @@ class MessageMeta:
     labels: tuple[str, ...]
 
 
+MAX_ADDRESSES = 500                                  # addresses kept per header (a mailing to thousands still parses quickly)
+_LOOSE_ADDRESS = re.compile(r"[^\s<>,;:\"'()\[\]]+@[^\s<>,;:\"'()\[\]]+\.[^\s<>,;:\"'()\[\]]+")
+
+
+def _parse_one(value: str) -> list[str]:
+    """The addresses in one header value. The strict parser drops the WHOLE header when it sees something it does not like (a trailing comma,
+    Outlook's semicolons between addresses, a stray quote); then each part is read on its own, and as a last resort the addresses are picked out
+    of the text."""
+    try:
+        found = [a for _, a in getaddresses([value]) if a]
+    except Exception:  # noqa: BLE001 - a header we cannot parse is read the loose way below
+        found = []
+    if found or "@" not in value:
+        return found
+    for part in re.split(r"[,;]", value):
+        try:
+            found += [a for _, a in getaddresses([part]) if a]
+        except Exception:  # noqa: BLE001
+            continue
+    return found or _LOOSE_ADDRESS.findall(value)
+
+
 def _addresses(values: list[str]) -> tuple[str, ...]:
-    out: list[str] = []
-    for _, addr in getaddresses(values):
-        a = addr.strip().lower()
-        if a.count("@") == 1 and " " not in a and a not in out:
-            out.append(a)
+    out: dict[str, None] = {}
+    for value in values:
+        for addr in _parse_one(value):
+            a = addr.strip().strip("<>").lower()
+            if a.count("@") == 1 and " " not in a:
+                out.setdefault(a, None)
+            if len(out) >= MAX_ADDRESSES:
+                return tuple(out)
     return tuple(out)
 
 
@@ -261,7 +288,7 @@ def parse_metadata(body: dict[str, Any]) -> MessageMeta:
         try:
             when = parsedate_to_datetime((headers.get("date") or [""])[0])
             when = (when if when.tzinfo else when.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
-        except (TypeError, ValueError, IndexError):
+        except (TypeError, ValueError, IndexError, OverflowError):
             when = datetime.now(timezone.utc)
     labels = tuple(str(x) for x in (body.get("labelIds") or []) if isinstance(x, str))
     return MessageMeta(id=mid, thread_id=body.get("threadId") if isinstance(body.get("threadId"), str) else None, occurred_at=when,
@@ -356,12 +383,12 @@ class GmailClient:
             raise GmailUnavailable("Google sent an answer we could not read.")
         reason = _reason(r)
         if r.status_code == 404:
-            raise GmailNotFound("That message is gone.", reason)
+            raise GmailNotFound("That message is gone.", reason, 404)
         if r.status_code == 403 and reason in ("accessNotConfigured", "SERVICE_DISABLED"):
             raise GmailConfigError("The Gmail API is not switched on for the company's Google project. An administrator needs to switch it on.", reason)
         if r.status_code in (401, 403):
             raise GmailConfigError("Google did not allow reading this mailbox. Connect Gmail again and allow read access.", reason)
-        raise GmailError(f"Google did not accept the request ({r.status_code}).", reason)
+        raise GmailError(f"Google did not accept the request ({r.status_code}).", reason, r.status_code)
 
     # ---- the two reads
     def list_message_ids(self, q: str, *, page_size: int = 100, max_pages: int = 10) -> tuple[list[str], bool]:
@@ -394,4 +421,10 @@ class GmailClient:
     def get_metadata(self, message_id: str) -> MessageMeta:
         """Headers and Gmail's snippet only (format=metadata): the body and attachments are never requested."""
         params = [("format", "metadata"), *[("metadataHeaders", h) for h in METADATA_HEADERS], ("fields", "id,threadId,labelIds,snippet,internalDate,payload/headers")]
-        return parse_metadata(self._json(self._send("GET", f"{API}/messages/{quote(message_id, safe='')}", params=params)))
+        body = self._json(self._send("GET", f"{API}/messages/{quote(message_id, safe='')}", params=params))
+        try:
+            return parse_metadata(body)
+        except ValueError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - one message we cannot read is a ValueError like any other, never a stopped sync
+            raise ValueError(f"unreadable message ({type(exc).__name__})") from None

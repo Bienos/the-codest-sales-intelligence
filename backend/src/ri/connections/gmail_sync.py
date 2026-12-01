@@ -3,14 +3,22 @@
 For one person (job payload `{"user_id": ...}`) it looks up conversations with the contacts we hold an address for, and stores one
 `contact_interactions` row per message: subject, Gmail's own short snippet, direction (in / out / both) and date. Nothing else:
   * read-only and metadata only (no bodies, no attachments), nothing is ever sent to an AI;
-  * unrelated mail is never even opened: Gmail is searched for our contacts' addresses and only those hits are read;
+  * only mail about a known contact is stored: the rotation searches Gmail for our contacts' addresses, and the fast path reads the headers
+    and Gmail's snippet of the last two days' mail (no chats, drafts, promotions or social updates) and keeps nothing of a message that names
+    none of our contacts;
   * colleagues (the seller's own domain), erased people and suppressed or unsubscribed addresses are never looked up or stored;
   * the subject and snippet are visible to the owner only unless they switched on "share the gist of my emails" (`store.email_visibility`).
 
-The sync position lives in `user_connections.cursor`. A "pass" checks every eligible contact once. The first pass looks back 90 days; later
-passes start a day before the previous pass began. Once a week a pass looks back 90 days again, so a contact added later gets their history.
-Each run does at most MAX_CONTACTS_PER_RUN contacts (in groups, one Gmail search per group) and carries on from the cursor next run.
-Messages already stored are never read again, so a repeat run costs only the searches."""
+Each run starts with the FAST PATH: one search over the seller's mail of the last two days, each message not looked at before checked against
+all our contacts, so a reply that arrived in the last hour is on Today at the next run. Then the ROTATION carries on: a "pass" checks every
+eligible contact once. The first pass looks back 90 days; later passes start a day before the previous pass began. Once a week a pass looks
+back 90 days again, so a contact added later gets their history. Each run does at most MAX_CONTACTS_PER_RUN contacts (in groups, one Gmail
+search per group, no search longer than MAX_QUERY_CHARS) and carries on from the cursor next run. A search Google will not take is split and
+tried again with fewer addresses, so one rejected search never skips the other contacts of its group. Messages already stored are never read
+again, so a repeat run costs only the searches.
+
+What was skipped is counted by reason in the job result (`skipped`: search_rejected, not_found, metadata_error, store_error) and named in one
+warning line with the exception types only."""
 from __future__ import annotations
 
 import logging
@@ -34,9 +42,17 @@ LOOKBACK_DAYS = 90
 SAFETY = timedelta(days=1)                 # later passes start this long before the previous pass began
 DEEP_EVERY = timedelta(days=7)             # a full look-back again this often (picks up contacts added after the first pass)
 GROUP_SIZE = 10                            # addresses per Gmail search
-MAX_CONTACTS_PER_RUN = 200                 # addresses checked per run (= 20 searches); the rest waits for the next run
-MAX_MESSAGES_PER_RUN = 150                 # messages read per run
+MAX_QUERY_CHARS = 900                      # and no search longer than this (Gmail refuses very long searches; long addresses go fewer to a search)
+MIN_QUERY_CHARS = 300                      # what a mailbox that refused long searches is never squeezed below
+MAX_CONTACTS_PER_RUN = 200                 # addresses checked per run (about 20 searches); the rest waits for the next run
+MAX_MESSAGES_PER_RUN = 150                 # messages read per run by the rotation
+MAX_SEARCHES_PER_RUN = 80                  # searches per run, splits of refused searches included
 MAX_LIST_PAGES = 10                        # search result pages per group (100 messages each)
+FAST_WINDOW = timedelta(days=2)            # the fast path: the seller's mail of the last two days
+FAST_MAX_PAGES = 3                         # at most 300 messages listed
+FAST_MAX_MESSAGES = 100                    # and at most this many read per run (the rest at the next run, newest first)
+FAST_SEEN_MAX = 300                        # message ids the fast path remembers having looked at (so they are not read again)
+SKIP_REASONS = ("search_rejected", "not_found", "metadata_error", "store_error")
 TITLE_MAX, GIST_MAX = 300, 200
 NO_SUBJECT = "(no subject)"
 IN_FLIGHT = ("scheduled", "retryable_failed", "claimed", "fetching", "parsing", "verifying", "committing")
@@ -171,6 +187,175 @@ def _fail(conn: Conn, user_id: str, now: datetime, message: str, out: dict[str, 
 
 
 # ---------------------------------------------------------------- the job
+def _stop_reason(exc: Exception) -> str:
+    return "Google asked us to slow down" if isinstance(exc, GmailRateLimited) else "Google could not be reached"
+
+
+def pack(addresses: list[str], after: date, max_chars: int = MAX_QUERY_CHARS) -> list[list[str]]:
+    """Addresses in search groups: at most GROUP_SIZE to a search, and no search longer than `max_chars` (long addresses go fewer to a search)."""
+    groups: list[list[str]] = []
+    cur: list[str] = []
+    for a in addresses:
+        if cur and (len(cur) >= GROUP_SIZE or len(build_query([*cur, a], after)) > max_chars):
+            groups.append(cur)
+            cur = []
+        cur.append(a)
+    if cur:
+        groups.append(cur)
+    return groups
+
+
+def fast_query(now: datetime) -> str:
+    """The seller's recent mail, newest first, without chats, drafts, promotions and social updates. The start is given in seconds, which Gmail
+    reads exactly (a day such as 2026/11/29 would be read in the mailbox's own time zone)."""
+    return f"after:{int((now - FAST_WINDOW).timestamp())} -in:chats -in:drafts -category:promotions -category:social"
+
+
+class _Stop(Exception):
+    """Stop this run here (Google asked us to slow down or could not be reached, or the run's searches are spent); the next run carries on."""
+
+
+class _Gone(Exception):
+    """The connection was removed while we were reading: store nothing more."""
+
+
+class _Run:
+    """One run's searches, reads and writes, with what was skipped and why. A skipped search or message is counted under its reason; the log
+    names only the reason and the exception's type (and Google's HTTP status), never an address, a subject or any other content."""
+
+    def __init__(self, conn: Conn, uid: str, index: dict[str, Contact], own_keys: set[str], query_max: int):
+        self.conn, self.uid, self.index, self.own_keys = conn, uid, index, own_keys
+        self.gm: Any = None
+        self.skipped = dict.fromkeys(SKIP_REASONS, 0)
+        self.why: dict[str, dict[str, int]] = {}
+        self.searches = 0
+        self.examined: set[str] = set()                 # messages read (or found unreadable) in this run: never read twice in one run
+        self.stored: set[str] = set()                   # messages about a contact, stored in this run
+        self.org_by_address: dict[str, str | None] = {}
+        self.unmatched = 0
+        self.new = 0
+        self.stopped: str | None = None
+        self.query_max = query_max                      # the longest search Google is known to take for this mailbox
+
+    def skip(self, reason: str, exc: BaseException | None = None) -> None:
+        self.skipped[reason] += 1
+        label = type(exc).__name__ if exc is not None else "unknown"
+        status = getattr(exc, "status", None)
+        if status:
+            label += f" {status}"
+        by_type = self.why.setdefault(reason, {})
+        by_type[label] = by_type.get(label, 0) + 1
+
+    def search(self, q: str, max_pages: int) -> list[str]:
+        if self.searches >= MAX_SEARCHES_PER_RUN:
+            self.stopped = "search limit"
+            raise _Stop(self.stopped)
+        self.searches += 1
+        try:
+            return self.gm.list_message_ids(q, max_pages=max_pages)[0]
+        except (GmailRateLimited, GmailUnavailable) as exc:
+            self.stopped = _stop_reason(exc)
+            raise _Stop(self.stopped) from None
+
+    def search_group(self, group: list[str], after: date) -> list[str]:
+        """Message ids for a group of addresses. A search Google will not take is split in two and tried again, down to a single address, so a
+        search that is too long or one address Google refuses never hides the other contacts of the group; an address refused on its own is
+        skipped (counted as 'search_rejected'). When both halves of a refused search go through, the refusal was about its length: later
+        runs keep their searches as short as the longer half."""
+        try:
+            return self.search(build_query(group, after), MAX_LIST_PAGES)
+        except (GmailAuthError, GmailConfigError):
+            raise
+        except GmailError as exc:
+            if len(group) == 1:
+                self.skip("search_rejected", exc)
+                return []
+            refused = self.skipped["search_rejected"]
+            mid = len(group) // 2
+            halves = (group[:mid], group[mid:])
+            ids = self.search_group(halves[0], after) + self.search_group(halves[1], after)
+            if self.skipped["search_rejected"] == refused:
+                self.query_max = max(MIN_QUERY_CHARS, min(self.query_max, max(len(build_query(h, after)) for h in halves)))
+            return list(dict.fromkeys(ids))
+
+    def read(self, ids: list[str], limit: int) -> tuple[list[MessageMeta], int, bool]:
+        """Metadata of these messages, at most `limit` reads: (what was read, how many reads, whether all of them were read). A message that is
+        gone or that we cannot read is skipped and counted; one odd message never stops the rest."""
+        metas: list[MessageMeta] = []
+        n = 0
+        for mid in ids:
+            if n >= limit:
+                return metas, n, False
+            n += 1
+            try:
+                metas.append(self.gm.get_metadata(mid))
+            except GmailNotFound as exc:
+                self.skip("not_found", exc)                    # deleted since the search
+            except (GmailRateLimited, GmailUnavailable) as exc:
+                self.stopped = _stop_reason(exc)
+                return metas, n - 1, False
+            except (GmailAuthError, GmailConfigError):
+                raise
+            except (GmailError, ValueError) as exc:
+                self.skip("metadata_error", exc)
+            self.examined.add(mid)
+        return metas, n, True
+
+    def store(self, metas: list[MessageMeta]) -> None:
+        """Store the messages that are about a contact (subject, snippet, direction and date only). Raises _Gone when the connection was
+        removed while we were reading."""
+        if not metas:
+            return
+        live = store.get(self.conn, self.uid, PROVIDER)
+        if not live or live["status"] == "disconnected":
+            raise _Gone()
+        vis = store.email_visibility(live.get("settings"))
+        for m in metas:
+            hit = classify(m, self.index, self.own_keys)
+            if not hit:
+                self.unmatched += 1
+                continue
+            contact, direction = hit
+            org = contact.organization_id
+            if org is None:
+                if contact.query not in self.org_by_address:
+                    self.org_by_address[contact.query] = org_for_email(self.conn, contact.query)
+                org = self.org_by_address[contact.query]
+            try:
+                with self.conn.transaction():                     # a savepoint: one row that the database refuses never spoils the others
+                    if store.upsert_interaction(self.conn, user_id=self.uid, channel="email", external_id=m.id, occurred_at=m.occurred_at, visibility=vis,
+                                                person_id=contact.person_id, organization_id=org, direction=direction,
+                                                title=_clean(m.subject, TITLE_MAX) or NO_SUBJECT, gist=_clean(m.snippet, GIST_MAX) or None,
+                                                meta={"thread": m.thread_id} if m.thread_id else {}):
+                        self.new += 1
+                self.stored.add(m.id)
+            except Exception as exc:  # noqa: BLE001
+                self.skip("store_error", exc)
+
+    def fast(self, cur: dict[str, Any], now: datetime) -> dict[str, int]:
+        """The fast path: one search over the seller's mail of the last two days, each new message checked against all our contacts, so a
+        reply shows within the hour instead of when the rotation reaches that contact. Messages looked at before (stored, or about nobody we
+        know) are not read again; `cur["fast_seen"]` remembers the ones that were not stored."""
+        seen_before = set(cur.get("fast_seen") or [])
+        try:
+            ids = self.search(fast_query(now), FAST_MAX_PAGES)
+        except (GmailAuthError, GmailConfigError, _Stop):
+            raise
+        except GmailError as exc:
+            self.skip("search_rejected", exc)
+            return {"seen": 0, "read": 0, "new_interactions": 0}
+        known = _known(self.conn, self.uid, ids)
+        todo = [i for i in ids if i not in known and i not in seen_before]
+        before = self.new
+        metas, n, _complete = self.read(todo, FAST_MAX_MESSAGES)
+        self.store(metas)
+        self.conn.commit()
+        cur["fast_seen"] = [i for i in ids if (i in seen_before or i in self.examined) and i not in known and i not in self.stored][:FAST_SEEN_MAX]
+        if not self.stopped:
+            cur["fast_at"] = now.isoformat()
+        return {"seen": len(ids), "read": n, "new_interactions": self.new - before}
+
+
 def _signature_once(conn: Conn, uid: str, email: str, gm: Any) -> None:
     """The first time Gmail is connected (and no signature is kept yet): take the signature from this Gmail account as the default under
     replies sent from the app. Never replaces one that is kept, never fails the sync: the "Import from Gmail" button reports what went wrong."""
@@ -184,8 +369,9 @@ def _signature_once(conn: Conn, uid: str, email: str, gm: Any) -> None:
 
 
 def run(conn: Conn, job: dict[str, Any], *, settings: Any, now: datetime | None = None) -> dict[str, Any]:
-    """Background job `gmail_sync` for `job["payload"]["user_id"]`. Commits as it goes. Returns counts: contacts checked, messages seen, new interactions,
-    and `more` = True when it stopped early (limit, Google asked us to slow down, more contacts wait for the next run)."""
+    """Background job `gmail_sync` for `job["payload"]["user_id"]`. Commits as it goes. First the fast path (the last two days of mail), then
+    the rotation through the contacts. Returns counts: contacts checked, messages seen, new interactions (both paths), what was skipped by
+    reason, and `more` = True when it stopped early (limit, Google asked us to slow down, more contacts wait for the next run)."""
     now = now or datetime.now(timezone.utc)
     out: dict[str, Any] = {"contacts_checked": 0, "messages_seen": 0, "new_interactions": 0, "more": False}
     uid = str(((job or {}).get("payload") or {}).get("user_id") or "")
@@ -233,88 +419,59 @@ def run(conn: Conn, job: dict[str, Any], *, settings: Any, now: datetime | None 
     queries = sorted({c.query for c in contacts})
     todo = [a for a in queries if a > last]
     batch = todo[:MAX_CONTACTS_PER_RUN]
-    groups = [batch[i:i + GROUP_SIZE] for i in range(0, len(batch), GROUP_SIZE)]
+    try:
+        query_max = max(MIN_QUERY_CHARS, min(MAX_QUERY_CHARS, int(cur.get("query_max") or MAX_QUERY_CHARS)))
+    except (TypeError, ValueError):
+        query_max = MAX_QUERY_CHARS
+    groups = pack(batch, after_day, query_max)
     conn.commit()                                          # nothing open while we wait for Google
 
+    r = _Run(conn, uid, index, own_keys, query_max)
+
     def state(finished: bool) -> dict[str, Any]:
-        base = {"account": label, "synced_through": cur.get("synced_through"), "deep_at": cur.get("deep_at")}
+        base = {"account": label, "synced_through": cur.get("synced_through"), "deep_at": cur.get("deep_at"),
+                **{k: cur[k] for k in ("fast_seen", "fast_at") if k in cur}}
+        if r.query_max < MAX_QUERY_CHARS:
+            base["query_max"] = r.query_max
         if finished:
             return {**base, "synced_through": pass_start.isoformat(), "deep_at": pass_start.isoformat() if deep else cur.get("deep_at")}
         return {**base, "pass_start": pass_start.isoformat(), "pass_after": after.isoformat(), "pass_deep": deep, "last": last}
 
     stopped: str | None = None
-    fetched = bad = known_skipped = unmatched = 0
-    org_by_address: dict[str, str | None] = {}
+    fetched = known_skipped = 0
+    fast: dict[str, int] = {"seen": 0, "read": 0, "new_interactions": 0}
     try:
         with gmail_api.GmailClient(token, settings.google_client_id, settings.google_client_secret) as gm:
+            r.gm = gm
             _signature_once(conn, uid, user["email"], gm)
-            for group in groups:
-                if fetched >= MAX_MESSAGES_PER_RUN:
-                    stopped = "message limit"
-                    break
-                try:
-                    ids, _more = gm.list_message_ids(build_query(group, after_day), max_pages=MAX_LIST_PAGES)
-                except (GmailRateLimited, GmailUnavailable) as exc:
-                    stopped = "Google asked us to slow down" if isinstance(exc, GmailRateLimited) else "Google could not be reached"
-                    break
-                except (GmailAuthError, GmailConfigError):
-                    raise
-                except GmailError:
-                    ids, bad = [], bad + 1                                   # a search Google will not take: skip this group rather than stall on it for ever
-                out["messages_seen"] += len(ids)
-                known = _known(conn, uid, ids)
-                known_skipped += sum(1 for i in ids if i in known)
-                complete, metas = True, []
-                for mid in (i for i in ids if i not in known):
+            try:
+                fast = r.fast(cur, now)
+                stopped = r.stopped
+                for group in [] if stopped else groups:
                     if fetched >= MAX_MESSAGES_PER_RUN:
-                        complete, stopped = False, "message limit"
+                        stopped = "message limit"
                         break
-                    fetched += 1
-                    try:
-                        metas.append(gm.get_metadata(mid))
-                    except GmailNotFound:
-                        bad += 1                                         # deleted since the search
-                    except (GmailRateLimited, GmailUnavailable) as exc:
-                        complete = False
-                        stopped = "Google asked us to slow down" if isinstance(exc, GmailRateLimited) else "Google could not be reached"
+                    ids = r.search_group(group, after_day)
+                    out["messages_seen"] += len(ids)
+                    known = _known(conn, uid, ids)
+                    known_skipped += sum(1 for i in ids if i in known)
+                    metas, n, complete = r.read([i for i in ids if i not in known and i not in r.examined], MAX_MESSAGES_PER_RUN - fetched)
+                    fetched += n
+                    if not complete:
+                        stopped = r.stopped or "message limit"
+                    r.store(metas)
+                    if complete:
+                        out["contacts_checked"] += len(group)
+                        last = group[-1]
+                        store.record_sync(conn, uid, PROVIDER, now, cursor=state(False))
+                    conn.commit()
+                    if not complete:
                         break
-                    except (GmailAuthError, GmailConfigError):
-                        raise
-                    except (GmailError, ValueError):
-                        bad += 1                                         # one odd message never stops the rest
-                live = store.get(conn, uid, PROVIDER)                    # disconnected while we were reading? then store nothing more
-                if not live or live["status"] == "disconnected":
-                    conn.rollback()
-                    return {**out, "stopped": "disconnected", "more": False}
-                vis = store.email_visibility(live.get("settings"))
-                for m in metas:
-                    hit = classify(m, index, own_keys)
-                    if not hit:
-                        unmatched += 1
-                        continue
-                    contact, direction = hit
-                    org = contact.organization_id
-                    if org is None:
-                        if contact.query not in org_by_address:
-                            org_by_address[contact.query] = org_for_email(conn, contact.query)
-                        org = org_by_address[contact.query]
-                    try:
-                        with conn.transaction():                          # a savepoint: one row that the database refuses never spoils the others
-                            if store.upsert_interaction(conn, user_id=uid, channel="email", external_id=m.id, occurred_at=m.occurred_at, visibility=vis,
-                                                        person_id=contact.person_id, organization_id=org, direction=direction,
-                                                        title=_clean(m.subject, TITLE_MAX) or NO_SUBJECT, gist=_clean(m.snippet, GIST_MAX) or None,
-                                                        meta={"thread": m.thread_id} if m.thread_id else {}):
-                                out["new_interactions"] += 1
-                    except Exception:  # noqa: BLE001
-                        bad += 1
-                        log.warning("gmail sync: one message could not be stored user=%s (%s)", uid, "database")
-                if complete:
-                    out["contacts_checked"] += len(group)
-                    last = group[-1]
-                    store.record_sync(conn, uid, PROVIDER, now, cursor=state(False))
-                conn.commit()
-                if not complete:
-                    break
+            except _Stop:
+                stopped = r.stopped or "search limit"
+            except _Gone:
+                conn.rollback()
+                return {**out, "new_interactions": r.new, "stopped": "disconnected", "more": False}
     except GmailAuthError:
         conn.rollback()
         return _fail(conn, uid, now, AUTH_MESSAGE, out)
@@ -326,9 +483,15 @@ def run(conn: Conn, job: dict[str, Any], *, settings: Any, now: datetime | None 
     store.record_sync(conn, uid, PROVIDER, now, cursor=state(finished))
     conn.commit()
     out["more"] = bool(stopped) or not finished
-    out.update({"pass_complete": finished, "deep": deep, "already_stored": known_skipped, "no_contact_on_message": unmatched, "skipped_messages": bad,
-                "contacts_known": len(queries)})
+    out.update({"new_interactions": r.new, "pass_complete": finished, "deep": deep, "already_stored": known_skipped, "no_contact_on_message": r.unmatched,
+                "skipped_messages": r.skipped["not_found"] + r.skipped["metadata_error"] + r.skipped["store_error"], "skipped": r.skipped,
+                "searches": r.searches, "fast": fast, "contacts_known": len(queries)})
+    if r.why:
+        out["skipped_why"] = r.why
+        log.warning("gmail sync user=%s skipped %s", uid, "; ".join(f"{reason}={r.skipped[reason]} ({', '.join(f'{t} x{n}' for t, n in sorted(types.items()))})"
+                                                                  for reason, types in sorted(r.why.items())))
     if stopped:
         out["stopped"] = stopped
-    log.info("gmail sync user=%s contacts=%d seen=%d new=%d more=%s", uid, out["contacts_checked"], out["messages_seen"], out["new_interactions"], out["more"])
+    log.info("gmail sync user=%s contacts=%d seen=%d new=%d fast_new=%d searches=%d more=%s", uid, out["contacts_checked"], out["messages_seen"],
+             out["new_interactions"], fast["new_interactions"], r.searches, out["more"])
     return out

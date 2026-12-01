@@ -580,16 +580,24 @@ def _tab_totals(stats: Any) -> dict[str, int]:
 
 
 def import_history(conn: Conn, limit: int = 30) -> dict[str, Any]:
-    """Every workbook load, uploaded file or Google Sheets sync, newest first, with how many rows each brought in."""
-    uploads = qa(conn, "SELECT u.id, u.workbook_key, u.filename, u.status, u.uploaded_by, u.error, u.created_at, u.processed_at, u.import_run_id, r.stats "
+    """Every workbook load, uploaded file or Google Sheets sync, newest first, with how many rows each brought in (a dry run too:
+    what it would have done, nothing kept)."""
+    from ..sheets.contracts import WORKBOOK_NAMES
+    uploads = qa(conn, "SELECT u.id, u.workbook_key, u.filename, u.status, u.uploaded_by, u.error, u.created_at, u.processed_at, u.import_run_id, "
+                       "u.dry_run, coalesce(r.stats, u.dry_run_stats) AS stats "
                        "FROM import_uploads u LEFT JOIN import_runs r ON r.id = u.import_run_id ORDER BY u.created_at DESC LIMIT %s", (limit,))
     used = {str(u["import_run_id"]) for u in uploads if u["import_run_id"]}
     runs = [r for r in qa(conn, "SELECT id, workbook_key, status, started_at, finished_at, error, stats FROM import_runs ORDER BY started_at DESC LIMIT %s", (limit,))
             if str(r["id"]) not in used]
-    items = [{"id": str(u["id"]), "how": "upload", "workbook": u["workbook_key"], "name": u["filename"], "by": u["uploaded_by"], "status": u["status"],
+    def summary(stats: Any) -> Any:
+        return stats.get("summary") if isinstance(stats, dict) else None
+
+    items = [{"id": str(u["id"]), "how": "upload", "workbook": u["workbook_key"], "workbook_name": WORKBOOK_NAMES.get(u["workbook_key"]), "name": u["filename"],
+              "by": u["uploaded_by"], "status": u["status"], "dry_run": bool(u["dry_run"]), "summary": summary(u["stats"]),
               "error": u["error"], "at": u["created_at"], "finished_at": u["processed_at"], "tabs": (u["stats"] or {}).get("tabs") if isinstance(u["stats"], dict) else None,
               **_tab_totals(u["stats"])} for u in uploads]
-    items += [{"id": str(r["id"]), "how": "sync", "workbook": r["workbook_key"], "name": None, "by": None, "status": r["status"], "error": r["error"],
+    items += [{"id": str(r["id"]), "how": "sync", "workbook": r["workbook_key"], "workbook_name": WORKBOOK_NAMES.get(r["workbook_key"]), "name": None, "by": None,
+               "status": r["status"], "dry_run": False, "summary": summary(r["stats"]), "error": r["error"],
                "at": r["started_at"], "finished_at": r["finished_at"], "tabs": (r["stats"] or {}).get("tabs") if isinstance(r["stats"], dict) else None,
                **_tab_totals(r["stats"])} for r in runs]
     items.sort(key=lambda x: x["at"] or datetime.min.replace(tzinfo=timezone.utc), reverse=True)

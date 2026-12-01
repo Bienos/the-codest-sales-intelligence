@@ -3,7 +3,9 @@
 ``GET /api/today/brief`` answers one question for the person who opens the app in the morning: which companies to contact today, why
 now, and what to do about each. It only reads data the platform already holds (no paid calls):
 
-* replies to our campaigns in the last few days (Lemlist activity and campaign enrolments): answer them first;
+* replies in the last few days: to our campaigns (Lemlist activity and campaign enrolments), and emails contacts at target accounts
+  wrote straight to the person's own connected Gmail (``"via": "gmail"``, with the subject, Gmail's snippet and a link to the thread):
+  answer them first. One reply per person: the newer one, naming both channels when they wrote in both;
 * tenders that close soon: official notices from buyers in our ICP sectors, and open notices the lead list's own research found at
   target companies (the deadline is read from the research text);
 * fresh buying signals at target companies: the platform's checked signals, and the lead list's own research log (its "Verified
@@ -24,6 +26,8 @@ The answer:
   that is also on the list says so (``in_list``).
 * ``glance``: a few numbers about the pipeline.
 * ``next_up``: when little is left, the lead list's top-priority companies and the list's own next step for each.
+* ``conversations``: the last week of email with contacts (the person's own Gmail and Lemlist), one line per person, newest first, with
+  who wrote last and whether it waits for an answer: what moved, even when nothing is left to answer.
 
 Each call records a ``today_viewed`` product event; that is how "since your last visit" is known. ``POST /api/today/brief/items``
 records "done", "not now", "undo" or "opened" (the person followed the item's link) for one item (product event ``today_item``), which is
@@ -93,6 +97,11 @@ _DEADLINE_WORDS = re.compile(r"deadline|clos(e|es|ing)\b|\bdue\b|cut-?off|submis
 _NOT_THIS_DEADLINE = re.compile(r"question|clarification|separate|original|superseded|previous|prior|older|earlier", re.I)
 _TENDER_WORDS = re.compile(r"\b(tenders?|rfx|rfi|rfp|rfq|procurements?|prequalification|framework|supplier pool|bids?|notice)\b", re.I)
 KEY_PATTERN = r"^[a-z_]+:[A-Za-z0-9:._-]{1,200}$"
+REPLY_SAME_EMAIL = timedelta(minutes=30)     # a Lemlist reply and a Gmail email from the same person this close together are the same email
+CONVERSATION_DAYS = 7                        # "Recent conversations": the last week of email with contacts
+CONVERSATIONS_SHOWN = 12                     # people listed (the rest is a count)
+CONVERSATION_EVENTS = 3                      # emails shown per person
+_THREAD_ID = re.compile(r"^[A-Za-z0-9]{6,40}$")
 # words that say nothing about which person to ask for ("Head of ...", "... / Manager")
 _ROLE_STOP = {"and", "the", "of", "for", "or", "to", "in", "at", "an", "head", "lead", "manager", "director", "senior", "team", "owner", "group",
               "chief", "officer", "vp", "programme", "program", "relevant", "buyer", "persona"}
@@ -322,6 +331,140 @@ def _answers(conn: Conn, p: Principal, replies: list[dict[str, Any]]) -> dict[st
     return out
 
 
+def gmail_link(thread: Any) -> str | None:
+    """The Gmail web address of a stored thread (the first signed-in account), or None when the stored id does not look like one."""
+    t = str(thread or "")
+    return f"https://mail.google.com/mail/u/0/#all/{t}" if _THREAD_ID.match(t) else None
+
+
+def _gmail_replies(conn: Conn, p: Principal, since: datetime) -> list[dict[str, Any]]:
+    """Emails our contacts wrote straight to this person's own Gmail since `since` (stored by the Gmail sync as direction 'in'), newest first,
+    one per contact: the subject and Gmail's short snippet (their own mail, so they may read it) and the thread to open. Only the person's own
+    mailbox: a colleague's mail is never shown here."""
+    rows = qa(conn, """
+        SELECT DISTINCT ON (ci.person_id) ci.person_id::text AS person_id, pe.full_name, ci.title AS subject, ci.gist AS snippet, ci.occurred_at AS at,
+               ci.meta->>'thread' AS thread, coalesce(ci.organization_id, em.organization_id)::text AS oid, em.title
+        FROM contact_interactions ci JOIN people pe ON pe.id=ci.person_id AND pe.erased_at IS NULL AND NOT pe.suppressed
+        LEFT JOIN LATERAL (SELECT e.organization_id, e.title FROM employment e WHERE e.person_id=pe.id
+                           ORDER BY (e.organization_id = ci.organization_id) DESC NULLS LAST, e.organization_id LIMIT 1) em ON TRUE
+        WHERE ci.user_id=%s AND ci.channel='email' AND ci.direction='in' AND ci.occurred_at >= %s
+        ORDER BY ci.person_id, ci.occurred_at DESC""", (p.user_id, since))
+    return [{**r, "via": "gmail", "campaign_name": None} for r in rows]
+
+
+def _merge_replies(lemlist: list[dict[str, Any]], gmail: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One reply per person from both channels, newest first. When a person answered in both, the newer one is kept and both channels are
+    named; a Lemlist reply and its copy in Gmail (Lemlist sends from the seller's mailbox, so the answer lands there too) are one reply,
+    kept as the Lemlist one, which can be answered from here."""
+    by_person: dict[str, dict[str, Any]] = {}
+    for r in lemlist:
+        by_person[r["person_id"]] = {**r, "via": "lemlist", "channels": ["lemlist"]}
+    for g in gmail:
+        lem = by_person.get(g["person_id"])
+        if not lem:
+            by_person[g["person_id"]] = {**g, "channels": ["gmail"]}
+        elif g["at"] > lem["at"] + REPLY_SAME_EMAIL:
+            by_person[g["person_id"]] = {**g, "channels": ["gmail", "lemlist"]}
+        else:
+            lem["channels"] = ["lemlist", "gmail"]
+    return sorted(by_person.values(), key=lambda r: r["at"], reverse=True)
+
+
+def _conversations(conn: Conn, p: Principal, now: datetime) -> dict[str, Any]:
+    """"Recent conversations": the last CONVERSATION_DAYS days of email with contacts, one line per person, newest first, so the seller sees
+    what moved even when nothing is left to answer. A person is listed when someone wrote: they wrote to this person's Gmail or answered a
+    campaign (Lemlist), this person wrote to them from Gmail, or an email went to them from Lemlist's inbox; the campaign's own steps to
+    the people listed are shown beside it. Only this person's OWN Gmail is read here (its subjects are theirs to see) and Lemlist, which the
+    whole team sees; a colleague's Gmail counts only for "answered" (who and when, never the words). The status: waiting for you (they
+    wrote last and nobody has answered), answered, or you are waiting for them (only our side wrote)."""
+    start = now - timedelta(days=CONVERSATION_DAYS)
+    rows = qa(conn, """
+        SELECT * FROM (
+          SELECT ci.person_id::text AS person_id, ci.occurred_at AS at, CASE WHEN ci.direction IN ('in', 'out') THEN ci.direction ELSE 'both' END AS way,
+                 'gmail' AS via, ci.title AS subject, NULL::text AS campaign, NULL::int AS step, NULL::text AS by_email, ci.organization_id::text AS oid
+          FROM contact_interactions ci
+          WHERE ci.user_id = %s AND ci.channel = 'email' AND ci.occurred_at >= %s AND ci.occurred_at <= %s AND ci.person_id IS NOT NULL
+          UNION ALL
+          SELECT la.person_id::text, la.happened_at, CASE WHEN la.type = 'emailsReplied' THEN 'in' ELSE 'out' END, 'lemlist', la.subject, la.campaign_name,
+                 NULL::int, CASE WHEN la.type = 'emailsSent' THEN la.send_user_email END, NULL::text
+          FROM lemlist_activities la
+          WHERE la.person_id IS NOT NULL AND la.happened_at >= %s AND la.happened_at <= %s
+            AND (la.type = 'emailsReplied' OR (la.type = 'emailsSent' AND la.campaign_id IS NULL))
+        ) x ORDER BY at DESC LIMIT 400""", (p.user_id, start, now, start, now))
+    pids = list(dict.fromkeys(r["person_id"] for r in rows))
+    if not pids:
+        return {"days": CONVERSATION_DAYS, "items": [], "total": 0, "more": 0}
+    # the campaign's own steps to these people, as context (a step alone never lists anybody: there would be hundreds a week)
+    rows += qa(conn, """
+        SELECT la.person_id::text AS person_id, la.happened_at AS at, 'step' AS way, 'lemlist' AS via, la.subject, la.campaign_name AS campaign,
+               la.sequence_step AS step, la.send_user_email AS by_email, NULL::text AS oid
+        FROM lemlist_activities la WHERE la.person_id = ANY(%s::uuid[]) AND la.type = 'emailsSent' AND la.campaign_id IS NOT NULL
+          AND la.happened_at >= %s AND la.happened_at <= %s ORDER BY la.happened_at DESC LIMIT 400""", (pids, start, now))
+    people = {r["id"]: r for r in qa(conn, """
+        SELECT pe.id::text AS id, pe.full_name AS name, em.organization_id::text AS oid, em.title
+        FROM people pe LEFT JOIN LATERAL (SELECT e.organization_id, e.title FROM employment e WHERE e.person_id = pe.id
+                                          ORDER BY (e.valid_to IS NULL) DESC, e.observed_at DESC NULLS LAST, e.organization_id LIMIT 1) em ON TRUE
+        WHERE pe.id = ANY(%s::uuid[]) AND pe.erased_at IS NULL AND NOT pe.suppressed""", (pids,))}
+    org_of = {pid: next((r["oid"] for r in rows if r["person_id"] == pid and r["oid"]), None) or (people[pid]["oid"] if pid in people else None) for pid in pids}
+    where, args = org_scope_sql(p, "o.id")
+    oids = list({o for o in org_of.values() if o})
+    orgs = {r["id"]: r for r in qa(conn, f"SELECT o.id::text AS id, o.display_name AS name, o.logo_url, ({where}) AS visible FROM organizations o "
+                                         "WHERE o.id = ANY(%s::uuid[])", [*args, oids])} if oids else {}        # noqa: S608
+    names = {str(r["email"]).lower(): _clean(r["display_name"]) or None for r in qa(conn, "SELECT email, display_name FROM users WHERE lower(email) = ANY(%s)",
+                                                                                   (list({str(r["by_email"]).lower() for r in rows if r["by_email"]}),))}
+
+    def allowed(pid: str) -> bool:
+        if pid not in people:
+            return False                                       # erased or asked not to be contacted
+        o = org_of.get(pid)
+        if o:
+            return bool(orgs.get(o, {}).get("visible"))
+        return any(r["person_id"] == pid and r["via"] == "gmail" for r in rows)       # nobody's account: only from the person's own mailbox
+
+    def by(r: dict[str, Any]) -> str | None:
+        if r["via"] == "gmail":
+            return "you" if r["way"] == "out" else None
+        e = str(r["by_email"] or "").lower()
+        return None if not e else "you" if e == p.email.lower() else names.get(e) or None
+
+    # one email seen twice (a Lemlist email is also in the seller's Gmail) is one line, named with both channels
+    events: dict[str, list[dict[str, Any]]] = {}
+    for r in sorted(rows, key=lambda r: r["at"]):
+        pid = r["person_id"]
+        if not allowed(pid):
+            continue
+        side = "in" if r["way"] == "in" else "both" if r["way"] == "both" else "out"
+        ev = {"at": r["at"], "way": r["way"], "via": r["via"], "channels": [r["via"]], "subject": _clean(r["subject"]) or None,
+              "campaign": _clean(r["campaign"]) or None, "step": int(r["step"]) + 1 if r["step"] is not None else None, "by": by(r), "side": side}
+        twin = next((e for e in events.get(pid, []) if e["side"] == side and r["via"] not in e["channels"] and abs(e["at"] - r["at"]) <= REPLY_SAME_EMAIL), None)
+        if twin:
+            twin["channels"].append(r["via"])
+            if r["via"] == "lemlist":                         # Lemlist knows the campaign and the step
+                twin.update({k: ev[k] or twin[k] for k in ("way", "campaign", "step", "subject", "by")})
+            continue
+        events.setdefault(pid, []).append(ev)
+    if not events:
+        return {"days": CONVERSATION_DAYS, "items": [], "total": 0, "more": 0}
+    last_in = {pid: max(e["at"] for e in evs if e["side"] == "in") for pid, evs in events.items() if any(e["side"] == "in" for e in evs)}
+    answers = _answers(conn, p, [{"person_id": pid, "at": at} for pid, at in last_in.items()])
+    items = []
+    for pid, evs in events.items():
+        newest = sorted(evs, key=lambda e: e["at"], reverse=True)
+        ans = answers.get(pid)
+        status = ("answered" if ans else "waiting_you") if pid in last_in else "waiting_them" if any(e["side"] == "out" for e in evs) else None
+        o = orgs.get(org_of.get(pid) or "")
+        person = people[pid]
+        items.append({"person": {"id": pid, "name": person["name"], "title": person["title"]},
+                      "organization": {"id": o["id"], "name": o["name"], "logo_url": o["logo_url"]} if o else None,
+                      "status": status, "answer": {"at": ans["at"], "via": ans["via"], "by_you": ans["by_you"], "by": ans["by"]} if ans and status == "answered" else None,
+                      "last_at": newest[0]["at"], "emails": len(evs),
+                      "events": [{k: v for k, v in e.items() if k != "side"} for e in newest[:CONVERSATION_EVENTS]]})
+    items.sort(key=lambda i: i["last_at"], reverse=True)
+    shown = items[:CONVERSATIONS_SHOWN]
+    audit(conn, actor=p.email, operation="pii_read", record_type="today_conversations", record_id=None, detail={"count": len(shown)})
+    return {"days": CONVERSATION_DAYS, "items": shown, "total": len(items), "more": max(0, len(items) - len(shown))}
+
+
 def _reopened(conn: Conn, p: Principal, keys: list[str]) -> dict[str, datetime]:
     """When the person last put each of these items back on the list ("Still waiting" on a reply the platform took as answered)."""
     if not keys:
@@ -499,7 +642,7 @@ def _next_up(conn: Conn, targets: dict[str, dict[str, Any]], skip: set[str], con
 
 # ------------------------------------------------------------------ the brief
 
-def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: Any = None) -> dict[str, Any]:
+def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: Any = None, conversations: bool = True) -> dict[str, Any]:
     from ..outbound.signal_campaigns import ANGLES, DEFAULT_ANGLE
 
     now = now or datetime.now(timezone.utc)
@@ -519,8 +662,10 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: An
     # 1. replies: the person is waiting for an answer
     if contacts:
         from ..outbound.replies import latest_replies
-        replies = _replies(conn, p, now - timedelta(days=max(REPLY_DAYS, (now - since).days + 1)))
-        said = latest_replies(conn, [r["person_id"] for r in replies])     # what they wrote, and whether it can be answered from here
+        reply_since = now - timedelta(days=max(REPLY_DAYS, (now - since).days + 1))
+        # replies to our campaigns (Lemlist) and emails contacts at target accounts wrote straight to this person's Gmail: one per person
+        replies = _merge_replies(_replies(conn, p, reply_since), [g for g in _gmail_replies(conn, p, reply_since) if g["oid"] in targets])
+        said = latest_replies(conn, [r["person_id"] for r in replies if r["via"] == "lemlist"])     # what they wrote, and whether it can be answered from here
         handled = _answers(conn, p, replies)                                # answered since, in Gmail, from here or in Lemlist
         reopened = _reopened(conn, p, [f"reply:{r['person_id']}:{r['at']:%Y%m%d}" for r in replies])
         marked = {d["key"] for d in done_today}
@@ -529,9 +674,13 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: An
             o = targets.get(r["oid"]) or (q1(conn, "SELECT id::text AS id, display_name AS name, country_code AS country, logo_url, list_priority, list_score, "
                                                    "relationship, 0 AS people, 0 AS people_with_email FROM organizations WHERE id=%s", (r["oid"],)) if r["oid"] else None)
             key = f"reply:{r['person_id']}:{r['at']:%Y%m%d}"
-            item = {"key": key, "kind": "reply", "organization": _org(o, contacts), "title": r["campaign_name"], "text": None,
+            gm = r["via"] == "gmail"
+            item = {"key": key, "kind": "reply", "via": r["via"], "channels": r["channels"], "organization": _org(o, contacts),
+                    "title": (_clean(r["subject"]) or None) if gm else r["campaign_name"], "text": None,
                     "happened": r["at"], "person": {"id": r["person_id"], "name": r["full_name"], "title": r["title"]}, "strength": 3,
-                    "reply": said.get(r["person_id"])}
+                    "reply": None if gm else said.get(r["person_id"]),
+                    # an email to the seller's own Gmail: what they wrote is Gmail's snippet, answered in Gmail (this app answers Lemlist replies only)
+                    "gmail": {"subject": _clean(r["subject"]) or None, "snippet": _clean(r["snippet"]) or None, "url": gmail_link(r["thread"])} if gm else None}
             ans = handled.get(r["person_id"])
             if ans and not (key in reopened and reopened[key] > ans["at"]):
                 # answered since: off the list without anyone pressing Done. Answered today, it counts as done today, so the progress
@@ -545,7 +694,7 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: An
                 candidates.append({**item, "rank": (0, -r["at"].timestamp())})
             if r["at"] >= since:
                 news.append({"key": key, "kind": "reply", "at": r["at"], "organization": item["organization"], "person": item["person"],
-                             "text": r["campaign_name"]})
+                             "text": item["title"], "via": r["via"]})
         done_today.sort(key=lambda d: d["at"])
         # people who clicked or kept opening our email and have not answered: a short personal follow-up
         for r in _follow_ups(conn, p, now):
@@ -735,6 +884,7 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: An
             "actions": actions, "done_today": done_today, "queue": queue, "more_actions": len(rest), "hidden": len(hidden),
             "week": week, "new": fresh[:NEW_LIMIT], "new_total": len(fresh),
             "glance": glance, "next_up": _next_up(conn, targets, companies, contacts) if len(actions) < 3 else [],
+            "conversations": _conversations(conn, p, now) if contacts and conversations else None,
             "sync": sync_status(conn, p, settings, now) if settings is not None else None}
 
 
@@ -820,7 +970,7 @@ def nav_counts(conn: Conn, p: Principal, settings: Any = None) -> dict[str, Any]
     the last visit, and the tenders closing in the next two weeks. Read from the same brief the Today page shows, in a transaction that is
     rolled back, so asking does not count as a visit (which would move where "new" starts). Also how many of today's items are done and
     the name on the next one, for the sidebar's "Your day" ring."""
-    out = brief(conn, p, settings=settings)
+    out = brief(conn, p, settings=settings, conversations=False)
     conn.rollback()
     week = out.get("week") or {}
     actions = out.get("actions") or []

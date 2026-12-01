@@ -53,14 +53,23 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
         # a full import over a remote database can outlast the default 5-minute lease; the importer is idempotent so a crash is safe to reclaim later
         conn.execute("UPDATE jobs SET lease_expires_at = now() + interval '2 hours' WHERE id=%s", (job["id"],))
         conn.commit()
+        dry = bool(up.get("dry_run") or job["payload"].get("dry_run"))
         try:
             client = xlsx_client(up["workbook_key"], C.WORKBOOK_IDS[up["workbook_key"]], bytes(up["content"]))
-            res = import_workbook(conn, client, up["workbook_key"], actor=f"upload:{up['uploaded_by']}")
+            res = import_workbook(conn, client, up["workbook_key"], actor=f"upload:{up['uploaded_by']}", dry_run=dry)
         except Exception as exc:   # noqa: BLE001
             conn.rollback()
             conn.execute("UPDATE import_uploads SET status='failed', error=%s, content=NULL, processed_at=now() WHERE id=%s", (f"{type(exc).__name__}: {exc}"[:500], up["id"]))
             conn.commit()
             raise JobError(str(exc)[:300], "invalid_payload") from exc
+        if dry:      # nothing was kept: only the summary of what the import would do
+            from ..db import jb
+            conn.execute("UPDATE import_uploads SET status=%s, dry_run_stats=%s, content=NULL, processed_at=now(), error=%s WHERE id=%s",
+                         ("completed" if res.status in ("completed", "paused_schema_drift") else "failed",
+                          jb({"tabs": res.tabs, "reconcile": res.reconcile, "layout": res.layout, "summary": res.summary, "status": res.status}),
+                          res.error, up["id"]))
+            conn.commit()
+            return {"dry_run": True, "status": res.status, "summary": res.summary}
         conn.execute("UPDATE import_uploads SET status=%s, import_run_id=%s, content=NULL, processed_at=now() WHERE id=%s",
                      ("completed" if res.status == "completed" else "failed", res.run_id, up["id"]))
         conn.commit()
