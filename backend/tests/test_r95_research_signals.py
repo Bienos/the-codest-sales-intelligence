@@ -257,3 +257,14 @@ def test_people_lists_carry_a_signals_cell(world):
     listed = {i["name"]: i for i in c.get("/api/people?q=Sheet", headers=h("bdm")).json()["items"]}
     assert listed["Piotr Nowak"]["signals"]["lead"]["relevance"]["level"] == "alignment"
     assert p["theirs"] not in {i["id"] for i in c.get("/api/people", headers=h("bdm")).json()["items"]}
+
+
+def test_campaign_preview_marks_people_a_signal_is_relevant_to(world, conn):
+    c, h, o = world["c"], world["h"], world["o"]
+    staff(conn, o["kestrel"], "Rita Lane", "Head of Payments Engineering", {"workbook": "Global lead database", "committee_role": "Technical sponsor"},
+          email="rita@kestrelpay.example")
+    conn.commit()
+    pv = c.post("/api/signal-campaigns/preview", headers=h("bdm"), json={"rule_ids": ["COM-01"], "days": 90, "per_account": 3}).json()
+    item = next(i for i in pv["items"] if i["company"] == "Kestrel Pay")
+    rita = next(x for x in item["people"] if x["name"] == "Rita Lane")
+    assert rita["relevant"]["level"] == "role" and rita["relevant"]["rule_id"]
