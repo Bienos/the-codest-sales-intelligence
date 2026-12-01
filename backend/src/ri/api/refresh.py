@@ -11,7 +11,8 @@ GET /api/signals/freshness  (accounts.read)
     For the latest check by hand (``manual``, kept for ``GIVE_UP_HOURS``): every feed it re-reads (``manual.feeds``: name, group, state and,
     once done, the new items and signals that run produced, from the job's own result), so the page can show what the check is doing.
     Also the collection that does not run through the registry sources (``collection``): the check of each account's own pages
-    (accounts scanned in the last 7 days and 24 hours, pages watched by kind, the last scan, scans waiting, the rotation's progress) and
+    (accounts scanned in the last 7 days, 24 hours and since midnight UTC, pages watched by kind, the last scan, scans waiting, the rotation's
+    progress, its cadence: every watched company daily, a site with nothing to watch weekly, and the worker's page-watch threads) and
     the web searches this month. ``collecting`` is true when any of it is running, so the page does not say that nothing is switched on
     while scans and searches bring signals in; ``last_collected_at`` is the latest of the three. ``blocked: no_sources`` still means only
     that "Refresh now" has no registry source to queue.
@@ -38,7 +39,7 @@ POST /api/signals/refresh  (research.request)
 from __future__ import annotations
 
 import math
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import Depends, FastAPI, Request
@@ -99,7 +100,7 @@ def signal_sources(conn: Conn) -> list[dict[str, Any]]:
         """, (_scheduled_statuses(), list(SIGNAL_SOURCE_TYPES), list(NEVER_COLLECTION), list(PAID_PROVIDERS), "(^|[^a-z])(exa|apollo)([^a-z]|$)"))
 
 
-SCAN_KINDS = ("account_scan", "account_scan_background")
+SCAN_KINDS = ("account_scan", "account_scan_background", "account_scan_now")
 ENDPOINT_KINDS = ("feed", "newsroom", "careers", "job_board", "procurement")
 
 
@@ -109,26 +110,36 @@ def collection(conn: Conn, now: datetime) -> dict[str, Any]:
     and searches were running. All cheap reads: account_endpoints (one row per watched page), the scan jobs waiting, this month's Exa
     usage, and the rotation lane's last result."""
     from .. import usage
+    from ..sources import scan_rotation
+    u = now.astimezone(timezone.utc)
+    midnight = datetime(u.year, u.month, u.day, tzinfo=timezone.utc)
     ep = q1(conn, """
         SELECT count(*) AS endpoints, count(DISTINCT organization_id) AS accounts,
                count(DISTINCT organization_id) FILTER (WHERE last_scanned_at > %(d7)s) AS scanned_7d,
                count(DISTINCT organization_id) FILTER (WHERE last_scanned_at > %(d1)s) AS scanned_24h,
+               count(DISTINCT organization_id) FILTER (WHERE last_scanned_at >= %(midnight)s) AS scanned_today,
                max(last_scanned_at) AS last_scan_at,
                count(*) FILTER (WHERE last_status = 'failed') AS failing,
                count(*) FILTER (WHERE kind='feed') AS feed, count(*) FILTER (WHERE kind='newsroom') AS newsroom,
                count(*) FILTER (WHERE kind='careers') AS careers, count(*) FILTER (WHERE kind='job_board') AS job_board,
                count(*) FILTER (WHERE kind='procurement') AS procurement
-        FROM account_endpoints""", {"d7": now - timedelta(days=7), "d1": now - timedelta(hours=24)}) or {}
+        FROM account_endpoints""", {"d7": now - timedelta(days=7), "d1": now - timedelta(hours=24), "midnight": midnight}) or {}
     queued = q1(conn, "SELECT count(*) AS n FROM jobs WHERE kind = ANY(%s) AND status = ANY(%s)", (list(SCAN_KINDS), list(ACTIVE))) or {"n": 0}
     exa = q1(conn, "SELECT count(*) FILTER (WHERE units > 0) AS searches, max(at) FILTER (WHERE units > 0) AS last_at, coalesce(sum(cost_usd), 0) AS cost "
                    "FROM provider_usage WHERE provider='exa' AND period=%s", (usage.period_now(),)) or {}
     lane = q1(conn, "SELECT last_run_at, last_result FROM scheduler_lanes WHERE lane='scan_rotation'")
     rot = (lane or {}).get("last_result") or {}
+    pw = q1(conn, "SELECT extract(epoch FROM now()-at)/60 AS minutes FROM system_heartbeats WHERE component='worker-page-watch'")
     scans = {"accounts_scanned_7d": int(ep.get("scanned_7d") or 0), "accounts_scanned_24h": int(ep.get("scanned_24h") or 0),
+             "accounts_scanned_today": int(ep.get("scanned_today") or 0),
+             # the cadence: every watched company daily (the setting can lengthen it), a site with nothing to watch weekly
+             "every_days": scan_rotation.Limits.from_env().rescan_days, "empty_every_days": scan_rotation.EMPTY_RESCAN_DAYS,
+             "page_watch": {"threads": scan_rotation.page_watch_threads(), "running": bool(pw) and float(pw["minutes"]) < WORKER_SILENT_MINUTES},
              "accounts_watched": int(ep.get("accounts") or 0), "endpoints_watched": int(ep.get("endpoints") or 0),
              "endpoints_failing": int(ep.get("failing") or 0), "endpoints_by_kind": {k: int(ep.get(k) or 0) for k in ENDPOINT_KINDS},
              "last_scan_at": ep.get("last_scan_at"), "scans_queued": int(queued["n"]),
-             "rotation": {k: rot.get(k) for k in ("queued_today", "targets_checked", "targets_total", "targets_without_website", "sprint_left", "held_by")}
+             "rotation": {k: rot.get(k) for k in ("queued_today", "targets_checked", "targets_total", "targets_without_website", "sprint_left", "held_by",
+                                                  "checked_today", "due", "hot")}
              if rot else None}
     web = {"searches_this_month": int(exa.get("searches") or 0), "last_search_at": exa.get("last_at"),
            "cost_usd_this_month": round(float(exa.get("cost") or 0), 2)}

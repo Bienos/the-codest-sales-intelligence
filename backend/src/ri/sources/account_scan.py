@@ -635,21 +635,46 @@ KIND_ORDER = {"feed": 0, "job_board": 1, "newsroom": 2, "blog": 3, "investor": 4
 CAREERS_PROVIDER = "careers_page"          # job_postings.provider for adverts read from a company's own careers page
 
 
-class PoliteClient:
-    """At most one request per ``min_interval`` seconds to the same host during a scan (a company's site, a job board's interface).
-    Wraps the safe client; everything else passes through unchanged."""
+class HostPacer:
+    """Request slots per host, shared by every scan in the process: the page-watch lane runs several scans at once (one per thread, each
+    with its own event loop), and two companies often share a host (a job board's interface, a group's site). A request reserves the next
+    free slot for its host under a lock, so no two requests to one host are ever less than ``min_interval`` apart, whichever thread or
+    loop sends them. Thread-safe; a reservation never blocks the lock while it waits."""
 
-    def __init__(self, inner, min_interval: float = 1.0):
+    def __init__(self, min_interval: float = 1.0, clock=None):
+        import threading
         import time
-        self.inner, self.min_interval, self._last, self._clock = inner, min_interval, {}, time.monotonic
+        self.min_interval, self._clock, self._lock, self._next = min_interval, clock or time.monotonic, threading.Lock(), {}
+
+    def reserve(self, host: str, min_interval: float | None = None) -> float:
+        """Seconds to wait before this request may go out (0 when the host is free)."""
+        gap = self.min_interval if min_interval is None else min_interval
+        with self._lock:
+            now = self._clock()
+            slot = max(now, self._next.get(host, now))
+            self._next[host] = slot + gap
+            if len(self._next) > 5000:       # forget hosts whose slot has passed (bounded memory on a long-running worker)
+                for h in [h for h, t in self._next.items() if t < now]:
+                    del self._next[h]
+            return slot - now
+
+
+SHARED_PACER = HostPacer()
+
+
+class PoliteClient:
+    """At most one request per ``min_interval`` seconds to the same host (a company's site, a job board's interface), across every scan the
+    worker runs at once (``SHARED_PACER``). Wraps the safe client; everything else passes through unchanged."""
+
+    def __init__(self, inner, min_interval: float = 1.0, pacer: HostPacer | None = None):
+        self.inner, self.min_interval, self.pacer = inner, min_interval, pacer or SHARED_PACER
 
     async def get(self, url: str, **kw):
         import asyncio
         host = (urlparse(url).hostname or "").lower()
-        wait = self._last.get(host, -1e9) + self.min_interval - self._clock()
+        wait = self.pacer.reserve(host, self.min_interval)
         if wait > 0:
             await asyncio.sleep(wait)
-        self._last[host] = self._clock()
         return await self.inner.get(url, **kw)
 
     def __getattr__(self, name):

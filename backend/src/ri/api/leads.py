@@ -323,27 +323,71 @@ def register_leads(app: FastAPI) -> None:
 
     @app.post("/api/leads/scan")
     def scan_selected(body: ScanSelectedIn, request: Request, p: Principal = Depends(require("research.request"))):
-        from ..db import q1
+        """Check the selected companies. Page checks only (free): the page-watch lane, under the page-check limit (2,000 a person a day).
+        With the paid web search (Exa): the existing limit of 60 a person a day and the monthly budgets."""
         from ..discovery.plans import ensure_account_plan
+        from . import page_checks
         from .intel import DAILY_SCAN_LIMIT
         with tx(request) as conn:
+            where, params = org_scope_sql(p, "o.id")
+            orgs = qa(conn, f"SELECT o.id, o.display_name, o.country_code, o.canonical_domain FROM organizations o WHERE o.id = ANY(%s::uuid[]) AND ({where})",      # noqa: S608
+                      [body.ids, *params])
+            by_id = {str(o["id"]): o for o in orgs}
+            ordered = [by_id[i] for i in dict.fromkeys(body.ids) if i in by_id]
+            if not body.with_search:
+                if len(ordered) > page_checks.left(conn, p.email):
+                    raise HTTPException(429, f"That would pass the daily limit of {page_checks.DAILY_PAGE_CHECK_LIMIT:,} page checks per person ({page_checks.used(conn, p.email):,} used).")
+                res = page_checks.queue(conn, p, [str(o["id"]) for o in ordered if o["canonical_domain"]], source="selection")
+                return {"queued": res["queued"], "already_queued": res["already_queued"], "no_website": sum(1 for o in ordered if not o["canonical_domain"])}
             used = (q1(conn, "SELECT count(*) AS n FROM audit_events WHERE actor=%s AND operation IN ('account_scan_requested','company_added') AND at > now() - interval '24 hours'", (p.email,)) or {"n": 0})["n"]
             if used + len(body.ids) > DAILY_SCAN_LIMIT:
                 raise HTTPException(429, f"That would pass the daily limit of {DAILY_SCAN_LIMIT} scans per person ({used} used).")
-            where, params = org_scope_sql(p, "o.id")
             stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M")
             n = 0
-            for oid in body.ids:
-                org = q1(conn, f"SELECT o.id, o.display_name, o.country_code FROM organizations o WHERE o.id=%s AND ({where})", [oid, *params])      # noqa: S608
-                if not org:
-                    continue
+            for org in ordered:
+                oid = str(org["id"])
                 enqueue(conn, "account_scan", {"organization_id": oid}, idempotency_key=f"account-scan:{oid}:{stamp}", max_attempts=2)
-                if body.with_search:
-                    pid = ensure_account_plan(conn, oid, org["display_name"], org["country_code"])
-                    enqueue(conn, "discovery_run", {"plan_ids": [pid], "requested_by": p.email}, idempotency_key=f"account-search:{oid}:{stamp}", max_attempts=1)
-                audit(conn, actor=p.email, operation="account_scan_requested", record_type="organization", record_id=oid, detail={"bulk": True})
+                pid = ensure_account_plan(conn, oid, org["display_name"], org["country_code"])
+                enqueue(conn, "discovery_run", {"plan_ids": [pid], "requested_by": p.email}, idempotency_key=f"account-search:{oid}:{stamp}", max_attempts=1)
+                audit(conn, actor=p.email, operation="account_scan_requested", record_type="organization", record_id=oid, detail={"bulk": True, "with_search": True})
                 n += 1
             return {"queued": n}
+
+    @app.get("/api/leads/check-pages")
+    def check_pages_status(request: Request, p: Principal = Depends(require("accounts.read"))):
+        """The person's latest "Check pages now" on a list: how far it has got, and how many page checks they have left today."""
+        from . import page_checks
+        with tx(request) as conn:
+            return page_checks.status(conn, p)
+
+    @app.post("/api/leads/check-pages")
+    def check_pages(request: Request, q: str = Params["q"], region: str = Params["region"], icp: str = Params["icp"], segment: str = Params["segment"], band: str = Params["band"],
+                    origin: str = Params["origin"], signal_days: int = Params["signal_days"], shortlist: bool = Params["shortlist"], public: bool = Params["public"], lane: str = Params["lane"],
+                    sort: str = Params["sort"], scope: str = Params["scope"], watched: bool = Params["watched"], focus: str = Params["focus"], qualification: str = Params["qualification"],
+                    priority: str = Params["priority"], has_email: bool = Params["has_email"], has_signal: bool = Params["has_signal"], by_region: bool = Params["by_region"],
+                    icp_segment: str = Params["icp_segment"], p: Principal = Depends(require("research.request"))):
+        """"Check pages now" for every company the list shows with these filters (the person's own scope), at most 2,000 in the list's
+        order, companies with a website only. Free page checks on the page-watch lane, ahead of the daily rotation."""
+        from . import page_checks
+        with tx(request) as conn:
+            conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"page-check:{p.email}",))      # two presses at once: one list check
+            running = page_checks.progress(conn, p)
+            if running and running["running"]:
+                raise HTTPException(409, "A page check of a list is already running. Wait for it to finish.")
+            rows = _filter(_rows(conn, p, q, scope), region=region, icp=icp, segment=segment, band=band, origin=origin, signal_days=signal_days, shortlist=shortlist,
+                           public=public, lane=lane, watched=watched, focus=focus, qualification=qualification, priority=priority, has_email=has_email,
+                           has_signal=has_signal, icp_segment=icp_segment)
+            _order(rows, sort, scope, by_region)
+            with_site = [str(r["id"]) for r in rows if r["canonical_domain"]]
+            ids = with_site[:page_checks.LIST_CAP]
+            if not ids:
+                raise HTTPException(400, "None of these companies has a website on record, so there are no pages to check.")
+            filters = {k: v for k, v in {"q": q, "region": region, "icp": icp, "segment": segment, "band": band, "origin": origin, "signal_days": signal_days,
+                                         "shortlist": shortlist, "watched": watched, "scope": scope, "priority": priority, "has_email": has_email,
+                                         "has_signal": has_signal, "icp_segment": icp_segment}.items() if v}
+            res = page_checks.queue(conn, p, ids, source="list", filters=filters)
+            return {**res, "matching": len(rows), "no_website": len(rows) - len(with_site), "capped": max(0, len(with_site) - page_checks.LIST_CAP),
+                    **page_checks.status(conn, p)}
 
 
     @app.post("/api/accounts/{oid}/watch")

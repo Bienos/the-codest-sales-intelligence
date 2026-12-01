@@ -620,7 +620,8 @@ const HELD_BY: Record<string, string> = {
 };
 const laneResult = (key: string, r: Record<string, unknown>): string => {
   if (key === "scan_rotation" && typeof r?.targets_total === "number") {          // progress through the target accounts, not bare counters
-    const bits = [tr("{} of {} ICP companies have had their own pages checked", number(Number(r.targets_checked ?? 0)), number(r.targets_total))];
+    const bits = [tr("Every watched company daily: {} of {} ICP companies have had their own pages checked", number(Number(r.targets_checked ?? 0)), number(r.targets_total))];
+    if (typeof r.checked_today === "number") bits.push(tr("{} checked today", number(r.checked_today)));
     if (typeof r.due === "number" && r.due > 0) bits.push(tr("{} due for a check", number(r.due)));
     if (typeof r.sprint_left === "number" && r.sprint_left > 0) bits.push(tr("P1 and P2 first: {} still to check", number(r.sprint_left)));
     if (typeof r.queued_today === "number") bits.push(tr("{} queued today", number(r.queued_today)));
@@ -763,6 +764,13 @@ export function DataHealth() {
       <Flow d={d} />
       <div className="dh-notes">
         <Say k={sched === null ? "bad" : sched > 20 ? "bad" : "ok"}>{sched === null ? tr("The scheduler has never reported, so nothing is read by itself.") : sched > 20 ? tr("The scheduler last reported {}. Nothing new is collected until it runs again.", when(d.scheduler_at)) : tr("The scheduler checks every {} minutes; it last ran {}.", number(Math.round(d.tick_seconds / 60)), when(d.scheduler_at))}</Say>
+        {d.page_watch_threads > 0 && (() => {
+          const pw = d.page_watch_at ? (Date.now() - Date.parse(d.page_watch_at)) / 60000 : null;
+          return <Say k={pw === null ? "warn" : pw > 20 ? "bad" : "ok"}>{pw === null
+            ? tr("The worker's page-watch lane ({} threads) has not reported yet. It starts with the next worker deploy.", number(d.page_watch_threads))
+            : pw > 20 ? tr("The worker's page-watch lane last reported {}. Companies' own pages are not checked until it runs again.", when(d.page_watch_at))
+              : tr("Companies' own pages are read on {} worker threads of their own, so feeds and syncs never wait; it last reported {}.", number(d.page_watch_threads), when(d.page_watch_at))}</Say>;
+        })()}
         {d.ai.pct !== null && <Say k={d.ai.background_paused ? "bad" : d.ai.pct >= d.ai.background_stops_at_pct - 10 ? "warn" : "ok"}>{d.ai.background_paused
           ? tr("{}% of this month's AI limit is used. New articles are stored but not read by the AI until the 1st, so they become findings later. Your own research still works.", number(d.ai.pct))
           : tr("{}% of this month's AI limit is used. Background reading pauses at {}% so your own research always has room.", number(d.ai.pct), number(d.ai.background_stops_at_pct))}</Say>}

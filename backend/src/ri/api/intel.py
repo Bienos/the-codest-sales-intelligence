@@ -442,7 +442,8 @@ def register_pipeline(app: FastAPI) -> None:
         if not digest_cfg:
             nexts.append("Optional: set the Slack webhook to get the daily digest.")
         return {"stages": stages, "queue": jobs, "oldest_waiting_s": age(oldest.get("t")), "budgets": {k: {"cap": float(v["cap"]), "used": float(v["spent"]) + float(v["reserved"])} for k, v in bud.items()}, "next_steps": nexts, "funnel": funnel, "accounts": int(fn.get("accounts") or 0), "candidates": int(fn.get("candidates") or 0),
-                "lanes": {"background": hb.get("worker") and {"at": hb["worker"]["at"]}, "interactive": hb.get("worker-interactive") and {"at": hb["worker-interactive"]["at"]}}}
+                "lanes": {"background": hb.get("worker") and {"at": hb["worker"]["at"]}, "interactive": hb.get("worker-interactive") and {"at": hb["worker-interactive"]["at"]},
+                          "page_watch": hb.get("worker-page-watch") and {"at": hb["worker-page-watch"]["at"], "threads": (hb["worker-page-watch"]["detail"] or {}).get("threads")}}}
 
 
 VIEWS = {
@@ -796,7 +797,8 @@ class AddCompanyIn(BaseModel):
     notes: str | None = Field(default=None, max_length=2000)
 
 
-DAILY_SCAN_LIMIT = 60          # per person per day: the monthly budgets still apply on top
+DAILY_SCAN_LIMIT = 60          # per person per day, for anything that runs the paid web search (Exa); the monthly budgets still apply on top.
+                               # Page checks alone (free) have their own limit: api.page_checks.DAILY_PAGE_CHECK_LIMIT (2,000 a person a day).
 
 
 def normalise_domain(raw: str) -> str | None:
@@ -823,9 +825,13 @@ def register_scan(app: FastAPI) -> None:
         return request.app.state.db.tx()
 
     def _queue_one(conn, org: dict, by: str, with_search: bool, stamp: str, rediscover: bool = False) -> dict[str, Any]:
+        from .page_checks import busy
         out: dict[str, Any] = {}
-        jid, created = enqueue(conn, "account_scan", {"organization_id": str(org["id"]), "rediscover": rediscover}, idempotency_key=f"account-scan:{org['id']}:{stamp}", max_attempts=2)
-        out["scan_job"] = jid
+        if str(org["id"]) in busy(conn, [str(org["id"])]):      # a page check of this company is already waiting or running: never two at once
+            out["scan_job"], out["already_queued"] = None, True
+        else:
+            jid, created = enqueue(conn, "account_scan", {"organization_id": str(org["id"]), "rediscover": rediscover}, idempotency_key=f"account-scan:{org['id']}:{stamp}", max_attempts=2)
+            out["scan_job"] = jid
         if with_search:
             pid = ensure_account_plan(conn, str(org["id"]), org["display_name"], org.get("country_code"))
             sid, _ = enqueue(conn, "discovery_run", {"plan_ids": [pid], "requested_by": by}, idempotency_key=f"account-search:{org['id']}:{stamp}", max_attempts=1)
@@ -839,10 +845,20 @@ def register_scan(app: FastAPI) -> None:
             org = q1(conn, f"SELECT o.id, o.display_name, o.country_code, o.canonical_domain FROM organizations o WHERE o.id=%s AND ({where})", [oid, *params])     # noqa: S608
             if not org:
                 raise HTTPException(404, "not found")
-            _quota(conn, p.email)
+            if with_search:
+                _quota(conn, p.email)          # the paid web search: 60 a person a day
+            else:
+                from .page_checks import AUDIT_OP, DAILY_PAGE_CHECK_LIMIT, left
+                if left(conn, p.email) <= 0:   # page checks only (free): their own, higher limit
+                    raise HTTPException(429, f"Daily limit reached ({DAILY_PAGE_CHECK_LIMIT:,} page checks per person). It resets 24 hours after the first one.")
             res = _queue_one(conn, org, p.email, with_search, datetime.now(timezone.utc).strftime("%Y%m%d%H%M"), rediscover)
-            audit(conn, actor=p.email, operation="account_scan_requested", record_type="organization", record_id=oid, detail={"with_search": with_search})
-            return {**res, "website": org["canonical_domain"], "note": "Reads the account's own news, press, careers and job-board pages, and runs one search for it. Results appear in the feed as they are verified."}
+            if with_search:
+                audit(conn, actor=p.email, operation="account_scan_requested", record_type="organization", record_id=oid, detail={"with_search": True})
+            else:
+                audit(conn, actor=p.email, operation=AUDIT_OP, record_type="organization", record_id=oid, detail={"count": 1, "source": "company"})
+            note = ("Reads the account's own news, press, careers and job-board pages, and runs one search for it. Results appear in the feed as they are verified."
+                    if with_search else "Reads the account's own news, press, careers and job-board pages. New items appear under Watched pages and in the feed.")
+            return {**res, "website": org["canonical_domain"], "with_search": with_search, "note": note}
 
     def _quota(conn, email: str) -> None:
         n = (q1(conn, "SELECT count(*) AS n FROM audit_events WHERE actor=%s AND operation IN ('account_scan_requested','company_added') AND at > now() - interval '24 hours'", (email,)) or {"n": 0})["n"]

@@ -269,7 +269,13 @@ def test_freshness_counts_account_scans_and_web_searches_so_the_page_never_says_
     assert scans["accounts_scanned_7d"] == 1 and scans["accounts_scanned_24h"] == 1 and scans["accounts_watched"] == 2 and scans["endpoints_watched"] == 3
     assert scans["endpoints_by_kind"] == {"feed": 1, "newsroom": 1, "careers": 0, "job_board": 1, "procurement": 0} and scans["scans_queued"] == 1
     assert scans["rotation"] == {"queued_today": 40, "targets_checked": 277, "targets_total": 871, "targets_without_website": None, "sprint_left": 466,
-                                 "held_by": "daily_limit"}
+                                 "held_by": "daily_limit", "checked_today": None, "due": None, "hot": None}
+    # the cadence the box states: every watched company daily, a site with nothing to watch weekly, on the worker's page-watch threads
+    assert scans["every_days"] == 1 and scans["empty_every_days"] == 7 and scans["page_watch"] == {"threads": 6, "running": False}
+    assert 0 <= scans["accounts_scanned_today"] <= scans["accounts_scanned_24h"]
+    conn.execute("INSERT INTO system_heartbeats(component, at, detail) VALUES ('worker-page-watch', now(), '{}')")
+    conn.commit()
+    assert c.get("/api/signals/freshness", headers=h("bdm")).json()["collection"]["account_scans"]["page_watch"]["running"] is True
     assert web["searches_this_month"] == 1 and web["cost_usd_this_month"] == 0.01 and web["last_search_at"]
     assert f["last_collected_at"] and f["sources"]["watched"] == 0 and f["last_checked_at"] is None
 

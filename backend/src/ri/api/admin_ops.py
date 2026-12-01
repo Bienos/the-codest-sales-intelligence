@@ -871,8 +871,10 @@ def data_health(conn: Conn, now: datetime | None = None, *, can_edit_sources: bo
     stored.sort(key=lambda x: STORED.index(x["table"]))
     b = q1(conn, "SELECT cap, spent, reserved FROM provider_budgets WHERE provider='anthropic' AND kind='monthly' AND period=%s", (usage.period_now(),))
     ai_pct = round((float(b["spent"]) + float(b["reserved"])) / float(b["cap"]) * 100, 1) if b and float(b["cap"]) > 0 else None
-    hb = {r["component"]: r["at"] for r in qa(conn, "SELECT component, at FROM system_heartbeats WHERE component IN ('scheduler','worker','worker-interactive')")}
+    hb = {r["component"]: r["at"] for r in qa(conn, "SELECT component, at FROM system_heartbeats WHERE component IN ('scheduler','worker','worker-interactive','worker-page-watch')")}
+    from ..sources.scan_rotation import page_watch_threads
     return {"at": now, "tick_seconds": scheduler.TICK_SECONDS, "scheduler_at": hb.get("scheduler"), "worker_at": hb.get("worker"),
+            "page_watch_at": hb.get("worker-page-watch"), "page_watch_threads": page_watch_threads(),
             "counts": counts, "sources": items, "lanes": lanes, "jobs": job_items, "backlog": backlog, "stored": stored,
             "ai": {"pct": ai_pct, "background_stops_at_pct": BACKGROUND_STOP_PCT, "background_paused": bool(ai_pct is not None and ai_pct >= BACKGROUND_STOP_PCT)},
             "cadence_choices": list(CADENCE_CHOICES), "quiet_days": QUIET_DAYS}

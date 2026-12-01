@@ -211,18 +211,26 @@ def main(argv: list[str] | None = None) -> int:
                                          fetch_factory=lambda: sync_fetch(lambda: None), discovery_factory=discovery_factory, article_factory=article_fetcher),
                         company_facts.KIND: company_facts.job}      # background lane: fills in missing company facts with Exa
 
-            # lanes: what a person is waiting for runs on its own worker; scheduled reading and maintenance run on the other
+            # lanes: what a person is waiting for runs on its own worker; the check of companies' own pages has its own threads (page-watch);
+            # scheduled reading and maintenance run on the background lane, which never takes a page check (feeds and syncs are never held up)
             INTERACTIVE = ["account_scan", "verify_url", "sheet_import_xlsx", "sheet_sync", "sources_validate_all", "evaluate_event", "add_company", "account_brief", "campaign_draft",
                            "account_profile", "vendor_intel", "person_profile", "people_search", "competitor_refresh"]
+            from .sources.scan_rotation import PAGE_WATCH_KINDS, page_watch_threads
+            PAGE_WATCH = list(PAGE_WATCH_KINDS)          # a person's "Check pages now" first, then the rotation (and a new company's first look)
+            can = {"exa": bool(s.exa_api_key and s.exa_monthly_cap_usd > 0), "ai": bool(s.anthropic_api_key), "vault": bool(s.vault_key),
+                   "gmail": bool(s.vault_key and s.google_client_id and s.google_client_secret)}
+            threads = page_watch_threads()
+            shared = {"lock": threading.Lock(), "done": 0, "last_beat": 0.0}       # the page-watch threads report as one lane
 
-            def lane(name: str, own_conn, kinds_fn):
+            def lane(name: str, own_conn, kinds_fn, prefer: list[str] | None = None):
                 handlers = make_handlers(own_conn)
                 kinds = kinds_fn(list(handlers))
+                page_watch = name.startswith("page-watch")
                 print(f"lane {name} started; jobs: {kinds}")
                 last_beat, done, idle = 0.0, 0, 0
                 while True:
                     try:
-                        r = run_one(own_conn, f"{name}-{time.time_ns()}", handlers, kinds)
+                        r = run_one(own_conn, f"{name}-{time.time_ns()}", handlers, kinds, prefer)
                     except Exception as exc:  # noqa: BLE001 - a lane never dies: log, reconnect-safe rollback, carry on
                         print(f"lane {name} error: {type(exc).__name__}: {exc}")
                         try:
@@ -233,19 +241,36 @@ def main(argv: list[str] | None = None) -> int:
                         continue
                     done += r is not None
                     idle = 0 if r is not None else idle + 1
-                    if time.time() - last_beat > 60:
-                        beat(own_conn, "worker" if name == "background" else f"worker-{name}", {"jobs_since_start": done,
-                             # what this worker can do: the web app enables research buttons from this, since the keys live here
-                             "can": {"exa": bool(s.exa_api_key and s.exa_monthly_cap_usd > 0), "ai": bool(s.anthropic_api_key), "vault": bool(s.vault_key), "gmail": bool(s.vault_key and s.google_client_id and s.google_client_secret)}})
+                    if page_watch:
+                        with shared["lock"]:
+                            shared["done"] += r is not None
+                            due = time.time() - shared["last_beat"] > 60
+                            if due:
+                                shared["last_beat"] = time.time()
+                            total = shared["done"]
+                        if due:
+                            beat(own_conn, "worker-page-watch", {"jobs_since_start": total, "threads": threads, "can": can})
+                            own_conn.commit()
+                    elif time.time() - last_beat > 60:
+                        # what this worker can do: the web app enables research buttons from this, since the keys live here
+                        beat(own_conn, "worker" if name == "background" else f"worker-{name}", {"jobs_since_start": done, "can": can})
                         own_conn.commit()
                         last_beat = time.time()
                     if r is None:
-                        # Interactive jobs (someone pressed a button) are picked up within 3 seconds. The background lane waits longer the longer
-                        # it finds nothing (5 s, then up to 30 s): every empty check is a round trip to the database, about 17 thousand a day at 5 s.
+                        # Interactive jobs (someone pressed a button) are picked up within 3 seconds. The background and page-watch lanes wait
+                        # longer the longer they find nothing (5 s, then up to 30 s): every empty check is a round trip to the database, about
+                        # 17 thousand a day at 5 s. A page-watch thread starts at 5 s, so a "Check pages now" starts within seconds.
                         time.sleep(3 if name == "interactive" else min(5 * (1 + idle // 6), 30))
 
             threading.Thread(target=lane, args=("interactive", connect(s.database_url), lambda all_: [k for k in INTERACTIVE if k in all_]), daemon=True).start()
-            lane("background", conn, lambda all_: [k for k in all_ if k not in INTERACTIVE])
+            # page-watch: N threads, one database connection each (worker total: background + interactive + N). Two jobs for one company never
+            # run at once (a claim locks its row, SKIP LOCKED; the rotation never queues a company with a scan waiting or running); requests to
+            # one host stay one a second across threads (account_scan.SHARED_PACER).
+            for i in range(threads):
+                threading.Thread(target=lane, args=(f"page-watch-{i + 1}", connect(s.database_url), lambda all_: [k for k in PAGE_WATCH if k in all_], PAGE_WATCH[:1]),
+                                 daemon=True).start()
+            print(f"page-watch lane: {threads} threads; database connections held by this worker: {threads + 2}")
+            lane("background", conn, lambda all_: [k for k in all_ if k not in INTERACTIVE and k not in PAGE_WATCH])
         elif a.cmd == "digest":
             from .notify.digest import SlackWebhookSink, send_digest
             from .sheets.client import ConnectorBlocked

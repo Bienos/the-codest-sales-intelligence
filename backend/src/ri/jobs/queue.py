@@ -48,16 +48,17 @@ def enqueue(conn: Conn, kind: str, payload: dict[str, Any], *, idempotency_key: 
     return str(existing["id"]), False  # type: ignore[index]
 
 
-def claim(conn: Conn, worker: str, kinds: list[str] | None = None) -> dict[str, Any] | None:
-    """Claim one due job; also reclaims jobs whose lease expired (crashed worker)."""
+def claim(conn: Conn, worker: str, kinds: list[str] | None = None, prefer: list[str] | None = None) -> dict[str, Any] | None:
+    """Claim one due job; also reclaims jobs whose lease expired (crashed worker). ``prefer``: kinds taken before any other due job of
+    ``kinds`` (the page-watch lane takes a person's "Check pages now" before the rotation's queue), oldest first within each group."""
     row = conn.execute(
         "UPDATE jobs SET status='claimed', claimed_by=%s, claimed_at=now(), attempts=attempts+1, updated_at=now(), "
         "lease_expires_at=now() + make_interval(secs => %s) WHERE id = ("
         "  SELECT id FROM jobs WHERE (kind = ANY(%s) OR %s::text[] IS NULL) AND ("
         "    (status IN ('scheduled','retryable_failed') AND run_after <= clock_timestamp()) OR "
         "    (status IN ('claimed','fetching','parsing','verifying','committing') AND lease_expires_at < clock_timestamp())) "
-        "  ORDER BY run_after, created_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id",
-        (worker, LEASE_SECONDS, kinds, kinds)).fetchone()
+        "  ORDER BY (kind = ANY(%s::text[])) DESC, run_after, created_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id",
+        (worker, LEASE_SECONDS, kinds, kinds, prefer or [])).fetchone()
     # The workers ask every few seconds and almost always find nothing: returning only the id keeps an empty answer to a few bytes (RETURNING *
     # describes all 21 columns every time: about 0.3 GB in ten days for nothing). The claimed job is read in full only when there is one.
     return q1(conn, "SELECT * FROM jobs WHERE id=%s", (row["id"],)) if row else None
@@ -123,9 +124,9 @@ def replay_dead_letter(conn: Conn, dead_letter_id: str, actor: str) -> str:
     return job_id
 
 
-def run_one(conn: Conn, worker: str, handlers: dict[str, Any], kinds: list[str] | None = None) -> str | None:
+def run_one(conn: Conn, worker: str, handlers: dict[str, Any], kinds: list[str] | None = None, prefer: list[str] | None = None) -> str | None:
     """Claim and execute one job. Each job runs in its own transaction; failures never poison the queue."""
-    job = claim(conn, worker, kinds)
+    job = claim(conn, worker, kinds, prefer)
     conn.commit()
     if not job:
         return None
