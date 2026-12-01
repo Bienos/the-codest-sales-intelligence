@@ -328,3 +328,80 @@
   .main .bs-v3 .bs-lead-pc, .main .bs-v3 .bs-lead-r, .main .bs-v3 .bs-lead-go, .main .bs-v3 .bs-lead-how .bs-chev-t { transition: none; }
   .main .bs-v3 .bs-lead-pc:hover { transform: none; }
 }
+
+/* ------------------------------------------------------------------ heat over 14 days, and the side cards (Leaders.dc.html: Rising fastest, Going cold, Recipes seen most) */
+.main .bs-v3 .bs-lead-ringbox { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: none; }
+.main .bs-v3 .bs-lead-heat { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.main .bs-v3 .bs-delta { position: relative; z-index: 1; display: inline-flex; align-items: center; font: 600 12.5px/1.2 "Inter Tight", sans-serif; color: var(--bs3-dim);
+  white-space: nowrap; font-variant-numeric: tabular-nums; }
+.main .bs-v3 .bs-delta.is-up { color: #137A48; }
+.main .bs-v3 .bs-delta.is-down { color: var(--bs3-dim); font-weight: 500; }
+.main .bs-v3 .bs-delta.is-new { padding: 2px 8px; border-radius: 999px; background: #F4EEFF; color: #5B2FB0; font-size: 11.5px; }
+.main .bs-v3 .is-hero .bs-delta.is-up { color: #7FE0AE; }
+.main .bs-v3 .is-hero .bs-delta.is-down { color: #C9CBE8; }
+.main .bs-v3 .is-hero .bs-delta.is-new { background: rgba(255, 255, 255, .12); color: #fff; }
+
+/* the ranked list and the side cards: side by side on a wide screen, the cards under the list otherwise */
+.main .bs-v3 .bs-lead-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
+.main .bs-v3 .bs-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 18px; align-items: start; min-width: 0; }
+@media (min-width: 1680px) {
+  .main .bs-v3 .bs-lead-body:not(.is-solo) { grid-template-columns: minmax(0, 1fr) 340px; }
+  .main .bs-v3 .bs-lead-body:not(.is-solo) .bs-side { grid-template-columns: minmax(0, 1fr); }
+}
+.main .bs-v3 .bs-side-card { min-width: 0; padding: 20px 22px 14px; border-radius: 22px; border: 1px solid var(--bs3-edge); background: var(--bs3-card); box-shadow: var(--bs3-shadow);
+  animation: bs3-rise .6s var(--bs3-ease) both; animation-delay: calc(var(--d, 0) * 80ms); }
+.main .bs-v3 .bs-side-card .bs-sec { font-size: 24px; }
+.main .bs-v3 .bs-side-sub { margin: 6px 0; font-size: 12.5px; line-height: 1.45; color: var(--bs3-dim); }
+.main .bs-v3 .bs-side-empty { margin: 10px 0 6px; padding: 12px 14px; border-radius: 14px; border: 1px dashed rgba(13, 18, 76, .14); background: #FAF8FF;
+  font-size: 13.5px; line-height: 1.5; color: var(--bs3-soft); }
+.main .bs-v3 .bs-side-list { margin: 0; padding: 0; list-style: none; }
+.main .bs-v3 .bs-side-list > li { min-width: 0; border-top: 1px solid rgba(13, 18, 76, .06); animation: bs3-rise .45s var(--bs3-ease) both;
+  animation-delay: calc(var(--d, 0) * 50ms + 320ms); }
+.main .bs-v3 :is(.bs-rs-id, .bs-cold-id) { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.main .bs-v3 :is(.bs-rs-id, .bs-cold-id) a { font-size: 14px; font-weight: 600; color: var(--navy); text-decoration: none; overflow-wrap: anywhere; }
+.main .bs-v3 :is(.bs-rs-id, .bs-cold-id) a:hover { text-decoration: underline; text-decoration-color: #F2096E; text-underline-offset: 3px; }
+.main .bs-v3 :is(.bs-rs-id, .bs-cold-id) > span { font-size: 12px; line-height: 1.4; color: var(--bs3-dim); overflow-wrap: anywhere; }
+.main .bs-v3 :is(.bs-rs-id, .bs-cold-id) a:focus-visible, .main .bs-v3 .bs-cb:focus-visible { outline: 3px solid var(--purple); outline-offset: 2px; border-radius: 6px; }
+
+/* rising fastest: name and what drove it, the 13-week line, the gain */
+.main .bs-v3 .bs-rs { display: grid; grid-template-columns: minmax(0, 1fr) 90px auto; gap: 12px; align-items: center; padding: 11px 0; }
+.main .bs-v3 .bs-spark { display: block; inline-size: 90px; block-size: 28px; overflow: visible; }
+.main .bs-v3 .bs-spark polyline { stroke: #F2096E; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 0;
+  animation: bs3-draw 1.1s var(--bs3-ease) both; animation-delay: calc(var(--d, 0) * 70ms + 420ms); }
+@keyframes bs3-draw { from { stroke-dashoffset: 1; } }
+.main .bs-v3 .bs-rs .bs-delta { font-size: 14px; }
+
+/* going cold: name and why, days left, the share of the warm window left */
+.main .bs-v3 .bs-cold { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; padding: 12px 0; }
+.main .bs-v3 .bs-cold-chip { padding: 4px 10px; border-radius: 999px; background: #FFF1EA; color: #A63E12; font: 600 12px/1.2 "Inter Tight", sans-serif; white-space: nowrap; }
+.main .bs-v3 .bs-cold-chip.is-down { background: #F1F0F7; color: var(--bs3-soft); }
+.main .bs-v3 :is(.bs-cold-left, .bs-cb-bar) { grid-column: 1 / -1; display: block; block-size: 5px; border-radius: 999px; background: #EFEDF8; overflow: hidden; }
+.main .bs-v3 :is(.bs-cold-left, .bs-cb-bar) i { display: block; block-size: 100%; inline-size: 100%; border-radius: 999px; transform: scaleX(var(--w, 1)); transform-origin: left center;
+  animation: bs3-grow .9s var(--bs3-ease) both; animation-delay: calc(var(--d, 0) * 60ms + 380ms); }
+.main .bs-v3 .bs-cold-left i { background: #FF7A45; }
+@keyframes bs3-grow { from { transform: scaleX(0); } }
+
+/* recipes seen most: the families as swatches, how many companies, a link to the campaign builder */
+.main .bs-v3 .bs-cb { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; padding: 12px 6px; margin: 0 -6px; border-radius: 12px;
+  color: var(--navy); text-decoration: none; transition: background .2s; }
+.main .bs-v3 a.bs-cb:hover { background: #FAF8FF; }
+.main .bs-v3 .bs-cb-stack { display: inline-flex; }
+.main .bs-v3 .bs-cb-stack .bs-fam { inline-size: 14px; block-size: 14px; border-radius: 50%; outline: 2px solid #fff; margin-left: -4px; }
+.main .bs-v3 .bs-cb-stack .bs-fam:first-child { margin-left: 0; }
+.main .bs-v3 .bs-cb-name { min-width: 0; font-size: 13.5px; font-weight: 500; overflow-wrap: anywhere; }
+.main .bs-v3 .bs-cb-name small { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--bs3-dim); }
+.main .bs-v3 .bs-cb > b { font: 300 24px/1 "Inter Tight", sans-serif; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.main .bs-v3 .bs-cb-bar { grid-column: 2 / -1; }
+.main .bs-v3 .bs-cb-bar i { background: linear-gradient(90deg, #B87DFF, #F2096E); }
+.main .bs-v3 .bs-cb-go { grid-column: 2 / -1; font-size: 12.5px; font-weight: 500; color: #5B2FB0; }
+.main .bs-v3 a.bs-cb:hover .bs-cb-go { text-decoration: underline; text-underline-offset: 3px; }
+
+@media (max-width: 760px) {
+  .main .bs-v3 .bs-side-card { padding: 18px 16px 10px; }
+  .main .bs-v3 .bs-rs { grid-template-columns: minmax(0, 1fr) 64px auto; gap: 10px; }
+  .main .bs-v3 .bs-spark { inline-size: 64px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .main .bs-v3 .bs-side-card, .main .bs-v3 .bs-side-list > li, .main .bs-v3 .bs-spark polyline, .main .bs-v3 :is(.bs-cold-left, .bs-cb-bar) i { animation: none; }
+  .main .bs-v3 .bs-cb { transition: none; }
+}
