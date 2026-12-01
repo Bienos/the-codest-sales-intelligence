@@ -601,3 +601,28 @@ def test_a_spoken_question_becomes_text_in_the_language_it_was_spoken(env):
         assert c.post("/api/assistant/transcribe", content=audio, headers={"content-type": "audio/webm"}).status_code == 401
     finally:
         app.state.settings = before
+
+
+def test_live_dictation_gets_a_single_use_token_and_the_key_never_reaches_the_page(env):
+    """1 Dec 2026: the page streams the microphone to ElevenLabs itself and shows the words as they are said; the server only hands out a
+    single-use token and counts the seconds."""
+    import dataclasses
+    c, h, app = env["c"], env["h"], env["app"]
+    assert c.post("/api/assistant/voice-token", headers=h("ann")).status_code == 503
+    before = app.state.settings
+    app.state.settings = dataclasses.replace(before, elevenlabs_api_key="el-secret-key")
+    async def fake(key):
+        assert key == "el-secret-key"
+        return {"token": "sutkn_abc123"}
+    app.state.voice_token_post = fake
+    try:
+        r = c.post("/api/assistant/voice-token", headers=h("ann"))
+        assert r.status_code == 200 and r.json()["token"] == "sutkn_abc123" and r.json()["model"] == "scribe_v2_realtime"
+        assert "el-secret-key" not in r.text
+        assert c.post("/api/assistant/voice-token").status_code == 401
+        assert c.post("/api/assistant/voice-usage", headers=h("ann"), json={"seconds": 12.5}).status_code == 200
+        assert c.post("/api/assistant/voice-usage", headers=h("ann"), json={"seconds": 9999}).status_code == 422
+        u = q1(env["conn"], "SELECT units, cost_basis FROM provider_usage WHERE operation='assistant_live_voice'")
+        assert float(u["units"]) == 12.5 and u["cost_basis"] == "estimated"
+    finally:
+        app.state.settings = before

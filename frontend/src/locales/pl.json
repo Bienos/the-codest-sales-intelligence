@@ -7364,5 +7364,6 @@
   "The speech service refused the key. An administrator should check ELEVENLABS_API_KEY.": "Usługa mowy odrzuciła klucz. Administrator powinien sprawdzić ELEVENLABS_API_KEY.",
   "The speech service is busy. Try again in a moment.": "Usługa mowy jest zajęta. Spróbuj za chwilę.",
   "The recording is empty. Hold the microphone a little longer.": "Nagranie jest puste. Mów trochę dłużej.",
-  "The recording is too long.": "Nagranie jest za długie."
+  "The recording is too long.": "Nagranie jest za długie.",
+  "Listening {} · speak in any language, then press stop": "Słucham {} · mów w dowolnym języku, potem naciśnij stop"
 }

@@ -192,7 +192,12 @@ export default function Assistant({ email }: { email: string }) {
     if (!res.ok) throw new Error(typeof j.detail === "string" ? tr(j.detail) : tr("Your recording could not be turned into text. Try again, or type the question."));
     return String(j.text ?? "");
   }, []);
-  const recorder = useRecorder(setDraft, transcribe);
+  const voiceApi = useMemo(() => ({
+    transcribe,
+    token: async () => { await renewSession(); return post<{ token: string; model: string }>("/api/assistant/voice-token", {}); },
+    usage: (seconds: number) => { void post("/api/assistant/voice-usage", { seconds: Math.min(300, Math.round(seconds * 10) / 10) }).catch(() => undefined); },
+  }), [transcribe]);
+  const recorder = useRecorder(setDraft, voiceApi);
   const server = st?.voice === "server" && recorder.supported;
   /* one face for both ways of speaking: the server records and detects the language; the browser listens live in one language */
   const voice = server ? {
@@ -321,7 +326,7 @@ export default function Assistant({ email }: { email: string }) {
   const shown = (st?.models ?? []).find((m) => m.id === chosen) ?? (st?.models ?? []).find((m) => m.model === st?.model);
   const choose = (m: ModelId) => { setPick(m); setModelMenu(false); try { localStorage.setItem(PICK_KEY, m); } catch { /* storage unavailable */ } inputRef.current?.focus(); };
   const canSend = !busy && !reading && !voice.working && !!st?.ready && (!!draft.trim() || files.length > 0);
-  const hint = voice.listening ? (server ? tr("Recording {} · speak in any language, then press stop", clock) : tr("Listening… speak your question, then press stop"))
+  const hint = voice.listening ? (server ? tr("Listening {} · speak in any language, then press stop", clock) : tr("Listening… speak your question, then press stop"))
     : voice.working ? tr("Turning your recording into text…") : reading ? tr("Reading the file…")
     : fileErr ?? voice.error ?? (files.length ? tr("Add a question, or send the files as they are") : empty ? tr("Enter to send, Shift+Enter for a new line")
       : tr("Attach a screenshot, PDF or business card photo"));

@@ -36,6 +36,10 @@ MAX_FILE_CHARS = 14_000_000         # one file's base64 (about 10 MB of PDF), or
 CHAT_MAX_BYTES = 40_000_000         # the whole request, files included (app.py lets this path past the JSON limit)
 
 
+class VoiceUsage(BaseModel):
+    seconds: float = Field(ge=0, le=300)
+
+
 class Attachment(BaseModel):
     """A file sent with a question. `data` is base64 (images, PDFs) or the text itself (text/plain); it is absent when the page only knows
     the file's name (a reopened conversation), and then the model is told a file was there."""
@@ -225,6 +229,25 @@ def register(app: FastAPI) -> None:
                          cost_usd=round(out["seconds"] / 3600 * voice.PRICE_PER_HOUR, 6), cost_basis="estimated",
                          detail={"user_id": p.user_id, "language": out["language"], "bytes": len(audio), "model": voice.model()})
         return {"text": out["text"], "language": out["language"]}
+
+    @app.post("/api/assistant/voice-token")
+    async def voice_token(request: Request, p: Principal = Depends(principal_dep)):
+        """A single-use token for live dictation: the page streams the microphone straight to the speech service and shows the words as they are said."""
+        st = request.app.state.settings
+        if not st.elevenlabs_api_key:
+            raise HTTPException(503, "Voice input is not set up yet: an administrator adds ELEVENLABS_API_KEY.")
+        try:
+            return await voice.live_token(st.elevenlabs_api_key, getattr(request.app.state, "voice_token_post", None))
+        except voice.VoiceError as exc:
+            raise HTTPException(502, str(exc)) from exc
+
+    @app.post("/api/assistant/voice-usage")
+    async def voice_usage(body: VoiceUsage, request: Request, p: Principal = Depends(principal_dep)):
+        """How many seconds a live dictation ran, for the usage report (an estimate: the page reports it, the speech service bills it)."""
+        with tx(request) as conn:
+            usage.record(conn, provider="elevenlabs", operation="assistant_live_voice", units=body.seconds, unit="seconds",
+                         cost_usd=round(body.seconds / 3600 * voice.PRICE_PER_HOUR, 6), cost_basis="estimated", detail={"user_id": p.user_id, "live": True})
+        return {"ok": True}
 
     @app.post("/api/assistant/chat")
     async def ask(body: AskIn, request: Request, p: Principal = Depends(principal_dep)):
