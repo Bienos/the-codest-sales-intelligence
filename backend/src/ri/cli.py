@@ -216,7 +216,7 @@ def main(argv: list[str] | None = None) -> int:
                            "account_profile", "vendor_intel", "person_profile", "people_search", "competitor_refresh"]
 
             from .jobs.wake import Waker
-            # A ready job wakes its lane at once (migration 0090: NOTIFY on the jobs table); idle lanes no longer ask the database every few
+            # A ready job wakes its lane at once (migration 0091: NOTIFY on the jobs table); idle lanes no longer ask the database every few
             # seconds. Without notifications (an old database, a lost connection) the lanes poll as before, by themselves.
             waker = Waker(s.database_url, lambda kind: "interactive" if kind in INTERACTIVE else "background", ("interactive", "background"))
             waker.start()

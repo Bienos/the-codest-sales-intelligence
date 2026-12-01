@@ -1,6 +1,6 @@
 """Wake a worker lane when a job is ready, instead of asking the database every few seconds (Supabase bills every byte it sends back).
 
-Migration 0090 sends ``NOTIFY ri_jobs, '<kind>'`` when a job becomes ready. One listening connection per worker process receives it and wakes
+Migration 0091 sends ``NOTIFY ri_jobs, '<kind>'`` when a job becomes ready. One listening connection per worker process receives it and wakes
 the lane that runs that kind. Nothing depends on a notification arriving:
 
 * while notifications work, an idle lane still looks on its own every ``CHECK_S`` seconds (jobs that wait for a later ``run_after``,
@@ -65,7 +65,7 @@ class Waker:
                 conn.execute(f"LISTEN {CHANNEL}")
                 while not self._stop.is_set():
                     if not conn.execute("SELECT 1 FROM pg_trigger WHERE tgname='jobs_wake'").fetchone():        # type: ignore[attr-defined]
-                        raise ConnectionError("migration 0090 is not applied yet: jobs do not send notifications")
+                        raise ConnectionError("migration 0091 is not applied yet: jobs do not send notifications")
                     if not self._probe(conn):
                         raise ConnectionError("notifications are not arriving")
                     if not self.live:
