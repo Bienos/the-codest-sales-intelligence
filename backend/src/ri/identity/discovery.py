@@ -108,7 +108,7 @@ def icp_group(name: str | None, *, segment: str | None = None, role: str | None 
             return None
         g = group_of(s.sector, s.kind)
         return g if g in ICP_GROUPS else None
-    if sure_only or s.sure:            # the rules are sure it is not ICP (a public body, social insurance, public finance...)
+    if sure_only or s.public or s.kind in ("social_insurance", "public_finance"):     # the rules are sure it is a public body
         return None
     if role == "bank":
         return "banks"
@@ -195,11 +195,6 @@ def promote_candidates(conn: Conn, limit: int | None = None, tiers: tuple[str, .
         if k in seen:
             continue                                 # one decision per name and run; the next run sees the rest if any is still unmatched
         seen.add(k)
-        ok, why, group = gate(name, event_type=r["event_type"], role=r["role"], tier=r["tier"], attrs=r["attrs"])
-        if not ok:
-            _mark(conn, r["id"], why)
-            out["rejected"] += 1
-            continue
         idx = idx or account_match.build_index(conn)
         m, n = account_match.match_one(conn, idx, name, country=r["country"], domain=(r["attrs"] or {}).get("subject_domain"), now=now, since=since)
         if m.action == "link":                       # one of our accounts written another way: never a new company
@@ -209,6 +204,11 @@ def promote_candidates(conn: Conn, limit: int | None = None, tiers: tuple[str, .
         if m.action == "review":
             _mark(conn, r["id"], "several of our accounts fit: company-match review")
             out["review"] += 1
+            continue
+        ok, why, group = gate(name, event_type=r["event_type"], role=r["role"], tier=r["tier"], attrs=r["attrs"])
+        if not ok:
+            _mark(conn, r["id"], why)
+            out["rejected"] += 1
             continue
         oid, how = register_discovered_company(conn, name=name, country=r["country"], domain=None, event_id=str(r["id"]))
         if how == "existing_account" and oid:
