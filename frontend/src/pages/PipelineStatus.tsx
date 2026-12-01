@@ -637,6 +637,9 @@ const laneResult = (key: string, r: Record<string, unknown>): string => {
   if (key === "hard_to_fill_roles" && typeof r?.hard_to_fill_events === "number") {   // hard-to-fill roles: ads found and the signals they made
     return tr("{} hard-to-fill roles found, {} became buying signals", number(r.hard_to_fill_events), number(Number(r.hard_to_fill_signals ?? 0)));
   }
+  if (key === "heat_snapshot" && typeof r?.companies === "number") {                  // the daily heat of each company: stored, or already done today
+    return r.skipped ? tr("Today's heat is already stored") : tr("Heat stored for {} companies", number(r.companies));
+  }
   if (typeof r?.accounts_still_without_a_search === "number") {
     return [tr("{} accounts searched in the last day", number(Number(r.accounts_searched ?? 0))), tr("{} still waiting for their first search", number(r.accounts_still_without_a_search))].join(" · ");
   }

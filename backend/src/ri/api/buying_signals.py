@@ -62,6 +62,13 @@ pulse, the last one "this week") and ``heat`` (0 to 100, for "Who is lighting up
 * ``signals``: how many pieces of news (up to 12, full at six).
 
 ``sort=heat`` orders the companies by heat. Both are worked out from the rows already read, so they cost no extra query.
+
+Each company also carries ``heat_change`` ({d14, since, before, new}): its heat now minus its heat in the daily snapshot of about 14 days
+ago (``ri.heat_history``, scheduler lane ``heat_snapshot``); ``since`` is the snapshot day used, ``new`` when it had no heat then, and d14 is
+None while there is no snapshot that old. ``movers`` holds the side cards of "Who is lighting up", from the companies after every filter:
+``rising`` (heat up most over 14 days), ``cooling`` (going cold: a warm window ending within 21 days, or heat down most, with the reason and
+the date it goes cold), ``recipes`` (the commonest combinations of two or more families at one company) and ``history`` (the span of the
+stored snapshots, so the page can say when changes start to show). Two small reads by day and company.
 """
 from __future__ import annotations
 
@@ -71,7 +78,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, Query, Request
 
-from .. import signal_verdicts
+from .. import heat_history, signal_verdicts
 from ..access import Principal, org_scope_sql
 from ..db import Conn, qa
 from ..events.classify import non_engineering_title_sql_pattern
@@ -655,6 +662,20 @@ def _pulse(raw: list[dict[str, Any]], companies: list[dict[str, Any]], now: date
             "top": best(7) or best(30)}
 
 
+def _attach_heat_change(conn: Conn, companies: list[dict[str, Any]], pulse_companies: list[dict[str, Any]], now: datetime, *,
+                        comparable: bool) -> dict[str, Any]:
+    """Give each company ``heat_change`` (the change in heat over 14 days, ``ri.heat_history``). The snapshots hold the heat over the default
+    90 days of every signal, so the score compared is that one: the company's own heat when the page shows 90 days with no search, else its
+    heat in the picture at the top (the same 90 days, unfiltered), else nothing to compare."""
+    history = heat_history.changes(conn, [c["organization"]["id"] for c in companies], now.date())
+    pulse_heat = {c["organization"]["id"]: c["heat"]["score"] for c in pulse_companies}
+    for c in companies:
+        oid = c["organization"]["id"]
+        score = c["heat"]["score"] if comparable else pulse_heat.get(oid)
+        c["heat_change"] = heat_history.heat_change(score, oid, history)
+    return history
+
+
 def buying_signals(conn: Conn, p: Principal, *, days: int = 90, region: str = "", q: str = "", rule: str = "", sort: str = "strength",
                    family: str = "", pulse: bool = False, verdict: str = "", sector: str = "") -> dict[str, Any]:
     from ..outbound.signal_campaigns import ANGLES, DEFAULT_ANGLE
@@ -679,6 +700,8 @@ def buying_signals(conn: Conn, p: Principal, *, days: int = 90, region: str = ""
             orgs[oid]["tier"] = t                            # the one account tier, the same on every page
     companies = _group(raw, orgs, now)
     by_org = {c["organization"]["id"] for c in companies}
+    pulse_companies = _group(pulse_raw, orgs, now) if pulse else []
+    history = _attach_heat_change(conn, companies, pulse_companies, now, comparable=days == PULSE_DAYS and not q.strip())
     if p.can("contacts.read"):
         lead = {c["organization"]["id"]: c["signals"][0]["rule_id"] for c in companies}
         found = _contacts(conn, p, list(lead), lead)
@@ -729,8 +752,9 @@ def buying_signals(conn: Conn, p: Principal, *, days: int = 90, region: str = ""
                       "held_back": len(held_back - by_org)},
            "fresh_days": FRESH_DAYS, "high_intent_rules": list(HIGH_INTENT_RULES), "families": list(FAMILIES),
            "best_fit": any(c["organization"].get("best_fit") for c in companies)}
+    out["movers"] = heat_history.movers(companies, history, now, FAMILIES)       # the side cards follow the same filters as the list
     if pulse:
-        out["pulse"] = _pulse(pulse_raw, _group(pulse_raw, orgs, now), now)
+        out["pulse"] = _pulse(pulse_raw, pulse_companies, now)
     return out
 
 
