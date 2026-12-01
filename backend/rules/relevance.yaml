@@ -11,7 +11,12 @@ topics: [bank, banking, payment, payments, fintech, financial, finance, insur, l
          # Polish
          płatnoś, platnos, bankow, ubezpiecz, finans, kredyt, technolog, cyfrow, oprogramowan, system, dane, chmur, przetarg, informatyczn,
          # Nordic
-         betaling, betalning, försäkr, forsikr, finansi, plattform, teknologi, upphandling, anbud, digitalis, pankki, maksu, vakuutus, ohjelmisto]
+         betaling, betalning, försäkr, forsikr, finansi, plattform, teknologi, upphandling, anbud, digitalis, pankki, maksu, vakuutus, ohjelmisto,
+         # the other ICP segments (ri.icp, 1 Dec 2026): digital commerce, enterprise software, AdTech/MarTech, HR tech, HealthTech, IoT, RegTech
+         commerce, ecommerce, e-commerce, retail, marketplace, merchant, adtech, ad tech, martech, advertis, programmatic, hrtech, hr tech, payroll,
+         workforce, healthtech, health tech, digital health, medtech, iot, iiot, connected device, erp, crm, analytics, regtech, compliance,
+         handel, händler, onlinehandel, onlinehändler, online-händler, einzelhandel, marktplatz, werbe, personalwesen, personalmanagement, hr-software, gesundheit, medizintechnik,
+         e-handel, e-handl, detaljhandel, nätbutik, nettbutikk, netthandel, webshop, mjukvar, programvar, sundhed, hälsa, helse, verkkokauppa]
 developments: [select, chose, choose, launch, announce, partner, appoint, hire, hiring, acquir, acquisition, migrat, moderni, replac, implement, contract, award, programme, program,
                invest, expand, deploy, go-live, go live, outsourc, tender, framework, supplier, panel, vendor, cto, cio, chief, head of, director, roadmap, transform, build, develop, integrat, rollout, roll out, consult,
                raise, raises, raised, funding, round, series a, series b, series c, ipo, merger, merge, layoff, restructur, licen, authoris, authoriz, opens, entering, enters,
@@ -20,4 +25,6 @@ developments: [select, chose, choose, launch, announce, partner, appoint, hire, 
                # Polish
                wybiera, wybrał, uruchami, wdraża, wdroż, migracj, przejęci, przejmuje, inwestuj, inwestycj, finansowani, umow, partnerstw, prezes, dyrektor, zarząd, rozwój, nowy system,
                # Nordic
-               lanser, väljer, valgt, valt, förvärv, oppkjøp, opkøb, investering, avtal, avtale, aftale, utnämn, ansätt, rekryter, partnerskap, samarbejd, yritysosto, julkist, nimit]
+               lanser, väljer, valgt, valt, förvärv, oppkjøp, opkøb, investering, avtal, avtale, aftale, utnämn, ansätt, rekryter, partnerskap, samarbejd, yritysosto, julkist, nimit,
+               # 1 Dec 2026, for the trade press of the other ICP segments
+               buys, bought, takeover, taps, sammelt, kauft, erhält, köper, tar in, køber, kjøper, henter, ostaa, kerää]
