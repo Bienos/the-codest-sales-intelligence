@@ -119,7 +119,7 @@ def _when(d: str, lang: str) -> str:
 def reason(item: dict[str, Any], lang: str = "en") -> str:
     """One short line: what the pressure is, and what their clients on our list are doing."""
     lab = LABEL[lang]
-    ev = item["evidence"]
+    ev = sorted(item["evidence"], key=lambda e: -e["points"])          # the weightiest trouble first, not merely the newest
     n, s = item["clients"], item["with_signal"]
     if lang == "pl":
         p = (f"{lab[ev[0]['kind']]} ({_when(ev[0]['date'], lang)})" + (f" i {len(ev) - 1} inne" if len(ev) > 1 else "")) if ev else \

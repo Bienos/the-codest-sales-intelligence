@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as Reac
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { api, fmtDate } from "../api";
-import { counted, number, tr, useLanguage } from "../locale";
+import { counted, decimal, number, tr, useLanguage } from "../locale";
 import { Err, Skeleton } from "../components/ui";
 import { Swatch, VerdictMark, shortName } from "../components/SignalMarks";
 import type { Verdict } from "../components/SignalMarks";
@@ -39,6 +39,9 @@ function when(d: string): string {
 // chart geometry (SVG user units; the SVG scales to its box and scrolls inside it below MIN_W)
 const W = 760, H = 460, L = 58, R = 18, T = 18, B = 58;
 const PW = W - L - R, PH = H - T - B;
+// pressure is drawn between Y0 (100) and Y1 (0), leaving a strip at the top and bottom of the plot for the quadrant names
+const Y0 = T + 46, Y1 = T + PH - 26;
+const yOf = (p: number) => Y0 + (Y1 - Y0) * (1 - Math.min(100, Math.max(0, p)) / 100);
 
 type Dot = { it: Item; x: number; y: number; r: number; x0: number; x1: number; y0: number; y1: number };
 
@@ -47,19 +50,19 @@ type Dot = { it: Item; x: number; y: number; r: number; x0: number; x1: number; 
 function layout(items: Item[], high: number): { dots: Dot[]; maxSig: number; maxCl: number; splitY: number } {
   const maxCl = Math.max(1, ...items.map((i) => i.clients));
   const maxSig = Math.max(1, ...items.map((i) => i.with_signal));
-  const splitY = T + PH * (1 - high / 100);
+  const splitY = yOf(high);
   const mid = L + PW / 2;
   const dots: Dot[] = items.map((it) => {
     const r = it.clients ? 8 + 15 * Math.sqrt(it.clients / maxCl) : 6;
     const x = it.with_signal
       ? mid + PW * (0.08 + 0.38 * (maxSig > 1 ? (it.with_signal - 1) / (maxSig - 1) : 0))
       : L + PW * (0.06 + 0.36 * (it.clients / maxCl));
-    const y = T + PH * (1 - Math.min(100, it.score) / 100);
+    const y = yOf(it.score);
     const hi = it.score >= high;
     return { it, x, y, r, x0: (it.with_signal ? mid : L) + r + 2, x1: (it.with_signal ? L + PW : mid) - r - 2,
-      y0: (hi ? T : splitY) + r + 2, y1: (hi ? splitY : T + PH) - r - 2 };
+      y0: (hi ? T + 40 : splitY) + r + 2, y1: (hi ? splitY : T + PH - 20) - r - 2 };
   });
-  for (let pass = 0; pass < 80; pass++) {
+  for (let pass = 0; pass < 240; pass++) {
     let moved = false;
     for (let a = 0; a < dots.length; a++) for (let b = a + 1; b < dots.length; b++) {
       const p = dots[a], q = dots[b];
@@ -117,12 +120,13 @@ export default function CompetitorPressure() {
         <div className="pr-box" tabIndex={-1}>
           <Chart d={d} lay={lay} sel={open} onPick={pick} />
         </div>
+        <p className="xs muted pr-axis-note"><span className="pr-key" aria-hidden="true" />{tr("Hollow and unnamed: none of their clients is on our list (named in the table).")}</p>
         <p className="xs muted pr-axis-note">{tr("Up: pressure from the rival's confirmed trouble in the last {} days (0 to 100). Right: their clients on our list that show a buying signal of their own; left of the middle line none do yet, and the bubble sits further right the more of their clients are on our list.", d.window_days)}</p>
       </div>
 
       <div className="card flush pr-table-card">
         <h3 className="ct-h pr-th">{tr("Ranked")}</h3>
-        <table className="pr-table">
+        <div className="pr-tbox"><table className="pr-table">
           <caption className="sr-only">{tr("Rivals ranked: worth a call now first, then by pressure")}</caption>
           <thead><tr><th scope="col">#</th><th scope="col">{tr("Rival")}</th><th scope="col">{tr("Pressure")}</th><th scope="col">{tr("Main trouble")}</th>
             <th scope="col">{tr("Their clients on our list")}</th><th scope="col">{tr("With a signal of their own")}</th><th scope="col">{tr("Top clients")}</th></tr></thead>
@@ -141,7 +145,7 @@ export default function CompetitorPressure() {
             <td data-label={tr("Top clients")}>{i.top_clients.length ? <span className="pr-tops">{i.top_clients.map((t) =>
               <Link key={t.organization_id} to={`/accounts/${t.organization_id}`}>{t.name}</Link>)}</span> : <span className="muted">–</span>}</td>
           </tr>)}</tbody>
-        </table>
+        </table></div>
       </div>
     </>}
     <p className="cc-never pr-never" role="note"><b>{tr("Never in a message")}:</b> {tr("that they are a rival's client, or anything about the rival or its trouble. Lead with their own news and our fit.")}</p>
@@ -155,8 +159,8 @@ function Chart({ d, lay, sel, onPick }: { d: Data; lay: ReturnType<typeof layout
   const ticks = maxSig <= 6 ? Array.from({ length: maxSig }, (_, i) => i + 1) : [1, Math.round((1 + maxSig) / 2), maxSig];
   const xOf = (s: number) => mid + PW * (0.08 + 0.38 * (maxSig > 1 ? (s - 1) / (maxSig - 1) : 0));
   const key = (e: ReactKeyboardEvent<SVGGElement>, k: string) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(k, e.currentTarget as unknown as HTMLElement); } };
-  // calls on top, so a bubble that matters is never hidden under a quiet one
-  const order = [...lay.dots].sort((a, b) => (a.it.quadrant === "call" ? 1 : 0) - (b.it.quadrant === "call" ? 1 : 0) || b.r - a.r);
+  // in rank order, so Tab walks the bubbles as the table ranks them (each quadrant keeps its own bubbles, so none hides another's)
+  const order = [...lay.dots].sort((a, b) => a.it.rank - b.it.rank);
   return <svg className="pr-svg" viewBox={`0 0 ${W} ${H}`} role="group" aria-label={tr("Pressure chart: {} rivals. The ranked table below has the same data.", d.items.length)}>
     <defs>
       <linearGradient id="pr-hot" x1="0" x2="1" y1="1" y2="0"><stop offset="0" stopColor="#FFE3F0" /><stop offset="1" stopColor="#F6E9FF" /></linearGradient>
@@ -171,9 +175,9 @@ function Chart({ d, lay, sel, onPick }: { d: Data; lay: ReturnType<typeof layout
       <text className="pr-ql hot" x={L + PW - 12} y={T + 22} textAnchor="end">{tr(QUAD.call[0])}</text>
       <text className="pr-qs" x={L + PW - 12} y={T + 38} textAnchor="end">{tr(QUAD.call[1])}</text>
       <text className="pr-ql" x={L + 12} y={T + 22}>{tr(QUAD.watch[0])}</text>
-      <text className="pr-ql" x={L + PW - 12} y={T + PH - 12} textAnchor="end">{tr(QUAD.steady[0])}</text>
-      <text className="pr-ql" x={L + 12} y={T + PH - 12}>{tr(QUAD.quiet[0])}</text>
-      {[0, 50, 100].map((v) => <text key={v} className="pr-tick" x={L - 8} y={T + PH * (1 - v / 100) + 4} textAnchor="end">{v}</text>)}
+      <text className="pr-ql" x={L + PW - 12} y={T + PH - 8} textAnchor="end">{tr(QUAD.steady[0])}</text>
+      <text className="pr-ql" x={L + 12} y={T + PH - 8}>{tr(QUAD.quiet[0])}</text>
+      {[0, 50, 100].map((v) => <text key={v} className="pr-tick" x={L - 8} y={yOf(v) + 4} textAnchor="end">{v}</text>)}
       <text className="pr-tick hi" x={L - 8} y={splitY + 4} textAnchor="end">{d.high}</text>
       <text className="pr-tick" x={L + PW / 4} y={T + PH + 18} textAnchor="middle">{tr("none yet")}</text>
       {ticks.map((t) => <text key={t} className="pr-tick" x={xOf(t)} y={T + PH + 18} textAnchor="middle">{t}</text>)}
@@ -193,7 +197,7 @@ function Chart({ d, lay, sel, onPick }: { d: Data; lay: ReturnType<typeof layout
           <circle className="pr-ring" cx={p.x} cy={p.y} r={p.r + 5} />
           <circle className="pr-dot" cx={p.x} cy={p.y} r={p.r} />
           {p.it.with_signal > 0 && <text className="pr-n" x={p.x} y={p.y + 4} textAnchor="middle" aria-hidden="true">{p.it.with_signal}</text>}
-          <text className="pr-lab" x={right ? p.x - p.r - 6 : p.x + p.r + 6} y={p.y + 4} textAnchor={right ? "end" : "start"} aria-hidden="true">{p.it.name}</text>
+          {(p.it.clients > 0 || p.it.score >= d.high) && <text className="pr-lab" x={right ? p.x - p.r - 6 : p.x + p.r + 6} y={p.y + 4} textAnchor={right ? "end" : "start"} aria-hidden="true">{p.it.name}</text>}
         </g>
       </g>;
     })}
@@ -248,7 +252,7 @@ function Panel({ it, high, windowDays, onClose }: { it: Item; high: number; wind
               <p className="small">{e.headline}</p>
               <span className="pr-src"><i className={`ct-gr ${e.grade}`} aria-hidden="true" />{tr(GRADE[e.grade] || e.grade)} ·{" "}
                 <a href={e.source} target="_blank" rel="noopener noreferrer" aria-label={tr("Source: {} (opens in a new tab)", host(e.source))}>{host(e.source)} ↗</a>
-                <span className="xs muted"> · {tr("{} pts", e.points)}</span></span>
+                <span className="xs muted"> · {tr("{} pts", decimal(e.points))}</span></span>
             </li>)}</ol>
             {it.other_moves > 0 && <p className="xs muted">{tr("Other confirmed moves in that time: {}; none of them is trouble.", number(it.other_moves))}</p>}
           </>}

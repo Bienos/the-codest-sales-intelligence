@@ -30,6 +30,7 @@
 .pr-tick.hi { fill: #C2075A; }
 .pr-ax { font: 500 10.5px "JetBrains Mono", ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; fill: #4A4F7C; }
 .pr-axis-note { margin: 0; }
+.pr-key { display: inline-block; inline-size: 10px; block-size: 10px; margin-inline-end: 6px; border-radius: 50%; border: 2px solid #8F92B8; vertical-align: -1px; }
 
 .pr-b { cursor: pointer; outline: none; }
 .pr-pop { animation: pr-pop .5s var(--pr-ease) both; animation-delay: var(--d, 0ms); }
@@ -50,15 +51,18 @@
 /* the ranked table: a table on a computer, one card per rival on a phone */
 .pr-table-card { padding: 18px 0 6px; }
 .pr-th { padding: 0 20px; }
+.pr-tbox { overflow-x: auto; }
 .pr-table { inline-size: 100%; border-collapse: collapse; font-size: 14px; }
+.main .pr-table thead th { white-space: normal; }
 .pr-table th, .pr-table td { padding: 10px 12px; text-align: start; vertical-align: top; border-top: 1px solid var(--pr-edge); }
-.pr-table thead th { border-top: 0; white-space: nowrap; }
+.pr-table thead th { border-top: 0; }
+.pr-table td:nth-child(4) { min-inline-size: 170px; }
 .pr-table th:first-child, .pr-table td:first-child { padding-inline-start: 20px; }
-.pr-table tbody th { font-weight: 400; }
+.main .pr-table tbody th { font: 400 14px/1.4 "Inter Tight", var(--font-body); letter-spacing: 0; text-transform: none; color: var(--navy); min-inline-size: 150px; }
 .pr-table tr.q-call > * { background: #FFF6FA; }
 .pr-table tr.q-call > :first-child { box-shadow: inset 4px 0 0 var(--pr-hot); }
 .pr-rank { font: 500 13px "JetBrains Mono", ui-monospace, monospace; color: #8487AE; }
-.pr-name { font-weight: 600; font-size: 15px; display: block; }
+.pr-name { font-weight: 600; font-size: 15px; display: block; text-transform: none; letter-spacing: 0; }
 .pr-q { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 999px; font: 600 11px/1.5 "Inter Tight", sans-serif; background: #F1EFF8; color: #4A4F7C; }
 .pr-q.q-call { background: var(--pr-hot); color: #fff; }
 .pr-q.q-watch { background: #ECE6FF; color: #3E2A9A; }
@@ -81,7 +85,7 @@
   background: linear-gradient(#FBFAFE 85%, rgba(251, 250, 254, 0)); }
 .pr-p-head .eyebrow { margin: 0 0 4px; font: 500 11px/1.4 "JetBrains Mono", ui-monospace, monospace; letter-spacing: .14em; text-transform: uppercase; color: #8487AE; }
 .pr-panel.q-call .pr-p-head .eyebrow { color: #C2075A; }
-.pr-p-head h3 { margin: 0; font: 400 30px/1.05 "Instrument Serif", Georgia, serif; color: #0D124C; overflow-wrap: anywhere; }
+.pr-p-head h3 { margin: 0; font: 400 30px/1.05 "Instrument Serif", Georgia, serif; letter-spacing: -.01em; text-transform: none; color: #0D124C; overflow-wrap: anywhere; }
 .pr-x { inline-size: 44px; block-size: 44px; border-radius: 999px; border: 1px solid rgba(13, 18, 76, .12); background: #fff; font-size: 22px; line-height: 1; cursor: pointer; color: #0D124C; }
 .pr-x:focus-visible { outline: 3px solid var(--pr-hot); outline-offset: 2px; }
 .pr-p-body { display: grid; gap: 18px; padding: 0 20px 28px; }
