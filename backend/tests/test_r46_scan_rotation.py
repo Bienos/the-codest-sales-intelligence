@@ -14,6 +14,16 @@ from ri.signals.baseline import import_baseline
 from ri.signals.persist import sync_rule_versions
 from ri.sources import registry, scan_rotation
 from ri.sources.scan_rotation import KIND, Limits, schedule
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _normal_pace(request, monkeypatch):
+    """These tests are about the normal pace and the P1/P2 sprint: the first-look backlog pace (every never-checked company at once) is
+    tested on its own below."""
+    if "backlog" not in request.node.name:
+        for name in ("BACKLOG_PER_DAY", "BACKLOG_PER_RUN", "BACKLOG_MAX_QUEUED"):
+            monkeypatch.setattr(scan_rotation, name, 0)
 
 NOW = datetime(2026, 11, 26, 10, 2, tzinfo=timezone.utc)
 BIG = Limits(per_day=100, per_run=100, max_queued=100)       # no limit in the way: the test is about order and skips
@@ -336,7 +346,7 @@ def test_the_lane_runs_hourly_records_its_progress_and_waits_for_the_next_hour(c
     row = conn.execute("select * from scheduler_lanes where lane='scan_rotation'").fetchone()
     assert row["runs"] == 1 and row["last_error"] is None
     assert row["last_result"] == {"queued": 2, "queued_today": 2, "targets_checked": 1, "targets_total": 6, "targets_without_website": 1, "sprint_left": 0,
-                                  "due": 5, "hot": 0}
+                                  "backlog_left": 5, "due": 5, "hot": 0}
     assert "scan_rotation_queued" not in run_maintenance(conn, NOW + timedelta(minutes=5))      # hourly: the next tick waits
     out3 = run_maintenance(conn, NOW + timedelta(minutes=60))
     assert out3["scan_rotation_queued"] == 2 and len(queued(conn)) == 4 and a not in queued(conn)
@@ -512,3 +522,27 @@ def test_a_sprint_day_queues_up_to_150_over_the_hourly_runs_and_the_ai_reserve_s
     ai_budget(conn, 750_000, period="2026-11")
     held = schedule(conn, datetime(2026, 11, 27, 1, 0, tzinfo=timezone.utc), Limits())
     assert held["queued"] == 0 and held["held_by"] == "ai_budget"
+
+
+# ------------------------------------------------------------------ the first look at every watched company, not spread over days
+def test_the_backlog_of_never_checked_companies_is_taken_at_the_fast_pace_and_then_the_lane_slows_down(conn, monkeypatch):
+    rows = [{"organization_id": f"o{i}", "website": True, "stopped": False, "last_checked_at": None} for i in range(5)]
+    seen: dict = {}
+
+    def fake_pick(rows_, now, limit, **kw):
+        seen["limit"] = limit
+        return []
+    monkeypatch.setattr(scan_rotation, "targets", lambda conn, now: rows)
+    monkeypatch.setattr(scan_rotation, "order", lambda rows_, now, rescan_days: rows_)
+    monkeypatch.setattr(scan_rotation, "pick", fake_pick)
+    monkeypatch.setattr(scan_rotation, "ai_share_left", lambda conn, now: None)
+    out = schedule(conn, limits=Limits(per_day=40, per_run=2, max_queued=6))
+    assert out["backlog_left"] == 5 and seen["limit"] == scan_rotation.BACKLOG_PER_RUN
+    for r in rows:
+        r["last_checked_at"] = datetime.now(timezone.utc)
+    out = schedule(conn, limits=Limits(per_day=40, per_run=2, max_queued=6))
+    assert out["backlog_left"] == 0 and seen["limit"] == 2                    # back to the normal pace by itself
+
+
+def test_the_backlog_pace_clears_the_first_looks_within_a_day():
+    assert scan_rotation.BACKLOG_PER_RUN * 24 >= scan_rotation.BACKLOG_PER_DAY >= 1500

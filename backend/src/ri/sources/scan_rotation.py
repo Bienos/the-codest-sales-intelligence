@@ -75,6 +75,9 @@ REDISCOVER_DAYS = 30                  # a company's pages are looked for again t
 SPRINT_PER_DAY = 150                  # while P1/P2 accounts wait for their first check
 SPRINT_PER_RUN = 8
 SPRINT_MAX_QUEUED = 16
+BACKLOG_PER_DAY = 2000                # while any watched company has never been looked at: clear them all in about half a day,
+BACKLOG_PER_RUN = 120                 # never-checked first (P1, P2, P3, targets...), then back to the normal pace
+BACKLOG_MAX_QUEUED = 120
 SPRINT_PRIORITIES = ("P1", "P2")
 FAILED_PAUSE_DAYS = 3                 # an account whose scan failed is not queued again for this long
 AI_RESERVE_FRACTION = 0.3             # the same reserve as jobs.handlers.account_scan sets on its extractor: stop at 70% of the monthly AI limit
@@ -251,9 +254,13 @@ def schedule(conn: Conn, now: datetime | None = None, limits: Limits | None = No
                            "hot": sum(1 for r in scannable if interval_days(r, limits.rescan_days) < max(limits.rescan_days, MIN_RESCAN_DAYS))}
 
     out["sprint_left"] = sum(1 for r in scannable if r["last_checked_at"] is None and r.get("list_priority") in SPRINT_PRIORITIES and r.get("is_target"))
+    out["backlog_left"] = sum(1 for r in scannable if r["last_checked_at"] is None)
     if out["sprint_left"] and limits.per_day > 0:
         limits = Limits(per_day=max(limits.per_day, SPRINT_PER_DAY), per_run=max(limits.per_run, SPRINT_PER_RUN),
                         max_queued=max(limits.max_queued, SPRINT_MAX_QUEUED), rescan_days=limits.rescan_days)
+    if out["backlog_left"] and limits.per_day > 0:          # the first look at every watched company is not spread over days
+        limits = Limits(per_day=max(limits.per_day, BACKLOG_PER_DAY), per_run=max(limits.per_run, BACKLOG_PER_RUN),
+                        max_queued=max(limits.max_queued, BACKLOG_MAX_QUEUED), rescan_days=limits.rescan_days)
     share = ai_share_left(conn, now)
     if share is not None and share < AI_RESERVE_FRACTION:
         out["held_by"] = "ai_budget"            # the last 30% of the month's AI limit is kept for the sellers' own checks
