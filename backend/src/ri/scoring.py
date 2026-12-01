@@ -54,8 +54,41 @@ def score_account(signals: list[dict[str, Any]], *, stopped: bool, downgraded: b
     return {"score": score, "band": band_for(score, stopped), "groups": groups, "signal_count": len(best), "top": top, "bonus": bonus}
 
 
-def recompute_scores(conn: Conn, now: datetime | None = None) -> dict[str, int]:
+FULL_RECOMPUTE_S = 3600        # a signal fades with time, so even with nothing new the scores are worked out again once an hour
+
+
+def _fingerprint(conn: Conn, now: datetime) -> str:
+    """One short answer for 'what would the scores be built from': computed inside the database, so the (thousands of) signal rows are never sent over."""
+    r = conn.execute(
+        "SELECT md5(coalesce((SELECT string_agg(concat_ws('|', id, organization_id, rule_id, strength, demand_tier, effective_from, expires_at), ',' ORDER BY id) FROM signals "
+        "WHERE organization_id IS NOT NULL AND status='active' AND (expires_at IS NULL OR expires_at > %s)), '') || '#' || "
+        "coalesce((SELECT string_agg(concat_ws('|', id, scope_id, effect), ',' ORDER BY id) FROM negative_findings "
+        "WHERE scope_type='account' AND status='active' AND (expires_at IS NULL OR expires_at > %s)), '')) AS fp", (now, now)).fetchone()
+    return str(r["fp"])  # type: ignore[index]
+
+
+def recompute_scores(conn: Conn, now: datetime | None = None) -> dict[str, Any]:
+    """Every tick used to read every active signal (about 185 rows a call, 2,700 calls) to write the same scores back. Now the signals are read
+    only when they changed, or once an hour for the slow fade of their freshness."""
     now = now or datetime.now(timezone.utc)
+    fp = _fingerprint(conn, now)
+    try:
+        with conn.transaction():
+            prev = conn.execute("SELECT last_result FROM scheduler_lanes WHERE lane='score'").fetchone()
+    except Exception:  # noqa: BLE001 - a database without the lane table: always recompute
+        prev = None
+    last = (prev or {}).get("last_result") or {}
+    if last.get("score_fp") == fp and last.get("score_full_at"):
+        try:
+            if (now - datetime.fromisoformat(last["score_full_at"])).total_seconds() < FULL_RECOMPUTE_S:
+                return {"scored": int(last.get("scored") or 0), "cleared": 0, "score_fp": fp, "score_full_at": last["score_full_at"], "score_skipped": 1}
+        except ValueError:
+            pass
+    out = _recompute(conn, now)
+    return {**out, "score_fp": fp, "score_full_at": now.isoformat()}
+
+
+def _recompute(conn: Conn, now: datetime) -> dict[str, int]:
     rows = qa(conn, "SELECT s.organization_id, s.rule_id, s.strength, s.demand_tier, s.effective_from, s.expires_at FROM signals s "
                     "WHERE s.organization_id IS NOT NULL AND s.status='active' AND (s.expires_at IS NULL OR s.expires_at > %s)", (now,))
     by_org: dict[str, list[dict[str, Any]]] = {}

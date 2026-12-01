@@ -215,6 +215,12 @@ def main(argv: list[str] | None = None) -> int:
             INTERACTIVE = ["account_scan", "verify_url", "sheet_import_xlsx", "sheet_sync", "sources_validate_all", "evaluate_event", "add_company", "account_brief", "campaign_draft",
                            "account_profile", "vendor_intel", "person_profile", "people_search", "competitor_refresh"]
 
+            from .jobs.wake import Waker
+            # A ready job wakes its lane at once (migration 0091: NOTIFY on the jobs table); idle lanes no longer ask the database every few
+            # seconds. Without notifications (an old database, a lost connection) the lanes poll as before, by themselves.
+            waker = Waker(s.database_url, lambda kind: "interactive" if kind in INTERACTIVE else "background", ("interactive", "background"))
+            waker.start()
+
             def lane(name: str, own_conn, kinds_fn):
                 handlers = make_handlers(own_conn)
                 kinds = kinds_fn(list(handlers))
@@ -240,9 +246,9 @@ def main(argv: list[str] | None = None) -> int:
                         own_conn.commit()
                         last_beat = time.time()
                     if r is None:
-                        # Interactive jobs (someone pressed a button) are picked up within 3 seconds. The background lane waits longer the longer
-                        # it finds nothing (5 s, then up to 30 s): every empty check is a round trip to the database, about 17 thousand a day at 5 s.
-                        time.sleep(3 if name == "interactive" else min(5 * (1 + idle // 6), 30))
+                        # Woken at once by a new job (ri.jobs.wake), else a look every minute. Without notifications: interactive jobs (someone
+                        # pressed a button) within 3 seconds, the background lane 5 s, then up to 30 s the longer it finds nothing.
+                        waker.wait(name, 3 if name == "interactive" else min(5 * (1 + idle // 6), 30))
 
             threading.Thread(target=lane, args=("interactive", connect(s.database_url), lambda all_: [k for k in INTERACTIVE if k in all_]), daemon=True).start()
             lane("background", conn, lambda all_: [k for k in all_ if k not in INTERACTIVE])
