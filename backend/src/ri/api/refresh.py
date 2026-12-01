@@ -8,6 +8,8 @@ rules. This module only reads that state for the Buying signals page and, when s
 GET /api/signals/freshness  (accounts.read)
     When the sources behind buying signals were last checked, when the next automatic check is due, whether a check is running now,
     and whether this person may press "Refresh now" (and if not, why, in a code the page turns into words).
+    For the latest check by hand (``manual``, kept for ``GIVE_UP_HOURS``): every feed it re-reads (``manual.feeds``: name, group, state and,
+    once done, the new items and signals that run produced, from the job's own result), so the page can show what the check is doing.
     Also the collection that does not run through the registry sources (``collection``): the check of each account's own pages
     (accounts scanned in the last 7 days and 24 hours, pages watched by kind, the last scan, scans waiting, the rotation's progress) and
     the web searches this month. ``collecting`` is true when any of it is running, so the page does not say that nothing is switched on
@@ -22,7 +24,8 @@ POST /api/signals/refresh  (research.request)
     * only sources that are switched on (the scheduler's own ``SCHEDULED_STATUSES``), that feed buying signals (``SIGNAL_SOURCE_TYPES``),
       and that are free to read: never a search or internal source, never an Exa or Apollo one;
     * a source checked in the last ``RECENT_MINUTES``, already queued or running, or waiting to retry after an error is left alone;
-    * at most ``MAX_SOURCES`` per press, the longest-unchecked first;
+    * every other eligible source is queued, the longest-unchecked first. ``MAX_SOURCES`` is only a safety cap far above the number of
+      sources (about 150 in the registry), against a misconfiguration; it is not a working limit;
     * nothing is queued while the background worker is silent (the jobs would only wait), and the cooldown does not start then.
 
     Budget: the button adds no new kind of paid work. It queues only ``source_run`` jobs, the same jobs the scheduler queues. The model
@@ -46,7 +49,7 @@ from ..db import Conn, q1, qa
 
 COOLDOWN_MINUTES = 15
 RECENT_MINUTES = 30
-MAX_SOURCES = 60
+MAX_SOURCES = 300                   # safety cap only (1 Dec 2026: was 60, which left most switched-on feeds out of a check by hand)
 WORKER_SILENT_MINUTES = 15          # the same threshold the rest of the app uses for "the worker is alive"
 SCHEDULER_SILENT_MINUTES = 20       # the same threshold as the self-test (ri.canary)
 GIVE_UP_HOURS = 3                   # a refresh whose jobs have not all finished by then is no longer shown as running
@@ -155,23 +158,51 @@ def _last_manual(conn: Conn) -> dict[str, Any] | None:
               (AUDIT_TYPE, AUDIT_ID, AUDIT_OP))
 
 
+FAILED = ("permanent_failed", "quarantined", "requires_approval", "cancelled")
+# The groups the page lists a check's feeds under, in this order, from the source's type (``sources.source_type``).
+FEED_GROUPS = ("news", "vendor", "regulator", "tenders", "jobs", "blogs")
+_GROUP_OF = {"news": "news", "event": "news", "vendor": "vendor", "regulator": "regulator", "standards_body": "regulator",
+             "procurement": "tenders", "jobs": "jobs", "company_site": "blogs"}
+
+
+def feed_state(status: str) -> str:
+    """A job's status in the four words the page uses: waiting (queued, or waiting to retry), reading, done or failed."""
+    return "done" if status == "completed" else "failed" if status in FAILED else "reading" if status in IN_PROGRESS else "waiting"
+
+
+def _feed(r: dict[str, Any]) -> dict[str, Any]:
+    """One feed of a check by hand. ``new``/``changed`` are the documents the run stored, ``signals`` the signals it produced (the
+    ``source_run`` job's own result); all three are null until the run is done, and for a run that was skipped (``skipped`` says why)."""
+    res = r["result"] if isinstance(r["result"], dict) else {}
+    state = feed_state(r["status"])
+    done = state == "done" and "skipped" not in res
+
+    def n(k: str) -> int | None:
+        return int(res.get(k) or 0) if done else None
+    return {"source_id": r["sid"], "name": r["display_name"] or r["sid"], "group": _GROUP_OF.get(r["source_type"] or "", "news"), "state": state,
+            "new": n("new"), "changed": n("changed"), "signals": n("signals"), "skipped": res.get("skipped") if state == "done" else None,
+            "error": (r["last_error_class"] or "failed") if state == "failed" else None}
+
+
 def _manual_progress(conn: Conn, last: dict[str, Any] | None, p: Principal, now: datetime) -> dict[str, Any] | None:
     if not last:
         return None
     detail = last["detail"] or {}
     ids, corr = detail.get("job_ids"), detail.get("correlation_id")
-    if ids:          # by primary key: the jobs table keeps every job ever run, and this is read every few seconds while a check runs
-        counts = {r["status"]: int(r["n"]) for r in qa(conn, "SELECT status, count(*) AS n FROM jobs WHERE id = ANY(%s::uuid[]) GROUP BY status", (ids,))}
-    elif corr:
-        counts = {r["status"]: int(r["n"]) for r in qa(conn, "SELECT status, count(*) AS n FROM jobs WHERE correlation_id=%s GROUP BY status", (corr,))}
-    else:
-        counts = {}
-    total = sum(counts.values())
-    waiting = sum(n for s, n in counts.items() if s in ACTIVE)
-    failed = sum(n for s, n in counts.items() if s in ("permanent_failed", "quarantined", "requires_approval", "cancelled"))
     recent = last["at"] > now - timedelta(hours=GIVE_UP_HOURS)
-    return {"at": last["at"], "by_me": last["actor"] == p.email, "jobs": total, "done": total - waiting, "failed": failed,
-            "in_progress": sum(n for s, n in counts.items() if s in IN_PROGRESS), "running": bool(waiting) and recent}
+    # one row per job of the check (a few hundred at most: MAX_SOURCES); by primary key, because the jobs table keeps every job ever run
+    # and this is read every few seconds while a check runs. An older check (past GIVE_UP_HOURS) is only counted.
+    cols = ("j.status, j.payload->>'source_id' AS sid, j.result, j.last_error_class, s.display_name, s.source_type" if recent
+            else "j.status, NULL AS sid, NULL::jsonb AS result, NULL AS last_error_class, NULL AS display_name, NULL AS source_type")
+    base = f"SELECT {cols} FROM jobs j LEFT JOIN sources s ON s.source_id = j.payload->>'source_id' "     # noqa: S608 - fixed SQL
+    rows = qa(conn, base + "WHERE j.id = ANY(%s::uuid[])", (ids,)) if ids else qa(conn, base + "WHERE j.correlation_id=%s", (corr,)) if corr else []
+    total = len(rows)
+    waiting = sum(1 for r in rows if r["status"] in ACTIVE)
+    feeds = sorted((_feed(r) for r in rows), key=lambda f: (FEED_GROUPS.index(f["group"]), f["name"].casefold())) if recent else []
+    return {"at": last["at"], "by_me": last["actor"] == p.email, "jobs": total, "done": total - waiting,
+            "failed": sum(1 for r in rows if r["status"] in FAILED),
+            "in_progress": sum(1 for r in rows if r["status"] in IN_PROGRESS), "running": bool(waiting) and recent,
+            "feeds": feeds, "new": sum(f["new"] or 0 for f in feeds), "signals": sum(f["signals"] or 0 for f in feeds)}
 
 
 def freshness(conn: Conn, p: Principal) -> dict[str, Any]:

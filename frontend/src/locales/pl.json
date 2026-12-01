@@ -7475,5 +7475,18 @@
   "The speech service is busy. Try again in a moment.": "Usługa mowy jest zajęta. Spróbuj za chwilę.",
   "The recording is empty. Hold the microphone a little longer.": "Nagranie jest puste. Mów trochę dłużej.",
   "The recording is too long.": "Nagranie jest za długie.",
-  "Listening {} · speak in any language, then press stop": "Słucham {} · mów w dowolnym języku, potem naciśnij stop"
+  "Listening {} · speak in any language, then press stop": "Słucham {} · mów w dowolnym języku, potem naciśnij stop",
+  "Re-reading {} news, tender and job feeds now. The list updates by itself when they are done. Company websites and careers pages are not part of this: the rotation checks them separately.": "Czytam ponownie kanały newsów, przetargów i ofert pracy (liczba kanałów: {}). Lista odświeży się sama, gdy skończę. Strony firm i ich zakładki kariery nie są częścią tego sprawdzenia: sprawdza je osobno rotacja.",
+  "Every feed was read in the last {} minutes or is already being read. Nothing to add.": "Każdy kanał przeczytano w ostatnich {} minutach albo jest właśnie czytany. Nie ma czego dodać.",
+  "Re-reading news, tender and job feeds": "Czytam ponownie kanały newsów, przetargów i ofert pracy",
+  "Feeds re-read": "Ponownie przeczytane kanały",
+  "Re-reading": "Czytam",
+  "News feeds": "Kanały newsów",
+  "Vendor newsrooms": "Newsroomy dostawców",
+  "Company blogs": "Blogi firm",
+  "reading": "czytam",
+  "skipped": "pominięty",
+  "nothing new": "nic nowego",
+  "Feeds in this check: {}": "Kanały w tym sprawdzeniu: {}",
+  "Check by hand done: {} and {} from {} feeds": "Ręczne sprawdzenie gotowe: {} i {} z {} kanałów"
 }
