@@ -558,6 +558,7 @@ def test_a_repeat_sync_adds_nothing_twice_and_does_not_read_known_messages_again
 
 def test_later_runs_start_a_day_before_the_last_pass_and_pick_up_new_mail(conn, fake, world, monkeypatch):
     uid = world["uid"]
+    monkeypatch.setattr(gmail_sync, "WAITING_MAX", 0)          # this test is about the rotation's windows only (round 95 checks waiting replies first)
     fake.mailbox = [msg("m1", "jane.doe@bank.example", OWN, "Hello", "Line one", days_ago=40)]
     sync(conn, uid)
     fake.mailbox.append(msg("m-new", "jane.doe@bank.example", OWN, "Newer", "Just in", days_ago=0, hours_ago=-1))          # arrives after the first pass
@@ -583,6 +584,7 @@ def test_a_contact_added_later_gets_their_history_at_the_next_weekly_pass(conn, 
 
 def test_big_contact_lists_are_worked_through_over_several_runs(conn, fake, world, monkeypatch):
     uid = world["uid"]
+    monkeypatch.setattr(gmail_sync, "WAITING_MAX", 0)          # this test counts the rotation's searches only (round 95 checks waiting replies first)
     for p in qa(conn, "SELECT id FROM people"):
         conn.execute("UPDATE people SET suppressed=true WHERE id=%s", (p["id"],))
     for i in range(10):
