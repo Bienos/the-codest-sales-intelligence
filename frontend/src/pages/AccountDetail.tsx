@@ -3,7 +3,7 @@ import { Fragment, ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, fmtDate, fmtDateTime, post, put } from "../api";
 import { AccountFindings } from "../components/Findings";
-import { FAMILY, familyOf, SHORT } from "../components/Signals";
+import { FAMILY, familyOf, SHORT, YOUR_RESEARCH } from "../components/Signals";
 import { SignalStory as StoryTimeline } from "../components/SignalStory";
 import { countryName, staffCount } from "./targetMarket";
 import { Conversations } from "./Connections";
@@ -508,7 +508,8 @@ function StrengthMark({ n }: { n: number }) {
   const word = tr(STRENGTH[n] ?? STRENGTH[1]);
   return <span className="wn-str" title={word}><span className="ac-sr">{word}</span>{[1, 2, 3].map((i) => <i key={i} className={i <= n ? "on" : ""} aria-hidden="true" />)}</span>;
 }
-const origin = (r: any) => (r.kind === "signal" && r.rule_id && SHORT[r.rule_id] ? tr(SHORT[r.rule_id]) : tr(ORIGIN[r.kind] ?? "Finding we checked"));
+const origin = (r: any) => (r.origin === YOUR_RESEARCH ? (r.workbook ? `${tr("Your research")} · ${r.workbook}` : tr("Your research"))
+  : r.kind === "signal" && r.rule_id && SHORT[r.rule_id] ? tr(SHORT[r.rule_id]) : tr(ORIGIN[r.kind] ?? "Finding we checked"));
 
 /** Who to talk to first: a decision maker we can email, then a technical buyer, then anyone with an email. */
 function firstContact(people: any[] | null) {
@@ -545,7 +546,7 @@ function WhyNow({ d, people, canPeople, canDraft, canScan, scanBusy, runScan, go
             <p className="wn-meta"><StrengthMark n={r.strength} />
               <span>{r.kind === "tender" && r.deadline ? tr("Closes {}", fmtDate(r.deadline)) : fmtDay(r.date)}</span>
               {href && <a href={href} target="_blank" rel="noreferrer noopener">{host(r.url)} ↗</a>}
-              <span className="wn-origin">{origin(r)}</span></p>
+              <span className={`wn-origin${r.origin === YOUR_RESEARCH ? " yr-mark" : ""}`}>{origin(r)}</span></p>
             {open && r.detail && <p className="wn-detail">{r.detail}</p>}
           </div>
         </li>;
