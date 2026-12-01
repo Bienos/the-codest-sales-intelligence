@@ -18,16 +18,18 @@ from collections.abc import Callable, Iterable
 
 CHANNEL = "ri_jobs"
 CHECK_S = 60.0          # an idle lane looks on its own at least this often while notifications work
-PROBE_S = 300.0         # the listener checks it still hears itself this often
+PROBE_S = 60.0          # the listener checks it still hears itself this often (a pooler can silently drop an idle connection)
 PROBE_WAIT_S = 10.0
 RETRY_S = 15.0
 
 
 class Waker:
-    def __init__(self, url: str, route: Callable[[str], str], lanes: Iterable[str], *, connect: Callable[[str], object] | None = None):
+    def __init__(self, url: str, route: Callable[[str], str], lanes: Iterable[str], *, connect: Callable[[str], object] | None = None,
+                 max_idle: dict[str, float] | None = None):
         self.url = url
         self.route = route                                   # job kind -> lane name
         self.events = {name: threading.Event() for name in lanes}
+        self.max_idle = max_idle or {}                       # per lane: the longest it sleeps while notifications work (people waiting get a short one)
         self.live = False                                    # True while notifications are known to arrive
         self._connect = connect or _connect
         self._stop = threading.Event()
@@ -36,7 +38,7 @@ class Waker:
     def wait(self, lane: str, poll_s: float) -> None:
         """Called by an idle lane. Returns when a job for it may be ready, or after the fallback interval."""
         ev = self.events[lane]
-        ev.wait(CHECK_S if self.live else poll_s)
+        ev.wait(min(self.max_idle.get(lane, CHECK_S), CHECK_S) if self.live else poll_s)
         ev.clear()
 
     def wake_all(self) -> None:

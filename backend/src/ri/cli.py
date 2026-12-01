@@ -218,7 +218,8 @@ def main(argv: list[str] | None = None) -> int:
             from .jobs.wake import Waker
             # A ready job wakes its lane at once (migration 0091: NOTIFY on the jobs table); idle lanes no longer ask the database every few
             # seconds. Without notifications (an old database, a lost connection) the lanes poll as before, by themselves.
-            waker = Waker(s.database_url, lambda kind: "interactive" if kind in INTERACTIVE else "background", ("interactive", "background"))
+            waker = Waker(s.database_url, lambda kind: "interactive" if kind in INTERACTIVE else "background", ("interactive", "background"),
+                          max_idle={"interactive": 15.0})        # a button press never waits long, even if a notification is lost
             waker.start()
 
             def lane(name: str, own_conn, kinds_fn):
