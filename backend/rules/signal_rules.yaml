@@ -132,14 +132,14 @@ rules:
     related_play: SP-01
     buyer_roles: [engineering_director, delivery_director]
   - id: CAP-03
-    version: 1.0.0
+    version: 1.1.0
     status: active
     kind: signal
     required_event_types: [job_hard_to_fill]
     source_tiers: [S2]
     required_fields: [title]
-    # made by the daily lane hard_to_fill_roles (src/ri/signals/hiring.py) from stored job ads: still listed after 60+ days, or posted again after an earlier ad closed
-    match: {all: [{attr: open_status, eq: open}, {any: [{attr: days_open, gte: 60}, {attr: reposted, is_true: true}]}]}
+    # made by the daily lane hard_to_fill_roles (src/ri/signals/hiring.py) from stored job ads: still listed after 30+ days, or posted again after an earlier ad closed
+    match: {all: [{attr: open_status, eq: open}, {any: [{attr: days_open, gte: 30}, {attr: reposted, is_true: true}]}]}
     exclusions: [{attr: title, contains_any: [intern, internship, working student, werkstudent, trainee, praktikum, talent pool, talent community, open application, general application, spontaneous application, initiativbewerbung]}]
     demand_tier: D3
     strength: 1

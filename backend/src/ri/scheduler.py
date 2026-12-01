@@ -80,7 +80,7 @@ LANES: tuple[Lane, ...] = (
          "Once a day, pins each upcoming EU deadline from the regulatory calendar to the target accounts it applies to (country and kind of firm), so sellers see what each must build and by when.",
          86400, can_pause=True, main=True),
     Lane("hard_to_fill_roles", "Hard-to-fill roles",
-         "Once a day, finds engineering ads at our accounts still open after 60 days, or posted again after an earlier ad for the same role closed, and turns each into a hiring signal.",
+         "Once a day, finds engineering ads at our accounts still open after 30 days, or posted again after an earlier ad for the same role closed, and turns each into a hiring signal.",
          86400, can_pause=True, main=True),
     Lane("competitor_watch", "Competitor checks",
          "Once a day, queues the competitor check: new public awards won by tracked firms, open roles on justjoin.it, homepage headlines (weekly per firm) and news through Exa (within the Exa budget). Findings wait in Competitors, Review.", HOUR, can_pause=True, main=True, queues="competitor_watch"),

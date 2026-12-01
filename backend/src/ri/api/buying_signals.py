@@ -133,7 +133,7 @@ RULE_WHY: dict[str, str] = {
     "SRC-08": "Another engineering firm shows them as a client, so they already buy outsourced engineering. This is background for the conversation: never name the competitor.",
     "CAP-01": "They are hiring several engineers for one platform. A team extension can start sooner than hiring.",
     "CAP-02": "Contract roles on a named system mean the work has a date and the team is short.",
-    "CAP-03": "They have not filled an engineering role for two months or more, so the work waits. An engineer from us can start while they keep looking.",
+    "CAP-03": "An engineering role has been on their site for a month or more, so they still need people and the work waits. An engineer from us can start while they keep looking.",
     "CAP-04": "They are hiring in stacks where we have done the work before (Ruby on Rails, Python, Java, React, Vue, TypeScript, AWS).",
     "CAP-05": "They are taking AI from a pilot into production, which is work for our AI and data engineers.",
     "CAP-06": "They are hiring for test automation or reliability, which a QA team from us can take on.",

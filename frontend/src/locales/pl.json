@@ -7514,5 +7514,7 @@
   "Failed {} times in a row: resting for 14 days.": "Nie udało się {} razy z rzędu: przerwa na 14 dni.",
   "Newest items found": "Najnowsze znalezione pozycje",
   "Found {}": "Znaleziono {}",
-  "Dated {}": "Z datą {}"
+  "Dated {}": "Z datą {}",
+  "An engineering role has been on their site for a month or more, so they still need people and the work waits. An engineer from us can start while they keep looking.": "Rola inżynierska wisi na ich stronie od miesiąca lub dłużej, więc nadal szukają ludzi, a praca czeka. Nasz inżynier może zacząć, zanim znajdą kogoś na stałe.",
+  "Once a day, finds engineering ads at our accounts still open after 30 days, or posted again after an earlier ad for the same role closed, and turns each into a hiring signal.": "Raz dziennie znajduje ogłoszenia inżynierskie w naszych firmach, które są otwarte ponad 30 dni albo opublikowano je ponownie po zamknięciu wcześniejszego ogłoszenia na tę samą rolę, i zamienia każde w sygnał rekrutacyjny."
 }
