@@ -227,7 +227,8 @@ def main(argv: list[str] | None = None) -> int:
             # seconds. Without notifications (an old database, a lost connection) the lanes poll as before, by themselves. All page-watch threads
             # share one wake-up: a "Check pages now" wakes every idle thread at once.
             waker = Waker(s.database_url, lambda kind: "interactive" if kind in INTERACTIVE else "page-watch" if kind in PAGE_WATCH else "background",
-                          ("interactive", "background", "page-watch"))
+                          ("interactive", "background", "page-watch"),
+                          max_idle={"interactive": 15.0, "page-watch": 15.0})       # a button press never waits long, even if a notification is lost
             waker.start()
 
             def lane(name: str, own_conn, kinds_fn, prefer: list[str] | None = None):

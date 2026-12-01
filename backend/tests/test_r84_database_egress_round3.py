@@ -87,3 +87,13 @@ def test_the_slow_checks_run_weekly_and_the_ones_people_wait_for_do_not():
         assert scheduler.LANE[key].every_s == WEEK, key
     for key in ("connection_sync", "scan_rotation", "discovery_plans", "fit_queued", "tender_summaries_queued", "dead_letters_replayed"):
         assert scheduler.LANE[key].every_s < WEEK, key
+
+
+def test_an_interactive_lane_never_sleeps_long_even_while_notifications_work(monkeypatch):
+    import ri.jobs.wake as wake
+    w = Waker("unused", lambda kind: "background", ("interactive", "background"), max_idle={"interactive": 0.05})
+    monkeypatch.setattr(wake, "CHECK_S", 5.0)
+    w.live = True
+    t = time.monotonic()
+    w.wait("interactive", 3)                                               # nothing wakes it: it looks again after its own short limit
+    assert time.monotonic() - t < 1.0
