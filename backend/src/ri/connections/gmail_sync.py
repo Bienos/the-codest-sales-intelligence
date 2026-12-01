@@ -230,6 +230,7 @@ class _Run:
         self.why: dict[str, dict[str, int]] = {}
         self.searches = 0
         self.examined: set[str] = set()                 # messages read (or found unreadable) in this run: never read twice in one run
+        self.stored: set[str] = set()                   # messages about a contact, stored in this run
         self.org_by_address: dict[str, str | None] = {}
         self.unmatched = 0
         self.new = 0
@@ -260,10 +261,9 @@ class _Run:
         """Message ids for a group of addresses. A search Google will not take is split in two and tried again, down to a single address, so a
         search that is too long or one address Google refuses never hides the other contacts of the group; an address refused on its own is
         skipped (counted as 'search_rejected'). When both halves of a refused search go through, the refusal was about its length: later
-        runs keep their searches shorter than that."""
-        q = build_query(group, after)
+        runs keep their searches as short as the longer half."""
         try:
-            return self.search(q, MAX_LIST_PAGES)
+            return self.search(build_query(group, after), MAX_LIST_PAGES)
         except (GmailAuthError, GmailConfigError):
             raise
         except GmailError as exc:
@@ -272,9 +272,10 @@ class _Run:
                 return []
             refused = self.skipped["search_rejected"]
             mid = len(group) // 2
-            ids = self.search_group(group[:mid], after) + self.search_group(group[mid:], after)
+            halves = (group[:mid], group[mid:])
+            ids = self.search_group(halves[0], after) + self.search_group(halves[1], after)
             if self.skipped["search_rejected"] == refused:
-                self.query_max = max(MIN_QUERY_CHARS, min(self.query_max, len(q) - 1))
+                self.query_max = max(MIN_QUERY_CHARS, min(self.query_max, max(len(build_query(h, after)) for h in halves)))
             return list(dict.fromkeys(ids))
 
     def read(self, ids: list[str], limit: int) -> tuple[list[MessageMeta], int, bool]:
@@ -327,6 +328,7 @@ class _Run:
                                                 title=_clean(m.subject, TITLE_MAX) or NO_SUBJECT, gist=_clean(m.snippet, GIST_MAX) or None,
                                                 meta={"thread": m.thread_id} if m.thread_id else {}):
                         self.new += 1
+                self.stored.add(m.id)
             except Exception as exc:  # noqa: BLE001
                 self.skip("store_error", exc)
 
@@ -348,7 +350,7 @@ class _Run:
         metas, n, _complete = self.read(todo, FAST_MAX_MESSAGES)
         self.store(metas)
         self.conn.commit()
-        cur["fast_seen"] = [i for i in ids if (i in seen_before or i in self.examined) and i not in known][:FAST_SEEN_MAX]
+        cur["fast_seen"] = [i for i in ids if (i in seen_before or i in self.examined) and i not in known and i not in self.stored][:FAST_SEEN_MAX]
         if not self.stopped:
             cur["fast_at"] = now.isoformat()
         return {"seen": len(ids), "read": n, "new_interactions": self.new - before}
