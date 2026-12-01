@@ -128,7 +128,8 @@ def test_lane_controls_pause_only_what_is_safe_change_only_what_is_adjustable_an
     assert c.put("/api/admin/lanes/expiry", json={"enabled": False}, headers=h("admin@x")).status_code == 400
     assert c.put("/api/admin/lanes/fit_queued", json={"every_s": 7200}, headers=h("admin@x")).status_code == 400
     assert c.put("/api/admin/lanes/retriaged", json={"every_s": 7200}, headers=h("admin@x")).json()["every_s"] == 7200
-    assert c.put("/api/admin/lanes/retriaged", json={"every_s": 100000}, headers=h("admin@x")).status_code == 400
+    assert c.put("/api/admin/lanes/retriaged", json={"every_s": 100}, headers=h("admin@x")).status_code == 400          # shorter than a tick
+    assert c.put("/api/admin/lanes/retriaged", json={"every_s": 700000}, headers=h("admin@x")).status_code == 422        # longer than a week
     assert c.put("/api/admin/lanes/retriaged", json={"every_s": 3600}, headers=h("admin@x")).json()["every_s"] == 3600       # back to the built-in one
     assert conn.execute("select every_s from scheduler_lanes where lane='retriaged'").fetchone()["every_s"] is None
     assert c.put("/api/admin/lanes/nope", json={"enabled": True}, headers=h("admin@x")).status_code == 404
