@@ -75,6 +75,11 @@ LANES: tuple[Lane, ...] = (
     Lane("research_sprint", "Company research for P1 and P2 accounts",
          "Every hour, queues Exa company research for up to three P1 accounts without a profile (then P2), at most 40 a day, while automatic web search is under 60% of this month's Exa budget.",
          HOUR, can_pause=True, main=True, queues="account_profile"),
+    Lane("people_autosearch", "Free people search for core signals",
+         "Every hour, queues Apollo's free people search (names and titles only: no reveal, no email, no credits) for up to five target accounts "
+         "with an active, verified core signal and fewer than three known people in its buyers' roles, at most 40 a day (RI_PEOPLE_AUTOSEARCH_PER_DAY); each account at most once "
+         "in 30 days. What it finds waits on the account's people list to be added or dismissed. Needs APOLLO_API_KEY.",
+         HOUR, can_pause=True, main=True, queues="people_autosearch"),
     Lane("crm_relationships", "Relationship from Pipedrive",
          "Every hour, sets each linked account's relationship with us from its Pipedrive deals (client, past client, in talks, or a prospect with lost deals). Never changes one a person set.",
          HOUR, can_pause=True),
@@ -82,6 +87,9 @@ LANES: tuple[Lane, ...] = (
     Lane("expiry", "Signal expiry", "Ends buying signals whose time window has passed."),
     Lane("new_rules_backfilled", "New rules on stored findings",
          "When a signal rule is switched on, judges the findings stored before it by that rule once (for example pre-tender notices for SRC-07).", HOUR),
+    Lane("date_windows", "Signals that start on a later day",
+         "Once a day, judges again findings whose rule counts only from a later day (a new technology leader counts from day 30 in the role), "
+         "so the signal appears on that day.", 86400, can_pause=True),
     Lane("initiatives", "Programme deadlines", "Moves programmes on when their next milestone date has passed."),
     Lane("relinked_events", "Match findings to new accounts", "Re-matches findings about unknown companies when new accounts appear.", adjustable=True),
     Lane("hypotheses_built", "Opportunity cards", "Builds the opportunity card for any programme that has none."),
@@ -146,7 +154,7 @@ def _figures(r: Any) -> dict[str, Any]:
     return {}
 
 
-PREFIXED_LANES = ("scan_rotation", "freshness", "dead_letters_replayed", "new_rules_backfilled", "competitor_trouble")         # lanes whose result figures are named for the lane in the scheduler's output ("scan_rotation_queued"), so they cannot clash with another step's
+PREFIXED_LANES = ("scan_rotation", "freshness", "dead_letters_replayed", "new_rules_backfilled", "competitor_trouble", "people_autosearch", "date_windows")         # lanes whose result figures are named for the lane in the scheduler's output ("scan_rotation_queued"), so they cannot clash with another step's
 MORE_WORK = "system:more-work"      # a slow lane that stopped at its batch limit runs again at the next tick, not an hour later
 
 
@@ -454,12 +462,16 @@ def run_maintenance(conn: Conn, now: datetime | None = None) -> dict:
     step("competitor_trouble", lambda: schedule_competitor_trouble(conn, now))
     from .research.sprint import schedule as schedule_research_sprint
     step("research_sprint", lambda: schedule_research_sprint(conn, now))
+    from .enrichment.people_autosearch import schedule as schedule_people_autosearch
+    step("people_autosearch", lambda: schedule_people_autosearch(conn, now))
     from .crm.relationships import fill_from_pipedrive
     step("crm_relationships", lambda: fill_from_pipedrive(conn, now))
     step("degraded_sources", lambda: evaluate_staleness(conn, now_fn=lambda: now))
     step("expiry", lambda: sweep_expiry(conn, now))
     from .signals.persist import backfill_new_rules
     step("new_rules_backfilled", lambda: backfill_new_rules(conn, now), more=lambda r: bool((r or {}).get("more")))
+    from .signals.persist import judge_date_windows
+    step("date_windows", lambda: judge_date_windows(conn, now), more=lambda r: bool((r or {}).get("more")))
     step("initiatives", lambda: refresh(conn, now))
     step("relinked_events", lambda: relink_unmatched(conn, 150, now)["linked"])
     step("hypotheses_built", lambda: ensure_hypotheses(conn, now))

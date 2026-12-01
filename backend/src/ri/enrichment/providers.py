@@ -29,6 +29,7 @@ class PersonCandidate:
     title: str | None
     company: str | None
     linkedin_url: str | None = None
+    seniority: str | None = None       # as the provider gives it (Apollo: c_suite, vp, head, director, manager...), when it does
 
 
 @dataclass
@@ -51,6 +52,9 @@ class EnrichmentProvider(Protocol):
     async def enrich_person(self, external_id: str) -> EnrichedPerson: ...
 
 
+SEARCH_URL = "https://api.apollo.io/api/v1/mixed_people/api_search"     # free: names and titles, no contact data, no credits
+
+
 class ApolloProvider:
     """People SEARCH returns candidates without contact data; ENRICH reveals contact data and consumes credits."""
     provider_id = "apollo"
@@ -71,10 +75,10 @@ class ApolloProvider:
         return CostEstimate(self._cpe or 0.0, known=self._cpe is not None)
 
     async def search_people(self, *, company_domain, titles, limit=5):
-        data = await request_json(self.client, "POST", "https://api.apollo.io/api/v1/mixed_people/api_search", headers={"x-api-key": self.key},
+        data = await request_json(self.client, "POST", SEARCH_URL, headers={"x-api-key": self.key},
                                   json={"q_organization_domains_list": [company_domain], "person_titles": titles, "per_page": limit})
         return [PersonCandidate(str(p["id"]), p.get("name") or f"{p.get('first_name', '')} {p.get('last_name_obfuscated', '')}".strip(), p.get("title"),
-                                (p.get("organization") or {}).get("name"), p.get("linkedin_url")) for p in data.get("people", [])]
+                                (p.get("organization") or {}).get("name"), p.get("linkedin_url"), p.get("seniority")) for p in data.get("people", [])]
 
     async def enrich_person(self, external_id):
         data = await request_json(self.client, "POST", "https://api.apollo.io/api/v1/people/match", headers={"x-api-key": self.key},

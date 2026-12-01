@@ -450,7 +450,7 @@ def find_people(conn: Conn, org_id: str, search_id: str, *, searcher: ExaSearche
 
 
 def add_candidate(conn: Conn, cid: str, *, by: str) -> dict[str, Any]:
-    """Creates (or finds, by LinkedIn address or by name at the account) the person with source 'exa'. Fills a missing LinkedIn address;
+    """Creates (or finds, by LinkedIn address or by name at the account) the person with the candidate's source ('exa' or 'apollo_search'). Fills a missing LinkedIn address;
     never invents an email. The role stays 'not confirmed' until someone checks it. A person found on the web without a LinkedIn profile
     keeps the page that named them as the evidence for the role."""
     c = q1(conn, "SELECT * FROM people_candidates WHERE id=%s", (cid,))
@@ -470,6 +470,8 @@ def add_candidate(conn: Conn, cid: str, *, by: str) -> dict[str, Any]:
     elif c["linkedin_url"]:
         conn.execute("UPDATE people SET linkedin_url=%s WHERE id=%s AND linkedin_url IS NULL", (c["linkedin_url"], pid))
     set_photo(conn, pid, c["linkedin_url"], c.get("photo_url"))
-    record_source(conn, pid, "exa", evidence, {"persona": c["persona"], "seniority": c["seniority"], "added_by": by, "found_on": "web" if not c["linkedin_url"] else "linkedin"})
+    # the system that found them (exa, or apollo_search for the automatic free search), so the person page says where they came from
+    record_source(conn, pid, c.get("provider") or "exa", evidence, {"persona": c["persona"], "seniority": c["seniority"], "added_by": by,
+                                                                     "found_on": "web" if not c["linkedin_url"] else "linkedin"})
     conn.execute("UPDATE people_candidates SET status='added', person_id=%s, decided_by=%s, updated_at=now() WHERE id=%s", (pid, by, cid))
     return {"person_id": pid, "created": created}

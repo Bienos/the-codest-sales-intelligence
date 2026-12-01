@@ -14,6 +14,14 @@ def _f(name: str, default: float) -> float:
     return float(os.environ.get(name, default))
 
 
+def _i(name: str, default: int) -> int:
+    """A whole number of at least 0 from the environment; a missing or unreadable value gives the default, so a typo never stops the app."""
+    try:
+        return max(0, int((os.environ.get(name) or "").strip()))
+    except ValueError:
+        return default
+
+
 SECRET_FILES_DIR = "/etc/secrets"          # where Render mounts Secret Files
 
 
@@ -70,6 +78,9 @@ class Settings:
     lemlist_api_key: str | None = field(default=None, repr=False)
     lemlist_webhook_secret: str | None = field(default=None, repr=False)
     apollo_api_key: str | None = field(default=None, repr=False)
+    companies_house_api_key: str | None = field(default=None, repr=False)   # COMPANIES_HOUSE_API_KEY: free key; new technology leaders at UK accounts
+    companies_house_daily_requests: int = 1000      # RI_COMPANIES_HOUSE_DAILY_REQUESTS: calls a day to Companies House (its own limit is 600 per 5 minutes)
+    people_autosearch_per_day: int = 40             # RI_PEOPLE_AUTOSEARCH_PER_DAY: companies a day given a free Apollo people search (0 switches it off)
     exa_api_key: str | None = field(default=None, repr=False)
     anthropic_api_key: str | None = field(default=None, repr=False)
     slack_webhook_url: str | None = field(default=None, repr=False)
@@ -123,6 +134,9 @@ class Settings:
             lemlist_api_key=read_secret("LEMLIST_API_KEY"),
             lemlist_webhook_secret=read_secret("RI_LEMLIST_WEBHOOK_SECRET"),
             apollo_api_key=read_secret("APOLLO_API_KEY"),
+            companies_house_api_key=read_secret("COMPANIES_HOUSE_API_KEY"),
+            companies_house_daily_requests=_i("RI_COMPANIES_HOUSE_DAILY_REQUESTS", 1000),
+            people_autosearch_per_day=_i("RI_PEOPLE_AUTOSEARCH_PER_DAY", 40),
             session_secret=read_secret("RI_SESSION_SECRET") or read_secret("RI_LINK_SECRET"),
             anthropic_model=os.environ.get("RI_ANTHROPIC_MODEL") or "claude-haiku-5-5",
             anthropic_research_model=os.environ.get("RI_RESEARCH_MODEL") or "claude-sonnet-5-5",

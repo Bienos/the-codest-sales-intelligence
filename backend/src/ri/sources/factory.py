@@ -45,6 +45,9 @@ def build_connector(conn: Conn, source_id: str):
     if source_id == "jobs-remoteok":
         from .jobs_market import RemoteOkConnector
         return RemoteOkConnector(client)
+    if source_id == "registry-companies-house":      # UK registered companies and new technology leaders (sources/companies_house.py)
+        from .companies_house import build
+        return build(conn, client)
     if source_id == "procurement-de-bekanntmachung":
         from .tenders_more import GermanNoticeConnector
         return GermanNoticeConnector(client, backfill_days=int(cfg.get("backfill_days") or 21))
