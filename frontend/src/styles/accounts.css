@@ -117,7 +117,7 @@
 .acc-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .acc-tools button { min-block-size: 40px; padding-block: 8px; }
 .acc-selected { display: inline-flex; align-items: center; gap: 10px; font-size: var(--fs-sm); color: var(--navy); }
-.acc-checkbtn { display: inline-flex; align-items: center; gap: 8px; }
+.acc-checkbtn { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .acc-checkbtn svg { inline-size: 16px; block-size: 16px; flex: none; }
 
 /* "Check pages now" on the whole list: the same box as the Buying signals freshness box (a line, a bar, the small print) */
