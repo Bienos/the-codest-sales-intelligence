@@ -49,7 +49,8 @@
     - {kind: negative, name: only_si_named, top: {other_roles: [si]}, set: {role_of_subject: bank}, expect: none}
     - {kind: negative, name: programme_completed, set: {programme_status: completed}, expect: none, trace: excluded}
     - {kind: ambiguous, name: unverified, top: {verified: false}, expect: none}
-    - {kind: ambiguous, name: trade_press_only, top: {source_tier: S4}, expect: none, trace: source_tier_not_allowed}
+    - {kind: ambiguous, name: trade_press_only, top: {source_tier: S4}, expect: none, trace: awaiting_first_party_confirmation}
+    - {kind: positive, name: trade_press_confirmed_on_own_site, top: {source_tier: S4}, set: {confirmed_url: "https://bank.example/press/core"}, expect: match}
     - {kind: expiry, name: older_than_120_days, top: {days_ago: 125}, expect: none, trace: expired}
 - rule: SRC-06
   base: {event_type: procurement_published, source_tier: S1, days_ago: 5, attrs: {authoritative_url: "https://example.invalid/vms/1", contingent_labour_call: true}}

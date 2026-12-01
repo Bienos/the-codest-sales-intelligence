@@ -257,6 +257,11 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
             conn.commit()
             raise JobError(f"{type(exc).__name__}: {exc}"[:300], "invalid_payload") from exc
 
+    def confirm_event(conn: Conn, job: dict[str, Any]) -> dict[str, Any]:
+        """A press claim looked for on the company's own site or an official page (events.confirm), with the page check's fetcher."""
+        from ..events.confirm import confirm_event as confirm
+        return confirm(conn, job["payload"]["event_id"], fetch=fetch_factory() if fetch_factory else None)
+
     def discovery_run(conn: Conn, job: dict[str, Any]) -> dict[str, Any]:
         from ..discovery.run import run_discovery
         cfg = discovery_factory(conn) if discovery_factory else None
@@ -369,7 +374,7 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
     discovery_run.own_transactions = True  # type: ignore[attr-defined]
     sheet_sync.own_transactions = True  # type: ignore[attr-defined]
     sheet_import_xlsx.own_transactions = True  # type: ignore[attr-defined]
-    return {"competitor_watch": competitor_watch, "competitor_refresh": competitor_refresh, "competitor_cases": competitor_cases, "ted_probe": ted_probe, "ted_awards_window": ted_awards_window, "source_run": source_run, "evaluate_event": evaluate, "approval_gate": approval_gate, "sheet_import_xlsx": sheet_import_xlsx, "verify_url": verify_url, "discovery_run": discovery_run, "sources_validate_all": sources_validate_all, "account_scan": account_scan, "account_scan_background": account_scan, "sheet_sync": sheet_sync, "account_brief": account_brief, "campaign_draft": campaign_draft, "assess_fit": assess_fit,
+    return {"competitor_watch": competitor_watch, "competitor_refresh": competitor_refresh, "competitor_cases": competitor_cases, "ted_probe": ted_probe, "ted_awards_window": ted_awards_window, "source_run": source_run, "evaluate_event": evaluate, "approval_gate": approval_gate, "sheet_import_xlsx": sheet_import_xlsx, "verify_url": verify_url, "confirm_event": confirm_event, "discovery_run": discovery_run, "sources_validate_all": sources_validate_all, "account_scan": account_scan, "account_scan_background": account_scan, "sheet_sync": sheet_sync, "account_brief": account_brief, "campaign_draft": campaign_draft, "assess_fit": assess_fit,
             "crm_sync": crm_sync, "lemlist_sync": lemlist_sync, "tender_summaries": tender_summaries, **_exa_research_jobs(), **_admin_ops_jobs()}
 
 

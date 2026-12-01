@@ -151,7 +151,12 @@ def evaluate(rule: dict[str, Any], ev: EvalEvent, now: datetime, *, cluster_coun
     if ev.event_type not in rule["required_event_types"]:
         return None, "event_type_not_applicable"
     if ev.source_tier and rule.get("source_tiers") and ev.source_tier not in rule["source_tiers"]:
-        return None, "source_tier_not_allowed"
+        # A rule may accept a lower tier (press, S4) once the claim was found on the company's own site or an official page
+        # (events.confirm records `confirmed_url`); never on the press report alone.
+        if ev.source_tier not in (rule.get("confirmed_source_tiers") or []):
+            return None, "source_tier_not_allowed"
+        if not ev.attrs.get("confirmed_url"):
+            return None, "awaiting_first_party_confirmation"
     if VER_ORDER.get(ev.verification_status, 0) < VER_ORDER[rule.get("min_verification", "verified")]:
         return None, f"event_{ev.verification_status}"
     for f in rule.get("required_fields", []):

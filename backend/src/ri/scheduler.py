@@ -78,6 +78,9 @@ LANES: tuple[Lane, ...] = (
     Lane("crm_relationships", "Relationship from Pipedrive",
          "Every hour, sets each linked account's relationship with us from its Pipedrive deals (client, past client, in talks, or a prospect with lost deals). Never changes one a person set.",
          HOUR, can_pause=True),
+    Lane("contact_moves", "Known contacts at new companies",
+         "Every hour, finds people we know from Pipedrive or past conversations who now work at a target account and turns each move into a REL-03 signal.",
+         HOUR, can_pause=True, main=True),
     Lane("degraded_sources", "Late sources", "Marks a source that missed its scheduled reads as late."),
     Lane("expiry", "Signal expiry", "Ends buying signals whose time window has passed."),
     Lane("new_rules_backfilled", "New rules on stored findings",
@@ -456,6 +459,8 @@ def run_maintenance(conn: Conn, now: datetime | None = None) -> dict:
     step("research_sprint", lambda: schedule_research_sprint(conn, now))
     from .crm.relationships import fill_from_pipedrive
     step("crm_relationships", lambda: fill_from_pipedrive(conn, now))
+    from .signals.moves import emit_contact_moves
+    step("contact_moves", lambda: emit_contact_moves(conn, now))
     step("degraded_sources", lambda: evaluate_staleness(conn, now_fn=lambda: now))
     step("expiry", lambda: sweep_expiry(conn, now))
     from .signals.persist import backfill_new_rules

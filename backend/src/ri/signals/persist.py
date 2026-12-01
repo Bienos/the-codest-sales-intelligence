@@ -27,6 +27,8 @@ def sync_rule_versions(conn: Conn, rules: list[dict[str, Any]] | None = None) ->
         if r:
             conn.execute("INSERT INTO signal_rule_versions(rule_id, version, status, definition, changelog) VALUES (%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING",
                          (leg["id"], r["version"], r["status"], jb(r), "validated detector"))
+            if r["status"] == "active":          # a new version replaces the one before it: an event is judged by one version of a rule, not two
+                conn.execute("UPDATE signal_rule_versions SET status='retired' WHERE rule_id=%s AND version<>%s AND status='active'", (leg["id"], r["version"]))
             n_active += r["status"] == "active"
         else:
             conn.execute("INSERT INTO signal_rule_versions(rule_id, version, status, definition, changelog) VALUES (%s,'0.0.0','defined_not_activated',%s,%s) ON CONFLICT DO NOTHING",
@@ -95,6 +97,8 @@ def evaluate_event(conn: Conn, event_id: str, now: datetime | None = None, *, on
         m, trace = evaluate(rule, eev, now, cluster_count=cc)
         out["trace"][rule["id"]] = trace
         if m is None:
+            if trace == "awaiting_first_party_confirmation" and _queue_confirmation(conn, rule, eev, ev, now):
+                out["confirmation_queued"] = True
             continue
         if m.kind == "signal":
             neg_ids = [n["rule_id"] for n in qa(conn, "SELECT rule_id FROM negative_findings WHERE scope_type='account' AND scope_id=%s AND status='active'",
@@ -129,6 +133,20 @@ def evaluate_event(conn: Conn, event_id: str, now: datetime | None = None, *, on
                         "(%s::text IS NULL OR EXISTS (SELECT 1 FROM events e2 WHERE e2.id=s.event_id AND coalesce(e2.attrs->>'programme_domain', %s) = %s))",
                         (org, f"{prefix}-%", dom, dom, dom))
     return out
+
+
+def _queue_confirmation(conn: Conn, rule: dict[str, Any], eev: EvalEvent, ev: dict[str, Any], now: datetime) -> bool:
+    """A press event that would fire this rule if its claim were on the company's own site or an official page: queue the check that looks
+    for it (events.confirm, job ``confirm_event``). Only for a verified event about one of our accounts, once per event."""
+    if not ev["subject_org_id"] or ev["verification_status"] != "verified" or (ev["attrs"] or {}).get("confirm_checked"):
+        return False
+    probe = copy.copy(eev)
+    probe.attrs = {**eev.attrs, "confirmed_url": "pending"}
+    if evaluate(rule, probe, now)[0] is None:
+        return False
+    from ..jobs.queue import enqueue
+    enqueue(conn, "confirm_event", {"event_id": str(ev["id"])}, idempotency_key=f"confirm-event:{ev['id']}", max_attempts=2, correlation_id="confirm-event")
+    return True
 
 
 def sweep_expiry(conn: Conn, now: datetime | None = None) -> dict[str, int]:
