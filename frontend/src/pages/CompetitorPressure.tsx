@@ -94,6 +94,8 @@ export default function CompetitorPressure() {
   const pick = (key: string, el: HTMLElement | null) => { opener.current = el; setOpen(key); };
   const close = () => { setOpen(null); requestAnimationFrame(() => opener.current?.focus()); };
   const sel = d.items.find((i) => i.key === open) || null;
+  // the table names the weightiest trouble (the panel lists every move, newest first)
+  const main = (i: Item) => i.evidence.reduce<Ev | null>((m, e) => (!m || e.points > m.points ? e : m), null);
   const under = d.items.filter((i) => i.score >= d.high).length;
   const naming = d.items.filter((i) => i.clients > 0).length;
   return <section className="ct-view pr" aria-labelledby="pr-h">
@@ -138,7 +140,7 @@ export default function CompetitorPressure() {
               <span className={`pr-q q-${i.quadrant}`}>{tr(QUAD[i.quadrant][0])}</span>
             </th>
             <td data-label={tr("Pressure")}><span className="pr-score"><b>{i.score}</b><span className="pr-meter" aria-hidden="true"><i style={{ inlineSize: `${i.score}%` }} /></span></span></td>
-            <td data-label={tr("Main trouble")}>{i.evidence[0] ? <span className="small">{i.evidence[0].label} · {when(i.evidence[0].date)}
+            <td data-label={tr("Main trouble")}>{main(i) ? <span className="small">{main(i)!.label} · {when(main(i)!.date)}
               {i.evidence.length > 1 && <span className="muted"> {tr("+{} more", i.evidence.length - 1)}</span>}</span> : <span className="small muted">{tr("No trouble recorded")}</span>}</td>
             <td data-label={tr("Their clients on our list")}>{number(i.clients)}</td>
             <td data-label={tr("With a signal of their own")}>{i.with_signal ? <b>{number(i.with_signal)}</b> : <span className="muted">0</span>}</td>
