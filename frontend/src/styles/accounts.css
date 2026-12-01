@@ -308,8 +308,9 @@
 
   /* count and buttons */
   .acc-resultbar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 14px 0 12px; }
-  .acc-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; }
+  .acc-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .acc-tools button { min-block-size: 44px; padding-inline: 10px; }
+  .acc-tools .acc-checkbtn { grid-column: 1 / -1; justify-content: center; }      /* the longest label gets a row of its own */
   .acc-checkbtn { justify-content: center; }
   .acc-check { padding: 10px 14px 12px; gap: 6px 10px; }
   .acc-check-x { min-block-size: 44px; }
