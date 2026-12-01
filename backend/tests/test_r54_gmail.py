@@ -62,7 +62,10 @@ class FakeGoogle:
         self.revoke_status = 200
         self.userinfo: dict | None = None
         self.on_get = None
-        self.lists: list[str] = []
+        self.lists: list[str] = []           # the rotation's searches (by address)
+        self.fast_lists: list[str] = []      # the fast path's searches (the last two days of mail)
+        self.max_q: int | None = None        # searches longer than this are refused (400), as Gmail does with very long ones
+        self.refuse: set[str] = set()        # a search naming one of these addresses is refused (400)
         self.gets: list[tuple[str, list]] = []
         self.token_posts: list[dict] = []
         self.refreshes = 0
@@ -111,17 +114,24 @@ class FakeGoogle:
 
     def _list(self, u: httpx.URL) -> httpx.Response:
         q = u.params["q"]
-        self.lists.append(q)
+        addrs = set(_bare(q))
+        (self.lists if addrs else self.fast_lists).append(q)
         if self.list_always:
             return self._err(self.list_always, "rateLimitExceeded" if self.list_always == 429 else "backendError")
         if self.list_script:
             status = self.list_script.pop(0)
             if status != 200:
                 return self._err(status, "backendError")
-        addrs = set(_bare(q))
+        if (self.max_q and len(q) > self.max_q) or addrs & self.refuse:
+            return self._err(400, "invalidArgument")
         after = re.search(r"after:(\d{4})/(\d{2})/(\d{2})", q)
-        floor = datetime(int(after[1]), int(after[2]), int(after[3]), tzinfo=timezone.utc).timestamp() * 1000 if after else 0
-        hits = [m for m in self.mailbox if m["ms"] >= floor and addrs & set(_bare(m["from"] + " " + m["to"] + " " + m["cc"]))]
+        epoch = re.search(r"after:(\d{9,})\b", q)
+        floor = datetime(int(after[1]), int(after[2]), int(after[3]), tzinfo=timezone.utc).timestamp() * 1000 if after else int(epoch[1]) * 1000 if epoch else 0
+        if addrs:
+            hits = [m for m in self.mailbox if m["ms"] >= floor and addrs & set(_bare(m["from"] + " " + m["to"] + " " + m["cc"]))]
+        else:                                # the fast path: everything recent but chats, drafts, promotions and social updates
+            hidden = {"CHAT", "DRAFT", "CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL"}
+            hits = [m for m in self.mailbox if m["ms"] >= floor and not hidden & set(m["labels"])]
         hits.sort(key=lambda m: -m["ms"])
         size, off = int(u.params.get("maxResults", 100)), int(u.params.get("pageToken", 0))
         body: dict = {"resultSizeEstimate": len(hits)}
@@ -661,7 +671,7 @@ def test_rate_limits_stop_the_run_and_the_next_run_carries_on(conn, fake, world,
     fake.list_always = 429
     out = sync(conn, uid)
     assert out["more"] is True and out["stopped"] == "Google asked us to slow down" and out["new_interactions"] == 0 and out["contacts_checked"] == 0
-    assert fake.waits == [1.0, 2.0, 4.0] and len(fake.lists) == 4                               # waited, tried again, then stopped
+    assert fake.waits == [1.0, 2.0, 4.0] and len(fake.fast_lists) == 4 and fake.lists == []    # waited, tried again, then stopped
     row = store.get(conn, uid, "gmail")
     assert row["status"] == "connected" and row["last_error"] is None and row["cursor"]["pass_start"] == NOW.isoformat()      # not an error: just not finished
     fake.list_always = None
@@ -671,7 +681,7 @@ def test_rate_limits_stop_the_run_and_the_next_run_carries_on(conn, fake, world,
 
 def test_a_message_limit_stops_a_group_midway_and_resumes_without_rereading(conn, fake, world, monkeypatch):
     uid = world["uid"]
-    fake.mailbox = [msg(f"m{i}", "jane.doe@bank.example", OWN, f"S{i}", "x", days_ago=i + 1) for i in range(5)]
+    fake.mailbox = [msg(f"m{i}", "jane.doe@bank.example", OWN, f"S{i}", "x", days_ago=i + 3) for i in range(5)]
     monkeypatch.setattr(gmail_sync, "MAX_MESSAGES_PER_RUN", 3)
     out = sync(conn, uid)
     assert out["more"] is True and out["stopped"] == "message limit" and out["new_interactions"] == 3 and len(fake.gets) == 3 and out["contacts_checked"] == 0
