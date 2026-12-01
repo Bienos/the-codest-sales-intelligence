@@ -42,7 +42,8 @@ LANES: tuple[Lane, ...] = (
          HOUR, can_pause=True, main=True, queues="gmail_sync"),
     Lane("market_tagged", "Market and region tags", "Gives each new finding its market, region and public or private lane."),
     Lane("public_bodies_tagged", "Public bodies", "Marks public-sector buyers so they are not offered as sales accounts."),
-    Lane("retriaged", "Re-check skipped articles", "Articles the cheap word check skipped are checked again when the word list changes.", HOUR, adjustable=True),
+    Lane("retriaged", "Re-check skipped articles", "Articles the cheap word check skipped are checked again when the word list changes, and news items "
+         "skipped because they named none of our accounts are checked again when accounts are added.", HOUR, adjustable=True),
     Lane("procurement_events_backfilled", "Repair tenders left without a finding", "Makes the finding for any tender a stopped run saved without one. Also runs straight after a tender source fails.",
          HOUR, adjustable=True),
     Lane("tender_relevance", "Re-judge tender findings", "Applies the current software-work test to tender findings judged under an older one.", HOUR, adjustable=True),
@@ -432,7 +433,8 @@ def run_maintenance(conn: Conn, now: datetime | None = None) -> dict:
     from .market import tag_public_bodies
     step("public_bodies_tagged", lambda: tag_public_bodies(conn, 500))
     from .events.triage import relevance_version, retriage
-    step("retriaged", lambda: retriage(conn, 500), more=lambda _r: bool(q1(
+    from .events.prefilter import recheck as recheck_names
+    step("retriaged", lambda: retriage(conn, 500) + recheck_names(conn), more=lambda _r: bool(q1(
         conn, "SELECT 1 FROM source_documents WHERE raw_meta->>'triage'='skipped_not_relevant' AND content_text IS NOT NULL "
               "AND fetched_at > now() - interval '21 days' AND coalesce(raw_meta->>'triage_v','') <> %s LIMIT 1", (relevance_version(),))))
     from .events.structured import backfill_procurement_events
