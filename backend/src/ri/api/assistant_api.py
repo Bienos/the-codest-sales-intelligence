@@ -38,6 +38,9 @@ CHAT_MAX_BYTES = 40_000_000         # the whole request, files included (app.py 
 
 class VoiceUsage(BaseModel):
     seconds: float = Field(ge=0, le=300)
+    first_ms: int | None = Field(None, ge=0, le=120_000)       # from pressing the microphone to the first words on screen
+    model: str | None = Field(None, max_length=60)
+    retried: bool = False
 
 
 class Attachment(BaseModel):
@@ -246,7 +249,8 @@ def register(app: FastAPI) -> None:
         """How many seconds a live dictation ran, for the usage report (an estimate: the page reports it, the speech service bills it)."""
         with tx(request) as conn:
             usage.record(conn, provider="elevenlabs", operation="assistant_live_voice", units=body.seconds, unit="seconds",
-                         cost_usd=round(body.seconds / 3600 * voice.PRICE_PER_HOUR, 6), cost_basis="estimated", detail={"user_id": p.user_id, "live": True})
+                         cost_usd=round(body.seconds / 3600 * voice.PRICE_PER_HOUR, 6), cost_basis="estimated",
+                         detail={"user_id": p.user_id, "live": True, "first_ms": body.first_ms, "model": body.model, "retried": body.retried})
         return {"ok": True}
 
     @app.post("/api/assistant/chat")

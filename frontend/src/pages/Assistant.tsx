@@ -194,11 +194,15 @@ export default function Assistant({ email }: { email: string }) {
   }, []);
   const voiceApi = useMemo(() => ({
     transcribe,
-    token: async () => { await renewSession(); return post<{ token: string; model: string }>("/api/assistant/voice-token", {}); },
-    usage: (seconds: number) => { void post("/api/assistant/voice-usage", { seconds: Math.min(300, Math.round(seconds * 10) / 10) }).catch(() => undefined); },
+    token: async () => { await renewSession(); return post<{ token: string; params: Record<string, string | string[]>; fallback?: Record<string, string | string[]> }>("/api/assistant/voice-token", {}); },
+    usage: (seconds: number, extra: { firstMs?: number; model?: string; retried?: boolean }) => {
+      void post("/api/assistant/voice-usage", { seconds: Math.min(300, Math.round(seconds * 10) / 10), first_ms: extra.firstMs, model: extra.model, retried: !!extra.retried }).catch(() => undefined);
+    },
   }), [transcribe]);
   const recorder = useRecorder(setDraft, voiceApi);
   const server = st?.voice === "server" && recorder.supported;
+  const warmUp = recorder.prefetch;
+  useEffect(() => { if (server) warmUp(); }, [server, warmUp]);              // the connection token is ready before the microphone is pressed
   /* one face for both ways of speaking: the server records and detects the language; the browser listens live in one language */
   const voice = server ? {
     supported: true, listening: recorder.state === "recording", working: recorder.state === "transcribing", error: recorder.error,
@@ -411,7 +415,7 @@ export default function Assistant({ email }: { email: string }) {
           {files.length > 0 && <ul className="as-files" aria-label={tr("Attached files")}>
             {files.map((a, j) => <FileChip key={`${a.name}-${j}`} a={a} onRemove={() => setFiles((f) => f.filter((_, k) => k !== j))} />)}</ul>}
           <label htmlFor="as-q" className="as-sr">{tr("Your question")}</label>
-          <textarea id="as-q" ref={inputRef} rows={1} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} onPaste={onPaste} maxLength={8000}
+          <textarea id="as-q" ref={inputRef} rows={1} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} onPaste={onPaste} onFocus={() => { if (server) warmUp(); }} maxLength={8000}
             placeholder={voice.listening ? tr("Listening…") : tr("Ask about an account, a person, a signal, a tender...")} disabled={!st?.ready}
             data-gramm="false" data-enable-grammarly="false" />
           <div className="as-tools">

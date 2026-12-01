@@ -46,9 +46,27 @@ async def default_post(key: str, audio: bytes, content_type: str) -> dict[str, A
     return r.json()
 
 
-LIVE_MODEL = "scribe_v2_realtime"
+LIVE_MODEL = "scribe_v3_live"       # the newest live model: the most accurate, and it predicts the end of a sentence
 LIVE_SECONDS = 130              # a live session closes itself after this long (the page stops at 2 minutes)
 TokenPoster = Callable[[str], Awaitable[dict[str, Any]]]
+
+
+def live_params() -> dict[str, Any]:
+    """How the page opens its live connection. The people here speak Polish and English, so recognition is limited to those two: it settles on
+    the language from the first word instead of after about four, and it stops mixing in look-alike languages. RI_STT_LANGS changes the list
+    (empty = detect among all languages), RI_STT_LIVE_MODEL the model."""
+    model = os.environ.get("RI_STT_LIVE_MODEL") or LIVE_MODEL
+    langs = [x.strip() for x in (os.environ.get("RI_STT_LANGS") if os.environ.get("RI_STT_LANGS") is not None else "pl,en").split(",") if x.strip()]
+    p: dict[str, Any] = {"model_id": model, "audio_format": "pcm_16000", "include_language_detection": "true", "vad_silence_threshold_secs": "0.6",
+                         "commit_strategy": "turn_prediction" if model == "scribe_v3_live" else "vad"}
+    if langs:
+        p["secondary_languages"] = langs
+    return p
+
+
+# if the connection above is refused (a model the account may not have, a setting the service does not take), the page retries with this
+LIVE_FALLBACK: dict[str, Any] = {"model_id": "scribe_v2_realtime", "audio_format": "pcm_16000", "include_language_detection": "true",
+                                 "vad_silence_threshold_secs": "0.7", "commit_strategy": "vad"}
 
 
 async def default_token_post(key: str) -> dict[str, Any]:
@@ -63,12 +81,14 @@ async def default_token_post(key: str) -> dict[str, Any]:
 
 
 async def live_token(key: str, post: TokenPoster | None = None) -> dict[str, Any]:
-    """A single-use token the page opens its live speech connection with (15 minutes to use, one session). The key itself never leaves the server."""
+    """A single-use token the page opens its live speech connection with (15 minutes to use, one session), and the settings to open it with. The
+    key itself never leaves the server."""
     data = await (post or default_token_post)(key)
     token = str(data.get("token") or "")
     if not token:
         raise VoiceError("Live voice input is not available right now. Try again, or type the question.")
-    return {"token": token, "model": os.environ.get("RI_STT_LIVE_MODEL") or LIVE_MODEL, "max_seconds": LIVE_SECONDS}
+    params = live_params()
+    return {"token": token, "model": params["model_id"], "params": params, "fallback": LIVE_FALLBACK, "max_seconds": LIVE_SECONDS}
 
 
 async def transcribe(key: str, audio: bytes, content_type: str, post: Poster | None = None) -> dict[str, Any]:
