@@ -82,6 +82,11 @@ LANES: tuple[Lane, ...] = (
          "profile is missing or older than 90 days, at most 10 a day (RI_PROFILE_AUTO_PER_DAY), while automatic web search is under 60% of this month's "
          "Exa budget. Any other profile is made only when someone asks for it on the account page.",
          HOUR, can_pause=True, main=True, queues="account_profile"),
+    Lane("exa_followup", "Web search after a first free signal",
+         "Every hour, queues ONE Exa search (last 30 days: funding, a new technology leader, a programme or a vendor chosen) for each target account "
+         "whose free signal (a hiring signal, say) just fired and that has no core signal yet, at most once per company in 30 days and 15 a day "
+         "(RI_EXA_FOLLOWUP_PER_DAY), inside the automatic share of the Exa budget. What it finds goes through the normal page check.",
+         HOUR, can_pause=True, main=True, queues="exa_followup"),
     Lane("people_autosearch", "Free people search for core signals",
          "Every hour, queues Apollo's free people search (names and titles only: no reveal, no email, no credits) for up to five target accounts "
          "with an active, verified core signal and fewer than three known people in its buyers' roles, at most 40 a day (RI_PEOPLE_AUTOSEARCH_PER_DAY); each account at most once "
@@ -164,7 +169,7 @@ def _figures(r: Any) -> dict[str, Any]:
     return {}
 
 
-PREFIXED_LANES = ("source_autopause", "scan_rotation", "freshness", "dead_letters_replayed", "new_rules_backfilled", "competitor_trouble", "people_autosearch", "date_windows")         # lanes whose result figures are named for the lane in the scheduler's output ("scan_rotation_queued"), so they cannot clash with another step's
+PREFIXED_LANES = ("source_autopause", "exa_followup", "scan_rotation", "freshness", "dead_letters_replayed", "new_rules_backfilled", "competitor_trouble", "people_autosearch", "date_windows")         # lanes whose result figures are named for the lane in the scheduler's output ("scan_rotation_queued"), so they cannot clash with another step's
 MORE_WORK = "system:more-work"      # a slow lane that stopped at its batch limit runs again at the next tick, not an hour later
 
 
@@ -475,6 +480,8 @@ def run_maintenance(conn: Conn, now: datetime | None = None) -> dict:
     step("competitor_trouble", lambda: schedule_competitor_trouble(conn, now))
     from .research.sprint import schedule as schedule_research_sprint
     step("research_sprint", lambda: schedule_research_sprint(conn, now))
+    from .discovery.followup import schedule as schedule_exa_followup
+    step("exa_followup", lambda: schedule_exa_followup(conn, now))
     from .enrichment.people_autosearch import schedule as schedule_people_autosearch
     step("people_autosearch", lambda: schedule_people_autosearch(conn, now))
     from .crm.relationships import fill_from_pipedrive
