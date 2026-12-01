@@ -356,7 +356,7 @@ export default function BuyingSignals({ canCampaign = false, canPeople = false }
       <button type="button" className={view === "map" ? "on" : ""} aria-pressed={view === "map"} onClick={() => chooseView("map")}>{tr("Sector map")}</button>
       <button type="button" className={view === "leaders" ? "on" : ""} aria-pressed={view === "leaders"} onClick={() => chooseView("leaders")}>{tr("Who is lighting up")}</button>
       <Link to="/library?tab=signals">{tr("Signal library")}</Link>
-      <Link to="/competitors/profiles">{tr("Competitors' clients")}</Link>
+      <Link to="/competitors/clients">{tr("Competitors' clients")}</Link>
     </nav>
 
     {data?.pulse ? <SignalPulse pulse={data.pulse} family={family} onFamily={(f) => update({ family: f === family ? "" : f, rule: "" })} />
