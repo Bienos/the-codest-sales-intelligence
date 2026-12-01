@@ -470,7 +470,7 @@ def _tier1_account(conn: Conn, ct: C.SheetContract, row: dict[str, str], oid: st
         "Source URL": source, "Commercial Implication": row.get("Potential needs (inferred)", ""),
         "Potential engineering relevance": row.get("Potential needs (inferred)", ""), "Relevant Buyer Persona": title or _clean(row.get("Target decision maker")),
         "Recommended Action": row.get("Actionable next step (1 Dec pass)", ""), "Service Fit": row.get("The Codest proposal", ""),
-        "Source Notes": f"{TIER1_NAME}, {ct.title}", "Workbook": TIER1_NAME}, st["observed_at"], st["workbook_id"])
+        "Decision maker": name or "", "Source Notes": f"{TIER1_NAME}, {ct.title}", "Workbook": TIER1_NAME}, st["observed_at"], st["workbook_id"])
     if name:
         upsert_person(conn, c, oid=oid, link_id=link_id, name=name, email=row.get("Work email"), email_status=row.get("Email verification status"),
                       linkedin=row.get("LinkedIn profile"), title=title, lane=None, evidence=row.get("Decision maker source"), dnc=None,

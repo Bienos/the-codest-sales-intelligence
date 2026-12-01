@@ -2,8 +2,8 @@
 
 ``snapshot`` is the scheduler lane ``heat_snapshot``. Once a day (the first tick after midnight UTC that finds no row for the day) it
 works out every company's heat exactly as /api/buying-signals does, with the same functions (``_collect`` then ``_group``), over the
-page's default 90 days, for every target company (all signals: the "Core signals only" switch only hides companies, it never changes a
-heat), and stores score and parts in ``account_heat_history`` (migration 0083). It is one read of the rows the page already reads, and
+page's default 90 days, for every target company (all signals, the owner's own workbook signals included as on the page by default: the
+"Core signals only" switch only hides companies, it never changes a heat), and stores score and parts in ``account_heat_history`` (migration 0083). It is one read of the rows the page already reads, and
 writes nothing else. Rows older than ``KEEP_DAYS`` are pruned by the same run. A company with no row on a snapshot day was cold that day.
 
 ``changes`` gives the page the heat of 14 days ago: the latest snapshot day between ``CHANGE_DAYS`` and ``CHANGE_LATEST_DAYS`` days ago
@@ -148,7 +148,8 @@ def recipes(companies: list[dict[str, Any]], families: tuple[str, ...], n: int =
     order = {f: i for i, f in enumerate(families)}
     members: dict[tuple[str, ...], list[dict[str, Any]]] = {}
     for c in companies:
-        fams = sorted({s["rule_id"][:3] for s in c["signals"]}, key=lambda f: (order.get(f, 99), f))
+        # "Other research" (a workbook signal that maps to no rule) is no ingredient: the campaign builder cannot select on it
+        fams = sorted({s["rule_id"][:3] for s in c["signals"]} - {"RES"}, key=lambda f: (order.get(f, 99), f))
         for size in range(2, min(len(fams), RECIPE_MAX_FAMILIES) + 1):
             for combo in combinations(fams, size):
                 members.setdefault(combo, []).append(c)
