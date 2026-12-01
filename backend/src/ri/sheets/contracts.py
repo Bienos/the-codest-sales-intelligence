@@ -11,6 +11,14 @@ from dataclasses import dataclass, field
 WORKBOOK_IDS = {
     "A": "1J9vDQK3lQzZLP2tx2TkoHnQQQSFEA3-qRmXtoU4TX9Y",
     "B": "1wJKkovlp4oFGo8aj3ayRlAH-oXZ4O-RGDK8LZme9EMc",
+    "C": "18E1p_6yiJTwbY1S8krczCr6qIFFlo3y3ZcJojZO1rrs",
+    "D": "1CXP-gBXaG1TGIbIVHrkQr6aJC8Azx6Tm2sCY8cUkvTg",
+}
+WORKBOOK_NAMES = {
+    "A": "Financial Sector Master List",
+    "B": "Codest Outreach Base",
+    "C": "Global lead database",
+    "D": "Tier 1 research",
 }
 SOURCE_SYSTEM = "google_sheets"
 
@@ -34,6 +42,7 @@ class SheetContract:
     hyperlink_cols: tuple[str, ...] = field(default_factory=tuple)
     order: int = 0                    # processing order: org-creating tabs first
     layout: str = "v1"                # workbook layout this tab belongs to (a workbook is imported with one layout)
+    identity_fallback: tuple[str, ...] = field(default_factory=tuple)   # used when the first identity column is blank
 
     @property
     def header_hash(self) -> str:
@@ -165,6 +174,60 @@ CONTRACTS += [
         "Relevant Buyer Persona", "Recommended Action", "Existing Score", "Last Verified", "Status", "Evidence Type",
         "Service Fit", "Source Notes", "Original Source"]),
        company="Company", identity=("Signal ID",), country="Country", order=50, layout="v2"),
+]
+
+# Workbook C, THE CODEST / GLOBAL LEAD DATABASE (seen 1 Dec 2026): ACCOUNTS, LEADS and BUYING SIGNALS joined by the workbook's own
+# Account ID. Its Account IDs are read only inside workbook C (they look like workbook A's, so they never go into list_account_id).
+# START & COVERAGE, LEAD FINDER, ACCOUNT FINDER, ENRICHMENT QUEUE, TAXONOMY and MARKET COVERAGE are working tabs: reported, not imported.
+CONTRACTS += [
+    _c("C", "ACCOUNTS", "lead_db_account", tuple([
+        "Account ID", "Company", "Website / domain", "Country", "Region (auto)", "Sector", "Full research notes (archive)", "Employees",
+        "Size band (auto)", "Parent / group", "Buying autonomy", "Account owner", "Priority", "Eligibility (auto)", "Headcount source",
+        "Account source URL", "Last researched", "Next action", "Duplicate check (auto)", "Contacts (auto)", "Minimum employees (auto)",
+        "Manual eligibility hold", "Research notes"]),
+       company="Company", identity=("Account ID",), identity_fallback=("Company", "Country"), country="Country",
+       website="Website / domain", segment="Sector", employees="Employees", creates_orgs=True, order=10),
+    _c("C", "LEADS", "lead_db_contact", tuple([
+        "Contact ID", "Account ID", "Company (auto)", "First name", "Last name", "Job title", "Persona", "Seniority", "Buying role",
+        "Account region (auto)", "Account country (auto)", "Sector (auto)", "Contact country", "Primary responsibility region",
+        "LinkedIn URL", "Work email", "Email status", "Business phone", "Source URL", "Last verified", "Research status",
+        "Outreach permission", "Outreach status", "Campaign", "Owner", "Last contacted", "CRM person ID", "Account eligibility (auto)",
+        "Duplicate / link check (auto)", "Readiness (auto)", "Research notes"]),
+       company="Company (auto)", identity=("Contact ID",), identity_fallback=("Account ID", "First name", "Last name", "Work email"),
+       country="Account country (auto)", person="Last name", order=40),
+    _c("C", "BUYING SIGNALS", "lead_db_signal", tuple([
+        "Signal ID", "Account ID", "Company (auto)", "Region (auto)", "Sector (auto)", "Signal type", "Observed fact", "Publication date",
+        "Source URL", "Confidence", "Hypothesis / potential need", "Relevant persona", "Next action", "Owner", "Last researched", "Status"]),
+       company="Company (auto)", identity=("Signal ID",), identity_fallback=("Account ID", "Source URL", "Observed fact"), order=50),
+]
+
+# Workbook D, the Tier 1 research workbook (seen 1 Dec 2026). No IDs: rows are keyed by company (and country, source or contact).
+# Source columns are often linked text ("Signal source"), so their cell links are read.
+CONTRACTS += [
+    _c("D", "Tier 1 | Priority Accounts", "tier1_account", tuple([
+        "Company", "Country", "Industry", "Employees", "Website", "Target decision maker", "LinkedIn profile", "Work email",
+        "Recent buying signals", "Engineering evidence", "Potential needs (inferred)", "The Codest proposal", "Signal date",
+        "Buying signal source", "Vendor / contract source", "Decision maker source", "30–90 day priority (1 Dec pass; provisional)",
+        "Actionable next step (1 Dec pass)"]),
+       company="Company", identity=("Company", "Country"), country="Country", website="Website", segment="Industry",
+       employees="Employees", creates_orgs=True, order=10,
+       hyperlink_cols=("Website", "LinkedIn profile", "Buying signal source", "Vendor / contract source", "Decision maker source")),
+    _c("D", "Research Archive", "tier1_archive", tuple([
+        "Tier", "Company", "Website", "Country", "Industry", "Employees", "Headcount basis / date", "Company description",
+        "Recent buying signals", "Signal date", "Engineering vendor evidence", "Potential engineering needs (inferred)", "The Codest service",
+        "Target decision-maker", "Buying readiness", "Headcount source", "Signal source 1", "Signal source 2", "Vendor source",
+        "Qualification notes"]),
+       company="Company", identity=("Company", "Country"), country="Country", website="Website", segment="Industry",
+       employees="Employees", creates_orgs=True, order=20,
+       hyperlink_cols=("Website", "Headcount source", "Signal source 1", "Signal source 2", "Vendor source")),
+    _c("D", "Buying committee", "tier1_committee", tuple([
+        "Company", "Contact", "Current role", "LinkedIn", "Work email", "Signal alignment", "Likely buying role (inferred)",
+        "Verification note"]),
+       company="Company", identity=("Company", "Contact"), person="Contact", order=40, hyperlink_cols=("LinkedIn",)),
+    _c("D", "Deep buying signals", "tier1_deep_signal", tuple([
+        "Company", "Decision maker", "Date / period", "Signal strength", "New verified evidence", "Source URL", "Commercial hypothesis",
+        "Conversation starter", "Next step", "Caveat", "Research status"]),
+       company="Company", identity=("Company", "Source URL", "New verified evidence"), order=50, hyperlink_cols=("Source URL",)),
 ]
 
 # A workbook is read with the newest layout whose marker tabs are all present.

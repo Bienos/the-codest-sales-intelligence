@@ -43,9 +43,21 @@ class Counters:
     contacts: int = 0
     conflicts: int = 0
     errors: list[str] = field(default_factory=list)
+    # workbooks C and D (ri.sheets.lead_db) also count these
+    contacts_updated: int = 0
+    contacts_suppressed: int = 0
+    signals_added: int = 0
+    signals_updated: int = 0
+    signals_duplicate: int = 0
+    urls_queued: int = 0
+    waiting_for_account: int = 0
+    per_tab: dict[str, dict[str, int]] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
-        return self.__dict__.copy()
+        return {k: v for k, v in self.__dict__.items() if not k.startswith("_")}      # "_"-attributes are per-run caches
+
+    def numbers(self) -> dict[str, int]:
+        return {k: v for k, v in self.__dict__.items() if isinstance(v, int) and not k.startswith("_")}
 
 
 CORE_MARKETS = {"GB", "DE", "AT", "CH", "SE", "NO", "DK", "FI", "IS"}      # UK, DACH, Nordics
@@ -179,6 +191,10 @@ def _open_review(conn: Conn, link_id: str, raw_name: str, d: Decision, c: Counte
 
 
 def reconcile_staged_row(conn: Conn, ct: C.SheetContract, st: dict[str, Any], headers: list[str], c: Counters) -> None:
+    if ct.workbook in ("C", "D"):
+        from .lead_db import reconcile_row      # the lead database and Tier 1 workbooks: their own linking and mapping
+        reconcile_row(conn, ct, st, headers, c)
+        return
     c.rows += 1
     row = _row_dict(headers, st["raw_values"])
     raw_name = row.get(ct.company, "").strip()
@@ -378,9 +394,14 @@ def reconcile_run(conn: Conn, run_id: str, workbook: str, layout: str | None = N
         ct = cts[snap["sheet_title"]]
         for st in conn.execute("SELECT * FROM staging_sheet_rows WHERE import_run_id=%s AND sheet_id=%s ORDER BY row_number",
                                (run_id, snap["sheet_id"])):
+            before = c.numbers()
             try:
                 with conn.transaction():          # savepoint: one bad row cannot poison the batch
                     reconcile_staged_row(conn, ct, st, list(snap["headers"]), c)
             except Exception as exc:  # noqa: BLE001
                 c.errors.append(f"{ct.title}#{st['row_number']}: {type(exc).__name__}: {exc}")
+            tab = c.per_tab.setdefault(ct.title, {})
+            for k, v in c.numbers().items():
+                if v != before.get(k, 0):
+                    tab[k] = tab.get(k, 0) + v - before.get(k, 0)
     return c

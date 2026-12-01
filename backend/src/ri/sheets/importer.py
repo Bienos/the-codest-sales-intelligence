@@ -26,6 +26,56 @@ class ImportResult:
     reconcile: dict[str, Any] = field(default_factory=dict)
     error: str | None = None
     layout: str = "v1"
+    summary: dict[str, Any] = field(default_factory=dict)
+    dry_run: bool = False
+
+
+class DryRunConn:
+    """The importer's connection for a dry run: every commit only marks a savepoint and the caller rolls the whole transaction back.
+    Everything (staging, companies, contacts, reviews, audit rows, queued jobs) is read and matched exactly as for real, then undone."""
+
+    _SP = "ri_sheet_dry_run"
+
+    def __init__(self, conn: Conn):
+        self._conn = conn
+        conn.execute(f"SAVEPOINT {self._SP}")
+
+    def commit(self) -> None:
+        self._conn.execute(f"SAVEPOINT {self._SP}")
+
+    def rollback(self) -> None:
+        self._conn.execute(f"ROLLBACK TO SAVEPOINT {self._SP}")
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._conn, name)
+
+
+_SUMMARY_KEYS = ("linked_existing", "linked_new_org", "reviews", "waiting_for_account", "contacts", "contacts_updated", "contacts_suppressed",
+                 "signals_added", "signals_updated", "signals_duplicate", "urls_queued", "unchanged", "conflicts")
+
+
+def build_summary(workbook: str, layout: str, tabs: dict[str, dict[str, Any]], rc: dict[str, Any]) -> dict[str, Any]:
+    """What one run did, per tab and in total: rows read, accounts matched to existing ones, new companies, sent to review, contacts
+    added / updated / marked do-not-contact, signals added / skipped as duplicates, source URLs made ready for the page check."""
+    cts = {ct.title: ct for ct in C.contracts_for(workbook, layout)}
+    per = rc.get("per_tab") or {}
+    out_tabs: dict[str, dict[str, Any]] = {}
+    for title, t in tabs.items():
+        if t.get("status") == "unknown_tab":
+            continue
+        p = per.get(title) or {}
+        rows = int(t.get("rows") or 0) - int(t.get("blank") or 0)
+        out_tabs[title] = {"status": t.get("status"), "rows_read": max(rows, 0), "new_or_changed": int(t.get("new") or 0) + int(t.get("changed") or 0),
+                           **{k: int(p.get(k) or 0) for k in _SUMMARY_KEYS}}
+    org_tabs = [v for k, v in out_tabs.items() if k in cts and cts[k].creates_orgs]
+    total = {k: sum(v[k] for v in out_tabs.values()) for k in ("rows_read", "new_or_changed", *_SUMMARY_KEYS)}
+    return {"workbook": workbook, "name": C.WORKBOOK_NAMES.get(workbook, workbook), "tabs": out_tabs,
+            "accounts_matched": sum(v["linked_existing"] for v in org_tabs), "companies_created": total["linked_new_org"],
+            "sent_to_review": total["reviews"], "contacts_added": total["contacts"], "contacts_updated": total["contacts_updated"],
+            "contacts_suppressed": total["contacts_suppressed"], "signals_added": total["signals_added"],
+            "signals_duplicate": total["signals_duplicate"], "source_urls_queued": total["urls_queued"], "rows_read": total["rows_read"],
+            "waiting_for_account": total["waiting_for_account"], "errors": len(rc.get("errors") or []),
+            "unknown_tabs": sorted(k for k, v in tabs.items() if v.get("status") == "unknown_tab")}
 
 
 def normalise_headers(raw: list[str]) -> list[str]:
@@ -45,8 +95,18 @@ def _row_hash(values: list[str], links: dict[str, str]) -> str:
 
 def _identity(ct: C.SheetContract, headers: list[str], values: list[str], seen: dict[str, int]) -> str | None:
     idx = {h: i for i, h in enumerate(headers)}
-    parts = [(values[idx[h]] if idx[h] < len(values) else "").strip().casefold() for h in ct.identity]
-    if not parts[0]:
+
+    def parts_of(cols: tuple[str, ...]) -> list[str]:
+        return [(values[idx[h]] if idx[h] < len(values) else "").strip().casefold() for h in cols]
+
+    parts = parts_of(ct.identity)
+    if not parts[0] and ct.identity_fallback:
+        # a row without its own ID (Account / Contact / Signal ID) is keyed by what it says instead, marked so it never meets a real ID
+        parts = parts_of(ct.identity_fallback)
+        if not any(parts):
+            return None
+        parts = ["~", *parts]
+    elif not parts[0]:
         return None  # blank company => not a record
     base = "|".join(parts)
     seen[base] = seen.get(base, 0) + 1
@@ -63,7 +123,18 @@ def _snapshot(conn: Conn, run_id: str, wb: str, tab: TabInfo | None, ct: C.Sheet
 
 
 def import_workbook(conn: Conn, client: SheetsClient, workbook: str, *, actor: str = "system:sheet-import",
-                    workbook_id: str | None = None, reconcile: bool = True) -> ImportResult:
+                    workbook_id: str | None = None, reconcile: bool = True, dry_run: bool = False) -> ImportResult:
+    """Import one workbook. With `dry_run` nothing is kept: the run happens inside the current transaction and is rolled back at the
+    end, and the result (with its summary) is all that remains."""
+    if dry_run:
+        conn.commit()                          # start from a clean transaction: the rollback below must undo only this run
+        try:
+            res = import_workbook(DryRunConn(conn), client, workbook, actor=actor, workbook_id=workbook_id,  # type: ignore[arg-type]
+                                  reconcile=reconcile)
+        finally:
+            conn.rollback()
+        res.dry_run = True
+        return res
     wb = workbook_id or C.WORKBOOK_IDS[workbook]
     run_id = str(conn.execute("INSERT INTO import_runs(workbook_key, workbook_id, status) VALUES (%s,%s,'running') RETURNING id",
                               (workbook, wb)).fetchone()["id"])  # type: ignore[index]
@@ -113,8 +184,9 @@ def import_workbook(conn: Conn, client: SheetsClient, workbook: str, *, actor: s
         res.reconcile = rc.as_dict()
     failed = any(v.get("status") == "failed" for v in res.tabs.values())
     res.status = "failed" if failed else ("paused_schema_drift" if drift else "completed")
+    res.summary = build_summary(workbook, layout, res.tabs, res.reconcile)
     conn.execute("UPDATE import_runs SET status=%s, finished_at=now(), stats=%s WHERE id=%s",
-                 (res.status, jb({"tabs": res.tabs, "reconcile": res.reconcile, "layout": layout}), run_id))
+                 (res.status, jb({"tabs": res.tabs, "reconcile": res.reconcile, "layout": layout, "summary": res.summary}), run_id))
     audit(conn, actor=actor, operation="sheet_import", record_type="import_run", record_id=run_id, after={"status": res.status})
     conn.commit()
     return res
