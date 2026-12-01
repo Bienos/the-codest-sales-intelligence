@@ -62,7 +62,7 @@ export default function SourceYield() {
               <td className="num">{number(s.signals)}</td>
               <td className="num">{s.cost_per_signal != null ? usd(s.cost_per_signal) : s.cost_usd > 0 ? <span className="syield-none">{tr("No signal yet")}</span> : <span className="muted">-</span>}</td>
               <td><Status s={state(s)} />
-                {s.status === "paused" && s.pause_reason && <div className="small muted syield-why">{s.pause_reason}</div>}
+                {s.status === "paused" && s.pause_reason && <div className="small muted syield-why" title={s.pause_reason}>{s.pause_reason}</div>}
                 {s.status === "paused" && d.can_resume && <button type="button" className="ghost syield-on" disabled={busy === s.source_id} onClick={() => resume(s)}>{tr("Switch on again")}</button>}
               </td>
             </tr>))}

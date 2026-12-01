@@ -122,3 +122,6 @@
 .syield-why { max-width: 36ch; margin-top: 2px; }
 .syield-on { margin-top: 6px; min-height: 32px; padding: 0 10px; }
 @media (max-width: 640px) { .syield { padding: var(--space-3); } .syield-on { min-height: 44px; } }
+/* the reason a feed was paused: two lines, the whole sentence on hover, so one long note does not stretch the row */
+.syield-why { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 46ch; }
+.syield-on { margin-top: 4px; }
