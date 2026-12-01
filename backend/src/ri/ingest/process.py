@@ -122,11 +122,13 @@ BATCH_MAX_CHARS = 2500        # an item longer than this (a full article) is rea
 
 
 def _batchable(conn: Conn, doc_id: str, d: dict[str, Any]) -> bool:
-    """A short feed item (a summary, or a short article) that is not a search snippet."""
-    row = q1(conn, "SELECT raw_meta, length(coalesce(content_text,'')) AS n FROM source_documents WHERE id=%s", (doc_id,)) or {}
-    m = row.get("raw_meta") or {}
+    """A short feed item (a summary, or a short article) that is not a search snippet. An item with text that looks like instructions to the
+    model is read alone, so it can never sway how the items next to it are read."""
+    from ..events.extract import INJECTION
+    row = q1(conn, "SELECT raw_meta, content_text FROM source_documents WHERE id=%s", (doc_id,)) or {}
+    m, text = row.get("raw_meta") or {}, row.get("content_text") or ""
     feedish = d.get("collection_method") == "feed" or bool(m.get("feed_item"))
-    return feedish and not m.get("discovery_only") and 0 < int(row.get("n") or 0) <= BATCH_MAX_CHARS
+    return feedish and not m.get("discovery_only") and 0 < len(text) <= BATCH_MAX_CHARS and not INJECTION.search(text)
 
 
 def _batches(items: list[dict[str, Any]], size: int) -> list[list[int]]:
