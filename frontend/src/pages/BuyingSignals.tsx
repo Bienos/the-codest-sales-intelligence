@@ -619,6 +619,7 @@ function Freshness({ state, updated }: { state: ReturnType<typeof useFreshness>;
   const coverage = scans && (scans.accounts_watched || rot) ? [
     rot ? tr("Company websites, careers pages and job boards: {} of {} companies checked, {} in the last 7 days.", number(rot.targets_checked), number(rot.targets_total), number(scans.accounts_scanned_7d))
       : tr("Company websites, careers pages and job boards: {} companies checked in the last 7 days.", number(scans.accounts_scanned_7d)),
+    scans.endpoints_watched ? tr("{} pages watched at {} companies.", number(scans.endpoints_watched), number(scans.accounts_watched)) : "",
     f.collection!.web_search.searches_this_month ? tr("{} web searches this month.", number(f.collection!.web_search.searches_this_month)) : "",
   ].filter(Boolean).join(" ") : null;
   const ai = live && f.ai_reading === "paused" ? tr("This month’s AI reading budget is used up: new articles are collected and read when it renews.") : null;

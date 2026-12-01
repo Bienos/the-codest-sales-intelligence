@@ -154,6 +154,9 @@ def upsert_org(conn: Conn, o: dict[str, Any]) -> str:
         (o["id"], org_id, o["name"], o.get("owner_id"), o.get("open_deals_count"), addr, jb({k: v for k, v in o.items() if k != "custom_fields"}), status))
     from .fields import apply_org_fields
     apply_org_fields(conn, o)              # client status, contract end, people at the client (fields the app set up)
+    if org_id and not (existing and existing["organization_id"]):
+        from ..sources.scan_rotation import queue_new_company
+        queue_new_company(conn, org_id)    # newly linked to a company we never looked at: find and watch its own pages
     return status
 
 
