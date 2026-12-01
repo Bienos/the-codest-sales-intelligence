@@ -13,6 +13,7 @@ from ri.geo import domain_country, infer_country, places_named
 from ri.identity import account_match as am
 from ri.identity.discovery import Limits, gate, icp_group, judge, promote_candidates, qualify_candidates
 from ri.target_market import target_sql
+from test_r29_buying_signals import event, world  # noqa: F401  (pytest fixture)
 
 NOW = datetime.now(timezone.utc)
 
@@ -242,3 +243,19 @@ def test_company_facts_looks_at_our_own_accounts_before_new_companies_and_caps_t
     assert rows[0]["id"] == review and len(rows) == 3 and all(r["tier"] == 4 for r in rows[1:])
     conn.execute("insert into scheduler_lanes(lane, last_run_at, last_result) values ('scan_rotation', now(), %s)", (jb({"sprint_left": 400}),))
     assert [r["id"] for r in due(conn, 10)] == [review]                    # our own accounts are behind: new companies wait
+
+
+# ------------------------------------------------------------------------------------------------ visible on Buying signals
+def test_a_company_found_in_the_news_is_marked_new_on_buying_signals_and_can_be_filtered(conn, world):  # noqa: F811
+    c, h = world["c"], world["h"]
+    oid = str(conn.execute("insert into organizations(display_name, country_code, segment, canonical_domain) values "
+                           "('Nordlys Pay','NO','Payments','nordlyspay.example') returning id").fetchone()["id"])
+    conn.execute("insert into new_company_candidates(organization_id, origin, status, decided_by) values (%s,'discovery','qualified','system:auto-qualify')", (oid,))
+    event(conn, oid, "Nordlys Pay", "funding", days=4)
+    conn.commit()
+    body = c.get("/api/buying-signals", headers=h("bdm")).json()
+    found = {x["organization"]["name"]: x["organization"]["discovered_at"] for x in body["companies"]}
+    assert found["Nordlys Pay"] and found["Kestrel Pay"] is None and body["totals"]["discovered"] == 1
+    only = c.get("/api/buying-signals?discovered=30", headers=h("bdm")).json()
+    assert [x["organization"]["name"] for x in only["companies"]] == ["Nordlys Pay"] and only["discovered"] == 30
+    assert c.get("/api/buying-signals?discovered=31", headers=h("bdm")).status_code == 422

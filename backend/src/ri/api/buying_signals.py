@@ -146,6 +146,9 @@ FAMILY_WHY = {
 }
 DEFAULT_WHY = "News like this usually comes with engineering work on a date."
 MAX_CONTACTS = 3
+# A company the platform found in the news (ri.identity.discovery) carries ``organization.discovered_at`` for this many days (the "New" mark);
+# ``discovered=30`` keeps only those, and ``totals.discovered`` counts them before that filter.
+DISCOVERED_DAYS = 30
 
 
 def _why(rule_id: str, fit: Any, notice: dict[str, Any] | None = None) -> tuple[str, str | None, bool]:
@@ -375,8 +378,10 @@ def _companies(conn: Conn, p: Principal, ids: list[str]) -> dict[str, dict[str, 
                 WHERE em.organization_id=o.id) AS people,
                (SELECT count(DISTINCT em.person_id) FROM employment em JOIN people pe ON pe.id=em.person_id AND pe.erased_at IS NULL
                 AND pe.work_email IS NOT NULL AND NOT pe.suppressed WHERE em.organization_id=o.id) AS people_with_email,
-               EXISTS (SELECT 1 FROM watchlist w WHERE w.organization_id=o.id AND w.user_email=%s) AS watched
-        FROM organizations o WHERE o.id = ANY(%s::uuid[]) AND ({where})""", [p.email, ids, *args])      # noqa: S608
+               EXISTS (SELECT 1 FROM watchlist w WHERE w.organization_id=o.id AND w.user_email=%s) AS watched,
+               (SELECT nd.created_at FROM new_company_candidates nd WHERE nd.organization_id=o.id AND nd.origin='discovery'
+                AND nd.status <> 'rejected' AND nd.created_at > now() - make_interval(days => %s)) AS discovered_at
+        FROM organizations o WHERE o.id = ANY(%s::uuid[]) AND ({where})""", [p.email, DISCOVERED_DAYS, ids, *args])      # noqa: S608
     out = {r["id"]: {**r, "region": target_region(r["country"]), "best_fit": None, "sector": _sector(r),
                      "list_score": float(r["list_score"]) if r["list_score"] is not None else None} for r in rows}
     for o in out.values():
@@ -656,7 +661,7 @@ def _pulse(raw: list[dict[str, Any]], companies: list[dict[str, Any]], now: date
 
 
 def buying_signals(conn: Conn, p: Principal, *, days: int = 90, region: str = "", q: str = "", rule: str = "", sort: str = "strength",
-                   family: str = "", pulse: bool = False, verdict: str = "", sector: str = "") -> dict[str, Any]:
+                   family: str = "", pulse: bool = False, verdict: str = "", sector: str = "", discovered: int = 0) -> dict[str, Any]:
     from ..outbound.signal_campaigns import ANGLES, DEFAULT_ANGLE
 
     now = datetime.now(timezone.utc)
@@ -704,6 +709,9 @@ def buying_signals(conn: Conn, p: Principal, *, days: int = 90, region: str = ""
     everything = {"companies": len(companies), "signals": sum(len(c["signals"]) for c in companies)}
     verdicts = {"core": sum(1 for c in companies if c["verdict"] == "core"), "test": sum(1 for c in companies if c["verdict"] != "core")}
 
+    new_companies = sum(1 for c in companies if c["organization"].get("discovered_at"))
+    if discovered:
+        companies = [c for c in companies if c["organization"].get("discovered_at")]
     if verdict == "core":
         companies = [c for c in companies if c["verdict"] == "core"]
     # the map is drawn before the kind and the sector are picked, so every cell stays there to click
@@ -726,7 +734,8 @@ def buying_signals(conn: Conn, p: Principal, *, days: int = 90, region: str = ""
                       "reachable": sum(1 for c in companies if c["organization"]["people_with_email"]),
                       "fresh": sum(1 for c in companies if c["age_days"] is not None and c["age_days"] <= FRESH_DAYS),
                       "strong": sum(1 for c in companies if c["strength"] >= 3),
-                      "held_back": len(held_back - by_org)},
+                      "held_back": len(held_back - by_org), "discovered": new_companies},
+           "discovered": discovered, "discovered_days": DISCOVERED_DAYS,
            "fresh_days": FRESH_DAYS, "high_intent_rules": list(HIGH_INTENT_RULES), "families": list(FAMILIES),
            "best_fit": any(c["organization"].get("best_fit") for c in companies)}
     if pulse:
@@ -743,7 +752,8 @@ def register_buying_signals(app: FastAPI) -> None:
                             sort: str = Query("strength", pattern=f"^({'|'.join(SORTS)})$"),
                             pulse: bool = Query(True), verdict: str = Query("", pattern="^(|core)$"),
                             sector: str = Query("", pattern="^(|banks|insurers|payments|lending|markets|other)$"),
+                            discovered: int = Query(0, ge=0, le=DISCOVERED_DAYS),
                             p: Principal = Depends(require("accounts.read"))):
         with request.app.state.db.tx() as conn:
             return buying_signals(conn, p, days=days, region=region, q=q, rule=rule, sort=sort, family=family, pulse=pulse, verdict=verdict,
-                                  sector=sector)
+                                  sector=sector, discovered=discovered)
