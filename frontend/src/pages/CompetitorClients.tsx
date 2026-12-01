@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, fmtDate } from "../api";
-import { number, tr } from "../locale";
+import { counted, number, tr } from "../locale";
 import { Err, Skeleton } from "../components/ui";
 import { Fingerprint, Swatch, VerdictMark, shortName } from "../components/SignalMarks";
 import type { Verdict } from "../components/SignalMarks";
@@ -38,7 +38,7 @@ export default function CompetitorClients({ canCampaign }: { canCampaign: boolea
       <p className="sub">{tr("Companies a rival names in its own case studies already buy outside engineering. When one of them shows a buying signal of its own, it is worth a call: be the credible second option.")}</p>
     </div>
     <div className="cc-kpis" role="list">
-      <div role="listitem"><span className="ct-label">{tr("Their clients on our list")}</span><b>{number(d.clients)}</b><span className="xs muted">{tr("named by {} rivals", number(d.rivals))}</span></div>
+      <div role="listitem"><span className="ct-label">{tr("Their clients on our list")}</span><b>{number(d.clients)}</b><span className="xs muted">{tr("named by {}", counted(d.rivals, ["rival", "rivals"], ["konkurenta", "konkurentów", "konkurentów"]))}</span></div>
       <div role="listitem" className={d.with_signal ? "is-hot" : ""}><span className="ct-label">{tr("Showing a signal of their own")}</span><b>{number(d.with_signal)}</b><span className="xs muted">{tr("live and verified now")}</span></div>
     </div>
     <p className="cc-never" role="note"><b>{tr("Never in a message")}:</b> {tr("that they are a rival's client, or anything about the rival. Lead with their own news and our fit.")}</p>
