@@ -46,6 +46,31 @@ async def default_post(key: str, audio: bytes, content_type: str) -> dict[str, A
     return r.json()
 
 
+LIVE_MODEL = "scribe_v2_realtime"
+LIVE_SECONDS = 130              # a live session closes itself after this long (the page stops at 2 minutes)
+TokenPoster = Callable[[str], Awaitable[dict[str, Any]]]
+
+
+async def default_token_post(key: str) -> dict[str, Any]:
+    async with httpx.AsyncClient(timeout=15) as c:
+        r = await c.post("https://api.elevenlabs.io/v1/single-use-token/realtime_scribe", headers={"xi-api-key": key},
+                         params={"max_session_duration_seconds": LIVE_SECONDS})
+    if r.status_code in (401, 403):
+        raise VoiceError("The speech service refused the key. An administrator should check ELEVENLABS_API_KEY.")
+    if r.status_code >= 400:
+        raise VoiceError("Live voice input is not available right now. Try again, or type the question.")
+    return r.json()
+
+
+async def live_token(key: str, post: TokenPoster | None = None) -> dict[str, Any]:
+    """A single-use token the page opens its live speech connection with (15 minutes to use, one session). The key itself never leaves the server."""
+    data = await (post or default_token_post)(key)
+    token = str(data.get("token") or "")
+    if not token:
+        raise VoiceError("Live voice input is not available right now. Try again, or type the question.")
+    return {"token": token, "model": os.environ.get("RI_STT_LIVE_MODEL") or LIVE_MODEL, "max_seconds": LIVE_SECONDS}
+
+
 async def transcribe(key: str, audio: bytes, content_type: str, post: Poster | None = None) -> dict[str, Any]:
     """{text, language (pl/en/other ISO code), seconds}."""
     data = await (post or default_post)(key, audio, content_type)

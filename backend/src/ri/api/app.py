@@ -27,7 +27,7 @@ from ..target_market import account_workspace_sql, target_sql
 from .auth import TokenVerifier, principal_dep, require
 
 CSP = ("default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; "
-       "img-src 'self' data: https:; font-src 'self'; connect-src 'self' https://accounts.google.com/gsi/; frame-src 'self' https://accounts.google.com/gsi/; "
+       "img-src 'self' data: https:; font-src 'self'; connect-src 'self' https://accounts.google.com/gsi/ wss://api.elevenlabs.io; frame-src 'self' https://accounts.google.com/gsi/; "
        "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 
 WEBHOOK_MAX_BYTES = 1_000_000
