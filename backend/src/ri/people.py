@@ -7,6 +7,7 @@ the same email address, or a Pipedrive/Lemlist person whose company is already l
 from __future__ import annotations
 
 import hashlib
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable
 
@@ -65,11 +66,110 @@ def org_for_email(conn: Conn, email: str | None) -> str | None:
 
 
 def person_by_email(conn: Conn, emails: Iterable[str]) -> str | None:
+    """The person an address belongs to: their work email, else another address recorded for them (`person_emails`, an alias they wrote from)."""
     em = [e.strip().lower() for e in emails if e and "@" in e]
     if not em:
         return None
-    r = q1(conn, "SELECT id FROM people WHERE lower(work_email) = ANY(%s) AND erased_at IS NULL ORDER BY created_at LIMIT 1", (em,))
+    r = q1(conn, """SELECT id FROM (
+                      SELECT id, created_at, 0 AS rank FROM people WHERE lower(work_email) = ANY(%s) AND erased_at IS NULL
+                      UNION ALL
+                      SELECT p.id, p.created_at, 1 FROM person_emails pm JOIN people p ON p.id = pm.person_id AND p.erased_at IS NULL WHERE lower(pm.email) = ANY(%s)
+                    ) x ORDER BY rank, created_at LIMIT 1""", (em, em))
     return str(r["id"]) if r else None
+
+
+# ------------------------------------------------------------------ names and addresses
+ROLE_MAILBOXES = frozenset({"noreply", "no-reply", "donotreply", "do-not-reply", "mailer-daemon", "postmaster", "support", "help", "hi", "hey",
+                            "accounts", "billing", "marketing", "press", "careers", "jobs", "reception", "service", "general", "webmaster"})
+_LOCAL_SPLIT = re.compile(r"[._+\-\d]+")
+
+
+def is_role_mailbox(email: str | None) -> bool:
+    """info@, sales@, hello@, noreply@ and the like: a shared mailbox, not a person, so an activity from it never creates one."""
+    from .outbound import email_rules
+    local = (email or "").split("@", 1)[0].strip().casefold()
+    return bool(local) and (local in ROLE_MAILBOXES or email_rules.is_generic(email))
+
+
+def name_from_email(email: str | None) -> str:
+    """A readable name from the part of an address before the @, for a person who has to be created from the address alone:
+    hardeep.hans -> "Hardeep Hans", j_smith2 -> "J. Smith". Splits on . _ - + and digits; a single letter is an initial."""
+    local = (email or "").split("@", 1)[0].strip()
+    parts = [x for x in _LOCAL_SPLIT.split(local) if x]
+    return " ".join(x.capitalize() if len(x) > 1 else x.upper() + "." for x in parts)
+
+
+def looks_like_local_part(name: str | None, email: str | None) -> bool:
+    """The recorded name is the address's local part, lower case, as ensure_person once stored it (only when it is that person's own address)."""
+    n = (name or "").strip()
+    return bool(n) and bool(re.fullmatch(r"[a-z0-9._+-]+", n)) and n == (email or "").split("@", 1)[0].strip().lower() and bool(name_from_email(email))
+
+
+def record_alias(conn: Conn, person_id: str, email: str | None, source: str = "lemlist") -> bool:
+    """Remember an address the person writes from, so later mail from it resolves straight to them. Never for a role mailbox, never for their
+    own work email, never for an address that already belongs to someone (the first person keeps it). True when a row was added."""
+    e = (email or "").strip().lower()
+    if "@" not in e or is_role_mailbox(e):
+        return False
+    own = q1(conn, "SELECT 1 FROM people WHERE id=%s AND lower(work_email)=%s", (person_id, e))
+    if own or q1(conn, "SELECT 1 FROM people WHERE lower(work_email)=%s AND erased_at IS NULL AND id<>%s", (e, person_id)):
+        return False
+    return bool(conn.execute("INSERT INTO person_emails(person_id, email, source) VALUES (%s,%s,%s) ON CONFLICT DO NOTHING RETURNING 1", (person_id, e, source)).fetchone())
+
+
+# ------------------------------------------------------------------ one human, one record
+# The person we keep when two records are the same human: the one with most information (LinkedIn, a title, more sources), else the oldest.
+PRIMARY_ORDER = ("(p.linkedin_url IS NOT NULL) DESC, "
+                 "EXISTS (SELECT 1 FROM employment e WHERE e.person_id=p.id AND btrim(coalesce(e.title, '')) <> '') DESC, "
+                 "(SELECT count(DISTINCT ps.system) FROM person_sources ps WHERE ps.person_id=p.id) DESC, p.created_at, p.id")
+
+
+def ghost_sql(alias: str = "p") -> str:
+    """WHERE fragment: a record only Lemlist ever knew about and nobody has worked on: no LinkedIn, photo, title, consent or suppression, a
+    source of 'lemlist' only, and nothing a seller or an analysis attached (CRM link, buyer role, access route, outreach draft, contact candidate).
+    Such a record can be folded into the real person without losing anything."""
+    a = alias
+    return (f"({a}.erased_at IS NULL AND NOT {a}.suppressed AND {a}.linkedin_url IS NULL AND {a}.photo_url IS NULL AND {a}.email_consent_at IS NULL "
+            f"AND NOT EXISTS (SELECT 1 FROM person_sources ps WHERE ps.person_id={a}.id AND ps.system <> 'lemlist') "
+            f"AND NOT EXISTS (SELECT 1 FROM employment e WHERE e.person_id={a}.id AND (btrim(coalesce(e.title, '')) <> '' OR e.source_link_id IS NOT NULL "
+            f"OR e.evidence_url IS NOT NULL OR e.verification_status <> 'unverified')) "
+            f"AND NOT EXISTS (SELECT 1 FROM crm_persons x WHERE x.person_id={a}.id) "
+            f"AND NOT EXISTS (SELECT 1 FROM buyer_roles x WHERE x.person_id={a}.id) "
+            f"AND NOT EXISTS (SELECT 1 FROM access_routes x WHERE x.person_id={a}.id) "
+            f"AND NOT EXISTS (SELECT 1 FROM outreach_drafts x WHERE x.person_id={a}.id) "
+            f"AND NOT EXISTS (SELECT 1 FROM contact_candidates x WHERE x.person_id={a}.id))")
+
+
+def is_ghost(conn: Conn, person_id: str) -> bool:
+    return bool(q1(conn, f"SELECT 1 FROM people p WHERE p.id=%s AND {ghost_sql('p')}", (person_id,)))        # noqa: S608
+
+
+def lemlist_ids(a: dict[str, Any]) -> tuple[str | None, str | None]:
+    """Lemlist's contact id and lead id on an activity (the same reading `outbound.replies.remember` stores them with)."""
+    from .outbound.replies import _id
+    return _id(a.get("contactId")), _id(a.get("leadId"))
+
+
+def person_by_lemlist_ids(conn: Conn, contact_id: str | None, lead_id: str | None) -> str | None:
+    """The person Lemlist's contact (or lead) is already linked to, through an earlier activity or a campaign lead: the same contact is the same
+    human whatever address they write from. When several records are linked (a ghost and the real person) the one with most information."""
+    if not contact_id and not lead_id:
+        return None
+    r = q1(conn, f"""SELECT p.id FROM people p WHERE p.erased_at IS NULL AND p.id IN (
+                       SELECT person_id FROM lemlist_activities WHERE person_id IS NOT NULL AND (lemlist_contact_id = %(c)s OR lemlist_lead_id = %(l)s)
+                       UNION SELECT person_id FROM lemlist_campaign_leads WHERE person_id IS NOT NULL AND (lemlist_contact_id = %(c)s OR lemlist_lead_id = %(l)s))
+                     ORDER BY {PRIMARY_ORDER} LIMIT 1""", {"c": contact_id, "l": lead_id})        # noqa: S608
+    return str(r["id"]) if r else None
+
+
+def resolve_person(conn: Conn, email: str, contact_id: str | None = None, lead_id: str | None = None) -> tuple[str | None, bool]:
+    """(person id, found by Lemlist id): the person an address and Lemlist's contact/lead ids belong to, or None. The ids settle it when the
+    address is new (a reply from an alias) or only belongs to a ghost record; an address that is another real person's own stays theirs."""
+    by_email = person_by_email(conn, [email])
+    by_id = person_by_lemlist_ids(conn, contact_id, lead_id)
+    if by_id and (not by_email or (by_email != by_id and is_ghost(conn, by_email))):
+        return by_id, True
+    return by_email, False
 
 
 def ensure_person(conn: Conn, *, name: str, email: str | None, org_id: str | None, title: str | None, email_status: str, system: str,
@@ -87,7 +187,7 @@ def ensure_person(conn: Conn, *, name: str, email: str | None, org_id: str | Non
         return None
     if not pid:
         pid = str(conn.execute("INSERT INTO people(full_name, work_email, email_verification_status) VALUES (%s,%s,%s) RETURNING id",
-                               (name or (email or "Unknown").split("@")[0], email, email_status if email else "unknown")).fetchone()["id"])     # type: ignore[index]
+                               (name or name_from_email(email) or "Unknown", email, email_status if email else "unknown")).fetchone()["id"])     # type: ignore[index]
     elif email:
         conn.execute("UPDATE people SET work_email=%s, email_verification_status=%s WHERE id=%s AND work_email IS NULL", (email, email_status, pid))
     if org_id and not q1(conn, "SELECT 1 FROM employment WHERE person_id=%s AND organization_id=%s", (pid, org_id)):
@@ -160,19 +260,25 @@ def apply_lemlist_activity(conn: Conn, a: dict[str, Any]) -> dict[str, Any]:
             happened = datetime.fromisoformat(when.replace("Z", "+00:00"))
         except ValueError:
             happened = None
-    pid = person_by_email(conn, [email])
+    contact_id, lead_id = lemlist_ids(a)           # the same Lemlist contact is the same human, whatever address the reply came from
+    pid, by_id = resolve_person(conn, email, contact_id, lead_id)
     if not pid:
         org_id = org_for_email(conn, email)
-        name = " ".join(x for x in (a.get("leadFirstName"), a.get("leadLastName")) if x) or email.split("@")[0]
+        name = " ".join(x for x in (a.get("leadFirstName"), a.get("leadLastName")) if x) or name_from_email(email)
         pid = ensure_person(conn, name=name, email=email, org_id=org_id, title=a.get("leadJobTitle") or a.get("jobTitle"), email_status="Unverified (Lemlist)",
-                            system="lemlist", external_id=str(a.get("campaignId") or ""), detail={"campaign": a.get("campaignName")}) if org_id else None
-    elif a.get("campaignId"):
-        record_source(conn, pid, "lemlist", str(a.get("campaignId")), {"campaign": a.get("campaignName")})
+                            system="lemlist", external_id=str(a.get("campaignId") or ""), detail={"campaign": a.get("campaignName")}) \
+            if org_id and not is_role_mailbox(email) else None
+    else:
+        if by_id:
+            record_alias(conn, pid, email)
+        if a.get("campaignId"):
+            record_source(conn, pid, "lemlist", str(a.get("campaignId")), {"campaign": a.get("campaignName")})
     from .outbound.replies import step_fields
     step, step_id = step_fields(a)                   # which email of the sequence an open or click belongs to (Lemlist counts steps from 0)
-    row = conn.execute("INSERT INTO lemlist_activities(id, type, email, campaign_id, campaign_name, person_id, happened_at, sequence_step, step_id) "
-                       "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING RETURNING id",
-                       (aid, typ, email, a.get("campaignId"), a.get("campaignName"), pid, happened or datetime.now(timezone.utc), step, step_id)).fetchone()
+    row = conn.execute("INSERT INTO lemlist_activities(id, type, email, campaign_id, campaign_name, person_id, happened_at, sequence_step, step_id, "
+                       "lemlist_contact_id, lemlist_lead_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING RETURNING id",
+                       (aid, typ, email, a.get("campaignId"), a.get("campaignName"), pid, happened or datetime.now(timezone.utc), step, step_id,
+                        contact_id, lead_id)).fetchone()
     if typ in ("emailsSent", "emailsReplied"):
         from .outbound.replies import remember
         remember(conn, aid, a, "activity")           # the words (when Lemlist sends them) and the ids needed to answer in the same thread
