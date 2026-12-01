@@ -222,6 +222,14 @@ def main(argv: list[str] | None = None) -> int:
             threads = page_watch_threads()
             shared = {"lock": threading.Lock(), "done": 0, "last_beat": 0.0}       # the page-watch threads report as one lane
 
+            from .jobs.wake import Waker
+            # A ready job wakes its lane at once (migration 0091: NOTIFY on the jobs table); idle lanes no longer ask the database every few
+            # seconds. Without notifications (an old database, a lost connection) the lanes poll as before, by themselves. All page-watch threads
+            # share one wake-up: a "Check pages now" wakes every idle thread at once.
+            waker = Waker(s.database_url, lambda kind: "interactive" if kind in INTERACTIVE else "page-watch" if kind in PAGE_WATCH else "background",
+                          ("interactive", "background", "page-watch"))
+            waker.start()
+
             def lane(name: str, own_conn, kinds_fn, prefer: list[str] | None = None):
                 handlers = make_handlers(own_conn)
                 kinds = kinds_fn(list(handlers))
@@ -257,10 +265,9 @@ def main(argv: list[str] | None = None) -> int:
                         own_conn.commit()
                         last_beat = time.time()
                     if r is None:
-                        # Interactive jobs (someone pressed a button) are picked up within 3 seconds. The background and page-watch lanes wait
-                        # longer the longer they find nothing (5 s, then up to 30 s): every empty check is a round trip to the database, about
-                        # 17 thousand a day at 5 s. A page-watch thread starts at 5 s, so a "Check pages now" starts within seconds.
-                        time.sleep(3 if name == "interactive" else min(5 * (1 + idle // 6), 30))
+                        # Woken at once by a new job (ri.jobs.wake), else a look every minute. Without notifications: interactive jobs (someone
+                        # pressed a button) within 3 seconds; the background and page-watch lanes 5 s, then up to 30 s the longer they find nothing.
+                        waker.wait("page-watch" if page_watch else name, 3 if name == "interactive" else min(5 * (1 + idle // 6), 30))
 
             threading.Thread(target=lane, args=("interactive", connect(s.database_url), lambda all_: [k for k in INTERACTIVE if k in all_]), daemon=True).start()
             # page-watch: N threads, one database connection each (worker total: background + interactive + N). Two jobs for one company never
@@ -269,7 +276,7 @@ def main(argv: list[str] | None = None) -> int:
             for i in range(threads):
                 threading.Thread(target=lane, args=(f"page-watch-{i + 1}", connect(s.database_url), lambda all_: [k for k in PAGE_WATCH if k in all_], PAGE_WATCH[:1]),
                                  daemon=True).start()
-            print(f"page-watch lane: {threads} threads; database connections held by this worker: {threads + 2}")
+            print(f"page-watch lane: {threads} threads; database connections held by this worker: {threads + 3} (lanes and the job waker)")
             lane("background", conn, lambda all_: [k for k in all_ if k not in INTERACTIVE and k not in PAGE_WATCH])
         elif a.cmd == "digest":
             from .notify.digest import SlackWebhookSink, send_digest

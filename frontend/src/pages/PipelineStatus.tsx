@@ -649,7 +649,7 @@ const laneResult = (key: string, r: Record<string, unknown>): string => {
   if (!pairs.length) return "";
   return pairs.map(([k, v]) => (k === "n" ? `${number(v)} ${tr((LANE_UNIT[key] ?? ["done", "done"])[v === 1 ? 0 : 1])}` : `${number(v)} ${tr(humanize(k).toLowerCase())}`)).join(" · ");
 };
-const LANE_CHOICES = [300, 900, 1800, 3600, 3 * 3600, 6 * 3600, 12 * 3600, 86400];
+const LANE_CHOICES = [300, 900, 1800, 3600, 3 * 3600, 6 * 3600, 12 * 3600, 86400, 604800];
 const STORED: Record<string, string> = {
   organizations: "Companies", people: "People", legacy_account_research: "Workbook rows", events: "Findings", source_documents: "Pages and articles read",
   procurement_notices: "Tenders", awarded_contracts: "Award notices", job_postings: "Job adverts", signals: "Buying signals", jobs: "Background jobs (all time)",

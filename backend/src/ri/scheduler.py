@@ -31,10 +31,11 @@ class Lane:
 
 
 HOUR = 3600
+WEEK = 7 * 86400                   # slow-moving checks run weekly: every run reads from the database, and Supabase bills what it sends back
 CONNECTION_CHECK_S = 15 * 60       # a connection that fell due just after a check waits at most this long, not a whole hour
 LANES: tuple[Lane, ...] = (
-    Lane("finance_pilot_scans", "Daily check of the top accounts' own pages", "Once a day, queues a read of the news, careers and supplier pages of the 25 priority accounts.",
-         HOUR, can_pause=True, main=True, queues="account_scan"),
+    Lane("finance_pilot_scans", "Weekly check of the top accounts' own pages", "Once a week, queues a read of the news, careers and supplier pages of the 25 priority accounts.",
+         WEEK, can_pause=True, main=True, queues="account_scan"),
     Lane("watchlist_scans", "Weekly check of starred accounts", "Once a week, queues a read of the own pages of every starred account.", HOUR, can_pause=True, main=True, queues="account_scan"),
     Lane("scan_rotation", "Daily check of every ICP company's own pages",
          "Every 5 minutes, keeps the page-watch queue topped up: a read of the careers pages, job boards, newsrooms, blogs, investor pages and feeds of "
@@ -50,7 +51,7 @@ LANES: tuple[Lane, ...] = (
          "skipped because they named none of our accounts are checked again when accounts are added.", HOUR, adjustable=True),
     Lane("procurement_events_backfilled", "Repair tenders left without a finding", "Makes the finding for any tender a stopped run saved without one. Also runs straight after a tender source fails.",
          HOUR, adjustable=True),
-    Lane("tender_relevance", "Re-judge tender findings", "Applies the current software-work test to tender findings judged under an older one.", HOUR, adjustable=True),
+    Lane("tender_relevance", "Re-judge tender findings", "Applies the current software-work test to tender findings judged under an older one. Runs weekly.", WEEK, adjustable=True),
     Lane("tenders_expired", "Close tenders past their deadline", "Marks open tenders whose deadline passed more than 12 hours ago as expired, so counts stay honest.", HOUR),
     Lane("fit_queued", "AI fit check for new findings", "At most once an hour, queues the AI check that writes why a new finding fits us, with an English and Polish summary.",
          900, can_pause=True, main=True, queues="assess_fit"),
@@ -59,7 +60,7 @@ LANES: tuple[Lane, ...] = (
     Lane("renewals_rechecked", "Re-judge stored awards", "Applies the current relevance rule to awards stored under an older one. Does nothing when all are current."),
     Lane("identity_auto_queued", "Automatic company matching", "At most once an hour, queues the matcher while company names from the workbooks wait for a decision.", 900, can_pause=True, main=True,
          queues="identity_autoresolve"),
-    Lane("source_check_queued", "Daily test of every source", "Once a day, queues the server test that switches safe public sources on by themselves.", HOUR, can_pause=True, main=True,
+    Lane("source_check_queued", "Weekly test of every source", "Once a week, queues the server test that switches safe public sources on by themselves.", WEEK, can_pause=True, main=True,
          queues="sources_validate_daily"),
     Lane("source_autopause", "Pause news feeds that bring nothing",
          "Once a day, pauses a general news or regulator feed that was read for 60 days, cost AI money and brought no verified buying signal, "
@@ -84,10 +85,10 @@ LANES: tuple[Lane, ...] = (
          "Once a day, finds engineering ads at our accounts still open after 30 days, or posted again after an earlier ad for the same role closed, and turns each into a hiring signal.",
          86400, can_pause=True, main=True),
     Lane("competitor_watch", "Competitor checks",
-         "Once a day, queues the competitor check: new public awards won by tracked firms, open roles on justjoin.it, homepage headlines (weekly per firm) and news through Exa (within the Exa budget). Findings wait in Competitors, Review.", HOUR, can_pause=True, main=True, queues="competitor_watch"),
+         "Once a week, queues the competitor check: new public awards won by tracked firms, open roles on justjoin.it, homepage headlines (weekly per firm) and news through Exa (within the Exa budget). Findings wait in Competitors, Review.", WEEK, can_pause=True, main=True, queues="competitor_watch"),
     Lane("competitor_cases", "Competitor case studies",
-         "Once a day, queues the reader of competitor case-study pages: client, industry, country, what was built and in which technologies and languages (weekly for tier 1, every two weeks tier 2, monthly tier 3; at most 25 pages a run, while the AI budget has more than 30% left).",
-         HOUR, can_pause=True, main=True, queues="competitor_cases"),
+         "Once a week, queues the reader of competitor case-study pages: client, industry, country, what was built and in which technologies and languages (weekly for tier 1, every two weeks tier 2, monthly tier 3; at most 25 pages a run, while the AI budget has more than 30% left).",
+         WEEK, can_pause=True, main=True, queues="competitor_cases"),
     Lane("competitor_trouble", "Competitor trouble at our accounts",
          "Every hour, crosses confirmed competitor moves that mean trouble (ownership change, investigation, cuts, sudden change at the top, falling demand) with that competitor's known clients among our accounts; each becomes a SRC-09 signal for 120 days.",
          HOUR, can_pause=True, main=True),

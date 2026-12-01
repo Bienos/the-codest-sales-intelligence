@@ -45,7 +45,7 @@ services:
       - {key: RI_PEOPLE_AUTOSEARCH_PER_DAY, value: "40"}           # accounts a day given Apollo's FREE people search (no reveal, no credits); 0 pauses
       - {key: RI_COMPANIES_HOUSE_DAILY_REQUESTS, value: "1000"}    # Companies House calls a day, spread over hourly runs (its limit is 600 per 5 minutes)
       # The worker's page-watch lane: threads that check companies' own pages (every watched company daily), 1-16. Each thread holds one
-      # database connection, so the worker holds threads + 2 (background and interactive lanes): 8 at the default. With the API pool (up to 10,
+      # database connection, so the worker holds threads + 3 (background and interactive lanes, the job waker): 9 at the default. With the API pool (up to 10,
       # usually 1-3 in use) and the 5-minute scheduler (1), that stays under the Supabase session pooler's 15 clients on this project's plan
       # (max_connections 60) in normal use; lower this to 4 if the pooler ever reports "max clients reached".
       - {key: RI_PAGE_WATCH_THREADS, value: "6"}

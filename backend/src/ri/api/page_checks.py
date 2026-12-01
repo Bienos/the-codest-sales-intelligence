@@ -19,7 +19,7 @@ Rules
   * one list check at a time per person: a second press while the first runs answers 409.
 
 Progress (``progress``): the person's latest list check (kept for ``SHOW_HOURS``): how many companies, how many done, failed, still
-waiting, and the new items found so far, from the jobs of its correlation id (indexed, migration 0091; one aggregate row per read).
+waiting, and the new items found so far, from the jobs of its correlation id (indexed, migration 0092; one aggregate row per read).
 """
 from __future__ import annotations
 

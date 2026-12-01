@@ -22,10 +22,10 @@ def _lane(conn, key):
     return conn.execute("select * from scheduler_lanes where lane=%s", (key,)).fetchone()
 
 
-def test_every_lane_has_a_plain_label_and_a_cadence_within_a_day():
+def test_every_lane_has_a_plain_label_and_a_cadence_within_a_week():
     assert len({lane.key for lane in LANES}) == len(LANES)
     for lane in LANES:
-        assert lane.label and lane.what and scheduler.TICK_SECONDS <= lane.every_s <= 86400, lane.key
+        assert lane.label and lane.what and scheduler.TICK_SECONDS <= lane.every_s <= scheduler.WEEK, lane.key
     assert scheduler.tick_seconds() == scheduler.TICK_SECONDS == 300
 
 

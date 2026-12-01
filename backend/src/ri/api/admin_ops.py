@@ -891,8 +891,8 @@ def set_lane(conn: Conn, key: str, actor: str, *, enabled: bool | None = None, e
     if every_s is not None:
         if not lane.adjustable:
             raise HTTPException(400, "how often this task runs is fixed")
-        if not scheduler.TICK_SECONDS <= every_s <= 86400:
-            raise HTTPException(400, "choose between 5 minutes and one day")
+        if not scheduler.TICK_SECONDS <= every_s <= scheduler.WEEK:
+            raise HTTPException(400, "choose between 5 minutes and one week")
     cur = q1(conn, "SELECT enabled, every_s, run_requested_by FROM scheduler_lanes WHERE lane=%s FOR UPDATE", (key,)) or {"enabled": True, "every_s": None, "run_requested_by": None}
     new_enabled = cur["enabled"] if enabled is None else enabled
     new_every = cur["every_s"] if every_s is None else (None if every_s == lane.every_s else every_s)     # the built-in cadence is stored as "none"
