@@ -5,7 +5,7 @@ import { counted, getLanguage, number, tr } from "../locale";
 import { AccountTier, Empty, Err, Skeleton, safeHref } from "../components/ui";
 import type { AccountTierInfo } from "../components/ui";
 import { CompanyAvatar, ago, useMedia } from "../components/Findings";
-import { FAMILIES, FAMILY, VERDICT_LABEL, VERDICT_MEANS, familyName, familyOf, signalName } from "../components/Signals";
+import { ALL_FAMILIES, FAMILIES, FAMILY, ResearchMark, VERDICT_LABEL, VERDICT_MEANS, YOUR_RESEARCH, familyName, familyOf, kindName, signalName } from "../components/Signals";
 import type { Verdict } from "../components/Signals";
 import { Feedback } from "../components/Feedback";
 import { REGIONS, countryName } from "./targetMarket";
@@ -55,6 +55,9 @@ type Signal = {
   why?: string | null; why_pl?: string | null; why_specific?: boolean;
   tender: Tender | null;
   evidence: { quote: string | null; translation: string | null; url: string | null; source: string | null; published_at: string | null; grade?: "official" | "reported" };
+  /** "your_research": from the owner's own lead workbooks (which one in ``workbook``; ``label`` is the workbook's own name for the kind,
+   *  ``next_step`` its recommended action). A platform signal the research also logged says so in ``also_in_research``. */
+  origin?: string; workbook?: string | null; label?: string | null; next_step?: string | null; persona?: string | null; also_in_research?: string | null;
 };
 type Company = { organization: Org; signals: Signal[]; strength: number; strength_reason: string; kinds: number; families?: string[]; latest: string | null; age_days: number | null;
   verdict?: Verdict; family_counts?: Record<string, number>; warm?: Warm;
@@ -75,10 +78,12 @@ type HeatPart = "kinds" | "core" | "strength" | "fresh" | "signals";
 type Heat = { score: number; parts: Record<HeatPart, number>; families: number; core: number; news: number };
 type Kind = { rule_id: string; name: string; group: string | null; strength: number; meaning: string; who_to_contact: string | null; companies: number; fresh: number; latest: string | null };
 type Pulse = { days: number; windows: number[]; families: { family: string; d7: number; d30: number; d90: number }[];
-  weeks: { start: string; end: string; news: number; companies: number }[]; week: { news: number; companies: number }; companies: number; tenders_soon?: number };
+  weeks: { start: string; end: string; news: number; companies: number }[]; week: { news: number; companies: number }; companies: number; tenders_soon?: number;
+  /** How much of the picture is from your research (counted in it while "Include your research" is on). */
+  research?: { news: number; companies: number; week: number } };
 type Data = { days: number; sort: string; rule: string; family?: string; verdict?: string; verdicts?: { core: number; test: number }; sector?: string; sectors?: SectorRow[]; companies: Company[]; kinds: Kind[]; all: { companies: number; signals: number }; fresh_days: number;
   totals: { companies: number; signals: number; reachable: number; fresh: number; strong: number; held_back: number; discovered?: number }; best_fit?: boolean; pulse?: Pulse;
-  movers?: Movers };
+  movers?: Movers; research?: { included: boolean; signals: number; companies: number; only: number } };
 type Fresh = {
   now: string; tick_minutes: number; sources: { watched: number; checked_24h: number; failing: number; every_hours: [number, number] | null };
   last_checked_at: string | null; next_check_at: string | null; due_next: number; automatic: boolean; worker: boolean; ai_reading: "on" | "paused" | "off";
@@ -147,9 +152,11 @@ function VerdictMark({ v, note }: { v?: Verdict; note?: string | null }) {
 /** Which families of signal a company shows, one square each in the page's family order, with how many signals sit in it. */
 function Fingerprint({ counts }: { counts?: Record<string, number> }) {
   if (!counts) return null;
-  const said = FAMILIES.filter((f) => counts[f]).map((f) => `${familyName(f, true)} ${counts[f]}`).join(", ");
+  const said = ALL_FAMILIES.filter((f) => counts[f]).map((f) => `${familyName(f, true)} ${counts[f]}`).join(", ");
+  // the six families always, "Other research" only when the company has some
+  const shown = ALL_FAMILIES.filter((f) => (FAMILIES as readonly string[]).includes(f) || counts[f]);
   return <span className="bs-fp" role="img" aria-label={tr("Kinds of signal: {}", said)} title={said}>
-    {FAMILIES.map((f) => <i key={f} className={counts[f] ? `bs-fam-${f.toLowerCase()}` : "is-none"}>{counts[f] ? counts[f] : ""}</i>)}
+    {shown.map((f) => <i key={f} className={counts[f] ? `bs-fam-${f.toLowerCase()}` : "is-none"}>{counts[f] ? counts[f] : ""}</i>)}
   </span>;
 }
 
@@ -295,6 +302,8 @@ export default function BuyingSignals({ canCampaign = false, canPeople = false }
   const discovered = params.get("discovered") === "30" ? "30" : "";
   /** Core signals only, unless the address says otherwise: the kinds of signal with good evidence lead the list (rules/signal_verdicts.yaml). */
   const coreOnly = params.get("evidence") !== "all";
+  /** Your research (the owner's own lead workbooks) is part of the list unless the address says research=off. */
+  const withResearch = params.get("research") !== "off";
   const urlView = params.get("view");
   const phone = useMedia("(max-width: 760px)");
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -302,7 +311,7 @@ export default function BuyingSignals({ canCampaign = false, canPeople = false }
   const [search, setSearch] = useState(q);
   const serverSort = SERVER_SORTS.includes(sort) ? sort : "strength";
   const query = new URLSearchParams(Object.entries({ days: days === "90" ? "" : days, region, rule, family, sector, q, sort: serverSort === "strength" ? "" : serverSort,
-    verdict: coreOnly ? "core" : "", discovered })
+    verdict: coreOnly ? "core" : "", discovered, research: withResearch ? "" : "false" })
     .filter(([, v]) => v)).toString();
   const [state, setState] = useState<{ query: string; data?: Data; error?: unknown } | null>(null);
   const [revision, setRevision] = useState(0);
@@ -356,7 +365,8 @@ export default function BuyingSignals({ canCampaign = false, canPeople = false }
   /** "Who is lighting up": the same companies (and filters), hottest first. */
   const leaders = useMemo(() => [...(data?.companies ?? [])].sort(byHeat), [data]);
   const listed = view === "leaders" ? leaders.length : companies.length;
-  const campaignRules = rule || (data?.kinds ?? []).filter((k) => !family || k.rule_id.startsWith(family)).map((k) => k.rule_id).join(",");
+  // the campaign builder selects on the platform's rules: "Other research" is no ingredient
+  const campaignRules = (rule && !rule.startsWith("RES") ? rule : "") || (data?.kinds ?? []).filter((k) => (!family || k.rule_id.startsWith(family)) && !k.rule_id.startsWith("RES")).map((k) => k.rule_id).join(",");
   const title = tr("Buying signals").split(" ");
   // what is switched on, in a few words, for the folded filter panel on a phone
   const activeFilters = [region ? tr(REGIONS.find(([k]) => k === region)?.[1] ?? "") : "", days !== "90" ? tr(WINDOWS.find(([k]) => k === days)?.[1] ?? "") : "",
@@ -414,6 +424,13 @@ export default function BuyingSignals({ canCampaign = false, canPeople = false }
           {data?.verdicts && <span className="bs-core-n">{coreOnly
             ? (data.verdicts.test > 0 ? tr("{} more with test signals", number(data.verdicts.test)) : tr("nothing hidden"))
             : tr("{} with a core signal", number(data.verdicts.core))}</span>}</span>
+      </label>
+      <label className="bs-core" title={tr("Buying signals from your own lead workbooks (Leads Master List, Global lead database, Tier 1 research), marked “Your research”. The platform has not checked them.")}>
+        <input type="checkbox" role="switch" checked={withResearch} onChange={() => update({ research: withResearch ? "off" : "" })} />
+        <span><b>{tr("Include your research")}</b>
+          {data?.research && withResearch && <span className="bs-core-n">{data.research.only > 0
+            ? tr("{} only in your research", counted(data.research.only, ["company", "companies"], ["firma", "firmy", "firm"]))
+            : tr("{} from your workbooks", counted(data.research.signals, ["signal", "signals"], ["sygnał", "sygnały", "sygnałów"]))}</span>}</span>
       </label>
     </section>
 
@@ -537,6 +554,7 @@ function HowItWorks() {
       <div><Fingerprint counts={{ SRC: 1, PRG: 2, COM: 1 }} /><b>{tr("Kinds of signal")}</b><p>{tr("One square per family of signal, with the count. Two or more kinds at once is a stronger reason to call.")}</p></div>
       <div><span className="bs-warm"><span className="bs-warm-bar" aria-hidden="true"><i style={{ inlineSize: "60%" }} /></span></span><b>{tr("Stays warm")}</b><p>{tr("Until a tender's deadline, or until the signal's window ends. Pink means 14 days or less.")}</p></div>
       <div><span className="bs-grade is-official"><i aria-hidden="true" />{tr("Official source")}</span><b>{tr("Checked against the source")}</b><p>{tr("Official: their own site, a filing or a notice. Reported: press or a third party. Context-only news stays in")} <Link to="/feed">{tr("All findings")}</Link>.</p></div>
+      <div><ResearchMark /><b>{tr("Your research")}</b><p>{tr("Signals from your own lead workbooks, shown once: a story the platform also found stays on its checked signal. They stay warm for 90 days, or until a deadline they give. Switch off “Include your research” to hide them.")}</p></div>
     </div>
   </section>;
 }
@@ -659,8 +677,10 @@ function SignalPulse({ pulse, family, onFamily }: { pulse: Pulse; family: string
     </div>
 
     <div className="bs-p-weeks">
-      <p className="bs-k">{tr("Verified signals per week")}</p>
+      <p className="bs-k">{pulse.research?.news ? tr("Signals per week") : tr("Verified signals per week")}</p>
       <WeekColumns weeks={pulse.weeks} />
+      {(pulse.research?.news ?? 0) > 0 && <p className="bs-p-note small muted">{tr("Includes {} from your research, at {}.",
+        counted(pulse.research!.news, ["signal", "signals"], ["sygnał", "sygnały", "sygnałów"]), counted(pulse.research!.companies, ["company", "companies"], ["firmie", "firmach", "firmach"]))}</p>}
     </div>
   </section>;
 }
@@ -764,7 +784,7 @@ function CompanyRow({ c, kinds, canPeople, canCampaign, focus, onKey }: {
       </td>
       <td className="c-sigs">
         <span className="bs-sigs">{chips.map((s) => <span key={s.id} className="bs-sigchip" title={describe(s, org).what}>
-          <Swatch ruleId={s.rule_id} />{signalName(s.rule_id, kinds.get(s.rule_id)?.name)}
+          <Swatch ruleId={s.rule_id} />{kindName(s, kinds.get(s.rule_id)?.name)}{s.origin === YOUR_RESEARCH && <ResearchMark workbook={s.workbook} className="is-small" />}
           <small> · {s.tender?.deadline ? closesIn(s.tender.deadline) : shortDay(s.happened) || tr("Date unknown")}</small></span>)}
           {c.signals.length > chips.length && <span className="bs-sigchip is-more">{tr("+{} more", c.signals.length - chips.length)}</span>}</span>
       </td>
@@ -793,9 +813,11 @@ function Evidence({ s, org, kind }: { s: Signal; org: Org; kind?: Kind }) {
   return <li className="bs-ev3">
     <Swatch ruleId={s.rule_id} />
     <div>
-      <p className="bs-ev3-h"><b>{signalName(s.rule_id, kind?.name)}</b><VerdictMark v={s.verdict} note={s.evidence_note} />
+      <p className="bs-ev3-h"><b>{kindName(s, kind?.name)}</b><VerdictMark v={s.verdict} note={s.evidence_note} />
+        {s.origin === YOUR_RESEARCH && <ResearchMark workbook={s.workbook} />}
         {s.happened && <time dateTime={s.happened} title={fmtDate(s.happened)}>{ago(s.happened)}</time>}</p>
       <p className="bs-ev3-t">{d.what}</p>
+      {s.origin === YOUR_RESEARCH && s.next_step && <p className="yr-next"><b>{tr("Recommended action")}</b>{s.next_step}</p>}
       {s.tender && <TenderFacts t={s.tender} />}
       {quote && <q className="bs-ev3-q">{quote}</q>}
       {translation && <p className="bs-ev3-tr">{tr("English translation")}: “{translation}”</p>}
@@ -804,6 +826,8 @@ function Evidence({ s, org, kind }: { s: Signal; org: Org; kind?: Kind }) {
           ? tr("Official: their own site, a filing or a notice") : tr("Reported: press or a third party")}><i aria-hidden="true" />{s.evidence.grade === "official" ? tr("Official source") : tr("Reported source")}</span>}
         {href && <a href={href} target="_blank" rel="noreferrer noopener" onClick={() => trackSourceOpened({ organization_id: org.id, where: "evidence" })}>{host || tr("Open the source")} ↗</a>}
         {published && <span>{fmtDate(published)}</span>}
+        {s.origin === YOUR_RESEARCH && s.workbook && <span>{tr("From {}", s.workbook)}</span>}
+        {s.also_in_research && <span className="yr-also">{tr("Also in your research ({})", s.also_in_research)}</span>}
         {s.more > 0 && <span>{tr("and {} earlier", number(s.more))}</span>}
       </p>
     </div>
@@ -867,7 +891,9 @@ function Source({ s, org, shown }: { s: Signal; org: Org; shown: (string | null 
           ? tr("Official: their own site, a filing or a notice") : tr("Reported: press or a third party")}><i aria-hidden="true" />{s.evidence.grade === "official" ? tr("Official source") : tr("Reported source")}</span>}
         {where && <span>{where}</span>}
         {published && <span>{tr("published {}", fmtDate(published))}</span>}
-        <span>{s.tender ? tr("Confirmed by the official notice") : tr("Checked against the original page")}</span>
+        <span>{s.origin === YOUR_RESEARCH ? (s.workbook ? tr("From your research: {}. Not checked by the platform.", s.workbook) : tr("From your research. Not checked by the platform."))
+          : s.tender ? tr("Confirmed by the official notice") : tr("Checked against the original page")}</span>
+        {s.also_in_research && <span className="yr-also">{tr("Also in your research ({})", s.also_in_research)}</span>}
         {s.more > 0 && <span>{tr("and {} earlier", number(s.more))}</span>}
       </span>
     </p>
@@ -882,7 +908,8 @@ function SignalBlock({ s, org, kind, full }: { s: Signal; org: Org; kind?: Kind;
   const wants = (getLanguage() === "pl" && s.tender?.wants_pl?.length ? s.tender.wants_pl : s.tender?.wants) ?? [];
   return <li className="bs-sd">
     {full && <>
-      <p className="bs-sd-k"><Swatch ruleId={s.rule_id} /><b>{signalName(s.rule_id, kind?.name)}</b><VerdictMark v={s.verdict} note={s.evidence_note} />
+      <p className="bs-sd-k"><Swatch ruleId={s.rule_id} /><b>{kindName(s, kind?.name)}</b><VerdictMark v={s.verdict} note={s.evidence_note} />
+        {s.origin === YOUR_RESEARCH && <ResearchMark workbook={s.workbook} />}
         <time className={fresh ? "is-fresh" : ""} dateTime={s.happened ?? undefined}>{fresh && <i className="bs-new" aria-hidden="true" />}{ago(s.happened) || tr("Date unknown")}</time></p>
       <p className="bs-sd-t">{d.what}</p>
       {d.more && <p className="bs-sd-scope">{d.more}</p>}
@@ -904,10 +931,11 @@ function CompanyDetail({ c, kinds, canPeople, canCampaign, focus }: { c: Company
   const top = c.signals[0];
   const why = whyOf(top);
   const check = Array.from(new Set(c.signals.flatMap((s) => s.check_first ?? []))).slice(0, 3);
-  const rules = focus && /^[A-Z]{3}-\d{2}$/.test(focus) ? focus : top.rule_id;
+  const rules = focus && /^[A-Z]{3}-\d{2}$/.test(focus) && !focus.startsWith("RES") ? focus : (c.signals.find((s) => !s.rule_id.startsWith("RES")) ?? top).rule_id;
   return <div className="bs-det3">
     <div className="bs-det3-ev">
-      <p className="bs-k">{tr("Evidence · checked against the original page")}</p>
+      <p className="bs-k">{c.signals.some((s) => s.origin === YOUR_RESEARCH)
+        ? tr("Evidence · checked against the original page, or from your research") : tr("Evidence · checked against the original page")}</p>
       <ol>{c.signals.map((s) => <Evidence key={s.id} s={s} org={org} kind={kinds.get(s.rule_id)} />)}</ol>
     </div>
     <div className="bs-det3-side">
@@ -942,7 +970,7 @@ function SignalCard({ c, kinds, canPeople, canCampaign }: { c: Company; kinds: M
   const level = tr(LEVEL[c.strength] ?? "Good");
   const place = [countryName(org.country), org.segment].filter(Boolean).join(" · ");
   const link = `/accounts/${org.id}?event=${top.event_id}`;
-  const otherNames = Array.from(new Set(others.map((s) => signalName(s.rule_id, kinds.get(s.rule_id)?.name))));
+  const otherNames = Array.from(new Set(others.map((s) => kindName(s, kinds.get(s.rule_id)?.name))));
   return <li className={`bs-card bs-c4 is-s${c.strength}`}>
     <header className="bs-c4-h">
       <Link className="bs-c4-co" to={link} aria-label={tr("Open company {}", org.name)}>
@@ -955,7 +983,7 @@ function SignalCard({ c, kinds, canPeople, canCampaign }: { c: Company; kinds: M
       </Link>
     </header>
 
-    <p className="bs-c4-kind"><Swatch ruleId={top.rule_id} /><span>{signalName(top.rule_id, kind?.name)}</span>
+    <p className="bs-c4-kind"><Swatch ruleId={top.rule_id} /><span>{kindName(top, kind?.name)}</span>{top.origin === YOUR_RESEARCH && <ResearchMark workbook={top.workbook} />}
       <span className="bs-c4-ev"><VerdictMark v={c.verdict} note={(c.signals.find((s) => s.verdict === c.verdict) ?? top).evidence_note} /><Fingerprint counts={c.family_counts} /></span></p>
     <p className="bs-c4-t">{d.what}</p>
     {d.more && <p className="bs-c4-m">{d.more}</p>}
@@ -987,7 +1015,7 @@ function SignalCard({ c, kinds, canPeople, canCampaign }: { c: Company; kinds: M
         {others.length > 0 && <li className="bs-also-h"><p className="bs-lab">{tr("Also at this company")}</p></li>}
         {others.map((s) => <SignalBlock key={s.id} s={s} org={org} kind={kinds.get(s.rule_id)} full />)}
       </ol>
-      {canCampaign && org.people_with_email > 0 && <p className="bs-card-camp"><Link to={`/campaigns/new?rules=${top.rule_id}`}>{tr("Start a campaign with this signal")} →</Link></p>}
+      {canCampaign && org.people_with_email > 0 && !top.rule_id.startsWith("RES") && <p className="bs-card-camp"><Link to={`/campaigns/new?rules=${top.rule_id}`}>{tr("Start a campaign with this signal")} →</Link></p>}
     </>}</div>
   </li>;
 }
@@ -1028,7 +1056,7 @@ function NextStep({ org, kind, canPeople }: { org: Org; kind?: Kind; canPeople: 
 /** Sector by family of signal: one circle per cell, bigger with more companies. A click opens those companies as a list. */
 function SectorMap({ rows, sector, family, windowLabel, onPick }: { rows: SectorRow[]; sector: string; family: string; windowLabel: string;
   onPick: (sector: string, family: string) => void }) {
-  const fams = FAMILIES.filter((f) => rows.some((r) => r.families[f]));
+  const fams = ALL_FAMILIES.filter((f) => rows.some((r) => r.families[f]));
   const max = Math.max(1, ...rows.flatMap((r) => fams.map((f) => r.families[f] ?? 0)));
   let best: { r: SectorRow; f: string; n: number } | null = null;
   for (const r of rows) for (const f of fams) { const n = r.families[f] ?? 0; if (n > (best?.n ?? 0)) best = { r, f, n }; }
@@ -1128,7 +1156,7 @@ function TopSignal({ c, kinds, long = false }: { c: Company; kinds: Map<string, 
   if (!s) return null;
   const what = describe(s, c.organization).what;
   return <span className="bs-lead-sig">
-    <span className="bs-lead-sig-k"><Swatch ruleId={s.rule_id} /><b>{signalName(s.rule_id, kinds.get(s.rule_id)?.name)}</b>
+    <span className="bs-lead-sig-k"><Swatch ruleId={s.rule_id} /><b>{kindName(s, kinds.get(s.rule_id)?.name)}</b>{s.origin === YOUR_RESEARCH && <ResearchMark workbook={s.workbook} className="is-small" />}
       {s.happened && <time dateTime={s.happened} title={fmtDate(s.happened)}>{ago(s.happened)}</time>}</span>
     <span className="bs-lead-sig-t" title={what}>{clip(what, long ? 160 : 90)}</span>
   </span>;

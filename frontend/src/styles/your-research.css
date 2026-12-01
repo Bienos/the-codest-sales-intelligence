@@ -1,0 +1,51 @@
+/* ---------- your research: signals from the owner's own lead workbooks, and the people pages' buying signals ---------- */
+
+/* "Other research": a workbook signal whose kind fits no family. Navy stripes on white, so it never reads as one of the six colours. */
+.bs-fam-res, .bs-page .bs-fp i.bs-fam-res, .sgm-fp i.bs-fam-res {
+  background: repeating-linear-gradient(135deg, var(--navy) 0 1.5px, var(--white) 1.5px 4px); box-shadow: inset 0 0 0 1.5px var(--navy);
+}
+.main .bs-v3 .bs-map-dot.bs-fam-res { color: var(--navy); background: var(--white); box-shadow: inset 0 0 0 2px var(--navy), 0 8px 18px -10px rgba(13, 18, 76, .6); }
+.ss-f-res { --c: #ECEDF5; --ci: var(--navy); --r: var(--navy); }
+
+.yr-vh { position: absolute !important; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* the mark: small, outlined, the same on every page */
+.yr-mark {
+  display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 1px 6px; border: 1px dashed currentColor; border-radius: 3px;
+  font-size: 11px; font-weight: 600; line-height: 1.5; letter-spacing: .01em; color: var(--purple, #6B3FD6); background: transparent; white-space: nowrap;
+}
+.yr-mark.is-small { font-size: 10px; padding: 0 4px; }
+.yr-also { font-size: 12px; color: var(--muted, #5C619E); }
+.yr-next { margin: 6px 0 0; font-size: 13px; }
+.yr-next b { font-weight: 600; margin-inline-end: 4px; }
+
+/* the switch on the Buying signals page sits beside "Core signals only" */
+.bs-tools .bs-core + .bs-core { margin-inline-start: 4px; }
+
+/* ---------- a person's buying signals ---------- */
+.psig { display: grid; gap: 12px; }
+.psig-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px 16px; margin: 0; }
+.psig-facts div { min-inline-size: 0; }
+.psig-facts dt { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted, #5C619E); }
+.psig-facts dd { margin: 2px 0 0; font-size: 14px; overflow-wrap: anywhere; }
+.psig-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.psig-item { display: grid; grid-template-columns: 12px 1fr; gap: 4px 10px; padding: 10px 12px; border: 1px solid var(--line, #E3E4EE); background: var(--white, #fff); }
+.psig-item > .bs-fam { margin-block-start: 5px; }
+.psig-item.is-rel { border-color: var(--purple, #6B3FD6); box-shadow: inset 3px 0 0 var(--purple, #6B3FD6); }
+.psig-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0; font-size: 13px; }
+.psig-h b { font-weight: 600; }
+.psig-h time { color: var(--muted, #5C619E); }
+.psig-t { grid-column: 2; margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.psig-why, .psig-src, .psig-step { grid-column: 2; margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.psig-src { display: flex; flex-wrap: wrap; gap: 4px 10px; color: var(--muted, #5C619E); }
+.psig-rel { grid-column: 2; margin: 2px 0 0; padding: 6px 8px; font-size: 13px; background: var(--tint-1, #F3EEFF); }
+.psig-rel b { font-weight: 600; color: var(--purple, #6B3FD6); margin-inline-end: 4px; }
+.psig-more { margin: 0; font-size: 13px; color: var(--muted, #5C619E); }
+
+/* the compact "Signals" cell of the people lists */
+.psig-cell { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 12px; line-height: 1.4; min-inline-size: 0; }
+.psig-cell .psig-n { font-weight: 700; }
+.psig-cell .psig-k { display: inline-flex; align-items: center; gap: 4px; min-inline-size: 0; overflow-wrap: anywhere; }
+.psig-cell .psig-relmark { font-weight: 600; color: var(--purple, #6B3FD6); }
+.psig-cell.is-none { color: var(--muted, #5C619E); }
+.pp-sig, .plc-sigs { margin: 6px 0 0; }
+
