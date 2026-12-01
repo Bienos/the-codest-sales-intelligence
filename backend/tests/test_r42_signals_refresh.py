@@ -243,6 +243,37 @@ def test_refresh_permission_is_reported(live, conn):
     assert c.post("/api/signals/refresh", headers=h("dx")).status_code == 403
 
 
+def test_freshness_counts_account_scans_and_web_searches_so_the_page_never_says_nothing_is_switched_on(world, conn):
+    """1 Dec 2026: the page said "No sources switched on yet" while 277 accounts had been scanned and Exa searches ran. Freshness now
+    reports the per-account scans and the web searches; the old fields are unchanged."""
+    from ri import usage
+    from ri.db import jb
+    c, h, o = world["c"], world["h"], world["o"]
+    f = c.get("/api/signals/freshness", headers=h("bdm")).json()
+    assert f["collecting"] is False and f["collection"]["active"] is False and f["last_collected_at"] is None
+    assert f["collection"]["account_scans"]["endpoints_watched"] == 0 and f["collection"]["web_search"]["searches_this_month"] == 0
+    for kind, url, hours in (("newsroom", "https://kestrel.example/news", 3), ("job_board", "https://boards.greenhouse.io/kestrel", 30),
+                             ("feed", "https://fjord.example/feed", 24 * 9)):
+        oid = o["kestrel"] if "kestrel" in url else o["fjord"]
+        conn.execute("INSERT INTO account_endpoints(organization_id, kind, url, last_scanned_at, last_status) VALUES (%s,%s,%s,now() - make_interval(hours => %s),'ok')",
+                     (oid, kind, url, hours))
+    conn.execute("INSERT INTO jobs(kind, payload, payload_hash, idempotency_key) VALUES ('account_scan_background', %s, 'x', 'scan-rotation:x')", (jb({"organization_id": o["quiet"]}),))
+    usage.record(conn, provider="exa", operation="search", units=1, unit="searches", cost_usd=0.007, query="q")
+    usage.record(conn, provider="exa", operation="search", units=0, unit="searches", query="q", status="error:rate_limited")      # a failed search is not a search
+    conn.execute("INSERT INTO scheduler_lanes(lane, last_run_at, last_result) VALUES ('scan_rotation', now(), %s)",
+                 (jb({"queued": 8, "queued_today": 40, "targets_checked": 277, "targets_total": 871, "sprint_left": 466, "held_by": "daily_limit"}),))
+    conn.commit()
+    f = c.get("/api/signals/freshness", headers=h("bdm")).json()
+    scans, web = f["collection"]["account_scans"], f["collection"]["web_search"]
+    assert f["collecting"] is True and f["collection"]["active"] is True and f["blocked"] == "no_sources"      # "Refresh now" still has no source to queue
+    assert scans["accounts_scanned_7d"] == 1 and scans["accounts_scanned_24h"] == 1 and scans["accounts_watched"] == 2 and scans["endpoints_watched"] == 3
+    assert scans["endpoints_by_kind"] == {"feed": 1, "newsroom": 1, "careers": 0, "job_board": 1, "procurement": 0} and scans["scans_queued"] == 1
+    assert scans["rotation"] == {"queued_today": 40, "targets_checked": 277, "targets_total": 871, "targets_without_website": None, "sprint_left": 466,
+                                 "held_by": "daily_limit"}
+    assert web["searches_this_month"] == 1 and web["cost_usd_this_month"] == 0.01 and web["last_search_at"]
+    assert f["last_collected_at"] and f["sources"]["watched"] == 0 and f["last_checked_at"] is None
+
+
 def test_tick_follows_the_scheduler_when_it_says(monkeypatch):
     from ri import scheduler
     from ri.api.refresh import tick_seconds

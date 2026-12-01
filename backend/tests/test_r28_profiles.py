@@ -632,10 +632,11 @@ def test_research_answers_are_asked_for_as_structured_json(conn, monkeypatch):
     replies.extend([SchemaDrift("unexpected status 400: output_config not supported", status=400), ok])
     asyncio.run(call("sys", "user"))
     assert "output_config" in sent[-2] and "output_config" not in sent[-1]
-    # a cut-off answer is named, and its reservation released
-    replies.append({**ok, "stop_reason": "max_tokens"})
+    # a cut-off answer is asked once more with more room; a second cut-off is named, and its reservation released
+    replies.extend([{**ok, "stop_reason": "max_tokens"}, {**ok, "stop_reason": "max_tokens"}])
     with pytest.raises(ValueError, match="cut off"):
         asyncio.run(call("sys", "user"))
+    assert [s["max_tokens"] for s in sent[-2:]] == [4000, modelcall.retry_limit(4000)]
 
 
 def test_stray_escapes_between_items_are_ignored():

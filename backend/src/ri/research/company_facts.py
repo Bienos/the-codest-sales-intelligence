@@ -6,8 +6,10 @@ by hand ("If you need information, populate that with Exa research").
 
 Which companies, in this order, at most ``DAILY_LIMIT`` in any 24 hours, and never the same company again within ``RECHECK_DAYS``:
 
+0. target accounts without a website (P1 first): the rotating check of every target's own pages (``sources.scan_rotation``) can only
+   read a company whose website is known, and on 1 Dec 2026 51 of 871 targets had none, so they were never checked;
 1. lead-list "Review" rows still being filled in (most of them lack the headcount and the ownership);
-2. lead-list "Eligible" rows without a website;
+2. lead-list "Eligible" rows without a website (the targets among them are already in 0);
 3. companies not on the list that are still being filled in (financial companies found by research).
 
 For each company: ONE Exa search (3 results, short page text) and ONE small structured-output model call. The model returns ownership,
@@ -89,10 +91,13 @@ Ask = Callable[[dict[str, Any], str, str], dict[str, Any]]
 
 
 # ------------------------------------------------------------------ which companies
+def no_website_sql(alias: str = "o") -> str:
+    return f"(nullif(btrim({alias}.canonical_domain), '') IS NULL)"
+
+
 def queue_sql(alias: str = "o") -> str:
-    """Companies Exa fills in: those still being filled in, and lead-list "Eligible" companies without a website."""
-    return (f"({target_sql(alias, review=True)} OR ({target_sql(alias)} AND {alias}.list_eligibility = 'Eligible' "
-            f"AND {alias}.canonical_domain IS NULL))")
+    """Companies Exa fills in: those still being filled in, and target accounts without a website (whatever made them a target)."""
+    return f"({target_sql(alias, review=True)} OR ({target_sql(alias)} AND {no_website_sql(alias)}))"
 
 
 def due_sql(alias: str = "o") -> str:
@@ -100,7 +105,8 @@ def due_sql(alias: str = "o") -> str:
             f"{alias}.facts_checked_at < now() - make_interval(days => {RECHECK_DAYS})))")
 
 
-_TIER = "CASE WHEN o.list_eligibility = 'Review' THEN 1 WHEN o.list_eligibility = 'Eligible' THEN 2 ELSE 3 END"
+_TIER = (f"CASE WHEN {target_sql('o')} AND {no_website_sql('o')} THEN 0 WHEN o.list_eligibility = 'Review' THEN 1 "
+         "WHEN o.list_eligibility = 'Eligible' THEN 2 ELSE 3 END")
 
 
 def due(conn: Conn, limit: int) -> list[dict[str, Any]]:
@@ -159,7 +165,8 @@ def query_for(org: dict[str, Any]) -> dict[str, Any]:
     country = COUNTRY_NAME.get(org.get("country_code") or "")
     if country:
         bits.append(country)
-    return {"query": f"{' '.join(bits)}: company profile, who owns it (privately held, listed or state-owned), headquarters and number of employees",
+    site = "" if org.get("canonical_domain") else "official website, "        # the one fact the page check needs: ask for it outright
+    return {"query": f"{' '.join(bits)}: {site}company profile, who owns it (privately held, listed or state-owned), headquarters and number of employees",
             "type": "auto", "numResults": 3, "contents": text_contents(TEXT_CAP)}
 
 

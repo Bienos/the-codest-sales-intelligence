@@ -35,8 +35,13 @@ def finish_event(conn: Conn, event_id: str, *, recheck=None, now: datetime | Non
 
 
 def process_run(conn: Conn, res: RunResult, *, extractor: EventExtractor | None = None, resolve_org: Callable[[str], str | None] | None = None,
-                recheck: Callable[[str], dict[str, Any] | None] | None = None, now: datetime | None = None, replay: bool = False) -> dict[str, Any]:
+                recheck: Callable[[str], dict[str, Any] | None] | None = None, now: datetime | None = None, replay: bool = False,
+                fetch_article: Callable[[str], Any] | None = None) -> dict[str, Any]:
+    """`fetch_article`: reads the page behind a feed item that passed the word check, so the model reads the article, not only the
+    feed's summary (``sources.article``); at most ``article.MAX_PER_RUN`` a run. Without it every item is read as the feed gave it."""
+    from ..sources import article
     now = now or datetime.now(timezone.utc)
+    articles_read = 0
     summary: dict[str, Any] = {"events_created": 0, "signals": 0, "negatives": 0}
     for kind, rid, change in res.structured_changes:
         if kind == "procurement":
@@ -57,7 +62,7 @@ def process_run(conn: Conn, res: RunResult, *, extractor: EventExtractor | None 
     if extractor is not None:
         pending = [str(r["id"]) for r in conn.execute("SELECT id FROM source_documents WHERE raw_meta->>'pending_extraction'='true' AND content_text IS NOT NULL ORDER BY fetched_at LIMIT 50").fetchall()]
         for doc_id in [*res.new_doc_ids, *res.changed_doc_ids, *[p for p in pending if p not in res.new_doc_ids]]:
-            d = q1(conn, "SELECT raw_meta, title, coalesce(content_text, excerpt) AS body FROM source_documents WHERE id=%s", (doc_id,))
+            d = q1(conn, "SELECT raw_meta, title, canonical_url, coalesce(content_text, excerpt) AS body FROM source_documents WHERE id=%s", (doc_id,))
             if not d or (d["raw_meta"] or {}).get("structured"):
                 continue
             from ..events.triage import looks_relevant
@@ -75,6 +80,10 @@ def process_run(conn: Conn, res: RunResult, *, extractor: EventExtractor | None 
                 conn.execute("UPDATE source_documents SET raw_meta = (raw_meta - 'pending_extraction') || '{\"triage\": \"skipped_not_relevant\"}'::jsonb WHERE id=%s", (doc_id,))
                 summary["skipped_not_relevant"] = summary.get("skipped_not_relevant", 0) + 1
                 continue
+            if fetch_article is not None and articles_read < article.MAX_PER_RUN and article.wants_article(d["raw_meta"], d["canonical_url"]):
+                articles_read += 1
+                got = article.expand(conn, doc_id, fetch_article)          # the full article in place of the summary (the summary stays if it fails)
+                summary[f"articles_{got}"] = summary.get(f"articles_{got}", 0) + 1
             if hasattr(extractor, "ctx"):
                 extractor.ctx = {"document_id": doc_id}
             try:

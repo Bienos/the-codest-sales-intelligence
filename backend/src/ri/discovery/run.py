@@ -93,7 +93,8 @@ def _config(overrides: dict[str, Any]) -> dict[str, Any]:
     except Exception:  # noqa: BLE001 - a bad environment must not stop the searches: built-in defaults
         s = Settings()
     base = {"coverage_searches": s.discovery_coverage_searches_per_run, "coverage_max_new_requests": s.discovery_coverage_max_new_requests_per_run,
-            "coverage_cycle_days": s.discovery_coverage_cycle_days, "auto_budget_share": s.discovery_auto_budget_share}
+            "coverage_cycle_days": s.discovery_coverage_cycle_days, "auto_budget_share": s.discovery_auto_budget_share,
+            "watch_searches": getattr(s, "discovery_watch_searches_per_run", WATCH_SEARCHES)}
     return {k: (overrides[k] if overrides.get(k) is not None else v) for k, v in base.items()}
 
 
@@ -194,7 +195,7 @@ def _search_plan(conn: Conn, exa: ExaClient, p: dict, plan: SearchPlan, *, est: 
 def run_discovery(conn: Conn, exa: ExaClient, *, max_searches: int, max_new_requests: int, interval_days: int, est_cost: float | None,
                   plan_ids: list[str] | None = None, now: datetime | None = None, requested_by: str = "system:discovery",
                   coverage_searches: int | None = None, coverage_max_new_requests: int | None = None, coverage_cycle_days: int | None = None,
-                  auto_budget_share: float | None = None, max_seconds: float | None = 240.0) -> dict[str, Any]:
+                  auto_budget_share: float | None = None, max_seconds: float | None = 240.0, watch_searches: int | None = None) -> dict[str, Any]:
     """The daily run. Two passes: the general saved searches that are due (every `interval_days`), then ONE search for each target account
     that has no finding in the last 90 days (never-searched first, then the oldest; see plans.py for the money arithmetic). A run that names
     `plan_ids` (a person pressed a button) runs only those, with the full monthly cap; every other run is automatic and stops at
@@ -204,7 +205,7 @@ def run_discovery(conn: Conn, exa: ExaClient, *, max_searches: int, max_new_requ
     est = est_cost if est_cost is not None else DEFAULT_EST
     automatic = plan_ids is None
     cfg = _config({"coverage_searches": coverage_searches, "coverage_max_new_requests": coverage_max_new_requests,
-                   "coverage_cycle_days": coverage_cycle_days, "auto_budget_share": auto_budget_share})
+                   "coverage_cycle_days": coverage_cycle_days, "auto_budget_share": auto_budget_share, "watch_searches": watch_searches})
     share = float(cfg["auto_budget_share"]) if automatic else None
     deadline = time.monotonic() + max_seconds if max_seconds is not None else None
     due = qa(conn,
@@ -248,6 +249,9 @@ def run_discovery(conn: Conn, exa: ExaClient, *, max_searches: int, max_new_requ
             out["stopped"] = res["stop"]
             break
 
+    if automatic and int(cfg["watch_searches"] or 0) > 0:
+        watch_pass(conn, exa, out, est=est, now=now, share=share, searches=int(cfg["watch_searches"]), max_new=max_new_requests,
+                   deadline=deadline, add=add, requested_by=requested_by)
     if automatic and cfg["coverage_searches"] > 0:
         coverage_pass(conn, exa, out, est=est, now=now, share=share, cycle_days=int(cfg["coverage_cycle_days"]), searches=int(cfg["coverage_searches"]),
                       max_new=int(cfg["coverage_max_new_requests"]), deadline=deadline, add=add, requested_by=requested_by)
@@ -256,6 +260,84 @@ def run_discovery(conn: Conn, exa: ExaClient, *, max_searches: int, max_new_requ
         out["accounts_still_without_a_search"] = left
         out["summary"] = f"Searched {n} {'account' if n == 1 else 'accounts'}; {left} {'account' if left == 1 else 'accounts'} still without a search."
     return out
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# Weekly targeted search of the P1 accounts (1 Dec 2026). The free sources (each account's own pages, job boards, feeds) cannot see three
+# kinds of news that matter most for a first conversation: a new technology leader, funding with a stated build, and a named technology
+# programme announced in the press. So once a week each P1 target account gets ONE search for exactly those, through its account_watch
+# plan (the same plan a seller's "search this account" button runs), over the last WATCH_WINDOW_DAYS only. Pages already seen are never
+# paid for twice (_search_plan), the 60% automatic share of the Exa budget still stops it, and nothing is searched while the page check
+# could not read what is found (_coverage_hold). Money: about 230 P1 accounts / 7 = about 33 searches a day at about $0.007 = about $7 a
+# month, inside the automatic share ($24 of $40; $6.59 was used in November).
+WATCH_THEME = "account_watch"
+WATCH_EVERY_DAYS = 7
+WATCH_WINDOW_DAYS = 10
+WATCH_SEARCHES = 35
+WATCH_QUERY = ('"{name}" new CTO, CIO or head of engineering appointed, or funding raised to build a product or platform, '
+               'or a named technology programme or platform migration announced')
+
+
+def watch_candidates(conn: Conn, now: datetime, limit: int) -> list[dict[str, Any]]:
+    """P1 target accounts whose weekly search is due (never run, or run WATCH_EVERY_DAYS ago or more), the longest-waiting first."""
+    from .plans import ensure_account_plan
+    from ..sources.util import sha
+    rows = qa(conn, f"""
+        SELECT o.id AS organization_id, o.display_name, o.country_code, p.last_run_at
+        FROM organizations o
+        LEFT JOIN account_scores sc ON sc.organization_id=o.id
+        LEFT JOIN discovery_plans p ON p.organization_id=o.id AND p.theme=%s
+        WHERE {target_sql('o')} AND o.list_priority='P1' AND NOT coalesce(sc.stopped, false) AND coalesce(p.enabled, true)
+          AND (p.last_run_at IS NULL OR p.last_run_at < %s)
+        ORDER BY p.last_run_at NULLS FIRST, o.in_master_list DESC, o.list_score DESC NULLS LAST, o.id LIMIT %s""",
+              (WATCH_THEME, now - timedelta(days=WATCH_EVERY_DAYS), max(0, limit)))      # noqa: S608 - target_sql builds fixed SQL
+    out = []
+    for r in rows:
+        pid = ensure_account_plan(conn, str(r["organization_id"]), r["display_name"], r["country_code"])
+        plan = q1(conn, "SELECT * FROM discovery_plans WHERE plan_id=%s", (pid,))
+        if plan and plan["enabled"] and pid == sha("account-watch", str(r["organization_id"]))[:16]:
+            out.append({**r, "plan": plan})
+    return out
+
+
+def watch_waiting(conn: Conn, now: datetime) -> int:
+    return len(qa(conn, f"""SELECT 1 FROM organizations o LEFT JOIN account_scores sc ON sc.organization_id=o.id
+                           LEFT JOIN discovery_plans p ON p.organization_id=o.id AND p.theme=%s
+                           WHERE {target_sql('o')} AND o.list_priority='P1' AND NOT coalesce(sc.stopped, false) AND coalesce(p.enabled, true)
+                             AND (p.last_run_at IS NULL OR p.last_run_at < %s) LIMIT 1""",
+                  (WATCH_THEME, now - timedelta(days=WATCH_EVERY_DAYS))))       # noqa: S608
+
+
+def watch_pass(conn: Conn, exa: ExaClient, out: dict[str, Any], *, est: float, now: datetime, share: float | None, searches: int, max_new: int,
+               deadline: float | None, add, requested_by: str) -> None:
+    """The weekly search of each P1 account (see the note above). Adds its figures to `out`; a stop reason of the general searches ends it too."""
+    out["watch_accounts_searched"] = 0
+    if out["stopped"] and out["stopped"] != "per-run request limit reached":
+        return
+    hold = _coverage_hold(conn)
+    if hold:
+        out["watch_waiting_because"] = hold
+        return
+    created = 0
+    try:
+        for c in watch_candidates(conn, now, searches):
+            if deadline is not None and time.monotonic() > deadline:
+                out["stopped"] = "time limit for this run reached; the rest continues at the next run"
+                return
+            if created >= max_new:
+                break
+            p = c["plan"]
+            name = re.sub(r'["\u201c\u201d\u201e]', " ", c["display_name"] or "").strip()[:80]
+            plan = SearchPlan(p["signal_rule_id"], p["theme"], p["geography"], p["language"], "news_and_press", WATCH_WINDOW_DAYS, WATCH_QUERY.format(name=name))
+            res = _search_plan(conn, exa, p, plan, est=est, now=now, room=max_new - created, domains={}, share=share, requested_by=requested_by)
+            add(res)
+            created += res["created"]
+            out["watch_accounts_searched"] += int(res["searched"])
+            if res["stop"]:
+                out["stopped"] = res["stop"]
+                return
+    finally:
+        conn.commit()
 
 
 def coverage_pass(conn: Conn, exa: ExaClient, out: dict[str, Any], *, est: float, now: datetime, share: float | None, cycle_days: int, searches: int,
@@ -309,6 +391,8 @@ def due_count(conn: Conn, interval_days: int, now: datetime | None = None) -> in
     now = now or datetime.now(timezone.utc)
     r = q1(conn, "SELECT count(*) AS n FROM discovery_plans WHERE enabled AND theme NOT IN ('account_watch', %s) AND (last_run_at IS NULL OR last_run_at < %s)", (COVERAGE_THEME, now - timedelta(days=interval_days)))
     n = int(r["n"]) if r else 0
+    if n == 0 and int(_config({})["watch_searches"] or 0) > 0:
+        n = watch_waiting(conn, now)
     if n == 0:
         cfg = _config({})
         if cfg["coverage_searches"] > 0:

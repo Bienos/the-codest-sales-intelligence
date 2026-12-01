@@ -203,9 +203,10 @@ def test_order_daily_limit_and_thirty_days(conn):
     org(conn, "Eligible With Website", list_eligibility="Eligible", domain="ok.example")            # nothing to fill in: never searched
     conn.commit()
     first = [r["id"] for r in cf.due(conn, 3)]
-    assert first[0] == review[7] and set(first) <= set(review)        # lead-list Review rows first, the list's priority first among them
+    assert first[0] == eligible                                       # a target without a website first: the page check needs one
+    assert first[1] == review[7] and set(first[1:]) <= set(review)    # then lead-list Review rows, the list's priority first among them
     order = [r["id"] for r in cf.due(conn, 30)]
-    assert order[-2:] == [eligible, found]                            # then Eligible rows without a website, then research finds
+    assert order[-1:] == [found]                                      # research finds last
     calls = []
     res = run_job(conn, fake_post(calls, pages=[]), fake_model(answer()), limit=50)
     assert res["checked"] == cf.DAILY_LIMIT == 20 and len(calls) == 20 and res["nothing"] == 20
@@ -295,3 +296,33 @@ def test_accounts_list_counts_each_state_and_carries_the_list_signal(conn, db_ur
         assert "Still being filled in" in csv_text.splitlines()[1]
     finally:
         db.close()
+
+
+def test_targets_without_a_website_come_first_get_one_and_then_join_the_page_check(conn):
+    """1 Dec 2026: 51 of 871 target accounts had no website, so the rotating page check could never read them. Every target without
+    one (also a Review row whose facts already fit) is looked up first, P1 first, with a search that asks for the official website; the
+    30-day no-recheck and the budget reserve still apply."""
+    from ri.sources import scan_rotation
+    caps(conn, exa=5.0)
+    src = "https://example.com/owner"
+    review = org(conn, "Plain Review Bank", list_eligibility="Review")
+    fits = org(conn, "Harbour Mutual Bank", list_eligibility="Review", employees=900, ownership="mutual_or_cooperative", source=src, list_priority="P2")
+    p1 = org(conn, "Kestrel Eligible Bank", list_eligibility="Eligible", list_priority="P1")
+    conn.commit()
+    assert state(conn, fits) == "target" and state(conn, p1) == "target"
+    assert [r["id"] for r in cf.due(conn, 3)] == [p1, fits, review]
+    assert "official website" in cf.query_for({"display_name": "Kestrel Eligible Bank", "country_code": "GB"})["query"]
+    assert "official website" not in cf.query_for({"display_name": "X", "canonical_domain": "x.example"})["query"]
+    assert scan_rotation.schedule(conn)["targets_without_website"] == 2
+    conn.rollback()
+    calls: list = []
+    res = run_job(conn, fake_post(calls), fake_model(answer()), limit=2)
+    assert res["checked"] == 2 and "official website" in calls[0]["query"]
+    assert q1(conn, "select canonical_domain from organizations where id=%s", (fits,))["canonical_domain"] == "harbourmutual.example"
+    assert fits not in [r["id"] for r in cf.due(conn, 10)]                 # looked at: not again for 30 days, website or not
+    out = scan_rotation.schedule(conn)
+    assert out["targets_without_website"] == 1 and out["queued"] >= 1      # the page check now reads it
+    conn.rollback()
+    budget.reserve(conn, "exa", "monthly", usage.period_now(), 3.6, key="sellers")      # 72% of Exa used: the 30% reserve holds
+    conn.commit()
+    assert cf.schedule(conn) == 0

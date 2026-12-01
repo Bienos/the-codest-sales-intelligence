@@ -19,8 +19,40 @@ class ModelAnswerError(ValueError):
     error_class = "invalid_payload"
 
 
+COMPACT = ("\nWrite the answer compactly: JSON on as few lines as possible, no indentation, no text outside the JSON, every free-text field as "
+           "short as its instructions allow.")
+RETRY_CEILING = 32000      # the most output a second try may ask for (the reading models allow more; a larger answer means the batch is too big)
+
+
+def retry_limit(max_tokens: int) -> int:
+    """Output room for the one retry after an answer cut off at the length limit: one and a half times the first, at most RETRY_CEILING."""
+    return min(max(max_tokens + 1000, int(max_tokens * 1.5)), RETRY_CEILING)
+
+
 def make_call(conn: Conn, st: Settings, *, org_id: str | None, operation: str, key_prefix: str, models: list[str], max_tokens: int = 4000,
-              schema: dict[str, Any] | None = None) -> Callable[[str, str], Awaitable[tuple[str, int, int, str]]]:
+              schema: dict[str, Any] | None = None, retry: bool = True) -> Callable[[str, str], Awaitable[tuple[str, int, int, str]]]:
+    """The returned call asks once; with `retry` (the default) it asks ONE more time before failing when the answer was cut off at the
+    length limit (with ``retry_limit`` output room and the request to answer compactly) or came back empty (same limit, compact). A second
+    cut-off or empty answer raises ModelAnswerError, and the caller splits its batch (tender summaries, fit checks) or skips the item.
+    Each try reserves its own tokens first, so the budget is never overrun by the retry."""
+    first = _one_call(conn, st, org_id=org_id, operation=operation, key_prefix=key_prefix, models=models, max_tokens=max_tokens, schema=schema)
+    second = _one_call(conn, st, org_id=org_id, operation=operation, key_prefix=f"{key_prefix}:retry", models=models,
+                       max_tokens=retry_limit(max_tokens), schema=schema)
+    same = _one_call(conn, st, org_id=org_id, operation=operation, key_prefix=f"{key_prefix}:again", models=models, max_tokens=max_tokens, schema=schema)
+
+    async def call(system: str, user: str) -> tuple[str, int, int, str]:
+        try:
+            return await first(system, user)
+        except ModelAnswerError as exc:
+            msg = str(exc)
+            if not retry or not (msg.startswith("empty model output") or "cut off at the length limit" in msg):
+                raise
+            return await (second if "cut off" in msg else same)(system + COMPACT, user)
+    return call
+
+
+def _one_call(conn: Conn, st: Settings, *, org_id: str | None, operation: str, key_prefix: str, models: list[str], max_tokens: int,
+              schema: dict[str, Any] | None) -> Callable[[str, str], Awaitable[tuple[str, int, int, str]]]:
     import httpx
 
     from ..sources import http as http_mod

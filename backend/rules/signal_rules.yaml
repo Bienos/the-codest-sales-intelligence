@@ -40,11 +40,12 @@ rules:
     related_play: SP-09
     buyer_roles: [procurement_owner, technical_sponsor]
   - id: SRC-04
-    version: 1.0.0
+    version: 1.1.0
     status: active
     kind: signal
     required_event_types: [vendor_selected, programme_announced, procurement_awarded, implementation_launched]
     source_tiers: [S1, S2, S3]
+    confirmed_source_tiers: [S4]     # 1.1.0: a press report counts once the claim is found on the company's own site or an official page (events.confirm)
     required_fields: []
     match: {all: [{attr: award_scope_includes_dev, is_true: true}, {attr: other_roles, contains_any: [si, prime, integrator, systems_integrator]}]}
     exclusions: [{attr: programme_status, in: [cancelled, completed]}]
@@ -59,11 +60,12 @@ rules:
     buyer_roles: [partner_delivery, alliance_lead]
     negative_rules: [NEG-03]
   - id: SRC-05
-    version: 1.0.0
+    version: 1.1.0
     status: active
     kind: signal
     required_event_types: [vendor_selected, implementation_launched]
     source_tiers: [S1, S2, S3]
+    confirmed_source_tiers: [S4]     # 1.1.0: a press report counts once the claim is found on the company's own site or an official page (events.confirm)
     required_fields: []
     match: {all: [{attr: counterparty_selected, is_true: true}, {any: [{attr: other_roles, contains_any: [vendor, technology_provider, core_banking_vendor, payments_vendor]}, {attr: role_of_subject, eq: vendor}]}]}
     exclusions: [{attr: programme_status, in: [cancelled, completed]}]
@@ -205,11 +207,12 @@ rules:
     buyer_roles: [quality_lead, platform_lead]
     negative_rules: [NEG-02]
   - id: PRG-01
-    version: 1.0.0
+    version: 1.1.0
     status: active
     kind: signal
     required_event_types: [programme_announced, vendor_selected, implementation_launched]
     source_tiers: [S1, S2, S3]
+    confirmed_source_tiers: [S4]     # 1.1.0: a press report counts once the claim is found on the company's own site or an official page (events.confirm)
     required_fields: []
     match: {all: [{attr: programme_domain, eq: core_banking}, {attr: named_systems, exists: true}, {attr: has_dated_milestones, is_true: true}]}
     exclusions: [{attr: programme_status, in: [cancelled, paused, completed]}]
@@ -224,11 +227,12 @@ rules:
     buyer_roles: [transformation_director, programme_owner]
     negative_rules: [NEG-03, NEG-06]
   - id: PRG-02
-    version: 1.0.0
+    version: 1.1.0
     status: active
     kind: signal
     required_event_types: [programme_announced, vendor_selected, implementation_launched]
     source_tiers: [S1, S2, S3]
+    confirmed_source_tiers: [S4]     # 1.1.0: a press report counts once the claim is found on the company's own site or an official page (events.confirm)
     required_fields: []
     match: {all: [{attr: programme_domain, eq: cloud_data}, {attr: named_systems, exists: true}, {attr: has_dated_milestones, is_true: true}]}
     exclusions: [{attr: programme_status, in: [cancelled, paused, completed]}]
@@ -242,11 +246,12 @@ rules:
     buyer_roles: [platform_director, data_director]
     negative_rules: [NEG-03, NEG-06]
   - id: PRG-06
-    version: 1.0.0
+    version: 1.1.0
     status: active
     kind: signal
     required_event_types: [programme_announced, implementation_launched, regulatory_change, integration_release]
     source_tiers: [S1, S2, S3]
+    confirmed_source_tiers: [S4]     # 1.1.0: a press report counts once the claim is found on the company's own site or an official page (events.confirm)
     required_fields: []
     match: {all: [{attr: programme_domain, eq: payments_rail}, {attr: named_systems, exists: true}]}
     exclusions: [{attr: programme_status, in: [cancelled, paused, completed]}]
@@ -508,11 +513,12 @@ rules:
     buyer_roles: [sourcing_lead, technical_sponsor]
     negative_rules: [NEG-05, NEG-03]
   - id: PRG-03
-    version: 1.0.0
+    version: 1.1.0
     status: active
     kind: signal
     required_event_types: [programme_announced, vendor_selected, implementation_launched]
     source_tiers: [S1, S2, S3]
+    confirmed_source_tiers: [S4]     # 1.1.0: a press report counts once the claim is found on the company's own site or an official page (events.confirm)
     required_fields: []
     match: {all: [{attr: programme_domain, eq: digital_channels}, {attr: named_systems, exists: true}, {attr: has_dated_milestones, is_true: true}]}
     exclusions: [{attr: programme_status, in: [cancelled, paused, completed]}]
@@ -526,11 +532,12 @@ rules:
     buyer_roles: [digital_director, product_owner]
     negative_rules: [NEG-03, NEG-06]
   - id: PRG-04
-    version: 1.0.0
+    version: 1.1.0
     status: active
     kind: signal
     required_event_types: [programme_announced, vendor_selected, implementation_launched]
     source_tiers: [S1, S2, S3]
+    confirmed_source_tiers: [S4]     # 1.1.0: a press report counts once the claim is found on the company's own site or an official page (events.confirm)
     required_fields: []
     match: {all: [{attr: programme_domain, eq: lending}, {attr: named_systems, exists: true}, {attr: has_dated_milestones, is_true: true}]}
     exclusions: [{attr: programme_status, in: [cancelled, paused, completed]}]
@@ -544,11 +551,12 @@ rules:
     buyer_roles: [lending_director, programme_owner]
     negative_rules: [NEG-03, NEG-06]
   - id: PRG-08
-    version: 1.0.0
+    version: 1.1.0
     status: active
     kind: signal
     required_event_types: [programme_announced, vendor_selected, implementation_launched]
     source_tiers: [S1, S2, S3]
+    confirmed_source_tiers: [S4]     # 1.1.0: a press report counts once the claim is found on the company's own site or an official page (events.confirm)
     required_fields: []
     match: {all: [{attr: programme_domain, eq: fraud_aml}, {attr: named_systems, exists: true}, {attr: has_dated_milestones, is_true: true}]}
     exclusions: [{attr: programme_status, in: [cancelled, paused, completed]}]
@@ -562,11 +570,12 @@ rules:
     buyer_roles: [risk_technology_lead, programme_owner]
     negative_rules: [NEG-03, NEG-06]
   - id: PRG-10
-    version: 1.0.0
+    version: 1.1.0
     status: active
     kind: signal
     required_event_types: [programme_announced, vendor_selected, implementation_launched]
     source_tiers: [S1, S2, S3]
+    confirmed_source_tiers: [S4]     # 1.1.0: a press report counts once the claim is found on the company's own site or an official page (events.confirm)
     required_fields: []
     match: {all: [{attr: programme_domain, eq: ai_use_case}, {attr: programme_status, eq: implementation}, {attr: named_systems, exists: true}]}
     exclusions: []
@@ -580,11 +589,12 @@ rules:
     buyer_roles: [business_owner, ai_lead]
     negative_rules: [NEG-06]
   - id: PRG-11
-    version: 1.0.0
+    version: 1.1.0
     status: active
     kind: signal
     required_event_types: [programme_announced, implementation_launched, integration_release]
     source_tiers: [S1, S2, S3]
+    confirmed_source_tiers: [S4]     # 1.1.0: a press report counts once the claim is found on the company's own site or an official page (events.confirm)
     required_fields: []
     match: {all: [{attr: programme_domain, eq: api_platform}, {attr: has_dated_milestones, is_true: true}]}
     exclusions: [{attr: programme_status, in: [cancelled, paused, completed]}]
@@ -598,11 +608,12 @@ rules:
     buyer_roles: [platform_director, product_owner]
     negative_rules: [NEG-06]
   - id: PRG-16
-    version: 1.0.0
+    version: 1.1.0
     status: active
     kind: signal
     required_event_types: [programme_delayed]
     source_tiers: [S1, S2, S3]
+    confirmed_source_tiers: [S4]     # 1.1.0: a press report counts once the claim is found on the company's own site or an official page (events.confirm)
     required_fields: []
     match: {all: [{attr: programme_status, eq: delayed}, {attr: has_dated_milestones, is_true: true}]}
     exclusions: []

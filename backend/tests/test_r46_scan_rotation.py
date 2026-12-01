@@ -70,7 +70,7 @@ def test_the_lane_is_declared_visible_and_pausable_and_queues_the_background_kin
     lane = LANE["scan_rotation"]
     assert lane.main and lane.can_pause and lane.queues == KIND == "account_scan_background"
     assert lane.every_s == scheduler.HOUR and not lane.adjustable
-    assert lane.label and lane.what and "20 a day" in lane.what
+    assert lane.label and lane.what and "150 a day" in lane.what and "then 40 a day" in lane.what
     keys = [x.key for x in scheduler.LANES]
     assert keys.index("finance_pilot_scans") < keys.index("watchlist_scans") < keys.index("scan_rotation")     # the daily and weekly checks queue first
 
@@ -186,7 +186,7 @@ def test_never_more_than_the_allowed_number_waiting_or_running_at_once(conn):
 
 def test_the_default_limits_and_their_environment_overrides(monkeypatch):
     d = Limits()
-    assert (d.per_day, d.per_run, d.max_queued, d.rescan_days) == (20, 2, 6, 14)
+    assert (d.per_day, d.per_run, d.max_queued, d.rescan_days) == (40, 2, 6, 14)
     assert Limits.from_env() == d
     monkeypatch.setenv("RI_SCAN_ROTATION_PER_DAY", "35"); monkeypatch.setenv("RI_SCAN_ROTATION_PER_RUN", "3")
     monkeypatch.setenv("RI_SCAN_ROTATION_MAX_QUEUED", "8"); monkeypatch.setenv("RI_SCAN_ROTATION_RESCAN_DAYS", "30")
@@ -446,7 +446,7 @@ def test_while_p1_and_p2_wait_for_a_first_check_the_lane_runs_faster_and_then_sl
     target(conn, "Other Bank")
     normal = Limits(per_day=20, per_run=2, max_queued=6)
     out = schedule(conn, NOW, normal)
-    assert out["sprint_left"] == 8 and out["queued"] == scan_rotation.SPRINT_PER_RUN          # 5 an hour instead of 2
+    assert out["sprint_left"] == 8 and out["queued"] == scan_rotation.SPRINT_PER_RUN          # 8 an hour instead of 2
     conn.execute("update jobs set status='completed'")
     for oid in [r["organization_id"] for r in conn.execute("select id as organization_id from organizations where list_priority in ('P1','P2')")]:
         conn.execute("insert into account_source_coverage(organization_id, source_family, coverage_state, updated_at) values (%s,'newsroom','source_not_found',%s)", (oid, NOW))
@@ -458,3 +458,28 @@ def test_the_sprint_never_raises_a_paused_lane(conn):
     target(conn, "P1 Bank", priority="P1")
     out = schedule(conn, NOW, Limits(per_day=0, per_run=2, max_queued=6))
     assert out["queued"] == 0 and out["sprint_left"] == 1
+
+
+def test_the_pace_covers_every_target_in_about_a_week_during_the_sprint_and_three_weeks_after():
+    """1 Dec 2026: 871 targets, 277 checked at 60 a day. The sprint pace must fit in the hourly runs and cover the list in about a week;
+    the steady pace must fit too and cover it within the 14-day-minimum cycle's order of magnitude (about three weeks)."""
+    targets = 871
+    assert scan_rotation.SPRINT_PER_DAY == 150 and scan_rotation.SPRINT_PER_RUN * 24 >= scan_rotation.SPRINT_PER_DAY
+    assert targets / scan_rotation.SPRINT_PER_DAY <= 7
+    assert scan_rotation.DEFAULT_PER_DAY == 40 and scan_rotation.DEFAULT_PER_RUN * 24 >= scan_rotation.DEFAULT_PER_DAY
+    assert 14 <= targets / scan_rotation.DEFAULT_PER_DAY <= 25
+    assert scan_rotation.SPRINT_MAX_QUEUED >= scan_rotation.SPRINT_PER_RUN * 2          # one slow hour of the worker does not hold the next run
+
+
+def test_a_sprint_day_queues_up_to_150_over_the_hourly_runs_and_the_ai_reserve_still_stops_it(conn):
+    for i in range(160):
+        target(conn, f"Sprint Bank {i:03d}", priority="P1" if i % 2 else "P2")
+    total = 0
+    for h in range(24):
+        out = schedule(conn, NOW.replace(hour=0) + timedelta(hours=h), Limits())
+        total += out["queued"]
+        conn.execute("update jobs set status='completed' where kind=%s", (KIND,))      # the worker keeps up
+    assert total == 150 and out["held_by"] == "daily_limit"
+    ai_budget(conn, 750_000, period="2026-11")
+    held = schedule(conn, datetime(2026, 11, 27, 1, 0, tzinfo=timezone.utc), Limits())
+    assert held["queued"] == 0 and held["held_by"] == "ai_budget"

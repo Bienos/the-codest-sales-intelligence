@@ -200,6 +200,14 @@ def process_document(conn: Conn, doc_id: str, extractor: EventExtractor, *, reso
         attrs = {**ev.attrs, "source_tier": d["source_tier"], "flags": flags, **clean_fit(ev.fit, ev.language)}
         if ev.summary_pl and ev.summary_pl.strip():
             attrs["summary_pl"] = ev.summary_pl.strip()
+        if ev.event_type == "supplier_panel_opened":
+            # SRC-02 and SRC-06 need the panel's official address: the one the page states (on the buyer's site or an official site), else this
+            # page itself when it is the buyer's own site or an official portal. A press article's own address never counts.
+            from .official import panel_url
+            stated = attrs.pop("authoritative_url", None)
+            url = panel_url(conn, d, stated, org_id, text)
+            if url:
+                attrs["authoritative_url"] = url
         if ev.event_type in {"procurement_published", "procurement_amended"}:
             # A model-provided date or status never establishes that bidding is open.
             for key in ("notice_status", "submission_deadline", "notice_id", "relevant_services", "authoritative_url"):

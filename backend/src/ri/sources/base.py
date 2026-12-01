@@ -26,6 +26,7 @@ class PolicyBlocked(ConnectorError): error_class = "policy_block"      # robots/
 class BudgetExceeded(ConnectorError): error_class = "budget_exceeded"
 class BillingError(ConnectorError): error_class = "provider_billing"   # the provider account is out of credit: nothing wrong with the work, retry after a top-up
 class EgressBlocked(ConnectorError): error_class = "access_denied"     # sandbox/proxy refused the host
+class TlsInvalid(ConnectorError): error_class = "tls_invalid"          # expired or wrong certificate: permanent for that address, never for a whole lane
 
 
 @dataclass(frozen=True)
