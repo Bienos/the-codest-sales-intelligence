@@ -7346,5 +7346,12 @@
   "Attach files": "Dołącz pliki",
   "Attach images, PDFs or text files (or paste / drop them here)": "Dołącz obrazy, PDF lub pliki tekstowe (albo wklej / upuść je tutaj)",
   "Stop dictation": "Zatrzymaj dyktowanie",
-  "Enter to send, Shift+Enter for a new line": "Enter wysyła, Shift+Enter to nowa linia"
+  "Enter to send, Shift+Enter for a new line": "Enter wysyła, Shift+Enter to nowa linia",
+  "Fastest and cheapest, fine for quick questions": "Najszybszy i najtańszy, dobry do krótkich pytań",
+  "Balanced: better answers and better at reading files": "Zrównoważony: lepsze odpowiedzi i lepiej czyta pliki",
+  "Most capable, for hard questions and long documents": "Najmocniejszy, do trudnych pytań i długich dokumentów",
+  "Choose the model that answers": "Wybierz model, który odpowiada",
+  "Connect your own Anthropic key to choose the model": "Podłącz własny klucz Anthropic, aby wybrać model",
+  "Choosing the model works with your own Anthropic key, paid by you.": "Wybór modelu działa z Twoim własnym kluczem Anthropic, płatnym przez Ciebie.",
+  "Connect it under My connections": "Podłącz go w Moich połączeniach"
 }

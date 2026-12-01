@@ -42,6 +42,14 @@ def personal_model() -> str:
     return os.environ.get("RI_ASSISTANT_PERSONAL_MODEL") or "claude-sonnet-5-5"
 
 
+# Models a person may choose when they pay with their own key (the company key always uses company_model, so its allowance holds).
+CHOICES = {"haiku": ("claude-haiku-5-5", "Haiku 5.5"), "sonnet": ("claude-sonnet-5-5", "Sonnet 5.5"), "opus": ("claude-opus-5-5", "Opus 5.5")}
+
+
+def choice_of(model: str) -> str | None:
+    return next((k for k, (mid, _) in CHOICES.items() if mid == model), None)
+
+
 def monthly_cap() -> float:
     return float(os.environ.get("RI_ASSISTANT_MONTHLY_TOKEN_CAP", "3000000") or 0)
 
@@ -265,8 +273,8 @@ def _estimate(convo: list[dict[str, Any]]) -> float:
 
 
 async def run(ctx: T.ToolContext, st: Settings, db: Any, messages: list[dict[str, Any]], *, api_key: str, personal: bool,
-              lang: str = "en", post: Poster | None = None) -> AsyncIterator[dict[str, Any]]:
-    model = personal_model() if personal else company_model(st)
+              lang: str = "en", post: Poster | None = None, choice: str | None = None) -> AsyncIterator[dict[str, Any]]:
+    model = (CHOICES[choice][0] if choice in CHOICES else personal_model()) if personal else company_model(st)
     tools = T.tools_for(ctx.app, ctx.principal)
     tool_defs: list[dict[str, Any]] = [{"name": t.name, "description": t.description, "input_schema": t.input_schema} for t in tools]
     if tool_defs:

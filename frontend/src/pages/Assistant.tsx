@@ -16,7 +16,13 @@ type Step = { name: string; title: string; args?: Record<string, unknown> };
 type Msg = { role: "user" | "assistant"; content: string; steps?: Step[]; error?: boolean; model?: string | null; followups?: string[]; attachments?: Attachment[] };
 type Convo = { id: string; title: string; pinned: boolean; updated_at: string; messages: number };
 type Status = { ready: boolean; source: "personal" | "company" | null; model: string; personal_key: { saved: boolean; usable: boolean; hint?: string | null };
-  company: { configured: boolean; tokens_left: number; cap: number }; tools: { name: string; title: string }[]; mcp_url: string };
+  company: { configured: boolean; tokens_left: number; cap: number }; tools: { name: string; title: string }[]; mcp_url: string;
+  models?: { id: ModelId; name: string; model: string }[]; model_choice?: { allowed: boolean; default: ModelId | null } };
+type ModelId = "haiku" | "sonnet" | "opus";
+const MODEL_NOTE: Record<ModelId, string> = { haiku: "Fastest and cheapest, fine for quick questions",
+  sonnet: "Balanced: better answers and better at reading files", opus: "Most capable, for hard questions and long documents" };
+const PICK_KEY = "ri_assistant_model";
+const savedPick = (): ModelId | null => { try { const v = localStorage.getItem(PICK_KEY); return v === "haiku" || v === "sonnet" || v === "opus" ? v : null; } catch { return null; } };
 
 const SUGGESTIONS = [
   "What should I do today, and why?",
@@ -46,14 +52,14 @@ const visible = (t: string) => { const i = t.indexOf("<<next>>"); return (i >= 0
 
 /** One question, answered as a stream of small events: which conversation keeps it, the text as it is written, what is being looked up,
     then the whole answer with follow-up questions. */
-async function ask(history: Msg[], conversationId: string | null, onHead: (h: Head) => void, onStep: (s: Step) => void,
+async function ask(history: Msg[], conversationId: string | null, choice: ModelId | null, onHead: (h: Head) => void, onStep: (s: Step) => void,
                    onDelta: (text: string, step: number) => void): Promise<{ text: string; model?: string; followups: string[] }> {
   await renewSession();
   const t = getToken();
   const res = await fetch("/api/assistant/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}) },
-    body: JSON.stringify({ lang: getLanguage(), conversation_id: conversationId,
+    body: JSON.stringify({ lang: getLanguage(), conversation_id: conversationId, ...(choice ? { model: choice } : {}),
       messages: history.filter((m) => !m.error).slice(-40).map((m) => ({ role: m.role, content: m.content,
         ...(m.attachments?.length ? { attachments: m.attachments.map(({ name, media_type, size, data }) => ({ name, media_type, size, ...(data ? { data } : {}) })) } : {}) })) }),
   });
@@ -115,6 +121,7 @@ const I_X = "M6 6l12 12M18 6L6 18";
 const I_CLIP = "M20 11.5l-8.1 8.1a5 5 0 0 1-7.1-7.1l8.5-8.5a3.4 3.4 0 0 1 4.8 4.8l-8.4 8.4a1.7 1.7 0 0 1-2.4-2.4l7.7-7.7";
 const I_MIC = "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7";
 const I_STOP = "M7 7h10v10H7z";
+const I_LOCK = "M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z";
 const I_PDF = "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4";
 
 /** A file as a small card: the picture itself for an image, otherwise its kind, name and size. */
@@ -175,7 +182,9 @@ export default function Assistant({ email }: { email: string }) {
   const [reading, setReading] = useState(0);
   const [dragging, setDragging] = useState(false);
   const drags = useRef(0);
-  const voice = useDictation(setDraft);          // a conversation this page just started: its messages are already on screen
+  const voice = useDictation(setDraft);
+  const [pick, setPick] = useState<ModelId | null>(savedPick);
+  const [modelMenu, setModelMenu] = useState(false);          // a conversation this page just started: its messages are already on screen
 
   const loadList = useCallback((query = q) => api<{ items: Convo[] }>(`/api/assistant/conversations${query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ""}`)
     .then((r) => setList(r.items)).catch(() => setList((l) => l ?? [])), [q]);
@@ -209,7 +218,7 @@ export default function Assistant({ email }: { email: string }) {
     const got = { step: -1, text: "" };
     let here = cid ?? null;
     try {
-      const r = await ask(history, here, (h) => {
+      const r = await ask(history, here, chosen, (h) => {
         here = h.id;
         if (h.created) {
           fresh.current = h.id;
@@ -290,6 +299,10 @@ export default function Assistant({ email }: { email: string }) {
 
   const who = st?.source === "personal" ? tr("your own Anthropic key ({})", st.personal_key.hint ?? "") : st?.source === "company" ? tr("the company's AI allowance") : null;
   const empty = msgs.length === 0 && !loading && !openErr;
+  const canPick = !!st?.model_choice?.allowed;
+  const chosen: ModelId | null = canPick ? (pick ?? st?.model_choice?.default ?? null) : null;
+  const shown = (st?.models ?? []).find((m) => m.id === chosen) ?? (st?.models ?? []).find((m) => m.model === st?.model);
+  const choose = (m: ModelId) => { setPick(m); setModelMenu(false); try { localStorage.setItem(PICK_KEY, m); } catch { /* storage unavailable */ } inputRef.current?.focus(); };
   const canSend = !busy && !reading && !!st?.ready && (!!draft.trim() || files.length > 0);
   const hint = voice.listening ? tr("Listening… speak your question, then press stop") : reading ? tr("Reading the file…")
     : fileErr ?? voice.error ?? (files.length ? tr("Add a question, or send the files as they are") : empty ? tr("Enter to send, Shift+Enter for a new line")
@@ -383,6 +396,17 @@ export default function Assistant({ email }: { email: string }) {
               aria-label={tr("Attach files")} title={tr("Attach images, PDFs or text files (or paste / drop them here)")}><Ico d={I_CLIP} /></button>
             <span className={`as-hint${fileErr || voice.error ? " warn" : ""}`} role={fileErr || voice.error ? "alert" : undefined}>
               {voice.listening && <span className="as-wave" aria-hidden="true"><i /><i /><i /><i /></span>}{hint}</span>
+            {st?.ready && shown && <div className="as-model">
+              <button type="button" className={`as-model-btn${canPick ? "" : " locked"}`} onClick={() => setModelMenu(!modelMenu)} aria-expanded={modelMenu} aria-haspopup="menu"
+                title={canPick ? tr("Choose the model that answers") : tr("Connect your own Anthropic key to choose the model")}>
+                {!canPick && <Ico d={I_LOCK} />}{shown.name}<span aria-hidden="true">▾</span></button>
+              {modelMenu && <div className="as-model-menu" role="menu" onMouseLeave={() => setModelMenu(false)}>
+                {(st.models ?? []).map((m) => <button key={m.id} type="button" role="menuitemradio" aria-checked={m.id === shown.id} disabled={!canPick}
+                  className={m.id === shown.id ? "on" : ""} onClick={() => choose(m.id)}>
+                  <b>{m.name}</b><small>{tr(MODEL_NOTE[m.id])}</small></button>)}
+                {!canPick && <p>{tr("Choosing the model works with your own Anthropic key, paid by you.")} <Link to="/connections#ai" onClick={() => setModelMenu(false)}>{tr("Connect it under My connections")}</Link></p>}
+              </div>}
+            </div>}
             <button type="button" className={`as-tool as-mic${voice.listening ? " on" : ""}`} onClick={mic} disabled={!st?.ready || busy}
               aria-pressed={voice.listening} aria-label={voice.listening ? tr("Stop dictation") : tr("Speak your question")}
               title={voice.supported ? (voice.listening ? tr("Stop dictation") : tr("Speak your question")) : tr("Voice input works in Chrome, Edge and Safari. This browser does not offer it.")}>

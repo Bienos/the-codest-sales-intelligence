@@ -263,3 +263,24 @@
 /* a new conversation on a computer: no bar title above the centred welcome */
 @media (min-width: 1000px) { .as.is-empty .asx-bar-title { visibility: hidden; } }
 @media (max-width: 640px) { .as-box > .as-files { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .as-box > .as-files .as-file { flex: none; max-width: 210px; } }
+
+/* which model answers: a choice for people paying with their own key, shown locked otherwise */
+.as-model { position: relative; flex: none; }
+.as-compose .as-model-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; min-height: 0; padding: 0 10px; border-radius: 999px; border: 1px solid rgba(13, 18, 76, .12);
+  background: #F7F5FC; color: var(--navy); font: 600 12.5px "Inter Tight", var(--font-body); text-transform: none; letter-spacing: 0; box-shadow: none; white-space: nowrap; }
+.as-compose .as-model-btn span { color: #8487AE; font-size: 10px; }
+.as-compose .as-model-btn svg { width: 13px; height: 13px; }
+.as-compose .as-model-btn.locked { color: #6B6F99; }
+.as-compose .as-model-btn:hover { border-color: rgba(138, 79, 224, .5); background: #fff; }
+.as-model-menu { position: absolute; z-index: 6; right: 0; bottom: calc(100% + 8px); width: min(300px, 80vw); padding: 6px; border-radius: 16px; background: #fff;
+  border: 1px solid rgba(13, 18, 76, .1); box-shadow: 0 24px 48px -16px rgba(13, 18, 76, .4); display: grid; gap: 2px; }
+.as-compose .as-model-menu button { display: grid; gap: 2px; width: 100%; min-height: 0; padding: 9px 12px; border: 0; border-radius: 11px; background: transparent; text-align: left;
+  color: var(--navy); text-transform: none; letter-spacing: 0; box-shadow: none; }
+.as-compose .as-model-menu button b { font: 600 14px "Inter Tight", var(--font-body); }
+.as-compose .as-model-menu button small { color: #6B6F99; font: 400 12.5px/1.35 "Inter Tight", var(--font-body); }
+.as-compose .as-model-menu button:hover:not(:disabled) { background: rgba(13, 18, 76, .05); }
+.as-compose .as-model-menu button.on { background: rgba(138, 79, 224, .1); }
+.as-compose .as-model-menu button:disabled { opacity: .55; cursor: default; }
+.as-model-menu p { margin: 4px 0 2px; padding: 8px 12px 6px; border-top: 1px solid rgba(13, 18, 76, .08); color: #4A4F7C; font: 400 12.5px/1.45 "Inter Tight", var(--font-body); }
+.as-model-menu p a { color: var(--navy); font-weight: 600; text-decoration-color: #F2096E; text-underline-offset: 2px; }
+@media (max-width: 640px) { .as-compose .as-model-btn { padding: 0 8px; font-size: 12px; } }
