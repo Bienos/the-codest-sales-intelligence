@@ -18,7 +18,7 @@ from ..jobs.queue import enqueue
 PROVIDERS = ("gmail", "lemlist", "bluedot")
 CHANNEL = {"gmail": "email", "lemlist": "lemlist", "bluedot": "meeting"}
 SYNC_JOB = {"gmail": "gmail_sync", "lemlist": "lemlist_user_sync"}          # Bluedot pushes by webhook: nothing to poll
-SYNC_EVERY_S = {"gmail": 3600, "lemlist": 3600}
+SYNC_EVERY_S = {"gmail": 1800, "lemlist": 3600}      # Gmail's fast path (the last two days in one search) is cheap; replies should show within half an hour
 DEFAULT_SETTINGS = {"share_email_gist": False}                             # an email's subject and snippet stay with their owner unless they share them
 SECRET_FIELDS = ("secret_enc", "webhook_token_hash")
 
@@ -152,6 +152,6 @@ def schedule_syncs(conn: Conn, now: datetime | None = None, limit: int = 40) -> 
                         "ORDER BY c.last_sync_at NULLS FIRST LIMIT %s", (provider, due, job_kind, limit))
         for r in rows:
             uid = str(r["user_id"])
-            _, created = enqueue(conn, job_kind, {"user_id": uid}, idempotency_key=f"usersync:{provider}:{uid}:{now:%Y%m%d%H}", max_attempts=2, correlation_id="sched-connections")
+            _, created = enqueue(conn, job_kind, {"user_id": uid}, idempotency_key=f"usersync:{provider}:{uid}:{int(now.timestamp()) // SYNC_EVERY_S[provider]}", max_attempts=2, correlation_id="sched-connections")
             n += int(created)
     return n
