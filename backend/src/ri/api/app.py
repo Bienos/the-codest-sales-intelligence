@@ -317,12 +317,15 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
             # what the lead list itself says about the account (unverified, labelled as such on screen)
             lp = q1(conn, "SELECT original FROM legacy_account_research WHERE organization_id=%s AND kind='master_account' ORDER BY observed_at DESC LIMIT 1", (oid,))
             list_profile = {k: v for k, v in (lp["original"] if lp else {}).items() if k in LIST_PROFILE_KEYS and str(v or "").strip()}
+            from .. import research_signals
             list_signals = page.dedupe_list_signals([
                 {"event": r["original"].get("Verified event"), "date": r["original"].get("Event date"), "category": r["original"].get("Signal type"),
                  "source_url": r["original"].get("Source URL") if str(r["original"].get("Source URL") or "").lower().startswith(("http://", "https://")) else None,
-                 "confidence": r["original"].get("Evidence confidence"), "implication": r["original"].get("Potential engineering relevance")}
-                for r in qa(conn, "SELECT original FROM legacy_account_research WHERE organization_id=%s AND kind='buying_signal_log' "
-                                  "ORDER BY original->>'Event date' DESC NULLS LAST, observed_at DESC LIMIT 40", (oid,))])     # the list logs one story several times
+                 "confidence": r["original"].get("Evidence confidence") or r["original"].get("Signal Strength"), "implication": r["original"].get("Potential engineering relevance"),
+                 "status": r["original"].get("Status") or None, "origin": research_signals.ORIGIN, "workbook": research_signals.workbook_of(r["original"], r["sheet_title"])}
+                for r in qa(conn, "SELECT r.original, l.sheet_title FROM legacy_account_research r LEFT JOIN account_source_links l ON l.id=r.source_link_id "
+                                  "WHERE r.organization_id=%s AND r.kind='buying_signal_log' "
+                                  "ORDER BY r.original->>'Event date' DESC NULLS LAST, r.observed_at DESC LIMIT 40", (oid,))])     # the list logs one story several times
             signals = qa(conn, f"SELECT {STORY_KEY_SQL} AS story_key, s.rule_id, s.demand_tier, s.strength, CASE WHEN s.status='active' AND (s.expires_at IS NULL OR s.expires_at>now()) AND e.lifecycle_status='active' THEN 'active' ELSE 'historical' END AS status, s.effective_from, s.expires_at, e.id::text AS event_id, e.summary, e.event_at, e.pub_at, e.first_observed_at, e.verified_at, s.evidence_claim_ids, "      # noqa: S608
                                "s.verification_status, e.verification_status AS event_verification_status, e.is_historical_replay, l.signal AS rule_name, l.who_to_contact "
                                "FROM signals s JOIN events e ON e.id=s.event_id AND e.subject_org_id=s.organization_id LEFT JOIN legacy_signals l ON l.id=s.rule_id "
@@ -350,7 +353,9 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
                                     "AND (deadline_at IS NULL OR deadline_at > now()) ORDER BY deadline_at NULLS LAST LIMIT 3", (oid,))
             why = page.why_now(lead_signal=lead, signals=signals, list_signals=list_signals, recent=((profile or {}).get("content") or {}).get("recent") or [],
                                tenders=open_tenders, list_profile=list_profile, opportunities=opportunities, now=now)
-            story = page.signal_story(signals, domain=o.get("canonical_domain"), now=now)      # the timeline of checked signals and its "why now"
+            # the timeline of checked signals, with the owner's own workbook signals of the same 12 months ("your research"), and its "why now"
+            research = research_signals.for_orgs(conn, [oid], days=page.STORY_DAYS, now=now).get(oid, [])
+            story = page.signal_story(signals, domain=o.get("canonical_domain"), now=now, research=research)
             if story["lead"] and p.can("contacts.read"):
                 story["contacts"] = page.story_contacts(buyers, story["lead"]["rule_id"])
             from ..competitor_cases import for_account as competitor_cases_for
