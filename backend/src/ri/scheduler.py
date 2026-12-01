@@ -73,8 +73,10 @@ LANES: tuple[Lane, ...] = (
     Lane("competitor_trouble", "Competitor trouble at our accounts",
          "Every hour, crosses confirmed competitor moves that mean trouble (ownership change, investigation, cuts, sudden change at the top, falling demand) with that competitor's known clients among our accounts; each becomes a SRC-09 signal for 120 days.",
          HOUR, can_pause=True, main=True),
-    Lane("research_sprint", "Company research for P1 and P2 accounts",
-         "Every hour, queues Exa company research for up to three P1 accounts without a profile (then P2), at most 40 a day, while automatic web search is under 60% of this month's Exa budget.",
+    Lane("research_sprint", "Company research for accounts with a new core signal",
+         "Every hour, queues Exa company research for up to three target accounts that got a verified core signal in the last three days and whose "
+         "profile is missing or older than 90 days, at most 10 a day (RI_PROFILE_AUTO_PER_DAY), while automatic web search is under 60% of this month's "
+         "Exa budget. Any other profile is made only when someone asks for it on the account page.",
          HOUR, can_pause=True, main=True, queues="account_profile"),
     Lane("people_autosearch", "Free people search for core signals",
          "Every hour, queues Apollo's free people search (names and titles only: no reveal, no email, no credits) for up to five target accounts "
