@@ -27,6 +27,8 @@ def sync_rule_versions(conn: Conn, rules: list[dict[str, Any]] | None = None) ->
         if r:
             conn.execute("INSERT INTO signal_rule_versions(rule_id, version, status, definition, changelog) VALUES (%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING",
                          (leg["id"], r["version"], r["status"], jb(r), "validated detector"))
+            if r["status"] == "active":          # a new version replaces the one before it: an event is judged by one version of a rule, not two
+                conn.execute("UPDATE signal_rule_versions SET status='retired' WHERE rule_id=%s AND version<>%s AND status='active'", (leg["id"], r["version"]))
             n_active += r["status"] == "active"
         else:
             conn.execute("INSERT INTO signal_rule_versions(rule_id, version, status, definition, changelog) VALUES (%s,'0.0.0','defined_not_activated',%s,%s) ON CONFLICT DO NOTHING",
@@ -95,6 +97,8 @@ def evaluate_event(conn: Conn, event_id: str, now: datetime | None = None, *, on
         m, trace = evaluate(rule, eev, now, cluster_count=cc)
         out["trace"][rule["id"]] = trace
         if m is None:
+            if trace == "awaiting_first_party_confirmation" and _queue_confirmation(conn, rule, eev, ev, now):
+                out["confirmation_queued"] = True
             continue
         if m.kind == "signal":
             neg_ids = [n["rule_id"] for n in qa(conn, "SELECT rule_id FROM negative_findings WHERE scope_type='account' AND scope_id=%s AND status='active'",
@@ -129,6 +133,20 @@ def evaluate_event(conn: Conn, event_id: str, now: datetime | None = None, *, on
                         "(%s::text IS NULL OR EXISTS (SELECT 1 FROM events e2 WHERE e2.id=s.event_id AND coalesce(e2.attrs->>'programme_domain', %s) = %s))",
                         (org, f"{prefix}-%", dom, dom, dom))
     return out
+
+
+def _queue_confirmation(conn: Conn, rule: dict[str, Any], eev: EvalEvent, ev: dict[str, Any], now: datetime) -> bool:
+    """A press event that would fire this rule if its claim were on the company's own site or an official page: queue the check that looks
+    for it (events.confirm, job ``confirm_event``). Only for a verified event about one of our accounts, once per event."""
+    if not ev["subject_org_id"] or ev["verification_status"] != "verified" or (ev["attrs"] or {}).get("confirm_checked"):
+        return False
+    probe = copy.copy(eev)
+    probe.attrs = {**eev.attrs, "confirmed_url": "pending"}
+    if evaluate(rule, probe, now)[0] is None:
+        return False
+    from ..jobs.queue import enqueue
+    enqueue(conn, "confirm_event", {"event_id": str(ev["id"])}, idempotency_key=f"confirm-event:{ev['id']}", max_attempts=2, correlation_id="confirm-event")
+    return True
 
 
 def sweep_expiry(conn: Conn, now: datetime | None = None) -> dict[str, int]:
@@ -192,3 +210,47 @@ def backfill_new_rules(conn: Conn, now: datetime | None = None, limit: int = 300
             more = True
             break
     return {"events_judged": judged, "signals_made": made, "more": int(more)}
+
+
+def _date_windows(node: dict[str, Any]) -> list[tuple[str, int, int]]:
+    """The (field, first day, last day) of every ``days_since_in`` test in a rule's match."""
+    if "all" in node or "any" in node:
+        return [w for n in node.get("all", node.get("any", [])) for w in _date_windows(n)]
+    if "not" in node:
+        return []
+    return [(node["attr"], int(node["days_since_in"][0]), int(node["days_since_in"][1]))] if "days_since_in" in node else []
+
+
+def judge_date_windows(conn: Conn, now: datetime | None = None, limit: int = 300) -> dict[str, int]:
+    """Findings whose rule only counts from a later day are judged again on the day they enter the window. MAN-01 counts a new technology
+    leader from day 30 in the role, but Companies House (and the news) report the appointment within days, when the rule still says no; an
+    event is judged once, so without this the signal would never appear. Only events of the rule's types with no signal for it, whose date
+    field is inside the window today, are judged, by that rule alone; each is marked in attrs.rules_judged (``<rule>@<version>:window``) so it
+    is judged once. The scheduler lane ``date_windows`` runs it daily."""
+    now = now or datetime.now(timezone.utc)
+    judged = made = 0
+    for v in qa(conn, "SELECT rule_id, version, definition FROM signal_rule_versions WHERE status='active' ORDER BY rule_id"):
+        rule = v["definition"]
+        if rule.get("kind") != "signal" or not rule.get("required_event_types"):
+            continue
+        mark = f"{v['rule_id']}@{v['version']}:window"
+        for field_name, lo, hi in _date_windows(rule.get("match") or {}):
+            if lo <= 0:                # a window open from day 0 was already judged when the event was made (SRC-08, SRC-09)
+                continue
+            rows = qa(conn, """
+                SELECT e.id FROM events e
+                WHERE e.event_type = ANY(%s) AND e.lifecycle_status='active'
+                  AND CASE WHEN left(e.attrs->>%s, 10) ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN left(e.attrs->>%s, 10)::date END
+                      BETWEEN %s::date - %s AND %s::date - %s
+                  AND NOT EXISTS (SELECT 1 FROM signals s WHERE s.event_id=e.id AND s.rule_id=%s AND s.rule_version=%s)
+                  AND NOT coalesce(e.attrs->'rules_judged', '[]'::jsonb) ? %s
+                ORDER BY e.first_observed_at LIMIT %s""",
+                      (rule["required_event_types"], field_name, field_name, now.date(), hi, now.date(), lo, v["rule_id"], v["version"], mark, limit - judged))
+            for r in rows:
+                made += len(evaluate_event(conn, str(r["id"]), now, only=[rule])["signals"])
+                conn.execute("UPDATE events SET attrs = jsonb_set(attrs, '{rules_judged}', coalesce(attrs->'rules_judged', '[]'::jsonb) || to_jsonb(%s::text)) WHERE id=%s",
+                             (mark, r["id"]))
+                judged += 1
+            if judged >= limit:
+                return {"events_judged": judged, "signals_made": made, "more": 1}
+    return {"events_judged": judged, "signals_made": made, "more": 0}

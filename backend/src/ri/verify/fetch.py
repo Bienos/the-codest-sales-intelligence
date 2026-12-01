@@ -11,13 +11,17 @@ from urllib.parse import urljoin, urlparse
 
 import httpx
 
-from ..sources.base import PolicyBlocked, TransientError
-from ..sources.http import UA, classify
+from ..sources.base import PolicyBlocked
+from ..sources.http import UA, classify, transport_error
 from ..sources.webwatch import RobotsCache, extract_section
 
 MAX_BYTES = 2_000_000
 MAX_REDIRECTS = 3
 SOCIAL = ("linkedin.com", "facebook.com", "instagram.com", "x.com", "twitter.com", "t.co", "tiktok.com", "youtube.com", "youtu.be")
+
+
+MAX_LINKS = 150
+PREFER_MIN_CHARS = 400
 
 
 @dataclass(frozen=True)
@@ -27,6 +31,7 @@ class Page:
     text: str
     published_at: datetime | None
     content_hash: str
+    links: tuple[str, ...] = ()           # absolute addresses the page links to (the first MAX_LINKS)
 
 
 async def assert_public(url: str) -> None:
@@ -70,7 +75,9 @@ def parse_published(html: str) -> datetime | None:
     return None
 
 
-async def fetch_page(client: httpx.AsyncClient, url: str, *, robots: RobotsCache | None = None) -> Page:
+async def fetch_page(client: httpx.AsyncClient, url: str, *, robots: RobotsCache | None = None, prefer: str | None = None) -> Page:
+    """The page's visible text, title, date and links. `prefer` ("article"): use that element's text when it holds at least
+    PREFER_MIN_CHARS, so a news page gives its story without the menus."""
     robots = robots or RobotsCache()
     cur = url
     for _ in range(MAX_REDIRECTS + 1):
@@ -95,12 +102,17 @@ async def fetch_page(client: httpx.AsyncClient, url: str, *, robots: RobotsCache
                         break
                 enc = r.encoding or "utf-8"
         except (httpx.TimeoutException, httpx.TransportError) as exc:
-            raise TransientError(f"{type(exc).__name__}: {exc}") from exc
+            raise transport_error(exc) from exc
         html = bytes(buf[:MAX_BYTES]).decode(enc, errors="replace")
-        text, _ = extract_section(html, None)
+        text, links = extract_section(html, None)
+        if prefer:                                # an article page: its <article> when that holds the story, else the whole page
+            inner, inner_links = extract_section(html, prefer)
+            if len(inner) >= PREFER_MIN_CHARS:
+                text, links = inner, inner_links
         tm = re.search(r"<title[^>]*>(.*?)</title>", html, re.I | re.S)
         title = re.sub(r"\s+", " ", tm.group(1)).strip()[:300] if tm else None
-        return Page(cur, title, text[:60000], parse_published(html), hashlib.sha256(text.encode()).hexdigest())
+        absolute = tuple(dict.fromkeys(u for u in (urljoin(cur, x.strip()) for x in links[:400]) if u.startswith("http")))[:MAX_LINKS]
+        return Page(cur, title, text[:60000], parse_published(html), hashlib.sha256(text.encode()).hexdigest(), absolute)
     raise PolicyBlocked("too many redirects")
 
 

@@ -1,0 +1,41 @@
+/* Competitors, "Their clients" (pages/CompetitorClients.tsx; design Rivals2.dc.html, Compete.dc.html). Cards wrap to one column on a phone;
+   nothing scrolls sideways. The clients with a signal of their own come first, with a pink edge and a badge (words, not only colour). */
+.cc { --cc-edge: rgba(13, 18, 76, .09); --cc-ease: cubic-bezier(.2, .8, .2, 1); }
+.cc-intro h2 { margin: 0 0 6px; }
+.cc-intro .sub { margin: 0; max-width: 76ch; }
+.cc-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+.cc-kpis > div { display: flex; flex-direction: column; gap: 6px; padding: 16px 18px; border-radius: 18px; border: 1px solid var(--cc-edge); background: rgba(255, 255, 255, .88); }
+.cc-kpis b { font: 300 44px/1 "Inter Tight", sans-serif; letter-spacing: -.04em; color: var(--navy); }
+.cc-kpis > div.is-hot { background: linear-gradient(150deg, #0D124C 55%, #2E1F78); border-color: transparent; }
+.cc-kpis > div.is-hot b { color: #fff; }
+.cc-kpis > div.is-hot .ct-label { color: #FF7AB4; }
+.cc-kpis > div.is-hot .xs { color: #C9CBE8; }
+.cc-never { margin: 0; padding: 12px 16px; border-radius: 14px; background: #FFF2F6; border: 1px solid rgba(242, 9, 110, .25); color: var(--navy); font-size: 14px; }
+.cc-sec { display: flex; flex-direction: column; gap: 10px; }
+.cc-n { display: inline-grid; place-items: center; min-inline-size: 24px; block-size: 22px; padding: 0 7px; border-radius: 999px; background: var(--navy); color: #fff;
+  font: 600 11.5px/1 "Inter Tight", sans-serif; letter-spacing: 0; }
+.cc-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.cc-card { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(200px, 1.1fr) minmax(240px, 1.6fr); gap: 14px 20px; align-items: start; padding: 16px 18px;
+  border-radius: 18px; border: 1px solid var(--cc-edge); background: rgba(255, 255, 255, .9); box-shadow: 0 20px 40px -34px rgba(13, 18, 76, .45);
+  animation: cc-rise .45s var(--cc-ease) both; }
+.cc-card.is-hot { box-shadow: inset 4px 0 0 #F2096E, 0 20px 40px -30px rgba(13, 18, 76, .5); }
+.cc-list.is-watch .cc-card { grid-template-columns: minmax(180px, 1fr) minmax(200px, 1.1fr) minmax(160px, 1fr); padding: 12px 18px; background: rgba(255, 255, 255, .7); }
+.cc-co { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.cc-name { font-weight: 600; font-size: 16px; color: var(--navy); overflow-wrap: anywhere; }
+.cc-badge { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 4px 10px; border-radius: 999px; background: #F2096E; color: #fff; font: 600 11.5px/1 "Inter Tight", sans-serif; }
+.cc-badge::before { content: ""; inline-size: 7px; block-size: 7px; border-radius: 50%; background: #fff; animation: cc-pulse 1.8s ease-in-out infinite; }
+.cc-rivals, .cc-sigs { min-width: 0; }
+.cc-rivals ul { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
+.cc-rivals li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 14px; }
+.cc-case { font-size: 12.5px; color: var(--muted); }
+.cc-sig-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.cc-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+.cc-chips .sgm-chip { white-space: normal; min-block-size: 30px; padding: 4px 10px; }
+.cc-sum { margin: 8px 0 0; color: #4A4F7C; overflow-wrap: anywhere; }
+.cc-act { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: 13.5px; }
+.cc-act a { display: inline-flex; align-items: center; min-block-size: 32px; }
+
+@keyframes cc-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes cc-pulse { 50% { opacity: .35; } }
+@media (max-width: 900px) { .cc-card, .cc-list.is-watch .cc-card { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .cc-card, .cc-badge::before { animation: none; } }

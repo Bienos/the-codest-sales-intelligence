@@ -14,6 +14,14 @@ def _f(name: str, default: float) -> float:
     return float(os.environ.get(name, default))
 
 
+def _i(name: str, default: int) -> int:
+    """A whole number of at least 0 from the environment; a missing or unreadable value gives the default, so a typo never stops the app."""
+    try:
+        return max(0, int((os.environ.get(name) or "").strip()))
+    except ValueError:
+        return default
+
+
 SECRET_FILES_DIR = "/etc/secrets"          # where Render mounts Secret Files
 
 
@@ -70,6 +78,9 @@ class Settings:
     lemlist_api_key: str | None = field(default=None, repr=False)
     lemlist_webhook_secret: str | None = field(default=None, repr=False)
     apollo_api_key: str | None = field(default=None, repr=False)
+    companies_house_api_key: str | None = field(default=None, repr=False)   # COMPANIES_HOUSE_API_KEY: free key; new technology leaders at UK accounts
+    companies_house_daily_requests: int = 1000      # RI_COMPANIES_HOUSE_DAILY_REQUESTS: calls a day to Companies House (its own limit is 600 per 5 minutes)
+    people_autosearch_per_day: int = 40             # RI_PEOPLE_AUTOSEARCH_PER_DAY: companies a day given a free Apollo people search (0 switches it off)
     exa_api_key: str | None = field(default=None, repr=False)
     anthropic_api_key: str | None = field(default=None, repr=False)
     slack_webhook_url: str | None = field(default=None, repr=False)
@@ -91,6 +102,7 @@ class Settings:
     discovery_coverage_cycle_days: int = 35                 # RI_DISCOVERY_COVERAGE_CYCLE_DAYS, an account is searched again after this many days
     discovery_auto_budget_share: float = 0.60               # RI_DISCOVERY_AUTO_BUDGET_SHARE, automatic searches stop at this share of the monthly Exa cap
     # --- end of the area 2 settings ---
+    discovery_watch_searches_per_run: int = 35              # RI_DISCOVERY_WATCH_SEARCHES_PER_RUN, weekly targeted search of P1 accounts (discovery.run.watch_pass); 0 switches it off
     allowed_email_domain: str | None = None
     api_rate_per_minute: int = 600              # per caller; 0 switches the limiter off
     google_require_workspace: bool = False      # true: only accounts managed by the company's Google Workspace (token `hd` = allowed domain)
@@ -123,6 +135,9 @@ class Settings:
             lemlist_api_key=read_secret("LEMLIST_API_KEY"),
             lemlist_webhook_secret=read_secret("RI_LEMLIST_WEBHOOK_SECRET"),
             apollo_api_key=read_secret("APOLLO_API_KEY"),
+            companies_house_api_key=read_secret("COMPANIES_HOUSE_API_KEY"),
+            companies_house_daily_requests=_i("RI_COMPANIES_HOUSE_DAILY_REQUESTS", 1000),
+            people_autosearch_per_day=_i("RI_PEOPLE_AUTOSEARCH_PER_DAY", 40),
             session_secret=read_secret("RI_SESSION_SECRET") or read_secret("RI_LINK_SECRET"),
             anthropic_model=os.environ.get("RI_ANTHROPIC_MODEL") or "claude-haiku-5-5",
             anthropic_research_model=os.environ.get("RI_RESEARCH_MODEL") or "claude-sonnet-5-5",
@@ -148,6 +163,7 @@ class Settings:
             discovery_coverage_max_new_requests_per_run=int(os.environ.get("RI_DISCOVERY_COVERAGE_MAX_NEW_REQUESTS_PER_RUN", "45")),
             discovery_coverage_cycle_days=int(os.environ.get("RI_DISCOVERY_COVERAGE_CYCLE_DAYS", "35")),
             discovery_auto_budget_share=_f("RI_DISCOVERY_AUTO_BUDGET_SHARE", 0.60),
+            discovery_watch_searches_per_run=int(os.environ.get("RI_DISCOVERY_WATCH_SEARCHES_PER_RUN", "35")),
             exa_est_cost_per_search=float(os.environ["RI_EXA_EST_COST_PER_SEARCH"]) if os.environ.get("RI_EXA_EST_COST_PER_SEARCH") else None,
             allowed_email_domain=(os.environ.get("RI_ALLOWED_EMAIL_DOMAIN") or "").lower() or None,
             api_rate_per_minute=int(os.environ.get("RI_API_RATE_PER_MINUTE", "600")),

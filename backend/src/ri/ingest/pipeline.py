@@ -199,6 +199,8 @@ def run_source(conn: Conn, connector: SourceConnector, *, resolve_org=None, limi
                         jid, ch = upsert_job(conn, d.structured, org, now)
                         if ch != "unchanged":
                             res.structured_changes.append(("job", jid, ch))
+                    elif d.kind == "officer_appointment" and st == "new":      # Companies House: one document per appointment, an event once
+                        res.structured_changes.append(("officer", doc_id, st))
                 if complete_listing and not batch.has_more:
                     for (prov, board), ids in seen_jobs.items():
                         for closed_id in close_unseen_jobs(conn, prov, board, ids, now):

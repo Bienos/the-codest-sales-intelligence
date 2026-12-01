@@ -129,24 +129,58 @@ def signal_options(conn: Conn, p: Principal, days: int = 90, *, target: bool = F
         GROUP BY s.rule_id""", [days, *params])}        # noqa: S608
     rules = qa(conn, "SELECT l.id, l.grp, l.signal, l.strength, l.how_to_spot, l.who_to_contact, l.check_it_is_real, v.status FROM legacy_signals l "
                      "JOIN signal_rule_versions v ON v.rule_id=l.id WHERE v.status='active' AND l.id NOT LIKE 'NEG-%%' ORDER BY l.ordinal")
+    from .. import signal_verdicts
     out = []
     for r in rules:
         if r["id"] in NO_OUTREACH:
             continue
         c = counts.get(r["id"]) or {}
+        v = signal_verdicts.of(r["id"])
         out.append({"rule_id": r["id"], "group": r["grp"], "name": r["signal"], "strength": r["strength"], "what_it_means": ANGLES.get(r["id"], DEFAULT_ANGLE),
                     "how_to_spot": r["how_to_spot"], "who_to_contact": r["who_to_contact"], "check_it_is_real": r["check_it_is_real"],
-                    "accounts": int(c.get("accounts") or 0), "reachable_accounts": int(c.get("reachable") or 0), "latest": c.get("latest")})
+                    "accounts": int(c.get("accounts") or 0), "reachable_accounts": int(c.get("reachable") or 0), "latest": c.get("latest"),
+                    "verdict": v["verdict"], "evidence_grade": v["evidence"], "play": play_for(r["id"])})
     return out
 
 
-def signal_accounts(conn: Conn, p: Principal, rule_ids: list[str], *, days: int, region: str = "") -> list[dict[str, Any]]:
-    """One row per account: its freshest verified signal among `rule_ids`, with the quote and the source page."""
+def play_for(rule_id: str) -> dict[str, Any] | None:
+    """The sales play a kind of signal leads to (``related_play`` in rules/signal_rules.yaml, else the play it triggers), in a few words."""
+    from ..feed import _load
+    d = _load()
+    rule = d["rules"].get(rule_id) or {}
+    pid = rule.get("related_play") or next((p["id"] for p in d["plays"].values() if rule_id in ((p.get("triggers") or {}).get("rules") or [])), None)
+    play = d["plays"].get(pid) if pid else None
+    return {"id": play["id"], "name": play["name"], "primary_buyer": play.get("primary_buyer")} if play else None
+
+
+def recipe(filters: dict[str, Any] | None, rule_ids: list[str]) -> tuple[list[str], str, list[str]]:
+    """The signals a campaign matches on, from its stored filters: (rules, match, either-of rules). ``match`` is "all" when every one of
+    `rules` must be live at the same account (and, when `either-of` is not empty, at least one of those too); "any" when one is enough.
+    Campaigns saved before recipes existed match "any" of their rule_ids."""
+    f = filters or {}
+    if f.get("match") == "all" and f.get("all_rule_ids"):
+        return list(f["all_rule_ids"]), "all", list(f.get("any_rule_ids") or [])
+    return list(rule_ids), "any", []
+
+
+def _best_first(r: dict[str, Any]) -> tuple[Any, ...]:
+    """The order the account's leading signal is picked in: the strongest demand tier, then the newest, then the strongest rule."""
+    d = r.get("date")
+    return (r["demand_tier"], -(d.timestamp() if hasattr(d, "timestamp") else 0), -int(r.get("strength") or 0))
+
+
+def signal_accounts(conn: Conn, p: Principal, rule_ids: list[str], *, days: int, region: str = "", match: str = "any",
+                    any_ids: list[str] | None = None) -> list[dict[str, Any]]:
+    """One row per account: its freshest verified signal among the recipe's signals, with the quote and the source page, and `rules`: every
+    signal of the recipe live there. With ``match="any"`` an account needs one of `rule_ids`; with ``match="all"`` it needs every one of
+    `rule_ids` and, when `any_ids` is given, at least one of those as well. Rows come in account id order."""
     from ..market import region_for
+    any_ids = [r for r in (any_ids or []) if r not in rule_ids] if match == "all" else []
+    wanted = list(dict.fromkeys([*rule_ids, *any_ids]))
     where, params = org_scope_sql(p, "o.id")
     rows = qa(conn, f"""
-        SELECT DISTINCT ON (s.organization_id) s.organization_id::text AS organization_id, o.display_name, o.country_code, o.segment, o.canonical_domain,
-               s.rule_id, l.signal AS rule_name, s.demand_tier, e.id::text AS event_id, e.summary, coalesce(e.event_at, e.pub_at) AS date,
+        SELECT DISTINCT ON (s.organization_id, s.rule_id) s.organization_id::text AS organization_id, o.display_name, o.country_code, o.segment, o.canonical_domain,
+               s.rule_id, s.strength, l.signal AS rule_name, s.demand_tier, e.id::text AS event_id, e.summary, coalesce(e.event_at, e.pub_at) AS date,
                c.evidence_anchor AS quote, coalesce(sd.canonical_url, c.object_json->>'official_url', c.object_json->>'url') AS source_url,
                coalesce(sc.stopped, false) AS stopped
         FROM signals s
@@ -162,8 +196,20 @@ def signal_accounts(conn: Conn, p: Principal, rule_ids: list[str], *, days: int,
           AND o.entity_type IS DISTINCT FROM 'public_body'
           AND c.status='supported' AND c.anchor_verified AND c.claim_kind IN ('quote','structured')
           AND coalesce(e.event_at, e.pub_at, s.effective_from) > now() - make_interval(days => %s) AND ({where})
-        ORDER BY s.organization_id, s.demand_tier, coalesce(e.event_at, e.pub_at) DESC NULLS LAST, s.strength DESC""", [rule_ids, days, *params])   # noqa: S608
-    return [r for r in rows if not region or region_for(r["country_code"]) == region]
+        ORDER BY s.organization_id, s.rule_id, s.demand_tier, coalesce(e.event_at, e.pub_at) DESC NULLS LAST, s.strength DESC""", [wanted, days, *params])   # noqa: S608
+    by_org: dict[str, list[dict[str, Any]]] = {}
+    for r in rows:
+        if not region or region_for(r["country_code"]) == region:
+            by_org.setdefault(r["organization_id"], []).append(r)
+    out = []
+    for org in sorted(by_org):
+        found = by_org[org]
+        have = {r["rule_id"] for r in found}
+        if match == "all" and (not set(rule_ids) <= have or (any_ids and not have & set(any_ids))):
+            continue
+        best = min(found, key=_best_first)
+        out.append({**best, "rules": [r for r in wanted if r in have]})
+    return out
 
 
 def no_people_reason(plan: dict[str, Any]) -> str:
@@ -193,7 +239,8 @@ def build_audience(conn: Conn, campaign_id: str, p: Principal) -> dict[str, int]
     per_account = max(1, min(int(f.get("per_account") or 2), 5))
     kept = {(str(r["organization_id"]), str(r["person_id"])): r["included"] for r in qa(conn, "SELECT organization_id, person_id, included FROM signal_campaign_members WHERE campaign_id=%s AND person_id IS NOT NULL", (campaign_id,))}
     conn.execute("DELETE FROM signal_campaign_members WHERE campaign_id=%s", (campaign_id,))
-    accounts = signal_accounts(conn, p, list(c["rule_ids"]), days=int(f.get("days") or 90), region=f.get("region") or "")
+    rules, match, either = recipe(f, list(c["rule_ids"]))
+    accounts = signal_accounts(conn, p, rules, days=int(f.get("days") or 90), region=f.get("region") or "", match=match, any_ids=either)
     stats = {"accounts": len(accounts), "included": 0, "excluded_accounts": 0}
     for a in accounts[:MAX_MEMBERS]:
         org = a["organization_id"]

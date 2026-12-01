@@ -2,10 +2,12 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, fmtDate, fmtDateTime, post, put } from "../api";
 import { counted, number, tr } from "../locale";
-import { Badge, Empty, Err, Skeleton, Strength, groupName, safeHref } from "../components/ui";
-import { SignalOption, signalName } from "../components/Signals";
+import { Badge, Empty, Err, Skeleton, groupName, safeHref } from "../components/ui";
+import { FAMILIES, SignalOption, familyName, familyOf, signalName } from "../components/Signals";
+import { Fingerprint, Swatch, VerdictMark } from "../components/SignalMarks";
 import { REGIONS } from "./targetMarket";
 import "../styles/campaigns.css";
+import "../styles/campaign-builder.css";
 import "../styles/forecast.css";
 import { CampaignResults } from "./CampaignResults";
 
@@ -234,8 +236,25 @@ function WizardBar({ at, done, onGo }: { at: number; done: number; onGo?: (i: nu
 }
 
 type Preview = { companies: number; reachable: number; people: number; left_out: number; capped: boolean;
-  items: { organization_id: string; company: string; country: string | null; signal: { rule_id: string; name: string; date: string | null; source_url: string | null }; hook: string;
-    people: { name: string; title: string | null }[]; reason: string | null }[] };
+  /* the recipe's live counts, the play and angle of each signal, and the first email drafted for the first company with someone to write to */
+  people_on_file?: number; people_with_email?: number; people_in_campaign?: number; match?: "any" | "all";
+  plays: { rule_id: string; angle: string; play: { id: string; name: string; primary_buyer?: string } | null }[];
+  draft: { company: string; organization_id: string; day: number; subject: string; body: string } | null;
+  items: { organization_id: string; company: string; country: string | null; segment?: string | null; signal: { rule_id: string; name: string; date: string | null; source_url: string | null }; hook: string;
+    rules?: string[]; family_counts?: Record<string, number>; people: { name: string; title: string | null }[]; reason: string | null }[] };
+
+/** What the recipe asks the server for: every "must" signal at the same company (and one of the "either" ones), or, with no "must", any one. */
+function recipeBody(must: string[], either: string[]) {
+  return must.length ? { rule_ids: must, match: "all", any_rule_ids: either } : { rule_ids: either, match: "any" };
+}
+
+/** A recipe from the address: ?all=A,B&any=C, or the older ?rules=A (one signal: it must show) or ?rules=A,B (any of them). */
+function recipeFrom(params: URLSearchParams): [string[], string[]] {
+  const list = (k: string) => (params.get(k) ?? "").split(",").map((x) => x.trim()).filter((x) => /^[A-Z]{3}-\d{2}$/.test(x));
+  if (params.get("all") || params.get("any")) return [list("all"), list("any").filter((x) => !list("all").includes(x))];
+  const rules = list("rules");
+  return rules.length === 1 ? [rules, []] : [[], rules];
+}
 
 export function NewCampaign() {
   const nav = useNavigate();
@@ -243,7 +262,10 @@ export function NewCampaign() {
   const [step, setStep] = useState(0);
   const [days, setDays] = useState(90);
   const [opts, setOpts] = useState<SignalOption[] | null>(null);
-  const [picked, setPicked] = useState<string[]>((params.get("rules") ?? "").split(",").filter(Boolean));
+  const [initial] = useState(() => recipeFrom(params));
+  const [must, setMust] = useState<string[]>(initial[0]);
+  const [either, setEither] = useState<string[]>(initial[1]);
+  const [slot, setSlot] = useState<"must" | "either">("must");
   const [region, setRegion] = useState("");
   const [per, setPer] = useState(2);
   const [name, setName] = useState("");
@@ -254,55 +276,134 @@ export function NewCampaign() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const top = useRef<HTMLHeadingElement>(null);
+  const picked = [...must, ...either];
 
   useEffect(() => { setOpts(null); api(`/api/signal-campaigns/options?days=${days}`).then((d) => setOpts(d.items)).catch(setErr); }, [days]);
-  const key = `${picked.join(",")}|${days}|${region}|${per}`;
+  const key = `${must.join(",")}|${either.join(",")}|${days}|${region}|${per}`;
   useEffect(() => {
     if (!picked.length) { setPv(null); return; }
     const ctl = new AbortController();
     const t = window.setTimeout(() => {
       setPvBusy(true); setPvErr(null);
-      api<Preview>("/api/signal-campaigns/preview", { method: "POST", body: JSON.stringify({ rule_ids: picked, days, region, per_account: per }), signal: ctl.signal })
+      api<Preview>("/api/signal-campaigns/preview", { method: "POST", body: JSON.stringify({ ...recipeBody(must, either), days, region, per_account: per }), signal: ctl.signal })
         .then(setPv).catch((e) => { if (!ctl.signal.aborted) setPvErr(e); }).finally(() => { if (!ctl.signal.aborted) setPvBusy(false); });
     }, 250);
     return () => { window.clearTimeout(t); ctl.abort(); };
-  }, [key]);
+  }, [key]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  /** A chip in the picker: off -> into the chosen part of the recipe; on -> out of the recipe. */
+  const toggle = (id: string) => {
+    if (must.includes(id)) setMust((m) => m.filter((x) => x !== id));
+    else if (either.includes(id)) setEither((m) => m.filter((x) => x !== id));
+    else if (slot === "must") setMust((m) => [...m, id]);
+    else setEither((m) => [...m, id]);
+  };
+  const byId = new Map((opts ?? []).map((o) => [o.rule_id, o]));
   const sorted = (opts ?? []).slice().sort((a, b) => b.reachable_accounts - a.reachable_accounts || b.accounts - a.accounts || b.strength - a.strength);
   const live = sorted.filter((o) => o.accounts > 0 || picked.includes(o.rule_id));
   const quiet = sorted.filter((o) => o.accounts === 0 && !picked.includes(o.rule_id));
-  const defaultName = picked.map((id) => signalName(id)).join(" + ");
+  const families = FAMILIES.filter((f) => live.some((o) => familyOf(o.rule_id) === f));
+  const defaultName = must.length ? [must.map((id) => signalName(id)).join(` ${tr("and")} `), either.map((id) => signalName(id)).join(` ${tr("or")} `)].filter(Boolean).join(" + ")
+    : either.map((id) => signalName(id)).join(" + ");
   const go = (i: number) => { setStep(i); window.setTimeout(() => top.current?.focus(), 0); };
   const create = async () => {
     setBusy(true); setErr(null);
-    try { const r = await post("/api/signal-campaigns", { rule_ids: picked, days, region, per_account: per, name: name.trim() || undefined }); nav(`/campaigns/${r.id}#emails`); }
+    try { const r = await post("/api/signal-campaigns", { ...recipeBody(must, either), days, region, per_account: per, name: name.trim() || undefined }); nav(`/campaigns/${r.id}#emails`); }
     catch (e) { setErr(e); setBusy(false); }
   };
   const reached = picked.length ? 2 : 0;
   const shownItems = (pv?.items ?? []).filter((i) => i.people.length);
   const leftOut = (pv?.items ?? []).filter((i) => !i.people.length);
+  const recipeChip = (id: string, part: "must" | "either") => <li key={id} className="sgm-chip cg-rchip">
+    <Swatch ruleId={id} /><span>{signalName(id, byId.get(id)?.name)}</span>
+    <button type="button" className="cg-rx" onClick={() => (part === "must" ? setMust : setEither)((m) => m.filter((x) => x !== id))}
+      aria-label={tr("Take {} out of the recipe", signalName(id, byId.get(id)?.name))}>×</button>
+  </li>;
 
   return <>
     <p className="small cg-back"><Link to="/campaigns">← {tr("All campaigns")}</Link></p>
     <div className="page-head cg-head">
       <div className="eyebrow">{tr("New campaign")}</div>
-      <h1>{tr("Start a campaign")}</h1>
-      <p className="sub">{tr("Five short steps. Nothing is sent until someone else approves it and you press Launch in Lemlist.")}</p>
+      <h1>{tr("From a signal recipe to a campaign")}</h1>
+      <p className="sub">{tr("Pick the signals that must be true together. The builder finds the companies and the people, picks the play and drafts the first message from each company's own news. Nothing is sent until someone else approves it and you press Launch in Lemlist.")}</p>
     </div>
     <WizardBar at={step} done={reached} onGo={go} />
     <div className="cg-wiz">
       <section className="cg-wiz-main" aria-labelledby="cg-step-h">
         {step === 0 && <>
-          <h2 id="cg-step-h" ref={top} tabIndex={-1}><span className="cg-step-n">1</span>{tr("Why now: pick a buying signal")}</h2>
-          <p className="cg-lede">{tr("A buying signal is recent news that suggests a company needs engineering help now. Pick one or more. Every email opens with that company's own news.")}</p>
+          <h2 id="cg-step-h" ref={top} tabIndex={-1}><span className="cg-step-n">1</span>{tr("Why now: build a signal recipe")}</h2>
+          <p className="cg-lede">{tr("A buying signal is recent news that suggests a company needs engineering help now. Put the signals that must all be true at the same company under Must show; put optional ones under Either of, where one is enough.")}</p>
           <label className="cg-inline">{tr("News from the last")}
             <select value={days} onChange={(e) => setDays(Number(e.target.value))}>{[30, 60, 90, 180].map((d) => <option key={d} value={d}>{tr("{} days", d)}</option>)}</select></label>
+
+          <div className="cg-recipe" aria-label={tr("The recipe")} role="group">
+            <div className="cg-rrow">
+              <span className="cg-rk">{tr("Must show")}</span>
+              {must.length ? <ul className="cg-rchips">{must.map((id, i) => <Fragment key={id}>{i > 0 && <li className="cg-op" aria-hidden="true">{tr("AND")}</li>}{recipeChip(id, "must")}</Fragment>)}</ul>
+                : <span className="small muted">{tr("Nothing yet: every signal here must be live at the same company.")}</span>}
+            </div>
+            <div className="cg-rrow">
+              <span className="cg-rk">{tr("Either of")}</span>
+              {either.length ? <ul className="cg-rchips">{either.map((id, i) => <Fragment key={id}>{i > 0 && <li className="cg-op" aria-hidden="true">{tr("OR")}</li>}{recipeChip(id, "either")}</Fragment>)}</ul>
+                : <span className="small muted">{tr("Optional: one of these is enough.")}</span>}
+            </div>
+            <div className="cg-rrow cg-slot">
+              <span className="cg-rk">{tr("Add the next signal to")}</span>
+              <div className="cg-seg" role="group" aria-label={tr("Add the next signal to")}>
+                <button type="button" aria-pressed={slot === "must"} onClick={() => setSlot("must")}>{tr("Must show")}</button>
+                <button type="button" aria-pressed={slot === "either"} onClick={() => setSlot("either")}>{tr("Either of")}</button>
+              </div>
+            </div>
+          </div>
+
           {!opts ? <Skeleton rows={4} /> : live.length === 0 ? <p className="cg-note">{tr("No company has a buying signal in this window yet. Try a longer window, or come back when more news has been checked.")}</p> :
-            <fieldset className="cg-sigpick"><legend className="cg-vh">{tr("Buying signals")}</legend>
-              {live.map((o) => <SignalPick key={o.rule_id} o={o} on={picked.includes(o.rule_id)} toggle={toggle} />)}</fieldset>}
+            <div className="cg-picker">{families.map((f) => <fieldset key={f} className="cg-fam">
+              <legend><Swatch family={f} />{familyName(f)}</legend>
+              <div className="cg-fam-chips">{live.filter((o) => familyOf(o.rule_id) === f).map((o) => {
+                const where = must.includes(o.rule_id) ? "must" : either.includes(o.rule_id) ? "either" : "";
+                return <button key={o.rule_id} type="button" className={`cg-pchip${where ? ` is-${where}` : ""}`} aria-pressed={!!where} onClick={() => toggle(o.rule_id)}
+                  title={tr(o.what_it_means)} aria-label={`${signalName(o.rule_id, o.name)}: ${tr("{} companies, {} with someone to email", number(o.accounts), number(o.reachable_accounts))}${where ? `. ${tr(where === "must" ? "Must show" : "Either of")}` : ""}`}>
+                  <span className="cg-pchip-n">{signalName(o.rule_id, o.name)}</span>
+                  <span className="cg-pchip-c" aria-hidden="true">{number(o.accounts)}</span>
+                  {o.verdict && <VerdictMark v={o.verdict} />}
+                  {where && <span className="cg-pchip-w" aria-hidden="true">{where === "must" ? tr("AND") : tr("OR")}</span>}
+                </button>;
+              })}</div>
+            </fieldset>)}</div>}
           {quiet.length > 0 && <details className="cg-quiet"><summary>{tr("Signals with no company right now: {}", quiet.length)}</summary>
             <p className="small muted">{tr("Nothing to write about for these in this window.")} {quiet.map((o) => signalName(o.rule_id, o.name)).join(", ")}</p></details>}
+
+          {picked.length > 0 && <div className={`cg-built${pvBusy ? " cg-loading" : ""}`}>
+            <Err e={pvErr} />
+            {pv && <>
+              <section aria-labelledby="cg-m-h">
+                <h3 id="cg-m-h" className="cg-h3">{pv.companies ? tr("First matches") : tr("No company matches this recipe yet")}</h3>
+                {pv.companies === 0 && must.length > 1 && <p className="small muted">{tr("No company shows all of these at once in this window. Move one to Either of, or pick a longer window.")}</p>}
+                <ul className="cg-match">{pv.items.slice(0, 6).map((i, n) => <li key={i.organization_id} style={{ animationDelay: `${n * 50}ms` }}>
+                  <span className="cg-match-co"><b>{i.company}</b><span className="xs muted">{[i.segment, i.country].filter(Boolean).join(" · ")}</span></span>
+                  <Fingerprint counts={i.family_counts} />
+                  <span className="cg-match-sigs">{(i.rules ?? [i.signal.rule_id]).map((r) => <span key={r} className="sgm-chip"><Swatch ruleId={r} /><span>{signalName(r)}</span></span>)}</span>
+                  <span className="xs">{i.people.length ? i.people.map((x) => x.title || x.name).join(", ") : <span className="muted">{tr("Nobody to email yet")}</span>}</span>
+                </li>)}</ul>
+                {pv.items.length > 6 && <p className="small muted">{tr("{} more on the next steps.", number(pv.items.length - 6))}</p>}
+              </section>
+              {pv.plays?.length > 0 && <section aria-labelledby="cg-p-h">
+                <h3 id="cg-p-h" className="cg-h3">{tr("The play for each signal")}</h3>
+                <ul className="cg-plays">{pv.plays.map((x) => <li key={x.rule_id}>
+                  <span className="sgm-chip"><Swatch ruleId={x.rule_id} /><span>{signalName(x.rule_id)}</span></span>
+                  {x.play && <span className="cg-play"><b>{tr("Play")}:</b> {x.play.name}{x.play.primary_buyer && <span className="muted"> · {x.play.primary_buyer}</span>}</span>}
+                  <span className="cg-angle">{tr(x.angle)}</span>
+                </li>)}</ul>
+              </section>}
+              {pv.draft && <section aria-labelledby="cg-d-h" className="cg-draft">
+                <h3 id="cg-d-h" className="cg-h3">{tr("First email, drafted for {}", pv.draft.company)}</h3>
+                <p className="cg-draft-s"><span className="muted">{tr("Subject")}:</span> {pv.draft.subject}</p>
+                <p className="cg-draft-b">{pv.draft.body}</p>
+                <p className="xs muted">{tr("Every company gets its own news in the first line. You can change the emails after saving.")}</p>
+              </section>}
+            </>}
+          </div>}
+
           <div className="cg-wiz-go">
             <button type="button" className="primary" disabled={!picked.length} onClick={() => go(1)}>{tr("Next: which companies")} →</button>
             {!picked.length && <span className="small muted">{tr("Pick at least one signal.")}</span>}
@@ -355,9 +456,16 @@ export function NewCampaign() {
 
       <aside className="cg-sum" aria-label={tr("Your campaign so far")}>
         <div className="eyebrow">{tr("Your campaign")}</div>
-        <div className="cg-sum-sigs">{picked.length ? picked.map((id) => <SigChip key={id} id={id} />) : <span className="small muted">{tr("No signal picked yet")}</span>}</div>
-        <dl className={pvBusy ? "cg-loading" : ""}>
-          <div><dt>{tr("Companies with the signal")}</dt><dd>{pv ? number(pv.companies) : "–"}</dd></div>
+        <div className="cg-sum-sigs">{picked.length ? <>
+          {must.map((id, i) => <Fragment key={id}>{i > 0 && <span className="cg-sum-op">{tr("AND")}</span>}<SigChip id={id} /></Fragment>)}
+          {either.length > 0 && <>{must.length > 0 && <span className="cg-sum-op">{tr("and one of")}</span>}
+            {either.map((id, i) => <Fragment key={id}>{i > 0 && <span className="cg-sum-op">{tr("OR")}</span>}<SigChip id={id} /></Fragment>)}</>}
+        </> : <span className="small muted">{tr("No signal picked yet")}</span>}</div>
+        <dl className={pvBusy ? "cg-loading" : ""} aria-live="polite">
+          <div><dt>{tr("Companies matching")}</dt><dd>{pv ? number(pv.companies) : "–"}</dd></div>
+          <div><dt>{tr("People on file there")}</dt><dd>{pv?.people_on_file != null ? number(pv.people_on_file) : "–"}</dd></div>
+          <div><dt>{tr("People with email")}</dt><dd>{pv?.people_with_email != null ? number(pv.people_with_email) : "–"}</dd></div>
+          <div><dt>{tr("Already in a campaign")}</dt><dd>{pv?.people_in_campaign != null ? number(pv.people_in_campaign) : "–"}</dd></div>
           <div><dt>{tr("With someone to email")}</dt><dd>{pv ? number(pv.reachable) : "–"}</dd></div>
           <div><dt>{tr("People")} <span className="cg-mailok">{tr("Email ✓")}</span></dt><dd>{pv ? number(pv.people) : "–"}</dd></div>
         </dl>
@@ -366,18 +474,6 @@ export function NewCampaign() {
       </aside>
     </div>
   </>;
-}
-
-function SignalPick({ o, on, toggle }: { o: SignalOption; on: boolean; toggle: (id: string) => void }) {
-  return <label className={`cg-sigopt${on ? " on" : ""}`}>
-    <input type="checkbox" className="tick44" checked={on} onChange={() => toggle(o.rule_id)} />
-    <span className="cg-sigopt-b">
-      <span className="cg-sigopt-g">{groupName(o.rule_id.slice(0, 3))} <Strength n={o.strength} /></span>
-      <b>{signalName(o.rule_id, o.name)}</b>
-      <span className="small">{tr("{} companies, {} with someone to email", number(o.accounts), number(o.reachable_accounts))}</span>
-      <span className="small muted">{tr(o.what_it_means)}</span>
-    </span>
-  </label>;
 }
 
 /* ------------------------------------------------------------------ one campaign */

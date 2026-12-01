@@ -340,4 +340,4 @@ class FeedConnector:
             except (TypeError, ValueError):
                 pub = parse_dt(when)
         return SourceDocumentDraft(item.external_id, sha(item.external_id, p.get("title"), p.get("summary")), urljoin(self.url, p["link"]) if p.get("link") else None,
-                                   p.get("title"), pub, text, excerpt(text))
+                                   p.get("title"), pub, text, excerpt(text), raw_meta={"feed_item": True})      # its article may be read in full after the word check (sources.article)

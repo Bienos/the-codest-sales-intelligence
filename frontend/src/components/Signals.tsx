@@ -16,8 +16,17 @@ export const SHORT: Record<string, string> = {
 };
 export const signalName = (id: string, fallback?: string) => tr(SHORT[id] ?? fallback ?? id);
 
+/** How far a kind of signal can be trusted (rules/signal_verdicts.yaml): core counts towards the ranking, test is measured first. */
+export type Verdict = "core" | "test" | "cut";
+export const VERDICT_LABEL: Record<Verdict, string> = { core: "Core", test: "To test", cut: "Cut" };
+export const VERDICT_MEANS: Record<Verdict, string> = {
+  core: "Good evidence that this kind of signal leads to buying, or it is the purchase itself. Counts towards the ranking.",
+  test: "Plausible, but not yet proven. Shown, and measured against meetings before it counts.",
+  cut: "Weak evidence or an unreliable source.",
+};
+
 /** The families of buying signal (the letters before the dash), in the order pages show them, with a plain name and one line on what they mean. */
-export const FAMILIES = ["SRC", "CAP", "PRG", "MAN", "COM", "REL"] as const;
+export const FAMILIES =["SRC", "CAP", "PRG", "MAN", "COM", "REL"] as const;
 export const FAMILY: Record<string, { name: string; short: string; meaning: string }> = {
   SRC: { name: "Tenders and buying routes", short: "Tenders and panels", meaning: "They are buying now: a tender, a supplier panel, or a partner chosen for a programme." },
   CAP: { name: "Hiring", short: "Hiring", meaning: "They are hiring more engineers than they can easily find." },
@@ -31,7 +40,9 @@ export const familyName = (family: string, short = false) => tr((short ? FAMILY[
 
 export type SignalRef = { rule_id: string; name: string; strength: number; group?: string; meaning?: string };
 export type SignalOption = { rule_id: string; group: string; name: string; strength: number; what_it_means: string; how_to_spot: string | null; who_to_contact: string | null;
-  accounts: number; reachable_accounts: number; latest: string | null };
+  accounts: number; reachable_accounts: number; latest: string | null;
+  /** how far this kind of signal can be trusted, and the sales play it leads to (rules/signal_verdicts.yaml, rules/sales_plays.yaml) */
+  verdict?: "core" | "test" | "cut"; evidence_grade?: string; play?: { id: string; name: string; primary_buyer?: string } | null };
 
 /** One signal on a finding: what kind it is, how strong, and (on hover or focus) what it means for us. */
 export function SignalTag({ s }: { s: SignalRef }) {

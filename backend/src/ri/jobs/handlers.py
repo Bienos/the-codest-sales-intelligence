@@ -12,7 +12,10 @@ from .queue import JobError, RequiresApproval
 
 def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory: Callable[[Conn], Any] | None = None,
                    resolve_org_factory: Callable[[Conn], Callable[[str], str | None]] | None = None,
-                   fetch_factory: Callable[[], Callable[[str], Any]] | None = None, discovery_factory: Callable[[Conn], dict[str, Any] | None] | None = None) -> dict[str, Callable[[Conn, dict], dict]]:
+                   fetch_factory: Callable[[], Callable[[str], Any]] | None = None, discovery_factory: Callable[[Conn], dict[str, Any] | None] | None = None,
+                   article_factory: Callable[[], Callable[[str], Any]] | None = None) -> dict[str, Callable[[Conn, dict], dict]]:
+    """`article_factory`: makes the reader of the full article behind a feed item that passed the word check (``sources.article``); the
+    worker passes ``article.article_fetcher``. Without it feed items are read as the feed gave them."""
     def source_run(conn: Conn, job: dict[str, Any]) -> dict[str, Any]:
         sid = job["payload"]["source_id"]
         connector = connector_factory(sid)
@@ -25,7 +28,7 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
         ex = extractor_factory(conn) if extractor_factory else None
         if ex is not None and hasattr(ex, "reserve_fraction"):
             ex.reserve_fraction = 0.3          # monitoring never uses the last 30% of the model budget: sellers' checks come first
-        out = process_run(conn, res, extractor=ex, resolve_org=resolver)
+        out = process_run(conn, res, extractor=ex, resolve_org=resolver, fetch_article=article_factory() if article_factory and ex is not None else None)
         if res.status == "partial" and res.error_class:
             # what was stored before the stop has now become events and signals; the retry resumes from the saved cursor
             conn.commit()
@@ -168,12 +171,12 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
         """Plain-English 'why it fits The Codest' for findings that do not have one yet, a batch at a time."""
         import asyncio as _a
         from ..config import Settings as _S
-        from ..events.fit import SCHEMA, assess
+        from ..events.fit import MAX_TOKENS as FIT_MAX_TOKENS, SCHEMA, assess
         from .modelcall import make_call
         st = _S.from_env(require_auth=False)
         if not st.anthropic_api_key:
             return {"skipped": "no AI key"}
-        call = make_call(conn, st, org_id=None, operation="assess_fit", key_prefix=f"fit:{job['id']}", models=[st.anthropic_model], max_tokens=6000, schema=SCHEMA)
+        call = make_call(conn, st, org_id=None, operation="assess_fit", key_prefix=f"fit:{job['id']}", models=[st.anthropic_model], max_tokens=FIT_MAX_TOKENS, schema=SCHEMA)
         out = {"assessed": 0, "batches": 0}
         for _ in range(int(job["payload"].get("batches", 4))):
             r = assess(conn, call, lambda c: _a.run(c))
@@ -201,7 +204,8 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
             return {"status": "failed"}
         conn.execute("UPDATE campaign_drafts SET status='running' WHERE id=%s", (did,))
         conn.commit()
-        call = make_call(conn, st, org_id=str(d["organization_id"]), operation="campaign_draft", key_prefix=f"draft:{did}", models=[st.anthropic_research_model, st.anthropic_model])
+        call = make_call(conn, st, org_id=str(d["organization_id"]), operation="campaign_draft", key_prefix=f"draft:{did}", models=[st.anthropic_research_model, st.anthropic_model],
+                         max_tokens=6000)      # a three-step sequence with its review; 4000 was cut off
         try:
             r = write(conn, str(d["organization_id"]), d["role"], call, _run)
         except BudgetExceeded as exc:
@@ -241,7 +245,9 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
             return run_verification(conn, rid, fetch=fetch_factory(), extractor=ex, resolver=resolver)
         except JobError as exc:
             conn.rollback()
-            retry = exc.error_class == "provider_billing" or (exc.error_class in {"rate_limited", "transient_network", "server_error", "timeout"} and int(job.get("attempts") or 1) < int(job.get("max_attempts") or 3))
+            from .queue import RATE_LIMIT_GRACE
+            limit = int(job.get("max_attempts") or 3) + (RATE_LIMIT_GRACE if exc.error_class == "rate_limited" else 0)
+            retry = exc.error_class == "provider_billing" or (exc.error_class in {"rate_limited", "transient_network", "server_error", "timeout"} and int(job.get("attempts") or 1) < limit)
             conn.execute("UPDATE verification_requests SET status=%s, updated_at=now(), result=%s WHERE id=%s", ("queued" if retry else "failed", jb({"reason": str(exc)[:300], "error_class": exc.error_class}), rid))
             conn.commit()
             raise
@@ -250,6 +256,11 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
             conn.execute("UPDATE verification_requests SET status='failed', updated_at=now(), result=%s WHERE id=%s", (jb({"reason": f"{type(exc).__name__}: {exc}"[:300]}), rid))
             conn.commit()
             raise JobError(f"{type(exc).__name__}: {exc}"[:300], "invalid_payload") from exc
+
+    def confirm_event(conn: Conn, job: dict[str, Any]) -> dict[str, Any]:
+        """A press claim looked for on the company's own site or an official page (events.confirm), with the page check's fetcher."""
+        from ..events.confirm import confirm_event as confirm
+        return confirm(conn, job["payload"]["event_id"], fetch=fetch_factory() if fetch_factory else None)
 
     def discovery_run(conn: Conn, job: dict[str, Any]) -> dict[str, Any]:
         from ..discovery.run import run_discovery
@@ -288,7 +299,8 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
         ex = extractor_factory(conn) if extractor_factory else None
         if ex is not None and hasattr(ex, "reserve_fraction"):
             ex.reserve_fraction = 0.3
-        return run_scan(conn, job["payload"]["organization_id"], client=SafeClient(timeout=30), extractor=ex, resolver=resolver, force_discover=bool(job["payload"].get("rediscover")))
+        return run_scan(conn, job["payload"]["organization_id"], client=SafeClient(timeout=30), extractor=ex, resolver=resolver, force_discover=bool(job["payload"].get("rediscover")),
+                        fetch_article=article_factory() if article_factory and ex is not None else None)
 
     def ted_awards_window(conn: Conn, job: dict[str, Any]) -> dict[str, Any]:
         from ..renewals import run_window
@@ -362,7 +374,7 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
     discovery_run.own_transactions = True  # type: ignore[attr-defined]
     sheet_sync.own_transactions = True  # type: ignore[attr-defined]
     sheet_import_xlsx.own_transactions = True  # type: ignore[attr-defined]
-    return {"competitor_watch": competitor_watch, "competitor_refresh": competitor_refresh, "competitor_cases": competitor_cases, "ted_probe": ted_probe, "ted_awards_window": ted_awards_window, "source_run": source_run, "evaluate_event": evaluate, "approval_gate": approval_gate, "sheet_import_xlsx": sheet_import_xlsx, "verify_url": verify_url, "discovery_run": discovery_run, "sources_validate_all": sources_validate_all, "account_scan": account_scan, "account_scan_background": account_scan, "sheet_sync": sheet_sync, "account_brief": account_brief, "campaign_draft": campaign_draft, "assess_fit": assess_fit,
+    return {"competitor_watch": competitor_watch, "competitor_refresh": competitor_refresh, "competitor_cases": competitor_cases, "ted_probe": ted_probe, "ted_awards_window": ted_awards_window, "source_run": source_run, "evaluate_event": evaluate, "approval_gate": approval_gate, "sheet_import_xlsx": sheet_import_xlsx, "verify_url": verify_url, "confirm_event": confirm_event, "discovery_run": discovery_run, "sources_validate_all": sources_validate_all, "account_scan": account_scan, "account_scan_background": account_scan, "sheet_sync": sheet_sync, "account_brief": account_brief, "campaign_draft": campaign_draft, "assess_fit": assess_fit,
             "crm_sync": crm_sync, "lemlist_sync": lemlist_sync, "tender_summaries": tender_summaries, **_exa_research_jobs(), **_admin_ops_jobs()}
 
 
@@ -407,7 +419,9 @@ def _admin_ops_jobs() -> dict[str, Callable[[Conn, dict], dict]]:
     lemlist_user_sync.own_transactions = True  # type: ignore[attr-defined]
     identity_autoresolve.own_transactions = True  # type: ignore[attr-defined]
     sources_validate_daily.own_transactions = True  # type: ignore[attr-defined]
-    return {"identity_autoresolve": identity_autoresolve, "sources_validate_daily": sources_validate_daily, "gmail_sync": gmail_sync, "lemlist_user_sync": lemlist_user_sync}
+    from ..enrichment import people_autosearch       # free Apollo people search for accounts with a core signal (never a reveal)
+    return {"identity_autoresolve": identity_autoresolve, "sources_validate_daily": sources_validate_daily, "gmail_sync": gmail_sync, "lemlist_user_sync": lemlist_user_sync,
+            people_autosearch.KIND: people_autosearch.job}
 
 
 __all__ = ["build_handlers", "ConnectorError"]

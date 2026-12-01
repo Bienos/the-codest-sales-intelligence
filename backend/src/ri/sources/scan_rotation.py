@@ -2,7 +2,9 @@
 
 Why: the daily check reads the same 25 priority accounts and the weekly one the starred accounts, so on production only 54 of about 920
 target accounts had ever had their own pages read. This lane gives every target account its turn. It queues a few accounts an hour (about
-``per_day`` a day), so the whole target list is covered in about 920 / 20 = 46 days and then starts over with whoever was checked longest ago.
+``per_day`` a day). On 1 Dec 2026 it had checked 277 of 871 targets at 60 a day, so the pace was raised: about 150 a day while never-checked
+P1 or P2 targets remain (every target in about a week), then 40 a day (the whole list in about three weeks, then over again with whoever was
+checked longest ago).
 It runs next to the daily and weekly checks and never competes with them: whatever those read counts as "checked", so the rotation moves on.
 
 Which accounts, in this order (``candidates``)
@@ -21,10 +23,10 @@ What it skips
     the same scheduler tick, run twice, queue nothing new).
 
 Limits (``Limits``, settings ``RI_SCAN_ROTATION_*`` in ``config.Settings``)
-  * ``per_day`` 20 accounts a day, ``per_run`` 2 accounts per hourly run (so the day's 20 are queued over the first ten hours, not in a burst),
+  * ``per_day`` 40 accounts a day, ``per_run`` 2 accounts per hourly run (so the day's 40 are queued over twenty hours, not in a burst),
   * ``max_queued`` 6 jobs of this lane waiting or running at once: the background worker also reads every source, so it is never flooded.
   * Coverage sprint: while any P1 or P2 account with a website has never been checked, the lane runs faster (at least ``SPRINT_PER_DAY``
-    a day, ``SPRINT_PER_RUN`` an hour, ``SPRINT_MAX_QUEUED`` waiting at once) and says how many are left (``sprint_left``). Once they are all
+    (150) a day, ``SPRINT_PER_RUN`` (8) an hour, ``SPRINT_MAX_QUEUED`` (16) waiting at once: 871 targets in about six days) and says how many are left (``sprint_left``). Once they are all
     checked it falls back to the normal pace by itself. A ``per_day`` of 0 (paused) is never raised. The AI limit stop below still applies.
 
 Money and the AI
@@ -56,13 +58,13 @@ SCAN_KINDS = (INTERACTIVE_KIND, KIND)
 CORRELATION = "scan-rotation"
 KEY_PREFIX = "scan-rotation"          # idempotency key: scan-rotation:<organization id>:<UTC day>
 
-DEFAULT_PER_DAY = 20                  # accounts queued in a UTC day: 20 a day covers about 920 targets in 46 days
-DEFAULT_PER_RUN = 2                   # accounts per hourly run
+DEFAULT_PER_DAY = 40                  # accounts queued in a UTC day once the sprint is over: about 870 targets in three weeks
+DEFAULT_PER_RUN = 2                   # accounts per hourly run (48 a day at most, so the day's 40 fit)
 DEFAULT_MAX_QUEUED = 6                # jobs of this lane waiting or running at once
 DEFAULT_RESCAN_DAYS = 14              # a checked account is left alone this long
-SPRINT_PER_DAY = 60                   # while P1/P2 accounts wait for their first check: about 800 of them in two weeks
-SPRINT_PER_RUN = 5
-SPRINT_MAX_QUEUED = 10
+SPRINT_PER_DAY = 150                  # while P1/P2 accounts wait for their first check: every target in about a week
+SPRINT_PER_RUN = 8                    # 8 an hour is 192 a day, so the day's 150 fit in the hourly runs
+SPRINT_MAX_QUEUED = 16
 SPRINT_PRIORITIES = ("P1", "P2")
 MIN_RESCAN_DAYS = 14                  # a setting can lengthen the interval, never shorten it
 FAILED_PAUSE_DAYS = 3                 # an account whose scan failed is not queued again for this long

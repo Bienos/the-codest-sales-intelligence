@@ -8,6 +8,11 @@ rules. This module only reads that state for the Buying signals page and, when s
 GET /api/signals/freshness  (accounts.read)
     When the sources behind buying signals were last checked, when the next automatic check is due, whether a check is running now,
     and whether this person may press "Refresh now" (and if not, why, in a code the page turns into words).
+    Also the collection that does not run through the registry sources (``collection``): the check of each account's own pages
+    (accounts scanned in the last 7 days and 24 hours, pages watched by kind, the last scan, scans waiting, the rotation's progress) and
+    the web searches this month. ``collecting`` is true when any of it is running, so the page does not say that nothing is switched on
+    while scans and searches bring signals in; ``last_collected_at`` is the latest of the three. ``blocked: no_sources`` still means only
+    that "Refresh now" has no registry source to queue.
 
 POST /api/signals/refresh  (research.request)
     Queues a ``source_run`` for each source that feeds buying signals and is worth checking now. Limits:
@@ -89,6 +94,43 @@ def signal_sources(conn: Conn) -> list[dict[str, Any]]:
           AND lower(s.provider) <> ALL(%s) AND lower(s.source_id) !~ %s
         ORDER BY h.last_attempt_at NULLS FIRST, s.source_id
         """, (_scheduled_statuses(), list(SIGNAL_SOURCE_TYPES), list(NEVER_COLLECTION), list(PAID_PROVIDERS), "(^|[^a-z])(exa|apollo)([^a-z]|$)"))
+
+
+SCAN_KINDS = ("account_scan", "account_scan_background")
+ENDPOINT_KINDS = ("feed", "newsroom", "careers", "job_board", "procurement")
+
+
+def collection(conn: Conn, now: datetime) -> dict[str, Any]:
+    """What else collects buying signals besides the registry sources: the check of each account's own pages (newsroom, feeds, careers
+    page, job boards, supplier page) and the web searches. Without these figures the page said "No sources switched on yet" while scans
+    and searches were running. All cheap reads: account_endpoints (one row per watched page), the scan jobs waiting, this month's Exa
+    usage, and the rotation lane's last result."""
+    from .. import usage
+    ep = q1(conn, """
+        SELECT count(*) AS endpoints, count(DISTINCT organization_id) AS accounts,
+               count(DISTINCT organization_id) FILTER (WHERE last_scanned_at > %(d7)s) AS scanned_7d,
+               count(DISTINCT organization_id) FILTER (WHERE last_scanned_at > %(d1)s) AS scanned_24h,
+               max(last_scanned_at) AS last_scan_at,
+               count(*) FILTER (WHERE last_status = 'failed') AS failing,
+               count(*) FILTER (WHERE kind='feed') AS feed, count(*) FILTER (WHERE kind='newsroom') AS newsroom,
+               count(*) FILTER (WHERE kind='careers') AS careers, count(*) FILTER (WHERE kind='job_board') AS job_board,
+               count(*) FILTER (WHERE kind='procurement') AS procurement
+        FROM account_endpoints""", {"d7": now - timedelta(days=7), "d1": now - timedelta(hours=24)}) or {}
+    queued = q1(conn, "SELECT count(*) AS n FROM jobs WHERE kind = ANY(%s) AND status = ANY(%s)", (list(SCAN_KINDS), list(ACTIVE))) or {"n": 0}
+    exa = q1(conn, "SELECT count(*) FILTER (WHERE units > 0) AS searches, max(at) FILTER (WHERE units > 0) AS last_at, coalesce(sum(cost_usd), 0) AS cost "
+                   "FROM provider_usage WHERE provider='exa' AND period=%s", (usage.period_now(),)) or {}
+    lane = q1(conn, "SELECT last_run_at, last_result FROM scheduler_lanes WHERE lane='scan_rotation'")
+    rot = (lane or {}).get("last_result") or {}
+    scans = {"accounts_scanned_7d": int(ep.get("scanned_7d") or 0), "accounts_scanned_24h": int(ep.get("scanned_24h") or 0),
+             "accounts_watched": int(ep.get("accounts") or 0), "endpoints_watched": int(ep.get("endpoints") or 0),
+             "endpoints_failing": int(ep.get("failing") or 0), "endpoints_by_kind": {k: int(ep.get(k) or 0) for k in ENDPOINT_KINDS},
+             "last_scan_at": ep.get("last_scan_at"), "scans_queued": int(queued["n"]),
+             "rotation": {k: rot.get(k) for k in ("queued_today", "targets_checked", "targets_total", "targets_without_website", "sprint_left", "held_by")}
+             if rot else None}
+    web = {"searches_this_month": int(exa.get("searches") or 0), "last_search_at": exa.get("last_at"),
+           "cost_usd_this_month": round(float(exa.get("cost") or 0), 2)}
+    return {"account_scans": scans, "web_search": web,
+            "active": bool(scans["accounts_scanned_7d"] or scans["scans_queued"] or web["searches_this_month"])}
 
 
 def _beat(conn: Conn, component: str) -> dict[str, Any] | None:
@@ -177,7 +219,10 @@ def freshness(conn: Conn, p: Principal) -> dict[str, Any]:
         blocked = "cooldown"
     else:
         blocked = None
+    more = collection(conn, now)
+    latest = [t for t in (last_checked, more["account_scans"]["last_scan_at"], more["web_search"]["last_search_at"]) if t]
     return {
+        "collection": more, "collecting": bool(sources) or more["active"], "last_collected_at": max(latest) if latest else None,
         "now": now, "tick_minutes": max(1, round(tick / 60)),
         "sources": {"watched": len(sources), "checked_24h": sum(1 for s in sources if s["last_checked"] and s["last_checked"] > now - timedelta(hours=24)),
                     "failing": sum(1 for s in sources if s["state"] in ("degraded", "failed", "blocked")),

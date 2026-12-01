@@ -97,3 +97,28 @@ def test_the_daily_limit_can_be_set_from_the_environment(monkeypatch):
     assert sprint.per_day() == sprint.PER_DAY
     monkeypatch.delenv("RI_RESEARCH_SPRINT_PER_DAY")
     assert sprint.per_day() == sprint.PER_DAY
+
+
+def test_passing_and_one_address_failures_never_hold_the_lane(conn):
+    """1 Dec 2026: the lane sat on repeated_failures behind 429s and timeouts. Those, and a host that does not resolve or an expired
+    certificate, say nothing about the next company; three failures that do (a refused key) still hold it."""
+    for i in range(10):
+        acct(conn, f"Bank {i:02d}", "P1")
+    sprint.schedule(conn, NOW, READY)
+    passing = ["Exa is rate limiting us. Try again in a few minutes.", "The profile could not be written (TransientError: ConnectTimeout: timed out)",
+               "The profile could not be written (ServerError: 503 server error)", "Exa did not answer (transient_network).",
+               "The profile could not be written (NotFound: host does not resolve: bank.example)",
+               "The profile could not be written (TlsInvalid: the site's certificate is not valid (expired or for another name))"]
+    ids = [r["id"] for r in qa(conn, "select id from account_profiles where requested_by='research-sprint' order by created_at")]
+    conn.execute("update account_profiles set status='done', finished_at=%s where id=%s", (NOW - timedelta(hours=2), ids[0]))
+    oid = conn.execute("select organization_id from account_profiles where id=%s", (ids[0],)).fetchone()["organization_id"]
+    for n, msg in enumerate(passing):
+        conn.execute("insert into account_profiles(organization_id, requested_by, status, error, finished_at, created_at) values (%s,'research-sprint','failed',%s,%s,%s)",
+                     (oid, msg, NOW - timedelta(minutes=50 - n), NOW - timedelta(minutes=55)))
+    assert not sprint.repeated_failures(conn)
+    out = sprint.schedule(conn, NOW + timedelta(days=1), READY)
+    assert out.get("held_by") != "repeated_failures" and out["queued"] >= 1
+    for n in range(3):
+        conn.execute("insert into account_profiles(organization_id, requested_by, status, error, finished_at, created_at) values (%s,'research-sprint','failed',%s,%s,%s)",
+                     (oid, "Exa refused the API key. Check EXA_API_KEY.", NOW + timedelta(days=1, minutes=n), NOW + timedelta(days=1)))
+    assert sprint.schedule(conn, NOW + timedelta(days=2), READY)["held_by"] == "repeated_failures"

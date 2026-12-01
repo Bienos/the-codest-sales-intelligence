@@ -53,3 +53,58 @@ def outcomes(conn: Conn, *, days: int = 365, now: datetime | None = None) -> dic
     companies, in_crm = int(d["companies"] or 0), int(d["in_crm"] or 0)      # distinct companies: one company can show several kinds of signal
     return {"as_of": now.isoformat(), "days": days, "rules": out, "companies": companies, "in_crm": in_crm,
             "linked_share": (in_crm / companies) if companies else None}
+
+
+MIN_COMPANIES = 10       # under this many companies a rate says nothing: the page shows "too few to tell"
+
+
+def measured(conn: Conn, *, days: int = 365, settle_days: int = 60, follow_days: int = 60, now: datetime | None = None) -> dict[str, Any]:
+    """The measured outcome of each kind of buying signal, for the Signal library's directory.
+
+    For every rule: the companies that first showed it (their first signal of that kind ever) inside the window, ``days`` back from now. The
+    rate counts only the companies first seen at least ``settle_days`` ago, so each has had its full ``follow_days`` to be followed by
+    something: among those, the share that then had a meeting (a Pipedrive activity of type meeting on the company or on one of its deals,
+    held or booked) or a new Pipedrive deal within ``follow_days`` of that first signal. Under ``MIN_COMPANIES`` the rate is ``None`` (the
+    page says "too few to tell"). Next to it, the seller answers to "Was this useful?" on that rule in the same window.
+    Counts only, team-wide, no names. Afterwards is not because of."""
+    now = now or datetime.now(timezone.utc)
+    since, settled = now - timedelta(days=days), now - timedelta(days=settle_days)
+    rows = qa(conn, """
+        WITH first_sig AS (
+            SELECT rule_id, organization_id, min(created_at) AS t FROM signals
+            WHERE organization_id IS NOT NULL AND rule_id IS NOT NULL GROUP BY 1, 2),
+        seen AS (SELECT * FROM first_sig WHERE t >= %(since)s AND t <= %(now)s),
+        crm AS (SELECT organization_id, array_agg(crm_id) AS orgs FROM crm_organizations WHERE organization_id IS NOT NULL GROUP BY 1),
+        followed AS (
+            SELECT s.rule_id, s.t, c.organization_id IS NOT NULL AS in_crm,
+                   EXISTS (SELECT 1 FROM crm_activities a
+                           WHERE a.type = 'meeting' AND coalesce(a.done_at, a.due_at) >= s.t
+                             AND coalesce(a.done_at, a.due_at) < s.t + make_interval(days => %(follow)s)
+                             AND (a.crm_org_id = ANY(c.orgs)
+                                  OR a.crm_deal_id IN (SELECT d.crm_id FROM crm_deals d WHERE d.crm_org_id = ANY(c.orgs)))) AS met,
+                   EXISTS (SELECT 1 FROM crm_deals d WHERE d.crm_org_id = ANY(c.orgs) AND d.add_time >= s.t
+                             AND d.add_time < s.t + make_interval(days => %(follow)s)) AS dealt
+            FROM seen s LEFT JOIN crm c ON c.organization_id = s.organization_id)
+        SELECT rule_id,
+               count(*) AS seen,
+               count(*) FILTER (WHERE t <= %(settled)s) AS n,
+               count(*) FILTER (WHERE t <= %(settled)s AND in_crm) AS in_crm,
+               count(*) FILTER (WHERE t <= %(settled)s AND met) AS met,
+               count(*) FILTER (WHERE t <= %(settled)s AND dealt) AS dealt,
+               count(*) FILTER (WHERE t <= %(settled)s AND (met OR dealt)) AS meetings
+        FROM followed GROUP BY 1""", {"since": since, "now": now, "settled": settled, "follow": follow_days})
+    votes = qa(conn, """SELECT rule_id, count(*) FILTER (WHERE useful) AS yes, count(*) FILTER (WHERE NOT useful) AS no
+                        FROM signal_feedback WHERE rule_id IS NOT NULL AND updated_at >= %s AND updated_at <= %s GROUP BY 1""", (since, now))
+    blank = {"n": 0, "meetings": 0, "met": 0, "deals": 0, "in_crm": 0, "recent": 0, "rate": None, "enough": False}
+    out: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        n, meetings = int(r["n"]), int(r["meetings"])
+        out[r["rule_id"]] = {"rule_id": r["rule_id"], "n": n, "meetings": meetings, "met": int(r["met"]), "deals": int(r["dealt"]),
+                             "in_crm": int(r["in_crm"]), "recent": int(r["seen"]) - n,
+                             "rate": (meetings / n) if n >= MIN_COMPANIES else None, "enough": n >= MIN_COMPANIES}
+    for v in votes:
+        out.setdefault(v["rule_id"], {"rule_id": v["rule_id"], **blank})["useful"] = {"yes": int(v["yes"]), "no": int(v["no"])}
+    for item in out.values():
+        item.setdefault("useful", {"yes": 0, "no": 0})
+    return {"as_of": now.isoformat(), "days": days, "settle_days": settle_days, "follow_days": follow_days, "min_companies": MIN_COMPANIES,
+            "rules": sorted(out.values(), key=lambda x: x["rule_id"])}

@@ -127,7 +127,11 @@ def register(app: FastAPI) -> None:
                 f"FROM legacy_signals l LEFT JOIN LATERAL (SELECT status, version FROM signal_rule_versions r WHERE r.rule_id=l.id ORDER BY created_at DESC LIMIT 1) v ON TRUE "
                 f"WHERE ({w}) AND (%s='' OR l.grp=%s) AND (%s='' OR coalesce(v.status,'defined_not_activated')=%s) ORDER BY l.ordinal", [*wp, group, group, status, status])
             groups = [r["grp"] for r in qa(conn, "SELECT DISTINCT grp, min(ordinal) AS o FROM legacy_signals GROUP BY grp ORDER BY o")]
-            return {"items": rows, "groups": groups}
+            # the directory's squares: verdict, check-first questions, play, live count and (for people who read accounts) the measured outcome
+            from ..signal_directory import enrich
+            measured = p.can("accounts.read")
+            enrich(conn, p, rows, outcomes=measured)
+            return {"items": rows, "groups": groups, "outcomes": {"days": 365, "settle_days": 60, "follow_days": 60, "min_companies": 10} if measured else None}
 
     @app.get("/api/library/urls")
     def lib_urls(request: Request, q: str = Query("", max_length=120), limit: int = Query(80, le=300), p: Principal = Depends(require("accounts.read"))):
