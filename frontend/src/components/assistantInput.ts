@@ -159,7 +159,7 @@ export function useRecorder(onText: (text: string) => void, api: VoiceApi) {
   const [state, setState] = useState<"idle" | "recording" | "transcribing">("idle");
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const run = useRef<{ r: MediaRecorder; stream: MediaStream; ctx: AudioContext; timer: number; cancelled: boolean; live: Live; started: number } | null>(null);
+  const run = useRef<{ r: MediaRecorder; stream: MediaStream; ctx: AudioContext; timer: number; cancelled: boolean; live: Live; started: number; stopAnim: () => void } | null>(null);
   const warm = useRef<{ p: Promise<Tok>; at: number } | null>(null);
   const supported = typeof window !== "undefined" && typeof MediaRecorder !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
 
@@ -180,7 +180,7 @@ export function useRecorder(onText: (text: string) => void, api: VoiceApi) {
 
   const release = () => {
     const c = run.current; if (!c) return;
-    window.clearInterval(c.timer); c.stream.getTracks().forEach((t) => t.stop()); void c.ctx.close().catch(() => undefined);
+    window.clearInterval(c.timer); c.stopAnim(); c.stream.getTracks().forEach((t) => t.stop()); void c.ctx.close().catch(() => undefined);
     try { c.live.ws?.close(); } catch { /* already closed */ }
     run.current = null;
   };
@@ -202,12 +202,34 @@ export function useRecorder(onText: (text: string) => void, api: VoiceApi) {
       return;
     }
     const lead = base.trim() ? base.replace(/\s*$/, " ") : "";
+    /* the words are typed into the box a few letters a frame, like an answer being written, instead of jumping in with each update. The pace
+       follows the backlog (a long update catches up within about a quarter of a second, so it never lags behind the voice); words the model
+       revises lose their old ending at once and the new one is typed; with "reduce motion" the text just appears */
+    const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const anim = { target: "", shown: "", raf: 0, last: 0, waiters: [] as (() => void)[] };
+    const settle = () => { anim.waiters.splice(0).forEach((f) => f()); };
+    const tick = (now: number) => {
+      anim.raf = 0;
+      const dt = Math.min(64, now - (anim.last || now)); anim.last = now;
+      const a = anim.shown, b = anim.target;
+      let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++;
+      let cur = a.length > i ? a.slice(0, i) : a;
+      const backlog = b.length - cur.length;
+      if (backlog > 0) cur = b.slice(0, cur.length + Math.max(1, Math.round((dt / 1000) * Math.max(60, backlog / 0.22))));
+      if (cur !== a) { anim.shown = cur; onText(cur); }
+      if (cur.length < b.length) anim.raf = requestAnimationFrame(tick); else { anim.last = 0; settle(); }
+    };
+    const setTarget = (text: string) => {
+      anim.target = text;
+      if (reduce) { anim.shown = text; onText(text); settle(); return; }
+      if (!anim.raf) anim.raf = requestAnimationFrame(tick);
+    };
+    const drain = () => new Promise<void>((ok) => { if (anim.shown === anim.target) { ok(); return; } anim.waiters.push(ok); window.setTimeout(ok, 900); });
     const render = () => {
       const said = [...live.committed, live.partial].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
-      onText(lead + (said ? said.charAt(0).toUpperCase() + said.slice(1) : ""));
+      setTarget(lead + (said ? said.charAt(0).toUpperCase() + said.slice(1) : ""));
     };
-    let frame = 0;
-    const shown = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; render(); }); };     // at most one redraw per frame: the words glide in
+    const shown = render;
 
     /* the recording kept for the fallback */
     const type = pickType();
@@ -281,12 +303,11 @@ export function useRecorder(onText: (text: string) => void, api: VoiceApi) {
         const heard = [...live.committed, live.partial].filter(Boolean).join(" ").trim();
         if (heard) {
           live.partial = ""; if (!live.committed.length) live.committed.push(heard);
-          if (frame) cancelAnimationFrame(frame);
-          render();
+          render(); await drain();
           api.usage(length, { firstMs: live.firstMs ?? undefined, model: live.model, retried: live.retried });
         } else {                                                  // the live connection gave nothing: send the whole recording instead
           const text = (await api.transcribe(new Blob(chunks, { type: (r.mimeType || type || "audio/webm").split(";")[0] }))).trim();
-          if (text) onText(lead + text); else setError(tr("No speech was heard. Try again a little closer to the microphone."));
+          if (text) { setTarget(lead + text); await drain(); } else setError(tr("No speech was heard. Try again a little closer to the microphone."));
         }
       } catch (e) {
         setError(e instanceof Error && e.message ? e.message : tr("Your recording could not be turned into text. Try again, or type the question."));
@@ -297,7 +318,7 @@ export function useRecorder(onText: (text: string) => void, api: VoiceApi) {
       setSeconds(sec);
       if (sec >= MAX_SECONDS) r.stop();
     }, 250);
-    run.current = { r, stream, ctx, timer, cancelled: false, live, started };
+    run.current = { r, stream, ctx, timer, cancelled: false, live, started, stopAnim: () => { if (anim.raf) cancelAnimationFrame(anim.raf); anim.raf = 0; } };
     setSeconds(0);
     r.start(1000);
     setState("recording");
