@@ -63,6 +63,8 @@ def test_buying_signals_carry_verdicts_and_the_core_switch(world):  # noqa: F811
     s = kestrel["signals"][0]
     assert (s["rule_id"], s["verdict"], s["evidence_grade"]) == ("COM-01", "core", "A") and s["evidence_note"]
     assert s["evidence"]["grade"] == "official"                    # the page is on kestrelpay.example, the company's own domain
+    assert 1 <= len(s["check_first"]) <= 2 and all(q.endswith("?") for q in s["check_first"])   # the rule's commercial questions
+    assert body["pulse"]["tenders_soon"] == 0 and body["pulse"]["tenders_soon_days"] == 15
     assert kestrel["family_counts"] == {"COM": 2}                   # this funding news and the older one folded into it
     assert fjord["family_counts"] == {"PRG": 1}
     warm = s["warm"]
@@ -74,3 +76,26 @@ def test_buying_signals_carry_verdicts_and_the_core_switch(world):  # noqa: F811
     assert core["verdict"] == "core" and core["verdicts"] == {"core": 1, "test": 1}      # the counts still say what the switch hides
     assert core["totals"]["companies"] == 1
     assert c.get("/api/buying-signals?verdict=maybe", headers=h("bdm")).status_code == 422
+
+
+def test_sector_map_and_the_sector_filter(world):  # noqa: F811
+    c, h = world["c"], world["h"]
+    body = c.get("/api/buying-signals", headers=h("bdm")).json()
+    by = {x["organization"]["name"]: x for x in body["companies"]}
+    # the same words as the Tenders page: a payments company is "payments", a bank is "banks"
+    assert by["Kestrel Pay"]["organization"]["sector"] == "payments" and by["Fjord Bank"]["organization"]["sector"] == "banks"
+    assert "list_eligibility" not in by["Kestrel Pay"]["organization"]                    # only the answer leaves the server
+    # banks first, then payments; each family counts companies, not news
+    assert body["sectors"] == [{"sector": "banks", "companies": 1, "families": {"PRG": 1}},
+                               {"sector": "payments", "companies": 1, "families": {"COM": 1}}]
+
+    banks = c.get("/api/buying-signals?sector=banks", headers=h("bdm")).json()
+    assert _names(banks) == ["Fjord Bank"] and banks["sector"] == "banks"
+    assert len(banks["sectors"]) == 2                                                   # the map still shows every sector to click
+
+    # the map follows the core switch: Fjord Bank's only signal is still being tested
+    core = c.get("/api/buying-signals?verdict=core", headers=h("bdm")).json()
+    assert core["sectors"] == [{"sector": "payments", "companies": 1, "families": {"COM": 1}}]
+    # and not the kind filter, so the other cells stay there to click
+    assert len(c.get("/api/buying-signals?family=COM", headers=h("bdm")).json()["sectors"]) == 2
+    assert c.get("/api/buying-signals?sector=fintechs", headers=h("bdm")).status_code == 422

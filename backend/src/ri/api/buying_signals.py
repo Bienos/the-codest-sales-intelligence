@@ -39,12 +39,18 @@ its stored summary when there is one: ``value``/``currency``, ``days_left``, ``b
 present; without it the field is ``None`` and the page leaves the column out.
 
 How far each signal can be trusted comes from ``rules/signal_verdicts.yaml`` (``ri.signal_verdicts``): every signal carries ``verdict``
-(core, test or cut), ``evidence_grade`` (A measured, B guidance, C logic, D direct) and ``evidence_note``; its evidence carries ``grade``
+(core, test or cut), ``evidence_grade`` (A measured, B guidance, C logic, D direct), ``evidence_note`` and ``check_first`` (the rule's commercial questions, at most
+two); its evidence carries ``grade``
 (``official`` for an S1/S2 source, an official URL or a page on the company's own domain; ``reported`` otherwise); and ``warm`` says until when
 it stays useful (a tender's deadline, else the signal's expiry) and the share of that time left. Each company carries ``verdict`` (core when
 any of its signals is core), ``family_counts`` (signals per family, for the fingerprint) and ``warm`` (its soonest deadline when it has an open
 tender, else when its last signal goes cold). ``verdict=core`` keeps only companies with a core signal; ``verdicts`` counts companies by verdict
 before that filter, so the page can say how many the switch hides.
+
+Each company carries ``organization.sector``, in the words of the Tenders page (banks, insurers, payments, lending, markets, other), read by
+``ri.tender_sector`` from its name and the segment on our lists. ``sectors`` is the sector map: for each sector, how many companies there are
+and how many show each family of signal, after the verdict switch but before the kind and sector filters, so every cell can be clicked.
+``sector=`` keeps one sector.
 """
 from __future__ import annotations
 
@@ -62,6 +68,7 @@ from ..target_market import target_region, target_sql
 from .auth import require
 
 log = logging.getLogger(__name__)
+TENDERS_SOON_DAYS = 15     # "tenders close in the next 15 days", on the pulse
 
 # Kinds of event that start a buying conversation even before outside demand is proven (on top of every D1/D2 or strength-3 rule).
 HIGH_INTENT_RULES = (
@@ -157,8 +164,20 @@ def _ts(v: Any) -> float:
 
 
 def _verdict(rule_id: str) -> dict[str, Any]:
+    """How far this kind of signal can be trusted, and what to check before acting on it (the rule's commercial questions)."""
     v = signal_verdicts.of(rule_id)
-    return {"verdict": v["verdict"], "evidence_grade": v["evidence"], "evidence_note": v["note"]}
+    return {"verdict": v["verdict"], "evidence_grade": v["evidence"], "evidence_note": v["note"], "check_first": _check_first(rule_id)}
+
+
+def _check_first(rule_id: str) -> list[str]:
+    """The questions to answer before acting on this kind of signal (``commercial_questions`` in rules/signal_rules.yaml), at most two."""
+    try:
+        from ..feed import _load
+        rule = _load()["rules"].get(rule_id) or {}
+    except Exception:  # noqa: BLE001  (the questions are a help, never a reason for the page to fail)
+        log.exception("signal rules unreadable; buying signals are shown without what to check first")
+        return []
+    return [str(q) for q in (rule.get("commercial_questions") or [])[:2]]
 
 
 def _host(url: Any) -> str:
@@ -336,18 +355,45 @@ def _companies(conn: Conn, p: Principal, ids: list[str]) -> dict[str, dict[str, 
     rows = qa(conn, f"""
         SELECT o.id::text AS id, o.display_name AS name, o.country_code AS country, o.segment, o.employees_estimate AS employees,
                o.employees_uncertain, o.canonical_domain AS domain, o.logo_url, o.list_priority, o.list_score,
+               o.list_icp_segment, o.list_eligibility, o.entity_type,
                (SELECT count(DISTINCT em.person_id) FROM employment em JOIN people pe ON pe.id=em.person_id AND pe.erased_at IS NULL
                 WHERE em.organization_id=o.id) AS people,
                (SELECT count(DISTINCT em.person_id) FROM employment em JOIN people pe ON pe.id=em.person_id AND pe.erased_at IS NULL
                 AND pe.work_email IS NOT NULL AND NOT pe.suppressed WHERE em.organization_id=o.id) AS people_with_email,
                EXISTS (SELECT 1 FROM watchlist w WHERE w.organization_id=o.id AND w.user_email=%s) AS watched
         FROM organizations o WHERE o.id = ANY(%s::uuid[]) AND ({where})""", [p.email, ids, *args])      # noqa: S608
-    out = {r["id"]: {**r, "region": target_region(r["country"]), "best_fit": None,
+    out = {r["id"]: {**r, "region": target_region(r["country"]), "best_fit": None, "sector": _sector(r),
                      "list_score": float(r["list_score"]) if r["list_score"] is not None else None} for r in rows}
+    for o in out.values():
+        for k in ("list_icp_segment", "list_eligibility", "entity_type"):
+            o.pop(k, None)
     for oid, fit in _best_fit(conn, list(out)).items():
         if oid in out:
             out[oid]["best_fit"] = fit
     return out
+
+
+def _sector(o: dict[str, Any]) -> str:
+    """The company's sector in the words of the Tenders page (ri.tender_sector): banks, insurers, payments, lending, markets or other. Read
+    from the name and the segment on our lists, by the same rules that sort tender buyers, so a bank is a bank on both pages."""
+    from ..tender_sector import classify, group_of
+    s = classify(o.get("name"), segment=o.get("segment"), list_segment=o.get("list_icp_segment"), list_eligibility=o.get("list_eligibility"),
+                 entity_type=o.get("entity_type"))
+    return group_of(s.sector, s.kind)
+
+
+def _sector_map(companies: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Sector by family of signal: for each sector, how many companies show each family (a company with two kinds counts in both columns).
+    Sectors in the Tenders page's order, banks first; sectors with no company are left out."""
+    from ..tender_sector import GROUPS
+    rows: dict[str, dict[str, Any]] = {}
+    for c in companies:
+        sector = c["organization"].get("sector") or "other"
+        row = rows.setdefault(sector, {"sector": sector, "companies": 0, "families": {}})
+        row["companies"] += 1
+        for fam in {s["rule_id"][:3] for s in c["signals"]}:
+            row["families"][fam] = row["families"].get(fam, 0) + 1
+    return [rows[g] for g in GROUPS if g in rows]
 
 
 def _best_fit(conn: Conn, ids: list[str]) -> dict[str, dict[str, Any]]:
@@ -520,7 +566,8 @@ def _company_warm(signals: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def _pulse(raw: list[dict[str, Any]], companies: list[dict[str, Any]], now: datetime) -> dict[str, Any]:
-    """The picture at the top: companies per family over 7, 30 and 90 days, news per week, and the strongest new signal."""
+    """The picture at the top: companies per family over 7, 30 and 90 days, news per week, the strongest new signal, and how many open
+    tenders close in the next TENDERS_SOON_DAYS days."""
     families = []
     for fam in FAMILIES:
         row: dict[str, Any] = {"family": fam}
@@ -545,14 +592,17 @@ def _pulse(raw: list[dict[str, Any]], companies: list[dict[str, Any]], now: date
                 "company_strength": c["strength"], "strength_reason": c["strength_reason"],
                 "signal": {k: s[k] for k in ("rule_id", "event_id", "summary", "summary_en", "summary_pl", "happened", "age_days", "strength", "tender", "why", "why_pl")}}
 
+    soon = now + timedelta(days=TENDERS_SOON_DAYS)
+    tenders_soon = {r["event_id"] for r in raw if r.get("tender") and (d := _when(r["tender"].get("deadline"))) and now <= d <= soon}
     return {"days": PULSE_DAYS, "windows": list(PULSE_WINDOWS), "families": families, "weeks": weeks,
             "week": {"news": len({r["event_id"] for r in week}), "companies": len({r["organization_id"] for r in week})},
+            "tenders_soon": len(tenders_soon), "tenders_soon_days": TENDERS_SOON_DAYS,
             "companies": len({r["organization_id"] for r in raw}),
             "top": best(7) or best(30)}
 
 
 def buying_signals(conn: Conn, p: Principal, *, days: int = 90, region: str = "", q: str = "", rule: str = "", sort: str = "strength",
-                   family: str = "", pulse: bool = False, verdict: str = "") -> dict[str, Any]:
+                   family: str = "", pulse: bool = False, verdict: str = "", sector: str = "") -> dict[str, Any]:
     from ..outbound.signal_campaigns import ANGLES, DEFAULT_ANGLE
 
     now = datetime.now(timezone.utc)
@@ -602,6 +652,10 @@ def buying_signals(conn: Conn, p: Principal, *, days: int = 90, region: str = ""
 
     if verdict == "core":
         companies = [c for c in companies if c["verdict"] == "core"]
+    # the map is drawn before the kind and the sector are picked, so every cell stays there to click
+    sector_map = _sector_map(companies)
+    if sector:
+        companies = [c for c in companies if c["organization"].get("sector") == sector]
     if rule:
         companies = [c for c in companies if any(s["rule_id"] == rule for s in c["signals"])]
         for c in companies:      # the picked kind first, the rest of the company's signals after it
@@ -612,7 +666,7 @@ def buying_signals(conn: Conn, p: Principal, *, days: int = 90, region: str = ""
             c["signals"].sort(key=lambda s: s["rule_id"][:3] != family)
     companies.sort(key=_sort_key(sort))
     signals = [s for c in companies for s in c["signals"]]
-    out = {"days": days, "sort": sort, "rule": rule, "family": family, "verdict": verdict, "verdicts": verdicts,
+    out = {"days": days, "sort": sort, "rule": rule, "family": family, "verdict": verdict, "verdicts": verdicts, "sector": sector, "sectors": sector_map,
            "companies": companies, "kinds": kind_list, "all": everything,
            "totals": {"companies": len(companies), "signals": len(signals),
                       "reachable": sum(1 for c in companies if c["organization"]["people_with_email"]),
@@ -634,6 +688,8 @@ def register_buying_signals(app: FastAPI) -> None:
                             family: str = Query("", pattern=f"^(|{'|'.join(FAMILIES)})$"),
                             sort: str = Query("strength", pattern=f"^({'|'.join(SORTS)})$"),
                             pulse: bool = Query(True), verdict: str = Query("", pattern="^(|core)$"),
+                            sector: str = Query("", pattern="^(|banks|insurers|payments|lending|markets|other)$"),
                             p: Principal = Depends(require("accounts.read"))):
         with request.app.state.db.tx() as conn:
-            return buying_signals(conn, p, days=days, region=region, q=q, rule=rule, sort=sort, family=family, pulse=pulse, verdict=verdict)
+            return buying_signals(conn, p, days=days, region=region, q=q, rule=rule, sort=sort, family=family, pulse=pulse, verdict=verdict,
+                                  sector=sector)
