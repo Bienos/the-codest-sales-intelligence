@@ -1,0 +1,31 @@
+/* The marks every signal screen shares outside the Buying signals tab (components/SignalMarks.tsx): the verdict pill, the evidence grade,
+   the fingerprint of families. Same colours as signals-verdict.css, which is scoped to that tab. */
+.sgm-vh { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+
+.sgm-verdict { display: inline-flex; align-items: center; flex: none; min-block-size: 20px; padding: 0 8px; border-radius: 999px;
+  font: 600 11px/1 "Inter Tight", var(--font-body); letter-spacing: .01em; white-space: nowrap; cursor: help; }
+.sgm-verdict.is-core { background: var(--navy); color: #fff; }
+.sgm-verdict.is-test { background: #F4EEFF; color: #5B2FB0; box-shadow: inset 0 0 0 1px rgba(138, 79, 224, .25); }
+.sgm-verdict.is-cut { background: #F1F1F6; color: var(--muted); box-shadow: inset 0 0 0 1px rgba(13, 18, 76, .12); }
+
+.sgm-grade { display: inline-grid; place-items: center; flex: none; inline-size: 20px; block-size: 20px; border-radius: 6px; cursor: help;
+  font: 600 11px/1 "JetBrains Mono", ui-monospace, monospace; color: var(--navy); background: #fff; box-shadow: inset 0 0 0 1.5px rgba(13, 18, 76, .25); }
+.sgm-grade.g-a, .sgm-grade.g-d { background: var(--navy); color: #fff; box-shadow: none; }
+.sgm-grade.g-b { background: #E9E1FF; box-shadow: inset 0 0 0 1.5px rgba(138, 79, 224, .45); }
+
+.sgm-fp { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+.sgm-fp i { inline-size: 16px; block-size: 16px; border-radius: 5px; display: inline-grid; place-items: center; font: 600 9.5px/1 "Inter Tight", var(--font-body);
+  font-style: normal; color: var(--navy); }
+.sgm-fp i.bs-fam-src { background: var(--navy); color: #fff; }
+.sgm-fp i.bs-fam-cap { background: var(--dot-ok); }
+.sgm-fp i.bs-fam-prg { background: var(--purple); }
+.sgm-fp i.bs-fam-man { background: var(--orange); }
+.sgm-fp i.bs-fam-com { background: var(--tint-2); box-shadow: inset 0 0 0 2px var(--purple); }
+.sgm-fp i.bs-fam-rel { background: var(--white); box-shadow: inset 0 0 0 2px var(--dot-ok); }
+.sgm-fp i.is-none { background: transparent; box-shadow: inset 0 0 0 1.5px #E2E0F0; }
+
+/* a signal as a chip: its family swatch and its short name */
+.sgm-chip { display: inline-flex; align-items: center; gap: 7px; min-block-size: 28px; padding: 0 11px; border-radius: 999px; background: #fff;
+  border: 1px solid rgba(13, 18, 76, .1); font-size: 13px; color: var(--navy); white-space: nowrap; max-inline-size: 100%; }
+.sgm-chip > span { overflow: hidden; text-overflow: ellipsis; }
+.sgm-chip .bs-fam { inline-size: 9px; block-size: 9px; border-radius: 50%; }

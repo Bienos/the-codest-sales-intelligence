@@ -32,6 +32,10 @@ class CreateIn(BaseModel):
     days: int = Field(default=90, ge=7, le=365)
     region: str = Field(default="", pattern="^(|uk|dach|nordics|poland|europe|us|other)$")
     per_account: int = Field(default=2, ge=1, le=5)
+    # a recipe: "any" = one of rule_ids is enough (the default, as before); "all" = every one of rule_ids at the same account,
+    # plus at least one of any_rule_ids when that is given
+    match: str = Field(default="any", pattern="^(any|all)$")
+    any_rule_ids: list[str] = Field(default_factory=list, max_length=8)
 
 
 class StepIn(BaseModel):
@@ -50,6 +54,16 @@ class PreviewIn(BaseModel):
     days: int = Field(default=90, ge=7, le=365)
     region: str = Field(default="", pattern="^(|uk|dach|nordics|poland|europe|us|other)$")
     per_account: int = Field(default=2, ge=1, le=5)
+    match: str = Field(default="any", pattern="^(any|all)$")
+    any_rule_ids: list[str] = Field(default_factory=list, max_length=8)
+
+
+def _recipe(body: CreateIn | PreviewIn) -> tuple[list[str], str, list[str]]:
+    """(must, match, either): either-of signals only count with "all"; a signal in both lists is a must."""
+    if body.match != "all":
+        return list(dict.fromkeys(body.rule_ids)), "any", []
+    must = list(dict.fromkeys(body.rule_ids))
+    return must, "all", [r for r in dict.fromkeys(body.any_rule_ids) if r not in must]
 
 
 class MemberIn(BaseModel):
@@ -123,10 +137,31 @@ def stage(status: str, results: dict[str, Any]) -> str:
     return status          # draft, archived
 
 
-def plan_audience(conn, p: Principal, rule_ids: list[str], *, days: int, region: str, per_account: int) -> dict[str, Any]:
+def family_counts(conn, org_ids: list[str], days: int) -> dict[str, dict[str, int]]:
+    """Per company, how many live verified signals it shows in each family (the letters before the dash), for the fingerprint."""
+    if not org_ids:
+        return {}
+    out: dict[str, dict[str, int]] = {}
+    for r in qa(conn, """
+        SELECT s.organization_id::text AS org, left(s.rule_id, 3) AS fam, count(*) AS n
+        FROM signals s JOIN events e ON e.id=s.event_id
+        WHERE s.organization_id = ANY(%s::uuid[]) AND s.status='active' AND s.verification_status='verified' AND (s.expires_at IS NULL OR s.expires_at > now())
+          AND e.verification_status='verified' AND e.lifecycle_status='active' AND NOT e.is_historical_replay AND s.rule_id NOT LIKE 'NEG-%%'
+          AND coalesce(e.event_at, e.pub_at, s.effective_from) > now() - make_interval(days => %s)
+        GROUP BY 1, 2""", (org_ids, days)):
+        out.setdefault(r["org"], {})[r["fam"]] = int(r["n"])
+    return out
+
+
+def plan_audience(conn, p: Principal, rule_ids: list[str], *, days: int, region: str, per_account: int, match: str = "any",
+                  any_ids: list[str] | None = None) -> dict[str, Any]:
     """What `build_audience` would include for these choices, without saving anything: the same companies, rules and order of people.
-    Lets the new-campaign form show the list before a draft exists."""
-    accounts = sc.signal_accounts(conn, p, rule_ids, days=days, region=region)
+    Lets the new-campaign form show the list before a draft exists, with live counts for the recipe: companies matching, people on file
+    there, people who can be emailed, people already in a campaign; the play and angle of each signal; and the first email drafted for
+    the first company with someone to write to. Names and titles only: no address leaves the server."""
+    accounts = sc.signal_accounts(conn, p, rule_ids, days=days, region=region, match=match, any_ids=any_ids)
+    fams = family_counts(conn, [a["organization_id"] for a in accounts[:sc.MAX_MEMBERS]], days)
+    totals = {"on_file": 0, "with_email": 0, "in_campaign": 0}
     items: list[dict[str, Any]] = []
     for a in accounts[:sc.MAX_MEMBERS]:
         org = a["organization_id"]
@@ -137,17 +172,39 @@ def plan_audience(conn, p: Principal, rule_ids: list[str], *, days: int, region:
             blocker = sc.ownership_check(conn, org, p.pipedrive_user_id)
             reason = blocker["detail"] if blocker else None
         plan = sc.plan_contacts(conn, org)
+        totals["on_file"] += int(plan.get("total") or 0)
+        totals["with_email"] += len(plan["eligible"])
+        totals["in_campaign"] += int(plan["already_enrolled"] or 0)
         people = sorted(plan["eligible"], key=lambda x: (sc._rank(x["title"], a["rule_id"]), not x.get("verified"), x["name"]))[:per_account] if not reason else []
         if not people and not reason:
             reason = sc.no_people_reason(plan)
-        items.append({"organization_id": org, "company": a["display_name"], "country": a["country_code"],
+        items.append({"organization_id": org, "company": a["display_name"], "country": a["country_code"], "segment": a.get("segment"),
                       "signal": {"rule_id": a["rule_id"], "name": a["rule_name"], "date": a["date"].isoformat() if a["date"] else None,
                                  "summary": a["summary"], "source_url": a["source_url"]},
+                      "rules": a.get("rules") or [a["rule_id"]], "family_counts": fams.get(org, {}),
                       "hook": sc.hook_for({"summary": a["summary"], "date": a["date"]}).replace("{{companyName}}", a["display_name"] or ""),
                       "people": [{"name": x["name"], "title": x["title"]} for x in people], "reason": plain_reason(reason)})
     items.sort(key=lambda i: (not i["people"], -(datetime.fromisoformat(i["signal"]["date"]).timestamp() if i["signal"]["date"] else 0), i["company"] or ""))
+    first = next((i for i in items if i["people"]), None)
+    draft = None
+    if first:
+        variables = {"firstName": (first["people"][0]["name"] or "").partition(" ")[0], "companyName": first["company"] or "",
+                     "signalHook": first["hook"], "signalAngle": sc.ANGLES.get(first["signal"]["rule_id"], sc.DEFAULT_ANGLE)}
+        draft = {"company": first["company"], "organization_id": first["organization_id"], **sc.preview(sc.DEFAULT_STEPS[:1], variables)[0]}
+    picked = list(dict.fromkeys([*rule_ids, *(any_ids or [])]))
+    plays = [{"rule_id": r, "angle": sc.ANGLES.get(r, sc.DEFAULT_ANGLE), "play": sc.play_for(r)} for r in picked]
     return {"companies": len(accounts), "capped": len(accounts) > sc.MAX_MEMBERS, "reachable": sum(1 for i in items if i["people"]),
-            "people": sum(len(i["people"]) for i in items), "left_out": sum(1 for i in items if not i["people"]), "items": items}
+            "people": sum(len(i["people"]) for i in items), "left_out": sum(1 for i in items if not i["people"]),
+            "people_on_file": totals["on_file"], "people_with_email": totals["with_email"], "people_in_campaign": totals["in_campaign"],
+            "match": match, "plays": plays, "draft": draft, "items": items}
+
+
+def check_rules(conn, rule_ids: list[str]) -> None:
+    """Every signal of a recipe must be an active rule that may be used for outreach (422 otherwise)."""
+    known = {r["rule_id"] for r in qa(conn, "SELECT rule_id FROM signal_rule_versions WHERE status='active' AND rule_id = ANY(%s)", (rule_ids,))}
+    unknown = sorted(set(rule_ids) - (known - sc.NO_OUTREACH))
+    if unknown:
+        raise HTTPException(422, f"Not an active signal for outreach: {', '.join(unknown)}")
 
 
 def register_campaigns(app: FastAPI, settings: Settings) -> None:
@@ -202,30 +259,33 @@ def register_campaigns(app: FastAPI, settings: Settings) -> None:
     @app.post("/api/signal-campaigns/preview")
     def preview_audience(body: PreviewIn, request: Request, p: Principal = Depends(require("draft.create"))):
         """The list a new campaign would start with. Saves nothing and calls nothing outside the database."""
+        must, match, either = _recipe(body)
         with tx(request) as conn:
-            known = {r["rule_id"] for r in qa(conn, "SELECT rule_id FROM signal_rule_versions WHERE status='active' AND rule_id = ANY(%s)", (body.rule_ids,))}
-            unknown = sorted(set(body.rule_ids) - (known - sc.NO_OUTREACH))
-            if unknown:
-                raise HTTPException(422, f"Not an active signal for outreach: {', '.join(unknown)}")
-            return plan_audience(conn, p, body.rule_ids, days=body.days, region=body.region, per_account=body.per_account)
+            check_rules(conn, [*must, *either])
+            return plan_audience(conn, p, must, days=body.days, region=body.region, per_account=body.per_account, match=match, any_ids=either)
 
     @app.post("/api/signal-campaigns")
     def create(body: CreateIn, request: Request, p: Principal = Depends(require("draft.create"))):
+        must, match, either = _recipe(body)
+        rule_ids = [*must, *either]          # every signal the campaign is about, for its name, the list and the approval
         with tx(request) as conn:
-            known = {r["rule_id"] for r in qa(conn, "SELECT rule_id FROM signal_rule_versions WHERE status='active' AND rule_id = ANY(%s)", (body.rule_ids,))}
-            unknown = sorted(set(body.rule_ids) - (known - sc.NO_OUTREACH))
-            if unknown:
-                raise HTTPException(422, f"Not an active signal for outreach: {', '.join(unknown)}")
-            names = {r["id"]: r["signal"] for r in qa(conn, "SELECT id, signal FROM legacy_signals WHERE id = ANY(%s)", (body.rule_ids,))}
+            check_rules(conn, rule_ids)
+            names = {r["id"]: r["signal"] for r in qa(conn, "SELECT id, signal FROM legacy_signals WHERE id = ANY(%s)", (rule_ids,))}
             short = lambda label: re.split(r"\s*[(:;,]", label, maxsplit=1)[0].strip()      # noqa: E731  ("Funding round (Series B+ ...)" -> "Funding round")
-            name = (body.name or "").strip() or " + ".join(short(names[r]) for r in body.rule_ids)
+            joined = " and ".join(short(names[r]) for r in must) if match == "all" else " + ".join(short(names[r]) for r in must)
+            if either:
+                joined += " + " + " or ".join(short(names[r]) for r in either)
+            name = (body.name or "").strip() or joined
             filters = {"days": body.days, "region": body.region, "per_account": body.per_account}
+            if match == "all":
+                filters.update({"match": "all", "all_rule_ids": must, "any_rule_ids": either})
             row = conn.execute("INSERT INTO signal_campaigns(name, rule_ids, filters, steps, created_by) VALUES (%s,%s,%s,%s,%s) RETURNING id",
-                               (name[:120], body.rule_ids, jb(filters), jb(sc.DEFAULT_STEPS), p.email)).fetchone()
+                               (name[:120], rule_ids, jb(filters), jb(sc.DEFAULT_STEPS), p.email)).fetchone()
             cid = str(row["id"])      # type: ignore[index]
             stats = sc.build_audience(conn, cid, p)
             sc.review_campaign(conn, cid)
-            audit(conn, actor=p.email, operation="signal_campaign_created", record_type="signal_campaign", record_id=cid, detail={"rules": body.rule_ids, **stats})
+            audit(conn, actor=p.email, operation="signal_campaign_created", record_type="signal_campaign", record_id=cid,
+                  detail={"rules": rule_ids, "match": match, **({"must": must, "either": either} if match == "all" else {}), **stats})
             return {"id": cid, **stats}
 
     @app.get("/api/signal-campaigns/{cid}")

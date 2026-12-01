@@ -27,3 +27,11 @@ def register(app: FastAPI) -> None:
         from ..signal_outcomes import outcomes
         with request.app.state.db.tx() as conn:
             return outcomes(conn, days=days)
+
+    @app.get("/api/signals/measured")
+    def get_signal_measured(request: Request, days: int = Query(365, ge=90, le=1095), p: Principal = Depends(require("accounts.read"))):
+        """Per kind of signal: of the companies that first showed it in the window (the last 60 days left out of the rate), how many then had
+        a meeting or a new deal in Pipedrive within 60 days, and the "Was this useful?" answers. Counts only."""
+        from ..signal_outcomes import measured
+        with request.app.state.db.tx() as conn:
+            return measured(conn, days=days)

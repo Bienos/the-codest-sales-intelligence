@@ -5,6 +5,7 @@ import { api } from "../api";
 import { Err, humanize, Skeleton, reloadPage, Strength, Tabs } from "../components/ui";
 import Library, { Dot, LEmpty, LFacts, LFilter, LGroup, LRow, shortUrl, TIERS } from "./Library";
 import { reasonLabel } from "../components/Feedback";
+import SignalDirectory from "./LibrarySignals";
 
 type Tab = "signals" | "sources" | "urls";
 
@@ -132,19 +133,39 @@ function Urls({ q, setQ }: { q: string; setQ: (v: string) => void }) {
   );
 }
 
-export default function LibraryHub() {
+/** The signals tab: the periodic table of signals (the default), or every rule in its original wording as a list. */
+function SignalsTab({ q, setQ, view, setView, canCampaign }: { q: string; setQ: (v: string) => void; view: "table" | "list"; setView: (v: "table" | "list") => void; canCampaign: boolean }) {
+  return <>
+    <div className="sd-head">
+      {view === "table" ? <p className="lintro">{tr("One square per buying signal, grouped by family. Each says how far it can be trusted, how many companies show it now and what followed it. Pick a square.")}</p> : <span />}
+      <div className="sd-head-tools">
+        {view === "table" && <input type="search" className="sd-q" aria-label={tr("Search signals")} placeholder={tr("Search signals")} value={q} onChange={(e) => setQ(e.target.value)} />}
+        <div className="sd-seg" role="group" aria-label={tr("Show signals as")}>
+          <button type="button" aria-pressed={view === "table"} onClick={() => setView("table")}>{tr("Table")}</button>
+          <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>{tr("List")}</button>
+        </div>
+      </div>
+    </div>
+    {view === "table" ? <SignalDirectory q={q} canCampaign={canCampaign} /> : <Signals q={q} setQ={setQ} />}
+  </>;
+}
+
+export default function LibraryHub({ canCampaign = false }: { canCampaign?: boolean }) {
   const [sp, setSp] = useSearchParams();
   const requested = sp.get("tab");
   const tab: Tab = requested === "signals" || requested === "urls" ? requested : "sources";
   const q = sp.get("q") ?? "";
-  const setQ = (v: string) => setSp({ tab, ...(v ? { q: v } : {}) }, { replace: true });
+  const view = sp.get("view") === "list" ? "list" : "table";
+  const keep: Record<string, string> = tab === "signals" && view === "list" ? { view } : {};
+  const setQ = (v: string) => setSp({ tab, ...keep, ...(v ? { q: v } : {}) }, { replace: true });
+  const setView = (v: "table" | "list") => setSp({ tab: "signals", ...(v === "list" ? { view: v } : {}), ...(q ? { q } : {}) }, { replace: true });
   return (
     <>
       <div className="page-head"><div className="eyebrow">{tr("Reference")}</div><h1>{tr("Library")}</h1>
         <p className="sub">{tr("Every buying signal we look for, every source we read, and every page and feed we watch.")}</p></div>
       <Tabs label={tr("Library sections")} items={[["signals", "Signals"], ["sources", "Sources"], ["urls", "Pages and feeds"]].map(([k, l]) => ({ key: k, label: l }))} value={tab} onChange={(k) => setSp({ tab: k, ...(q ? { q } : {}) })}>
         <div className="libtab">
-          {tab === "signals" && <Signals q={q} setQ={setQ} />}
+          {tab === "signals" && <SignalsTab q={q} setQ={setQ} view={view} setView={setView} canCampaign={canCampaign} />}
           {tab === "sources" && <Library query={q} setQuery={setQ} />}
           {tab === "urls" && <Urls q={q} setQ={setQ} />}
         </div>

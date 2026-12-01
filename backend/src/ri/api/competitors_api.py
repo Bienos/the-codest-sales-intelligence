@@ -91,6 +91,15 @@ def register(app: FastAPI) -> None:
             headers = {"Retry-After": str(exc.retry_after)} if exc.retry_after else None
             return JSONResponse({"detail": exc.message, "code": exc.code}, status_code=exc.status, headers=headers)
 
+    @app.get("/api/competitors/clients")
+    def their_clients(request: Request, p: Principal = Depends(require("competitors.read"))):
+        """Accounts of ours that a rival names as a client in its own case studies, with the rival, the page, and the account's own live,
+        verified buying signals (those first). Only accounts the person may see."""
+        from .. import competitor_cases as cc
+        scope, args = org_scope_sql(p, "o.id")
+        with tx(request) as conn:
+            return cc.their_clients(conn, scope, args)
+
     @app.get("/api/competitors/{key}/cases")
     def cases(key: str, request: Request, p: Principal = Depends(require("competitors.read"))):
         """Every case study of this firm that was read: client, industry, country, what was built, technologies and languages, with the

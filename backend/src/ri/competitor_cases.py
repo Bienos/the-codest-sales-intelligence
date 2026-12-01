@@ -543,6 +543,61 @@ def for_account(conn: Conn, org_id: str) -> list[dict[str, Any]]:
     return [{**_case_out(r), "firm": r["firm"], "firmKey": r["competitor_key"]} for r in rows]
 
 
+# Signals that come from the rival itself and so say nothing about the client's own need: the case study (SRC-08) and the rival's trouble (SRC-09).
+RIVAL_RULES = ("SRC-08", "SRC-09")
+
+
+def their_clients(conn: Conn, scope_sql: str, scope_args: list[Any]) -> dict[str, Any]:
+    """Competitors, "Their clients": every account of ours that a tracked firm names as a client in its own case studies, with which firms
+    name it and the case-study page, and the account's OWN live, verified buying signals (never the rival's case study or trouble).
+    Accounts showing a signal of their own come first, newest signal first. Only accounts inside the reader's row scope are listed."""
+    from . import signal_verdicts
+    rows = qa(conn, f"""
+        SELECT c.organization_id::text AS org, o.display_name, o.country_code, o.segment, c.competitor_key, k.name AS firm, c.url, c.title,
+               c.year, c.published_on, c.ongoing, c.finance, c.client_industry, c.read_at
+        FROM competitor_cases c JOIN competitors k ON k.key=c.competitor_key JOIN organizations o ON o.id=c.organization_id
+        WHERE c.status='read' AND c.organization_id IS NOT NULL AND ({scope_sql})
+        ORDER BY o.display_name, k.name, coalesce(extract(year FROM c.published_on)::int, c.year) DESC NULLS LAST""", scope_args)    # noqa: S608
+    orgs: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        o = orgs.setdefault(r["org"], {"organization_id": r["org"], "name": r["display_name"], "country": r["country_code"], "segment": r["segment"],
+                                       "industry": r["client_industry"], "finance": False, "rivals": [], "signals": [], "family_counts": {}})
+        o["finance"] = o["finance"] or bool(r["finance"])
+        rival = next((x for x in o["rivals"] if x["key"] == r["competitor_key"]), None)
+        if rival is None:
+            rival = {"key": r["competitor_key"], "name": r["firm"], "cases": []}
+            o["rivals"].append(rival)
+        rival["cases"].append({"url": r["url"], "title": r["title"], "year": r["year"], "ongoing": r["ongoing"],
+                               "published": r["published_on"].isoformat() if r["published_on"] else None})
+    if orgs:
+        sigs = qa(conn, """
+            SELECT DISTINCT ON (s.organization_id, s.rule_id) s.organization_id::text AS org, s.rule_id, l.signal AS name, s.strength, e.summary,
+                   coalesce(e.event_at, e.pub_at, s.effective_from) AS date
+            FROM signals s JOIN events e ON e.id=s.event_id LEFT JOIN legacy_signals l ON l.id=s.rule_id
+            WHERE s.organization_id = ANY(%s::uuid[]) AND s.status='active' AND s.verification_status='verified'
+              AND (s.expires_at IS NULL OR s.expires_at > now()) AND e.verification_status='verified' AND e.lifecycle_status='active'
+              AND NOT e.is_historical_replay AND s.rule_id NOT LIKE 'NEG-%%' AND s.rule_id <> ALL(%s)
+            ORDER BY s.organization_id, s.rule_id, coalesce(e.event_at, e.pub_at, s.effective_from) DESC""", (list(orgs), list(RIVAL_RULES)))
+        for s in sigs:
+            o = orgs[s["org"]]
+            v = signal_verdicts.of(s["rule_id"])
+            o["signals"].append({"rule_id": s["rule_id"], "name": s["name"], "strength": s["strength"], "summary": s["summary"],
+                                 "date": s["date"].isoformat() if s["date"] else None, "verdict": v["verdict"]})
+            fam = s["rule_id"][:3]
+            o["family_counts"][fam] = o["family_counts"].get(fam, 0) + 1
+    items = list(orgs.values())
+    for o in items:
+        o["signals"].sort(key=lambda s: s["date"] or "", reverse=True)
+        o["has_signal"] = bool(o["signals"])
+        o["latest"] = o["signals"][0]["date"] if o["signals"] else None
+    items.sort(key=lambda o: (o["name"] or "").lower())
+    items.sort(key=lambda o: o["latest"] or "", reverse=True)
+    items.sort(key=lambda o: not o["has_signal"])
+    return {"items": items, "clients": len(items), "with_signal": sum(1 for o in items if o["has_signal"]),
+            "rivals": len({r["key"] for o in items for r in o["rivals"]}),
+            "note": "Client names come from each rival's own case studies and are their claims. Never mention the rival, or that they are its client."}
+
+
 # ------------------------------------------------------------------ worker job and schedule
 def make_ask(conn: Conn, job_row: dict[str, Any]) -> Ask | None:
     """The model call for this worker job (budget-gated, structured output), or None when the worker has no AI key or budget."""
