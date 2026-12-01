@@ -1,4 +1,4 @@
-"""Deterministic event emission for structured sources: procurement notices and job postings (spec 02 §7)."""
+"""Deterministic event emission for structured sources: procurement notices, job postings and officer appointments (spec 02 §7)."""
 from __future__ import annotations
 
 import re
@@ -90,6 +90,38 @@ def emit_job_event(conn: Conn, job_row_id: str, change: str, *, now: datetime | 
                                key_parts=(j["provider"], j["board"], j["job_id"], etype), event_at=j["posted_at"] if etype != "job_closed" else j["closed_at"],
                                pub_at=j["posted_at"], claim_ids=[claim], document_ids=[], origin_group=f"official:{j['provider']}:{j['board']}:{j['job_id']}",
                                replay=replay)
+    return eid if created else None
+
+
+def emit_officer_event(conn: Conn, document_id: str, *, replay: bool = False) -> str | None:
+    """A new technology leader filed at Companies House (``sources/companies_house.py``) becomes a ``technology_leader_appointed`` event of
+    tier S1 with the fields MAN-01 reads: ``leader_role`` in the rule's own words and ``leader_start_date`` (the appointment date). The exact
+    title, the person's name as filed and the company number stay beside them. One event per appointment, ever (keyed on the officer and date)."""
+    d = q1(conn, "SELECT id, canonical_url, raw_meta FROM source_documents WHERE id=%s", (document_id,))
+    o = ((d or {}).get("raw_meta") or {}).get("officer")
+    if not o or not o.get("leader_role") or not o.get("appointed_on"):
+        return None
+    start = datetime.fromisoformat(o["appointed_on"]).replace(tzinfo=timezone.utc)
+    company, page = o.get("account_name") or o["company_name"], d["canonical_url"]  # type: ignore[index]
+    when, when_pl = f"{start:%d %b %Y}", f"{start:%d.%m.%Y}"
+    attrs = {"leader_role": o["leader_role"], "leader_start_date": o["appointed_on"], "leader_title": o["occupation"], "leader_name": o["name"],
+             "officer_role": o.get("officer_role"), "officer_id": o.get("officer_id"), "company_number": o["company_number"],
+             "registered_name": o["company_name"], "registry": "companies_house", "authoritative_url": page, "source_tier": "S1",
+             # its own fit reason and Polish summary, so the AI fit job never spends on it (as with hard-to-fill roles)
+             "fit": {"level": "possible", "service": "team_extension", "basis": "new_leader",
+                     "reason": "A new technology leader was registered at Companies House. New leaders often review plans and suppliers in their first "
+                               "months; the filing does not say what they plan."},
+             "summary_pl": f"{company}: {o['name']} powołany(-a) na stanowisko {o['occupation']} (wpis w Companies House z {when_pl}).",
+             "summary_pl_checked": True}
+    claim = add_claim(conn, subject=o["company_name"], predicate="appointed_officer",
+                      obj={"name": o["name"], "occupation": o["occupation"], "officer_role": o.get("officer_role"), "appointed_on": o["appointed_on"],
+                           "company_number": o["company_number"], "official_url": page},
+                      doc_id=str(d["id"]), anchor=f"{o['name']}, {o['occupation']}, appointed on {when}", kind="structured")  # type: ignore[index]
+    eid, created = store_event(conn, event_type="technology_leader_appointed", subject_name=company, subject_org_id=o.get("organization_id"),
+                               summary=f"{company}: {o['name']} appointed as {o['occupation']} on {when} (Companies House).", attrs=attrs,
+                               key_parts=("companies_house", o["company_number"], o.get("officer_id") or o["name"], o["appointed_on"]),
+                               event_at=start, pub_at=start, claim_ids=[claim], document_ids=[str(d["id"])],  # type: ignore[index]
+                               origin_group=f"official:companies_house:{o['company_number']}:{o.get('officer_id')}", replay=replay)
     return eid if created else None
 
 

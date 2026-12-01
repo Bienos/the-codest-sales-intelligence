@@ -14,6 +14,7 @@ envVarGroups:
       - {key: LEMLIST_API_KEY, sync: false}              # set later: signal campaigns are pushed (not launched) and activity is read back hourly
       - {key: RI_LEMLIST_WEBHOOK_SECRET, sync: false}    # set later: long random string; register https://<app>/webhooks/lemlist/<secret> in Lemlist
       - {key: APOLLO_API_KEY, sync: false}               # set later: find decision makers; reveals need RI_PAID_ENRICHMENT_ENABLED, a price and approval
+      - {key: COMPANIES_HOUSE_API_KEY, sync: false}      # free key (developer.company-information.service.gov.uk): UK company numbers and new technology leaders (MAN-01)
       - {key: SLACK_WEBHOOK_URL, sync: false}            # optional daily digest; also gets the Monday competitor digest
       - {key: RI_VAULT_KEY, sync: false}                 # seals each person's own credentials (Gmail, Lemlist, their own Anthropic key for the assistant); generate with `python -c "from ri.vault import new_key; print(new_key())"`
       - {key: RI_SMTP_PASSWORD, sync: false}             # optional: Monday competitor digest by email (with RI_SMTP_HOST, RI_SMTP_USER, RI_SMTP_FROM)
@@ -40,6 +41,8 @@ services:
       - {key: RI_EXA_MONTHLY_CAP_USD, value: "40"}                 # hard monthly cap for Exa (USD); raised from 20 on 28 Nov 2026 for the P1/P2 research sprint
       - {key: RI_ANTHROPIC_MONTHLY_TOKEN_CAP, value: "60000000"}   # hard monthly cap on model tokens (about $26 a month at Nov 2026 usage prices); raise deliberately
       - {key: RI_RESEARCH_SPRINT_PER_DAY, value: "40"}             # P1/P2 company research profiles a day (about 3 US cents of Exa each); 0 pauses
+      - {key: RI_PEOPLE_AUTOSEARCH_PER_DAY, value: "40"}           # accounts a day given Apollo's FREE people search (no reveal, no credits); 0 pauses
+      - {key: RI_COMPANIES_HOUSE_DAILY_REQUESTS, value: "1000"}    # Companies House calls a day, spread over hourly runs (its limit is 600 per 5 minutes)
       - {key: RI_ANTHROPIC_MODEL, value: "claude-haiku-5-5"}      # model that reads pages; claude-sonnet-5-5 is more accurate at about 20x the price
       - {key: RI_ASSISTANT_MONTHLY_TOKEN_CAP, value: "3000000"}   # the in-app assistant's own monthly token allowance on the company key (0 = off); separate from page reading
       - {key: RI_ASSISTANT_MODEL, value: "claude-haiku-5-5"}      # in-app assistant on the company key; people with their own key get claude-sonnet-5-5 (RI_ASSISTANT_PERSONAL_MODEL)

@@ -6,7 +6,7 @@ from typing import Any, Callable
 
 from ..db import Conn, jb, q1
 from ..events.extract import EventExtractor, process_document
-from ..events.structured import emit_job_event, emit_procurement_events
+from ..events.structured import emit_job_event, emit_officer_event, emit_procurement_events
 from ..events.verify import verify_event
 from ..signals.persist import evaluate_event, expire_on_job_closed
 from ..jobs.queue import JobError
@@ -39,7 +39,12 @@ def process_run(conn: Conn, res: RunResult, *, extractor: EventExtractor | None 
     now = now or datetime.now(timezone.utc)
     summary: dict[str, Any] = {"events_created": 0, "signals": 0, "negatives": 0}
     for kind, rid, change in res.structured_changes:
-        eid = emit_procurement_events(conn, rid, change, replay=replay) if kind == "procurement" else emit_job_event(conn, rid, change, now=now, replay=replay)
+        if kind == "procurement":
+            eid = emit_procurement_events(conn, rid, change, replay=replay)
+        elif kind == "officer":
+            eid = emit_officer_event(conn, rid, replay=replay)
+        else:
+            eid = emit_job_event(conn, rid, change, now=now, replay=replay)
         if eid:
             summary["events_created"] += 1
             r = finish_event(conn, eid, recheck=recheck, now=now)

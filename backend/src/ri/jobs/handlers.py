@@ -407,7 +407,9 @@ def _admin_ops_jobs() -> dict[str, Callable[[Conn, dict], dict]]:
     lemlist_user_sync.own_transactions = True  # type: ignore[attr-defined]
     identity_autoresolve.own_transactions = True  # type: ignore[attr-defined]
     sources_validate_daily.own_transactions = True  # type: ignore[attr-defined]
-    return {"identity_autoresolve": identity_autoresolve, "sources_validate_daily": sources_validate_daily, "gmail_sync": gmail_sync, "lemlist_user_sync": lemlist_user_sync}
+    from ..enrichment import people_autosearch       # free Apollo people search for accounts with a core signal (never a reveal)
+    return {"identity_autoresolve": identity_autoresolve, "sources_validate_daily": sources_validate_daily, "gmail_sync": gmail_sync, "lemlist_user_sync": lemlist_user_sync,
+            people_autosearch.KIND: people_autosearch.job}
 
 
 __all__ = ["build_handlers", "ConnectorError"]
