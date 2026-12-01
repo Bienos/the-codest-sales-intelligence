@@ -36,7 +36,7 @@ LANES: tuple[Lane, ...] = (
          HOUR, can_pause=True, main=True, queues="account_scan"),
     Lane("watchlist_scans", "Weekly check of starred accounts", "Once a week, queues a read of the own pages of every starred account.", HOUR, can_pause=True, main=True, queues="account_scan"),
     Lane("scan_rotation", "Rotating check of every target account's own pages",
-         "Every hour, queues a read of the news, careers and supplier pages of a few target accounts, the longest-unchecked first (about 20 a day), so every target gets its turn. Runs in the background.",
+         "Every hour, queues a read of the news, careers and supplier pages of a few target accounts, the longest-unchecked first (about 150 a day while P1 or P2 targets wait for their first check, then 40 a day), so every target gets its turn. Runs in the background.",
          HOUR, can_pause=True, main=True, queues="account_scan_background"),
     Lane("connection_sync", "Personal connections: sync", "Every hour, queues a sync of each person's own connected Gmail and Lemlist, so conversations with our contacts appear on the person and company pages. Runs in the background.",
          HOUR, can_pause=True, main=True, queues="gmail_sync"),
