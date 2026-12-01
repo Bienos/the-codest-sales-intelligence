@@ -61,5 +61,16 @@ for j, (client, ind, country, fs, built, langs, techs, eng, team, months, year, 
 conn.execute("insert into competitor_moves(competitor_key, happened_on, move_type, headline, source_url, grade, impact, status, added_by) "
              "values (%s, %s, 'client', 'New case study: Kestrel Pay (Payments, GB)', %s, 'official', 1, 'candidate', 'collector:cases') on conflict do nothing",
              (f["key"], now.date(), f"{base}/case-studies/sample-0"))
+# Lemlist: Ada is in a running campaign (two emails sent) and a draft one; Marek is in a running campaign, not emailed yet
+pid = {r["work_email"]: r["id"] for r in conn.execute("select id, work_email from people where work_email in ('ada@helvetia.example','marek@vistula.example')")}
+for cid, cname, cstatus, email, state, status in (("cam_SampleRunning01", "DACH | Engineering Leadership | 2027", "running", "ada@helvetia.example", "emailsOpened", "inProgress"),
+                                                  ("cam_SampleDraft0001", "DACH | CTO & CIO | 2027 [DRAFT]", "draft", "ada@helvetia.example", "scanned", "review"),
+                                                  ("cam_SamplePoland001", "Poland | Engineering Leadership | 2027", "running", "marek@vistula.example", "scanned", "review")):
+    conn.execute("insert into lemlist_campaign_leads(campaign_id, campaign_name, campaign_status, email, person_id, state, status, added_at) "
+                 "values (%s,%s,%s,%s,%s,%s,%s,%s) on conflict do nothing", (cid, cname, cstatus, email, pid[email], state, status, now - timedelta(days=7)))
+for n in (0, 1):
+    conn.execute("insert into lemlist_activities(id, type, email, campaign_id, campaign_name, person_id, happened_at, sequence_step) values (%s,'emailsSent',%s,%s,%s,%s,%s,%s) "
+                 "on conflict do nothing", (f"act_SampleAda{n}", "ada@helvetia.example", "cam_SampleRunning01", "DACH | Engineering Leadership | 2027",
+                                            pid["ada@helvetia.example"], now - timedelta(days=6 - 3 * n), n))
 conn.commit()
 print("sample data ready")

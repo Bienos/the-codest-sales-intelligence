@@ -8,6 +8,7 @@ import { Avatar, COMMITTEE, COMMITTEE_ICON, COMMITTEE_ORDER, Cite, DateTile, Ema
 import { countryName, staffCount } from "./targetMarket";
 import { Conversations } from "./Connections";
 import { EmailThread } from "../components/Replies";
+import { LemlistCampaigns, lemlistLabel } from "../components/LemlistStatus";
 import "../styles/account.css";
 import "../styles/person.css";
 
@@ -473,7 +474,8 @@ export default function Person({ canConsent = false }: { canConsent?: boolean })
         <li><span className={`ps-gi${prio ? ` prio ${prio.toLowerCase()}` : ""}`} aria-hidden="true">{prio ? <b>{prio}</b> : <Ic.list />}</span>
           <span><small>{tr("Your lead list")}</small><b>{prio ? tr("Priority {}", prio.replace(/^P/i, "")) : tr("Not on the list")}</b>{ll.eligibility && <em>{tr(ll.eligibility)}</em>}</span></li>
         <li><span className="ps-gi" aria-hidden="true"><Ic.mail /></span>
-          <span><small>{tr("Outreach")}</small><b>{tr(out.engagement_label)}</b><em>{lastTouch ? tr("Last activity {}", fmtDate(lastTouch)) : tr("Never contacted from this platform.")}</em></span></li>
+          <span><small>{tr("Outreach")}</small><b>{tr(out.engagement_label)}</b><em>{out.lemlist ? tr("Lemlist: {}", lemlistLabel(out.lemlist.state, out.lemlist.step))
+            : lastTouch ? tr("Last activity {}", fmtDate(lastTouch)) : tr("Never contacted from this platform.")}</em></span></li>
       </ul>
     </header>
     <div className="ac-grid mt-4">
@@ -511,6 +513,9 @@ export default function Person({ canConsent = false }: { canConsent?: boolean })
         {co && colleagues.length > 0 && <Colleagues co={co} people={colleagues} me={{ name: p.name, committee: g }} />}
         <section className="ac-panel" aria-labelledby="ps-out"><h2 id="ps-out">{tr("Outreach")}</h2>
           <p className="ac-purpose">{tr("What we have sent {} from this platform, and how they responded.", first)}</p>
+          <h3 className="ps-links-h mt-0">{tr("Lemlist campaigns")}</h3>
+          <LemlistCampaigns l={out.lemlist} />
+          {touches.length > 0 && <h3 className="ps-links-h">{tr("Activity")}</h3>}
           {touches.length === 0 ? <p className="small m-0">{tr("Never contacted from this platform.")}</p>
             : <ul className="ps-log">{touches.slice(0, 15).map((t, i) => <li key={i}><span>{t.what}</span><span className="when">{t.when ? fmtDate(t.when) : ""}</span></li>)}</ul>}
           {out.campaigns.length > 0 && <><h3 className="ps-links-h">{tr("Signal campaigns")}</h3>

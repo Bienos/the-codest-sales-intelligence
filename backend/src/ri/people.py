@@ -34,6 +34,7 @@ def current_person_sql(alias: str = "pe") -> str:
             f"OR EXISTS (SELECT 1 FROM crm_persons cp WHERE cp.person_id={a}.id) "
             f"OR EXISTS (SELECT 1 FROM outbound_enrolments oe WHERE oe.person_id={a}.id) "
             f"OR EXISTS (SELECT 1 FROM lemlist_activities la WHERE la.person_id={a}.id) "
+            f"OR EXISTS (SELECT 1 FROM lemlist_campaign_leads lcl WHERE lcl.person_id={a}.id) "
             f"OR EXISTS (SELECT 1 FROM signal_campaign_members m WHERE m.person_id={a}.id) "
             f"OR {a}.email_consent_at IS NOT NULL)")
 

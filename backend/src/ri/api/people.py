@@ -15,6 +15,7 @@ from ..db import q1, qa
 from ..jobs.queue import enqueue
 from ..market import region_for
 from ..outbound import email_rules
+from ..lemlist_campaigns import attach as attach_lemlist, membership_statuses
 from ..people import SYSTEM_LABEL, current_person_sql, email_state, engagement
 from ..signals.seller import leading_signals
 from .auth import require
@@ -50,7 +51,9 @@ def people_rows(conn, p: Principal, q: str = "", *, light: bool = False) -> list
                (SELECT cp.owner_id FROM crm_persons cp WHERE cp.person_id=pe.id LIMIT 1) AS crm_person_owner,
                (SELECT array_agg(oe.status) FROM outbound_enrolments oe WHERE oe.person_id=pe.id) AS enrol_statuses,
                (SELECT array_agg(DISTINCT la.type) FROM lemlist_activities la WHERE la.person_id=pe.id) AS activity_types,
-               (SELECT max(la.happened_at) FROM lemlist_activities la WHERE la.person_id=pe.id) AS last_activity_at
+               (SELECT max(la.happened_at) FROM lemlist_activities la WHERE la.person_id=pe.id) AS last_activity_at,
+               (SELECT jsonb_agg(jsonb_build_object('s', l.state, 'st', l.status, 'p', l.is_paused, 'cs', l.campaign_status))
+                  FROM lemlist_campaign_leads l WHERE l.person_id=pe.id AND l.removed_at IS NULL) AS lemlist_rows
         FROM people pe
         {_CURRENT_JOB}
         JOIN organizations o ON o.id=e.organization_id
@@ -64,9 +67,9 @@ def people_rows(conn, p: Principal, q: str = "", *, light: bool = False) -> list
         systems |= {"sheets"} if r["from_sheets"] else set()
         systems |= {"apollo"} if r["from_apollo"] else set()
         systems |= {"pipedrive"} if r["in_pipedrive"] else set()
-        if r["enrol_statuses"] or r["activity_types"]:
+        if r["enrol_statuses"] or r["activity_types"] or r["lemlist_rows"]:
             systems.add("lemlist")
-        eng = engagement([*(r["enrol_statuses"] or []), *(ACTIVITY_STATUS.get(t) for t in (r["activity_types"] or []))])
+        eng = engagement([*(r["enrol_statuses"] or []), *(ACTIVITY_STATUS.get(t) for t in (r["activity_types"] or [])), *membership_statuses(r["lemlist_rows"])])
         owner = r["crm_owner_id"] or r["crm_person_owner"]
         out.append({"id": str(r["id"]), "name": r["full_name"], "title": None, "lane": None, "role_verified": False,
                     "email": email_state("x" if r["has_email"] else None, r["email_verification_status"]), "has_linkedin": False, "photo_url": None,
@@ -75,7 +78,8 @@ def people_rows(conn, p: Principal, q: str = "", *, light: bool = False) -> list
                                 "band": "none", "score": float(r["score"]) if r["score"] is not None else None, "stopped": False},
                     "owner": {"crm_owner_id": owner, "open_deals": 0, "mine": bool(p.pipedrive_user_id and owner == p.pipedrive_user_id)},
                     "sources": sorted(systems, key=list(SYSTEM_LABEL).index), "engagement": eng, "engagement_label": ENGAGEMENT_LABEL.get(eng, eng),
-                    "last_activity_at": r["last_activity_at"].isoformat() if r["last_activity_at"] else None, "campaigns": 0})
+                    "last_activity_at": r["last_activity_at"].isoformat() if r["last_activity_at"] else None, "campaigns": 0,
+                    "in_lemlist": bool(r["lemlist_rows"] or r["activity_types"])})
     return out if light else hydrate_people(conn, out)
 
 
@@ -136,10 +140,14 @@ def page_extras(conn, items: list[dict[str, Any]]) -> None:
         i["fit"] = fits.get(i["company"]["id"])
 
 
-def _filter(rows, *, source: str, email: str, eng: str, region: str, signal: str, rule: str, owner: str, suppressed: bool) -> list[dict[str, Any]]:
+def _filter(rows, *, source: str, email: str, eng: str, region: str, signal: str, rule: str, owner: str, suppressed: bool, lemlist: str = "") -> list[dict[str, Any]]:
     out = []
     for r in rows:
         if not suppressed and r["suppressed"]:
+            continue
+        if lemlist == "in" and not r["in_lemlist"] or lemlist == "out" and r["in_lemlist"]:
+            continue
+        if lemlist == "replied" and r["engagement"] not in ("replied", "interested"):
             continue
         if source and source not in r["sources"]:
             continue
@@ -181,6 +189,7 @@ def register_people(app: FastAPI) -> None:
                engagement_: str = Query("", alias="engagement", pattern="^(|not_contacted|pushed|sent|opened|clicked|replied|interested|not_interested|bounced|unsubscribed)$"),
                region: str = Query("", pattern="^(|uk|dach|nordics|poland|europe|us|other|unknown)$"), signal: str = Query("", pattern="^(|yes|no)$"),
                rule: str = Query("", max_length=8), owner: str = Query("", pattern="^(|mine|unowned)$"), suppressed: bool = False,
+               lemlist: str = Query("", pattern="^(|in|out|replied)$"),
                sort: str = Query("signal", pattern="^(signal|name|company|activity)$"), page: int = Query(1, ge=1), size: int = Query(50, ge=10, le=200),
                p: Principal = Depends(require("contacts.read"))):
         with tx(request) as conn:
@@ -191,7 +200,7 @@ def register_people(app: FastAPI) -> None:
             for r in rows:
                 s = sig.get(r["company"]["id"])
                 r["signal"] = {"rule_id": s["rule_id"], "tier": s["demand_tier"]} if s else None
-            filtered = _filter(rows, source=source, email=email, eng=engagement_, region=region, signal=signal, rule=rule, owner=owner, suppressed=suppressed)
+            filtered = _filter(rows, source=source, email=email, eng=engagement_, region=region, signal=signal, rule=rule, owner=owner, suppressed=suppressed, lemlist=lemlist)
             tier = {"D1": 0, "D2": 1, "D3": 2, "D4": 3}
             keys = {"signal": lambda r: (r["signal"] is None, tier.get((r["signal"] or {}).get("tier"), 9), -(r["company"]["score"] or 0), r["company"]["name"].lower(), r["name"].lower()),
                     "name": lambda r: r["name"].lower(), "company": lambda r: (r["company"]["name"].lower(), r["name"].lower()),
@@ -205,11 +214,13 @@ def register_people(app: FastAPI) -> None:
                 i["signal"] = {"rule_id": s["rule_id"], "name": s["label"], "summary": s["summary"], "date": (s["happened_at"] or s["published_at"]), "tier": s["demand_tier"],
                                "source_url": s["source_url"], "source_name": s["source_name"]} if s else None
             page_extras(conn, items)
+            attach_lemlist(conn, items)
             counts = {"total": len(rows), "with_signal": sum(1 for r in rows if r["signal"] and not r["suppressed"]),
                       "verified_email": sum(1 for r in rows if r["email"] == "verified" and not r["suppressed"]),
                       "with_email": sum(1 for r in rows if r["email"] != "none" and not r["suppressed"]),
                       "by_source": {k: sum(1 for r in rows if k in r["sources"]) for k in SYSTEM_LABEL},
-                      "engaged": sum(1 for r in rows if r["engagement"] in ("replied", "interested")), "suppressed": sum(1 for r in rows if r["suppressed"])}
+                      "engaged": sum(1 for r in rows if r["engagement"] in ("replied", "interested")), "suppressed": sum(1 for r in rows if r["suppressed"]),
+                      "in_lemlist": sum(1 for r in rows if r["in_lemlist"] and not r["suppressed"])}
             audit(conn, actor=p.email, operation="pii_read", record_type="people_list", record_id=None, detail={"count": len(items), "q": q[:60]})
             return {"items": items, "total": total, "page": page, "size": size, "counts": counts, "sources": SYSTEM_LABEL, "engagement_labels": {k or "not_contacted": v for k, v in ENGAGEMENT_LABEL.items()}}
 
