@@ -1003,8 +1003,8 @@ def register_scan(app: FastAPI) -> None:
             where, params = org_scope_sql(p, "o.id")
             if not q1(conn, f"SELECT 1 FROM organizations o WHERE o.id=%s AND ({where})", [oid, *params]):     # noqa: S608
                 raise HTTPException(404, "not found")
-            rows = qa(conn, "SELECT kind, url, provider, board, found_at, last_scanned_at, last_success_at, last_status, last_detail, docs_seen FROM account_endpoints WHERE organization_id=%s ORDER BY kind, url", (oid,))
-            return {"items": rows}
+            from ..sources.page_items import watched_pages
+            return watched_pages(conn, oid)
 
 
 def register_connections(app: FastAPI) -> None:

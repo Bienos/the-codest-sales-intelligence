@@ -257,6 +257,9 @@ def reconcile_staged_row(conn: Conn, ct: C.SheetContract, st: dict[str, Any], he
             (oid, link_id, ct.kind, jb(row), st["observed_at"]))
     if ct.kind in CONTACT_KINDS:
         _upsert_contact(conn, ct, row, oid, link_id, c)
+    if ct.creates_orgs:
+        from ..sources.scan_rotation import queue_new_company
+        queue_new_company(conn, oid)        # an ICP company never looked at: its careers page, newsroom, blog and job boards are found now
     audit(conn, actor="system:sheet-reconcile", operation="reconcile_row", record_type="account_source_link", record_id=link_id,
           after={"org": oid, "hash": st["row_hash"]})
 

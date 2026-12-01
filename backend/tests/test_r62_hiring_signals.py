@@ -47,15 +47,17 @@ def test_the_lane_turns_long_open_and_reposted_roles_into_signals_once(conn, org
     ad(conn, org, "6", "Talent Pool Software Engineering", posted_days=200)                                   # always open by design
     ad(conn, org, "7", "HR Business Partner", posted_days=200)                                                 # not an engineering role
     ad(conn, org, "9", "Senior Java Engineer, Core", posted_days=900)                                         # open 2.5 years: a standing ad
+    ad(conn, org, "10", "Data Engineer", posted_days=35)                                                     # over a month: they still need people
+    ad(conn, org, "11", "Frontend Engineer", posted_days=25)                                                  # under a month: not yet
     conn.execute("insert into job_postings(provider, board, job_id, employer_name, title, posted_at, first_seen_at, last_seen_at) "
                  "values ('greenhouse','other','8','Unknown Co','Java Engineer',%s,%s,%s)", (NOW - timedelta(days=90), NOW - timedelta(days=90), NOW))   # no account
     conn.commit()
 
     out = hiring.emit_hard_to_fill(conn, NOW)
     conn.commit()
-    assert out == {"hard_to_fill_events": 2, "hard_to_fill_signals": 2, "hard_to_fill_more": 0}
+    assert out == {"hard_to_fill_events": 3, "hard_to_fill_signals": 3, "hard_to_fill_more": 0}
     got = {s["attrs"]["job_id"]: s for s in signals(conn, "CAP-03")}
-    assert set(got) == {"1", "4"}
+    assert set(got) == {"1", "4", "10"}
     assert got["1"]["attrs"]["days_open"] == 80 and not got["1"]["attrs"]["reposted"] and got["1"]["summary"].endswith("still open after 80 days.")
     assert got["4"]["attrs"]["reposted"] and got["4"]["attrs"]["previous_closed_at"] and "posted again" in got["4"]["summary"]
     assert got["1"]["demand_tier"] == "D3" and got["1"]["strength"] == 1
@@ -67,7 +69,7 @@ def test_the_lane_turns_long_open_and_reposted_roles_into_signals_once(conn, org
     assert pending(conn, 100) == [] or all(r["event_type"] != "job_hard_to_fill" for r in pending(conn, 100))     # no AI fit spend on these
 
     again = hiring.emit_hard_to_fill(conn, NOW + timedelta(days=1))
-    assert again["hard_to_fill_events"] == 0 and len(signals(conn, "CAP-03")) == 2                        # one event per ad, ever
+    assert again["hard_to_fill_events"] == 0 and len(signals(conn, "CAP-03")) == 3                        # one event per ad, ever
 
 
 def test_a_closed_role_ends_its_hard_to_fill_signal(conn, org):

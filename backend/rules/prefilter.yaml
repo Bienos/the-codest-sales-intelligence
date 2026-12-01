@@ -69,6 +69,63 @@ sectors:
   - HR ?tech
   - health ?tech
   - IoT
+  # 1 Dec 2026, for the trade-press feeds of these segments (rules/sources.yaml, `icp_segments`): the same segments in more words and languages
+  - marketplaces
+  - online (shop|store|retailer|marketplace)s?
+  - retailers?
+  - omnichannel
+  - D2C
+  - DTC brand
+  - retail media
+  - commerce (media|platform)
+  - compliance (software|platform)
+  - programmatic
+  - (ad|advertising|marketing) platform
+  - marketing automation
+  - customer data platform
+  - CDP
+  - CRM
+  - HR (software|platform)
+  - payroll (software|platform|provider)
+  - HCM
+  - workforce management
+  - (recruiting|recruitment|talent) (software|platform)
+  - digital health
+  - med ?tech
+  - health ?care (software|platform|technology)
+  - tele(health|medicine)
+  - IIoT
+  - connected devices?
+  - (data|analytics) (and analytics )?platform
+  - workflow (software|platform|automation)
+  - procurement platform
+  - B2B software
+  - software (vendor|provider|maker|firm|company|group)
+  # German
+  - Online-?[Hh]ändler
+  - Einzelhändler
+  - Versandhändler
+  - Marktplatz
+  - Software(anbieter|hersteller|unternehmen|firma|haus)
+  - SaaS-Anbieter
+  - HR-Software
+  - Personalsoftware
+  - E-Health
+  - Gesundheits-?IT
+  - Medizintechnik
+  # Nordic and Finnish
+  - e-hand(el|eln|lare|larna)
+  - nätbutik(en|er)?
+  - nettbutikk(en|er)?
+  - netthandel(en)?
+  - detaljhandel(n|en)?
+  - webshop(s|pen)?
+  - mjukvaruföretag(et)?
+  - programvare(selskap|selskapet)
+  - software(virksomhed|firma|selskab)
+  - techbolag(et)?
+  - verkkokauppa
+  - ohjelmistoyhtiö
 
 # Kinds of news that become a signal: funding, a new technology leader, a vendor chosen, a programme launched, a licence, an acquisition.
 signal_patterns:
@@ -114,6 +171,37 @@ signal_patterns:
   - to acquire
   - takeover
   - merger
+  # 1 Dec 2026: the same kinds of news as the trade press of the other ICP segments writes them, in English, German and the Nordic languages
+  - buys?
+  - bought
+  - taps \S+ as
+  - rolls? out
+  - (wins?|won|awarded|secures?|secured) (a |an |the )?(\S+ )?contract
+  - übernimmt
+  - Übernahme
+  - kauft
+  - sammelt
+  - erhält \S+ (Mio|Millionen|Mrd)
+  - Finanzierungsrunde
+  - ernennt
+  - neue[rn]? (CTO|CIO|CDO|Technikchef|IT-Chef|Digitalchef)
+  - wählt
+  - setzt auf
+  - Partnerschaft mit
+  - tar in \S+ (miljoner|mkr|Mkr|kronor)
+  - köper
+  - förvärvar
+  - rekryterar
+  - väljer
+  - ny (vd|CTO|CIO|teknikchef|it-chef|teknologidirektør)
+  - køber
+  - opkøb
+  - kjøper
+  - oppkjøp
+  - (henter|rejser) \S+ (millioner|mio|mill)
+  - ostaa
+  - yritysosto
+  - kerää \S+ (miljoonaa|milj)
 
 # Single-word names too common to mean a company on their own; they never match an account by themselves.
 common_words:

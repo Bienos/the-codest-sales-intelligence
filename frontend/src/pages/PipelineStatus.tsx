@@ -620,7 +620,8 @@ const HELD_BY: Record<string, string> = {
 };
 const laneResult = (key: string, r: Record<string, unknown>): string => {
   if (key === "scan_rotation" && typeof r?.targets_total === "number") {          // progress through the target accounts, not bare counters
-    const bits = [tr("{} of {} target accounts have had their own pages checked", number(Number(r.targets_checked ?? 0)), number(r.targets_total))];
+    const bits = [tr("{} of {} ICP companies have had their own pages checked", number(Number(r.targets_checked ?? 0)), number(r.targets_total))];
+    if (typeof r.due === "number" && r.due > 0) bits.push(tr("{} due for a check", number(r.due)));
     if (typeof r.sprint_left === "number" && r.sprint_left > 0) bits.push(tr("P1 and P2 first: {} still to check", number(r.sprint_left)));
     if (typeof r.queued_today === "number") bits.push(tr("{} queued today", number(r.queued_today)));
     if (typeof r.held_by === "string" && HELD_BY[r.held_by]) bits.push(tr(HELD_BY[r.held_by]));

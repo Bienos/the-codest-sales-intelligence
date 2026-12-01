@@ -14,6 +14,16 @@ from ri.signals.baseline import import_baseline
 from ri.signals.persist import sync_rule_versions
 from ri.sources import registry, scan_rotation
 from ri.sources.scan_rotation import KIND, Limits, schedule
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _normal_pace(request, monkeypatch):
+    """These tests are about the normal pace and the P1/P2 sprint: the first-look backlog pace (every never-checked company at once) is
+    tested on its own below."""
+    if "backlog" not in request.node.name:
+        for name in ("BACKLOG_PER_DAY", "BACKLOG_PER_RUN", "BACKLOG_MAX_QUEUED"):
+            monkeypatch.setattr(scan_rotation, name, 0)
 
 NOW = datetime(2026, 11, 26, 10, 2, tzinfo=timezone.utc)
 BIG = Limits(per_day=100, per_run=100, max_queued=100)       # no limit in the way: the test is about order and skips
@@ -70,7 +80,7 @@ def test_the_lane_is_declared_visible_and_pausable_and_queues_the_background_kin
     lane = LANE["scan_rotation"]
     assert lane.main and lane.can_pause and lane.queues == KIND == "account_scan_background"
     assert lane.every_s == scheduler.HOUR and not lane.adjustable
-    assert lane.label and lane.what and "150 a day" in lane.what and "then 40 a day" in lane.what
+    assert lane.label and lane.what and "every ICP company at least weekly" in lane.what and "every 3 days" in lane.what
     keys = [x.key for x in scheduler.LANES]
     assert keys.index("finance_pilot_scans") < keys.index("watchlist_scans") < keys.index("scan_rotation")     # the daily and weekly checks queue first
 
@@ -84,7 +94,9 @@ def test_never_checked_come_first_then_the_oldest_check_and_a_page_read_counts_a
     target(conn, "Never Bank")
     out = schedule(conn, NOW, BIG)
     assert out["queued"] == 5
-    assert names(conn, queued(conn)) == ["Never Bank", "Older Bank", "Read Bank", "Old Bank", "Both Bank"]
+    # never checked first, then the most overdue: a company with pages is due 7 days after its check, one whose site showed nothing
+    # to watch (only a coverage record) 30 days after: Older -60, Read -53, Both -13, Old -10 days
+    assert names(conn, queued(conn)) == ["Never Bank", "Older Bank", "Read Bank", "Both Bank", "Old Bank"]
     assert out["targets_checked"] == 4 and out["targets_total"] == 5
 
 
@@ -97,23 +109,42 @@ def test_among_never_checked_the_master_list_then_the_account_score_then_a_stabl
     assert names(conn, queued(conn)) == ["Master Bank", "More Scored Bank", "Scored Bank", "Plain Bank"]
 
 
-def test_only_target_accounts_with_a_website_that_are_not_stopped_are_checked(conn):
+def test_target_accounts_and_every_other_icp_company_with_a_website_are_checked_but_not_sellers_public_bodies_or_out_of_scope(conn):
     ok = target(conn, "Fine Bank")
     target(conn, "No Site Bank", website=False)
     target(conn, "Out Of Scope Bank", eligibility="Out of scope")
     target(conn, "Stopped Bank", stopped=True)
-    conn.execute("insert into organizations(display_name, canonical_domain, country_code, segment, entity_type) values ('Not On The List','nolist.example','GB','Banking','company')")
+    icp = str(conn.execute("insert into organizations(display_name, canonical_domain, country_code, segment, entity_type) values ('Not On The List','nolist.example','GB','Banking','company') returning id").fetchone()["id"])
     conn.execute("insert into organizations(display_name, canonical_domain, country_code, segment, entity_type, list_eligibility) values ('Public Body','pb.example','GB','Banking','public_body','Eligible')")
+    conn.execute("insert into organizations(display_name, canonical_domain, country_code, segment, entity_type) values ('Nearshore House','nh.example','PL','Software house','company')")
+    conn.execute("insert into organizations(display_name, canonical_domain, country_code, segment, entity_type) values ('Bakery Ltd','bakery.example','GB','Food production','company')")
+    conn.execute("insert into organizations(display_name, canonical_domain, country_code, segment, entity_type, company_ownership) values ('State Bank','state.example','GB','Banking','company','state_owned')")
     out = schedule(conn, NOW, BIG)
-    assert queued(conn) == [ok]
-    assert out["targets_total"] == 1 and out["targets_without_website"] == 1 and out["targets_checked"] == 0
+    assert sorted(queued(conn)) == sorted([ok, icp])
+    assert out["targets_total"] == 2 and out["targets_without_website"] == 1 and out["targets_checked"] == 0
 
 
-def test_an_account_checked_in_the_last_14_days_is_left_alone_and_the_interval_cannot_be_shortened(conn):
-    target(conn, "Fresh Bank", checked=NOW - timedelta(days=13, hours=23))
-    due = target(conn, "Due Bank", checked=NOW - timedelta(days=14, hours=1))
-    schedule(conn, NOW, Limits(per_day=100, per_run=100, max_queued=100, rescan_days=1))      # even if asked for a 1-day interval, 14 days is the floor
-    assert queued(conn) == [due]
+def test_cadence_weekly_for_everyone_every_three_days_for_hot_targets_and_the_interval_cannot_be_shortened_below_three_days(conn):
+    def with_page(oid, days):
+        conn.execute("insert into account_endpoints(organization_id, kind, url, last_scanned_at) values (%s,'careers',%s,%s)", (oid, f"https://{oid}.example/careers", NOW - timedelta(days=days)))
+        return oid
+    fresh = with_page(target(conn, "Fresh Bank"), 6.9)
+    due = with_page(target(conn, "Due Bank"), 7.1)
+    p1_fresh = with_page(target(conn, "P1 Fresh Bank", priority="P1"), 2.9)
+    p1_due = with_page(target(conn, "P1 Due Bank", priority="P1"), 3.1)
+    icp_p1 = with_page(str(conn.execute("insert into organizations(display_name, canonical_domain, country_code, segment, entity_type, list_priority) "
+                                        "values ('Not Target P1','nt.example','GB','Banking','company','P1') returning id").fetchone()["id"]), 3.1)
+    schedule(conn, NOW, Limits(per_day=100, per_run=100, max_queued=100, rescan_days=1))      # asked for a 1-day interval: 3 days is the floor
+    got = set(queued(conn))
+    assert due in got and p1_due in got and icp_p1 in got and fresh in got                    # the floor of 3 days applies to everyone
+    assert p1_fresh not in got
+    conn.execute("delete from jobs")
+    schedule(conn, NOW + timedelta(days=1), BIG)                                              # the normal weekly interval
+    got = set(queued(conn))
+    assert due in got and p1_due in got and fresh in got and p1_fresh in got       # the P1 target read 3.9 days ago is due (every 3 days) ...
+    assert icp_p1 not in got                                                         # ... a P1 that is not a target account is weekly
+    assert scan_rotation.interval_days({"last_checked_at": NOW, "endpoints": 2, "is_target": True, "recent_signal": True}) == 3
+    assert scan_rotation.interval_days({"last_checked_at": NOW, "endpoints": 0, "is_target": True, "list_priority": "P1"}) == 30   # nothing found to watch
 
 
 def test_a_rescan_asks_the_scan_to_look_for_pages_again_and_a_first_scan_does_not_need_to(conn):
@@ -186,14 +217,14 @@ def test_never_more_than_the_allowed_number_waiting_or_running_at_once(conn):
 
 def test_the_default_limits_and_their_environment_overrides(monkeypatch):
     d = Limits()
-    assert (d.per_day, d.per_run, d.max_queued, d.rescan_days) == (40, 2, 6, 14)
+    assert (d.per_day, d.per_run, d.max_queued, d.rescan_days) == (350, 16, 24, 7)
     assert Limits.from_env() == d
     monkeypatch.setenv("RI_SCAN_ROTATION_PER_DAY", "35"); monkeypatch.setenv("RI_SCAN_ROTATION_PER_RUN", "3")
     monkeypatch.setenv("RI_SCAN_ROTATION_MAX_QUEUED", "8"); monkeypatch.setenv("RI_SCAN_ROTATION_RESCAN_DAYS", "30")
     assert Limits.from_env() == Limits(35, 3, 8, 30)
-    monkeypatch.setenv("RI_SCAN_ROTATION_RESCAN_DAYS", "3"); monkeypatch.setenv("RI_SCAN_ROTATION_PER_DAY", "100000"); monkeypatch.setenv("RI_SCAN_ROTATION_PER_RUN", "x")
+    monkeypatch.setenv("RI_SCAN_ROTATION_RESCAN_DAYS", "1"); monkeypatch.setenv("RI_SCAN_ROTATION_PER_DAY", "100000"); monkeypatch.setenv("RI_SCAN_ROTATION_PER_RUN", "x")
     again = Limits.from_env()
-    assert again.rescan_days == 14 and again.per_day == 200 and again.per_run == 2         # never under 14 days, capped, a bad value falls back
+    assert again.rescan_days == 3 and again.per_day == 1000 and again.per_run == 16         # never under 3 days, capped, a bad value falls back
     monkeypatch.setenv("RI_SCAN_ROTATION_PER_DAY", "0")
     assert Limits.from_env().per_day == 0
 
@@ -241,7 +272,7 @@ def test_with_more_than_25_targets_the_daily_check_takes_the_top_25_and_the_rota
     out = run_maintenance(conn, NOW)
     pilot = {str(r["payload"]["organization_id"]) for r in conn.execute("select payload from jobs where kind='account_scan'")}
     rotation = set(queued(conn))
-    assert len(pilot) == 25 and len(rotation) == out["scan_rotation_queued"] == 2 and not pilot & rotation
+    assert len(pilot) == 25 and len(rotation) == out["scan_rotation_queued"] == 5 and not pilot & rotation
     assert out["scan_rotation_targets_total"] == 30
 
 
@@ -303,7 +334,8 @@ def test_the_reserve_is_the_one_the_scan_handler_gives_its_extractor_and_no_exa_
 
 
 # ------------------------------------------------------------------ the lane inside the scheduler
-def test_the_lane_runs_hourly_records_its_progress_and_waits_for_the_next_hour(conn):
+def test_the_lane_runs_hourly_records_its_progress_and_waits_for_the_next_hour(conn, monkeypatch):
+    monkeypatch.setenv("RI_SCAN_ROTATION_PER_RUN", "2")
     _base(conn)
     a = target(conn, "Bank A", checked=NOW - timedelta(days=3))
     for i in range(1, 6):
@@ -313,7 +345,8 @@ def test_the_lane_runs_hourly_records_its_progress_and_waits_for_the_next_hour(c
     assert out["scan_rotation_queued"] == 2 and out["scan_rotation_targets_total"] == 6 and out["scan_rotation_targets_checked"] == 1
     row = conn.execute("select * from scheduler_lanes where lane='scan_rotation'").fetchone()
     assert row["runs"] == 1 and row["last_error"] is None
-    assert row["last_result"] == {"queued": 2, "queued_today": 2, "targets_checked": 1, "targets_total": 6, "targets_without_website": 1, "sprint_left": 0}
+    assert row["last_result"] == {"queued": 2, "queued_today": 2, "targets_checked": 1, "targets_total": 6, "targets_without_website": 1, "sprint_left": 0,
+                                  "backlog_left": 5, "due": 5, "hot": 0}
     assert "scan_rotation_queued" not in run_maintenance(conn, NOW + timedelta(minutes=5))      # hourly: the next tick waits
     out3 = run_maintenance(conn, NOW + timedelta(minutes=60))
     assert out3["scan_rotation_queued"] == 2 and len(queued(conn)) == 4 and a not in queued(conn)
@@ -330,7 +363,8 @@ def test_the_pause_switch_stops_the_lane_and_switching_it_on_again_resumes_it(co
     assert run_maintenance(conn, NOW + timedelta(minutes=5))["scan_rotation_queued"] == 1
 
 
-def test_a_person_can_ask_for_the_lane_to_run_at_the_next_tick(conn):
+def test_a_person_can_ask_for_the_lane_to_run_at_the_next_tick(conn, monkeypatch):
+    monkeypatch.setenv("RI_SCAN_ROTATION_PER_RUN", "2")
     _base(conn)
     for i in range(3):
         target(conn, f"Bank {chr(65 + i)}")
@@ -407,7 +441,11 @@ def test_a_rotation_job_runs_through_the_scan_handler_records_the_check_and_the_
     assert conn.execute("select count(*) c from account_source_coverage where organization_id=%s", (oid,)).fetchone()["c"] == 3
     after = schedule(conn, NOW + timedelta(days=1), BIG)                       # it is on record as checked now: the rotation leaves it alone
     assert after["queued"] == 0 and after["targets_checked"] == 1 and "held_by" not in after
-    again = schedule(conn, datetime.now(timezone.utc) + timedelta(days=15), BIG)           # two weeks on it is due again, and asks the scan to look for pages anew
+    week = schedule(conn, datetime.now(timezone.utc) + timedelta(days=8), BIG)             # a week on it is due again; its pages were found a week ago
+    assert week["queued"] == 1
+    assert conn.execute("select payload from jobs where kind=%s order by run_after desc", (KIND,)).fetchone()["payload"]["rediscover"] is False
+    conn.execute("update jobs set status='completed' where kind=%s", (KIND,))
+    again = schedule(conn, datetime.now(timezone.utc) + timedelta(days=31), BIG)           # a month on, the scan is asked to look for pages anew
     assert again["queued"] == 1
     assert conn.execute("select payload from jobs where kind=%s order by run_after desc", (KIND,)).fetchone()["payload"]["rediscover"] is True
 
@@ -460,26 +498,51 @@ def test_the_sprint_never_raises_a_paused_lane(conn):
     assert out["queued"] == 0 and out["sprint_left"] == 1
 
 
-def test_the_pace_covers_every_target_in_about_a_week_during_the_sprint_and_three_weeks_after():
-    """1 Dec 2026: 871 targets, 277 checked at 60 a day. The sprint pace must fit in the hourly runs and cover the list in about a week;
-    the steady pace must fit too and cover it within the 14-day-minimum cycle's order of magnitude (about three weeks)."""
-    targets = 871
-    assert scan_rotation.SPRINT_PER_DAY == 150 and scan_rotation.SPRINT_PER_RUN * 24 >= scan_rotation.SPRINT_PER_DAY
-    assert targets / scan_rotation.SPRINT_PER_DAY <= 7
-    assert scan_rotation.DEFAULT_PER_DAY == 40 and scan_rotation.DEFAULT_PER_RUN * 24 >= scan_rotation.DEFAULT_PER_DAY
-    assert 14 <= targets / scan_rotation.DEFAULT_PER_DAY <= 25
-    assert scan_rotation.SPRINT_MAX_QUEUED >= scan_rotation.SPRINT_PER_RUN * 2          # one slow hour of the worker does not hold the next run
+def test_the_pace_covers_every_icp_company_weekly_and_the_hot_targets_every_three_days():
+    """1 Dec 2026: about 2,000 companies, of which about 1,600 watched with a website, a few hundred of them hot (P1/P2 targets, recent
+    signals). The steady pace must fit in the hourly runs and cover them all weekly, the hot ones every three days."""
+    watched, hot = 1600, 300
+    need = (watched - hot) / scan_rotation.DEFAULT_RESCAN_DAYS + hot / scan_rotation.HOT_RESCAN_DAYS
+    assert scan_rotation.DEFAULT_RESCAN_DAYS == 7 and scan_rotation.HOT_RESCAN_DAYS == 3
+    assert need <= scan_rotation.DEFAULT_PER_DAY <= scan_rotation.DEFAULT_PER_RUN * 24
+    assert scan_rotation.SPRINT_PER_RUN * 24 >= scan_rotation.SPRINT_PER_DAY
+    assert scan_rotation.DEFAULT_MAX_QUEUED >= scan_rotation.DEFAULT_PER_RUN          # one slow hour of the worker does not hold the next run
 
 
 def test_a_sprint_day_queues_up_to_150_over_the_hourly_runs_and_the_ai_reserve_still_stops_it(conn):
     for i in range(160):
         target(conn, f"Sprint Bank {i:03d}", priority="P1" if i % 2 else "P2")
     total = 0
+    slow = Limits(per_day=40, per_run=2, max_queued=6)          # a lane set to a slow pace is still raised to the sprint pace
     for h in range(24):
-        out = schedule(conn, NOW.replace(hour=0) + timedelta(hours=h), Limits())
+        out = schedule(conn, NOW.replace(hour=0) + timedelta(hours=h), slow)
         total += out["queued"]
         conn.execute("update jobs set status='completed' where kind=%s", (KIND,))      # the worker keeps up
     assert total == 150 and out["held_by"] == "daily_limit"
     ai_budget(conn, 750_000, period="2026-11")
     held = schedule(conn, datetime(2026, 11, 27, 1, 0, tzinfo=timezone.utc), Limits())
     assert held["queued"] == 0 and held["held_by"] == "ai_budget"
+
+
+# ------------------------------------------------------------------ the first look at every watched company, not spread over days
+def test_the_backlog_of_never_checked_companies_is_taken_at_the_fast_pace_and_then_the_lane_slows_down(conn, monkeypatch):
+    rows = [{"organization_id": f"o{i}", "website": True, "stopped": False, "last_checked_at": None} for i in range(5)]
+    seen: dict = {}
+
+    def fake_pick(rows_, now, limit, **kw):
+        seen["limit"] = limit
+        return []
+    monkeypatch.setattr(scan_rotation, "targets", lambda conn, now: rows)
+    monkeypatch.setattr(scan_rotation, "order", lambda rows_, now, rescan_days: rows_)
+    monkeypatch.setattr(scan_rotation, "pick", fake_pick)
+    monkeypatch.setattr(scan_rotation, "ai_share_left", lambda conn, now: None)
+    out = schedule(conn, limits=Limits(per_day=40, per_run=2, max_queued=6))
+    assert out["backlog_left"] == 5 and seen["limit"] == scan_rotation.BACKLOG_PER_RUN
+    for r in rows:
+        r["last_checked_at"] = datetime.now(timezone.utc)
+    out = schedule(conn, limits=Limits(per_day=40, per_run=2, max_queued=6))
+    assert out["backlog_left"] == 0 and seen["limit"] == 2                    # back to the normal pace by itself
+
+
+def test_the_backlog_pace_clears_the_first_looks_within_a_day():
+    assert scan_rotation.BACKLOG_PER_RUN * 24 >= scan_rotation.BACKLOG_PER_DAY >= 1500

@@ -36,8 +36,10 @@ LANES: tuple[Lane, ...] = (
     Lane("finance_pilot_scans", "Daily check of the top accounts' own pages", "Once a day, queues a read of the news, careers and supplier pages of the 25 priority accounts.",
          HOUR, can_pause=True, main=True, queues="account_scan"),
     Lane("watchlist_scans", "Weekly check of starred accounts", "Once a week, queues a read of the own pages of every starred account.", HOUR, can_pause=True, main=True, queues="account_scan"),
-    Lane("scan_rotation", "Rotating check of every target account's own pages",
-         "Every hour, queues a read of the news, careers and supplier pages of a few target accounts, the longest-unchecked first (about 150 a day while P1 or P2 targets wait for their first check, then 40 a day), so every target gets its turn. Runs in the background.",
+    Lane("scan_rotation", "Rotating check of every ICP company's own pages",
+         "Every hour, queues a read of the careers pages, job boards, newsrooms, blogs, investor pages and feeds of a few ICP companies, never-checked first, "
+         "then whoever is most overdue: every ICP company at least weekly, P1 and P2 targets and targets with a recent signal every 3 days (at most 350 a day). "
+         "Only new job adverts and new posts go on to reading. Runs in the background.",
          HOUR, can_pause=True, main=True, queues="account_scan_background"),
     Lane("connection_sync", "Personal connections: sync", "Every 15 minutes, queues a sync of each person's own connected Gmail (every 30 minutes) and Lemlist (every hour) that is due, so conversations with our contacts appear on the person and company pages soon after they happen. Runs in the background.",
          CONNECTION_CHECK_S, can_pause=True, main=True, queues="gmail_sync"),
@@ -78,7 +80,7 @@ LANES: tuple[Lane, ...] = (
          "Once a day, pins each upcoming EU deadline from the regulatory calendar to the target accounts it applies to (country and kind of firm), so sellers see what each must build and by when.",
          86400, can_pause=True, main=True),
     Lane("hard_to_fill_roles", "Hard-to-fill roles",
-         "Once a day, finds engineering ads at our accounts still open after 60 days, or posted again after an earlier ad for the same role closed, and turns each into a hiring signal.",
+         "Once a day, finds engineering ads at our accounts still open after 30 days, or posted again after an earlier ad for the same role closed, and turns each into a hiring signal.",
          86400, can_pause=True, main=True),
     Lane("competitor_watch", "Competitor checks",
          "Once a day, queues the competitor check: new public awards won by tracked firms, open roles on justjoin.it, homepage headlines (weekly per firm) and news through Exa (within the Exa budget). Findings wait in Competitors, Review.", HOUR, can_pause=True, main=True, queues="competitor_watch"),

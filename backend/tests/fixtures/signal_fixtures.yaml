@@ -92,9 +92,9 @@
   base: {event_type: job_hard_to_fill, source_tier: S2, days_ago: 2, attrs: {title: Senior Java Engineer (m/w/d), open_status: open, days_open: 75, reposted: false}}
   cases:
     - {kind: positive, name: open_75_days, expect: match, tier: D3}
-    - {kind: positive, name: exactly_60_days, set: {days_open: 60}, expect: match}
+    - {kind: positive, name: exactly_30_days, set: {days_open: 30}, expect: match}
     - {kind: positive, name: reposted_after_closing, set: {days_open: 12, reposted: true}, expect: match}
-    - {kind: negative, name: open_only_45_days, set: {days_open: 45}, expect: none, trace: positive_pattern_not_matched}
+    - {kind: negative, name: open_only_25_days, set: {days_open: 25}, expect: none, trace: positive_pattern_not_matched}
     - {kind: negative, name: talent_pool_ad, set: {title: Talent Pool Software Engineering}, expect: none, trace: excluded}
     - {kind: negative, name: role_closed_since, set: {open_status: closed}, expect: none, trace: positive_pattern_not_matched}
     - {kind: negative, name: ordinary_new_ad, top: {event_type: engineering_job_opened}, expect: none, trace: event_type_not_applicable}

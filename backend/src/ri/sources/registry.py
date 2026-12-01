@@ -35,9 +35,22 @@ def review_pause(conn: Conn, source_id: str, note: str) -> None:
     pause(conn, source_id, REVIEW_ACTOR, note)
 
 
+def with_segments(s: dict[str, Any]) -> dict[str, Any]:
+    """The optional `icp_segments` of a registry entry (keys of ``ri.icp.ICP_SEGMENTS``: which ICP segments a feed is for), checked and moved
+    into the source's config, where the Buying signals page and Administration read it. An unknown key stops the seed."""
+    segs = s.get("icp_segments")
+    if segs is None:
+        return s
+    from ..icp import ICP_SEGMENTS
+    if not isinstance(segs, list) or not segs or any(x not in ICP_SEGMENTS for x in segs):
+        raise ValueError(f"sources.yaml: {s.get('source_id')} has icp_segments {segs!r}; use a list of {', '.join(ICP_SEGMENTS)}")
+    return {**s, "config": {**(s.get("config") or {}), "icp_segments": list(segs)}}
+
+
 def seed_registry(conn: Conn, path: Path = SEED) -> int:
     n = 0
     for s in yaml.safe_load(path.read_text(encoding="utf-8"))["sources"]:
+        s = with_segments(s)
         row = conn.execute(
             "INSERT INTO sources(source_id, display_name, canonical_domain, source_tier, source_type, source_family, provider, countries, languages, "
             "signal_rule_ids, collection_method, endpoint_template, auth_mode, credential_ref, licence_notes, robots_policy, retention_policy, "

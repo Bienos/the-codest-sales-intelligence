@@ -262,7 +262,8 @@ def test_an_engineering_publication_on_medium_is_found_from_a_link_without_any_p
     log: list[str] = []
     out = asyncio.run(discover(_site({"/": home}, log), "syntheticexample.example"))
     assert _feeds(out) == {"https://medium.com/feed/syntheticexample-engineering": "Engineering blog", "https://medium.com/feed/syntheticexample-blog": "Blog"}
-    assert [x for x in log if x != "/robots.txt"] == ["/", "/feed", "/rss.xml", "/news/feed"]      # only the home page, then the ordinary feed guesses; Medium itself is not asked here
+    # only the home page, the sitemap (no careers, news or investor link on the home page), then the ordinary feed guesses; Medium itself is not asked here
+    assert [x for x in log if x != "/robots.txt"] == ["/", "/sitemap.xml", "/feed", "/rss.xml", "/news/feed"]
 
 
 def test_detection_costs_at_most_three_requests_more_than_before():

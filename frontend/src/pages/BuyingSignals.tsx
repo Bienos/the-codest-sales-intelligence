@@ -88,7 +88,9 @@ type Fresh = {
   now: string; tick_minutes: number; sources: { watched: number; checked_24h: number; failing: number; every_hours: [number, number] | null };
   last_checked_at: string | null; next_check_at: string | null; due_next: number; automatic: boolean; worker: boolean; ai_reading: "on" | "paused" | "off";
   running: boolean; in_progress: number; queued: number;
-  manual: { at: string; by_me: boolean; jobs: number; done: number; failed: number; in_progress: number; running: boolean } | null;
+  manual: { at: string; by_me: boolean; jobs: number; done: number; failed: number; in_progress: number; running: boolean;
+    /** Every feed this check by hand re-reads, with its state and, once done, what it brought (kept a few hours after the check). */
+    feeds?: CheckFeed[]; new?: number; signals?: number } | null;
   cooldown_minutes: number; cooldown_until: string | null; recent_minutes: number; can_refresh: boolean;
   blocked: null | "permission" | "no_sources" | "worker" | "running" | "cooldown"; poll_seconds: number;
   /** True while anything collects: a source, the scans of company websites, careers pages and job boards, or the web search. */
@@ -252,6 +254,10 @@ function when(v: string, now: number): string {
   if (hours < 6 * 24) return `~${d.toLocaleDateString(getLanguage() === "pl" ? "pl-PL" : "en-GB", { weekday: "short" })} ${clock(d)}`;
   return fmtDate(v);
 }
+
+type FeedGroup = "news" | "vendor" | "regulator" | "tenders" | "jobs" | "blogs";
+type CheckFeed = { source_id: string; name: string; group: FeedGroup; state: "waiting" | "reading" | "done" | "failed";
+  new: number | null; changed: number | null; signals: number | null; skipped: string | null; error: string | null };
 
 function useNow(ms = 30_000) {
   const [now, setNow] = useState(() => Date.now());
@@ -584,8 +590,8 @@ function Freshness({ state, updated }: { state: ReturnType<typeof useFreshness>;
       state.set(r.freshness);
       state.restart();
       started.current = r.queued > 0 && r.freshness.running;
-      setNote(r.queued ? tr("Checking {} sources now. The list updates by itself when they are done.", number(r.queued))
-        : tr("Every source was checked in the last {} minutes or is already being checked. Nothing to add.", f.recent_minutes));
+      setNote(r.queued ? tr("Re-reading {} news, tender and job feeds now. The list updates by itself when they are done. Company websites and careers pages are not part of this: the rotation checks them separately.", number(r.queued))
+        : tr("Every feed was read in the last {} minutes or is already being read. Nothing to add.", f.recent_minutes));
     } catch (e) {
       state.restart();
       setNote(e instanceof ApiError && (e.status === 409 || e.status === 429) ? null : tr("Could not start a check. Try again in a minute."));
@@ -593,8 +599,8 @@ function Freshness({ state, updated }: { state: ReturnType<typeof useFreshness>;
   };
 
   let status: React.ReactNode;
-  if (manual) status = <>{tr("Checking sources now")} · <b>{tr("{} of {} done", number(manual.done), number(manual.jobs))}</b></>;
-  else if (f.running) status = <>{tr("Checking sources now")}</>;
+  if (manual) status = <>{tr("Re-reading news, tender and job feeds")} · <b>{tr("{} of {} done", number(manual.done), number(manual.jobs))}</b></>;
+  else if (f.running) status = <>{tr("Re-reading news, tender and job feeds")}</>;
   else if (lastAt) status = <>{tr("Last checked")} <b><time dateTime={lastAt} title={fmtDateTime(lastAt)}>{since(lastAt, now)}</time></b></>;
   else status = <>{live ? tr("Not checked yet") : tr("No sources switched on yet")}</>;
   const next = !f.running && f.next_check_at ? <> · {tr("next automatic check")} <b><time dateTime={f.next_check_at} title={fmtDateTime(f.next_check_at)}>{when(f.next_check_at, now)}</time></b></> : null;
@@ -613,22 +619,64 @@ function Freshness({ state, updated }: { state: ReturnType<typeof useFreshness>;
   const coverage = scans && (scans.accounts_watched || rot) ? [
     rot ? tr("Company websites, careers pages and job boards: {} of {} companies checked, {} in the last 7 days.", number(rot.targets_checked), number(rot.targets_total), number(scans.accounts_scanned_7d))
       : tr("Company websites, careers pages and job boards: {} companies checked in the last 7 days.", number(scans.accounts_scanned_7d)),
+    scans.endpoints_watched ? tr("{} pages watched at {} companies.", number(scans.endpoints_watched), number(scans.accounts_watched)) : "",
     f.collection!.web_search.searches_this_month ? tr("{} web searches this month.", number(f.collection!.web_search.searches_this_month)) : "",
   ].filter(Boolean).join(" ") : null;
   const ai = live && f.ai_reading === "paused" ? tr("This month’s AI reading budget is used up: new articles are collected and read when it renews.") : null;
 
   return <aside className={`bs-fresh-box is-${dot}`} aria-label={tr("How fresh the signals are")}>
     <p className="bs-fresh-line" role="status" aria-live="polite"><i className="bs-dot" aria-hidden="true" /><span>{status}{next}</span></p>
-    {manual && <span className="bs-progress" role="progressbar" aria-label={tr("Sources checked")} aria-valuemin={0} aria-valuemax={manual.jobs} aria-valuenow={manual.done}>
+    {manual && <span className="bs-progress" role="progressbar" aria-label={tr("Feeds re-read")} aria-valuemin={0} aria-valuemax={manual.jobs} aria-valuenow={manual.done}>
       <i style={{ inlineSize: `${manual.jobs ? Math.max(4, (manual.done / manual.jobs) * 100) : 0}%` }} /></span>}
+    {f.manual?.feeds?.length && (manual || f.cooldown_until) ? <CheckFeeds manual={f.manual} /> : null}
     {coverage && <p className="bs-fresh-sub">{coverage}</p>}
     {cadence && <p className="bs-fresh-sub">{cadence}{updated && now - updated < 10 * 60_000 ? ` ${tr("List updated at {}.", clock(new Date(updated)))}` : ""}</p>}
     {f.blocked !== "permission" && f.blocked !== "no_sources" && <div className="bs-fresh-act">
       <button type="button" className="bs-refresh" onClick={press} disabled={busy || !f.can_refresh} aria-describedby={reason || note ? noteId : undefined}>
-        <IconRefresh />{busy ? tr("Starting") : manual ? tr("Checking") : tr("Refresh now")}</button>
+        <IconRefresh />{busy ? tr("Starting") : manual ? tr("Re-reading") : tr("Refresh now")}</button>
     </div>}
     {(reason || note || ai) && <p className="bs-fresh-note" id={noteId}>{note ?? reason}{ai && <span>{(note ?? reason) ? " " : ""}{ai}</span>}</p>}
   </aside>;
+}
+
+const FEED_GROUPS: [FeedGroup, string][] = [["news", "News feeds"], ["vendor", "Vendor newsrooms"], ["regulator", "Regulators"], ["tenders", "Tenders"],
+  ["jobs", "Job boards"], ["blogs", "Company blogs"]];
+const FEED_STATE: Record<CheckFeed["state"], string> = { waiting: "waiting", reading: "reading", done: "done", failed: "failed" };
+
+function feedResult(x: CheckFeed) {
+  if (x.state !== "done") return tr(FEED_STATE[x.state]);
+  if (x.skipped) return tr("skipped");
+  const found = (x.new ?? 0) + (x.changed ?? 0);
+  if (!found && !x.signals) return tr("nothing new");
+  return [found ? counted(found, ["new item", "new items"], ["nowy wpis", "nowe wpisy", "nowych wpisów"]) : "",
+    x.signals ? counted(x.signals, ["signal", "signals"], ["sygnał", "sygnały", "sygnałów"]) : ""].filter(Boolean).join(" · ");
+}
+
+/** The feeds of a check by hand, grouped by kind, each with its state and, once read, what it brought. Folded by default: one line. */
+function CheckFeeds({ manual }: { manual: NonNullable<Fresh["manual"]> }) {
+  const feeds = manual.feeds ?? [];
+  const found = feeds.reduce((n, x) => n + (x.new ?? 0) + (x.changed ?? 0), 0);
+  const signals = manual.signals ?? 0;
+  const summary = manual.running ? tr("Feeds in this check: {}", number(feeds.length))
+    : tr("Check by hand done: {} and {} from {} feeds", counted(found, ["new item", "new items"], ["nowy wpis", "nowe wpisy", "nowych wpisów"]),
+      counted(signals, ["signal", "signals"], ["sygnał", "sygnały", "sygnałów"]), number(feeds.length));
+  return <details className="bs-feeds">
+    <summary>{summary}</summary>
+    <div className="bs-feeds-body">
+      {FEED_GROUPS.map(([g, label]) => {
+        const rows = feeds.filter((x) => x.group === g);
+        if (!rows.length) return null;
+        const done = rows.filter((x) => x.state === "done" || x.state === "failed").length;
+        return <section key={g} className="bs-feeds-g" aria-label={tr(label)}>
+          <h3 className="bs-feeds-h">{tr(label)} <span>{tr("{} of {} done", number(done), number(rows.length))}</span></h3>
+          <ul>{rows.map((x) => <li key={x.source_id} className={`is-${x.state}`}>
+            <span className="bs-feed-n" title={x.name}>{x.name}</span>
+            <span className="bs-feed-s">{feedResult(x)}</span>
+          </li>)}</ul>
+        </section>;
+      })}
+    </div>
+  </details>;
 }
 
 /* ------------------------------------------------------------------------------------------------ the pulse at the top */

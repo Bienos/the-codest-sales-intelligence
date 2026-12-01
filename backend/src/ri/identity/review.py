@@ -126,6 +126,9 @@ def apply_decision(conn: Conn, rid: str, decision: str, *, actor: str, note: str
         if feats.get("kind") == "event_subject":          # a finding's company name (identity.account_match): its findings join the account
             from .account_match import link_review_events
             applied["events_linked"] = link_review_events(conn, dict(r), org_id)
+        if decision == "new":
+            from ..sources.scan_rotation import queue_new_company
+            queue_new_company(conn, org_id)               # an ICP company never looked at: find and watch its own pages
     status = STATUS[decision]
     ev = dict(evidence or {})
     ev["applied"] = applied
