@@ -189,25 +189,79 @@ def system_prompt(ctx: T.ToolContext, lang: str) -> str:
             "- Quote numbers and dates exactly as the tools give them. Never invent records, numbers or contacts: if the tools do not show it, "
             "say so plainly and suggest where in the app to look.\n"
             "- You can only read; if asked to change something, say where in the app the person can do it.\n"
+            "- The person may attach files: a screenshot (an email, a LinkedIn profile, a CRM screen), a photo of a business card, a PDF "
+            "(a tender, an RFP, a proposal, a contract) or a text file. Read them carefully, say briefly what you see, then connect them to "
+            "the app: look up the companies and people they name and say what we already know and what to do next. Say plainly when "
+            "something in a file is hard to read.\n"
             f"- End every answer with a line containing only {NEXT} followed by two or three short follow-up questions the person might ask next, "
             "one per line, in their language, specific to this answer (e.g. a named account or tender). Nothing after them.")
 
 
+FILES_KEPT_TURNS = 3           # files from the last three questions that carried them go to the model; older ones are named only
+
+
+def _file_blocks(files: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[str]]:
+    """A question's files as Messages API blocks, and the names of those the page no longer holds (a reopened conversation)."""
+    blocks: list[dict[str, Any]] = []
+    gone: list[str] = []
+    for f in files:
+        name, kind, data = str(f.get("name") or "file"), str(f.get("media_type") or ""), f.get("data")
+        if not data:
+            gone.append(name)
+        elif kind.startswith("image/"):
+            blocks.append({"type": "image", "source": {"type": "base64", "media_type": kind, "data": data}})
+        elif kind == "application/pdf":
+            blocks.append({"type": "document", "source": {"type": "base64", "media_type": kind, "data": data}, "title": name[:200]})
+        elif kind == "text/plain":
+            blocks.append({"type": "document", "source": {"type": "text", "media_type": "text/plain", "data": str(data)[:200_000]}, "title": name[:200]})
+    return blocks, gone
+
+
 def _clean_history(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
-    for m in messages[-MAX_TURNS:]:
+    recent = messages[-MAX_TURNS:]
+    with_files = [i for i, m in enumerate(recent) if m.get("role") == "user" and any(a.get("data") for a in (m.get("attachments") or []))]
+    send_files = set(with_files[-FILES_KEPT_TURNS:])
+    for i, m in enumerate(recent):
         role, text = m.get("role"), str(m.get("content") or "").strip()[:MAX_TURN_CHARS]
-        if role not in ("user", "assistant") or not text:
+        files = list(m.get("attachments") or []) if role == "user" else []
+        if files and i not in send_files:
+            files = [{**f, "data": None} for f in files]
+        blocks, gone = _file_blocks(files)
+        if gone:
+            text = (text + "\n\n" if text else "") + f"(Earlier the person attached {', '.join(gone)}; the file is no longer available to you.)"
+        if role not in ("user", "assistant") or not (text or blocks):
             continue
+        parts = blocks + ([{"type": "text", "text": text}] if text else [])
         if out and out[-1]["role"] == role:                    # the API wants turns to alternate
-            out[-1]["content"] += "\n\n" + text
+            prev = out[-1]["content"]
+            out[-1]["content"] = (prev if isinstance(prev, list) else [{"type": "text", "text": prev}]) + parts
         else:
-            out.append({"role": role, "content": text})
+            out.append({"role": role, "content": text if not blocks else parts})
     while out and out[0]["role"] != "user":
         out.pop(0)
     if not out or out[-1]["role"] != "user":
         raise AssistantError("Ask a question first.")
     return out
+
+
+def _estimate(convo: list[dict[str, Any]]) -> float:
+    """Tokens to hold back before a call: text at about three characters a token, an image about 1,600, a PDF by its size (it is settled
+    with the real count afterwards)."""
+    chars = files = 0
+    for m in convo:
+        c = m["content"]
+        for b in (c if isinstance(c, list) else [{"type": "text", "text": c}]):
+            src = b.get("source") if isinstance(b, dict) else None
+            if b.get("type") == "image":
+                files += 1600
+            elif b.get("type") == "document" and src and src.get("type") == "base64":
+                files += 1500 + len(src.get("data") or "") // 80
+            elif b.get("type") == "document" and src:
+                chars += len(src.get("data") or "")
+            else:
+                chars += len(str(b.get("text") or b.get("content") or b.get("input") or ""))
+    return float(chars // 3 + files + 6000 + MAX_TOKENS)
 
 
 async def run(ctx: T.ToolContext, st: Settings, db: Any, messages: list[dict[str, Any]], *, api_key: str, personal: bool,
@@ -226,7 +280,7 @@ async def run(ctx: T.ToolContext, st: Settings, db: Any, messages: list[dict[str
         body: dict[str, Any] = {"model": model, "max_tokens": MAX_TOKENS, "system": system, "messages": convo, "tools": tool_defs}
         if step == MAX_STEPS:
             body["tool_choice"] = {"type": "none"}            # enough looking up: answer with what is known
-        est = float(sum(len(str(m["content"])) for m in convo) // 3 + 6000 + MAX_TOKENS)
+        est = _estimate(convo)
         key = f"assistant:{ctx.principal.user_id}:{os.urandom(6).hex()}"
         if not personal:
             with db.tx() as conn:
