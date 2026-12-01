@@ -109,3 +109,38 @@ def test_the_signal_library_shows_coverage_on_each_tile(conn, market):  # noqa: 
     com = by["COM-01"]["coverage"]
     assert com["found_30"] >= 1 and com["last_found"] and "scan" in com["collectors"] and com["quiet"] is False
     assert by["NEG-05"]["coverage"] is None
+
+
+# ------------------------------------------------------------------ nothing here reaches out
+NEW_MODULES = ("ri/geo.py", "ri/identity/account_match.py", "ri/identity/discovery.py", "ri/discovery/market_search.py", "ri/signal_directory.py")
+FORBIDDEN = ("lemlist", "pipedrive", "gmail", "smtp", "send_", "enrol", "reveal", "crm.")
+
+
+def test_discovery_code_never_imports_email_lemlist_or_pipedrive_writers():
+    import ast
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1] / "src"
+    for rel in NEW_MODULES:
+        tree = ast.parse((root / rel).read_text(encoding="utf-8"))
+        names = [a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names]
+        names += [(n.module or "") for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)]
+        names += [a.name for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) for a in n.names]
+        bad = [x for x in names if any(f in x.lower() for f in FORBIDDEN)]
+        assert bad == [], (rel, bad)
+
+
+def test_the_discovery_lanes_queue_no_outbound_work(conn):
+    from test_r92_discovery import _finding
+
+    from ri.identity.account_match import run as match_run
+    from ri.identity.discovery import promote_candidates, qualify_candidates
+    caps(conn)
+    _finding(conn, "Nordlys Bank ASA", "Nordlys Bank ASA appointed a new CTO", etype="technology_leader_appointed")
+    match_run(conn)
+    promote_candidates(conn)
+    qualify_candidates(conn)
+    ms.schedule(conn, NOW)
+    run(conn, FakeExa(), market_search=True)
+    kinds = {r["kind"] for r in conn.execute("select distinct kind from jobs").fetchall()}
+    assert not [k for k in kinds if any(f in k for f in ("lemlist", "pipedrive", "crm", "gmail", "email", "enrol", "reveal", "send", "outbound"))], kinds
+    assert not conn.execute("select 1 from outbound_enrolments limit 1").fetchone()
