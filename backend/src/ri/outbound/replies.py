@@ -187,7 +187,7 @@ def store_thread(conn: Conn, client: Any, contact_id: str) -> int:
         if typ not in (SENT, REPLIED) or not _id(aid):
             continue
         if not q1(conn, "SELECT 1 FROM lemlist_activities WHERE id=%s", (aid,)):
-            apply_lemlist_activity(conn, {**m, "leadEmail": m.get("leadEmail") or m.get("fromEmail")})
+            apply_lemlist_activity(conn, {**m, "leadEmail": m.get("leadEmail") or m.get("fromEmail"), "contactId": m.get("contactId") or contact_id})
         n += int(remember(conn, aid, {**m, "contactId": m.get("contactId") or contact_id}, "inbox"))
     return n
 
