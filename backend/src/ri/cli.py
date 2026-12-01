@@ -170,8 +170,9 @@ def main(argv: list[str] | None = None) -> int:
                     return {"exa": ExaClient(None, s.exa_api_key), "max_searches": s.discovery_max_searches_per_run,
                             "max_new_requests": s.discovery_max_new_requests_per_run, "interval_days": s.discovery_interval_days, "est_cost": s.exa_est_cost_per_search}
                 from .research import company_facts
+                from .sources.article import article_fetcher
                 return {**build_handlers(connector_factory=lambda sid: build_connector(c, sid), extractor_factory=extractor_factory, resolve_org_factory=resolve_factory,
-                                         fetch_factory=lambda: sync_fetch(lambda: None), discovery_factory=discovery_factory),
+                                         fetch_factory=lambda: sync_fetch(lambda: None), discovery_factory=discovery_factory, article_factory=article_fetcher),
                         company_facts.KIND: company_facts.job}      # background lane: fills in missing company facts with Exa
 
             # lanes: what a person is waiting for runs on its own worker; scheduled reading and maintenance run on the other

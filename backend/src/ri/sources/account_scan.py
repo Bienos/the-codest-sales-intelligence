@@ -510,8 +510,10 @@ async def discover(client: httpx.AsyncClient, domain: str, robots: RobotsCache |
     return {"endpoints": eps, "notes": notes, "guesses": guesses}
 
 
-def run_scan(conn, org_id: str, *, client: httpx.AsyncClient, extractor=None, resolver=None, now=None, force_discover: bool = False) -> dict[str, Any]:
-    """Discover (or re-use) the account's endpoints, read each one, and push what was found through the normal pipeline."""
+def run_scan(conn, org_id: str, *, client: httpx.AsyncClient, extractor=None, resolver=None, now=None, force_discover: bool = False,
+             fetch_article=None) -> dict[str, Any]:
+    """Discover (or re-use) the account's endpoints, read each one, and push what was found through the normal pipeline. `fetch_article`
+    reads the full article behind a feed item that passed the word check (``sources.article``)."""
     from ..db import q1, qa
     from ..ingest.pipeline import RunResult, _run, close_unseen_jobs, upsert_document, upsert_job
     from ..ingest.process import process_run
@@ -649,6 +651,6 @@ def run_scan(conn, org_id: str, *, client: httpx.AsyncClient, extractor=None, re
     if res.new_doc_ids or res.changed_doc_ids or res.structured_changes:
         from ..verify.run import org_aware_resolver
         res_resolver = first_party_resolver(str(org_id), org["display_name"], org_aware_resolver(conn, resolver, org_id))
-        out["processed"] = process_run(conn, res, extractor=extractor, resolve_org=res_resolver)
+        out["processed"] = process_run(conn, res, extractor=extractor, resolve_org=res_resolver, fetch_article=fetch_article)
     conn.commit()
     return out

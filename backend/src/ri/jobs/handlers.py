@@ -12,7 +12,10 @@ from .queue import JobError, RequiresApproval
 
 def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory: Callable[[Conn], Any] | None = None,
                    resolve_org_factory: Callable[[Conn], Callable[[str], str | None]] | None = None,
-                   fetch_factory: Callable[[], Callable[[str], Any]] | None = None, discovery_factory: Callable[[Conn], dict[str, Any] | None] | None = None) -> dict[str, Callable[[Conn, dict], dict]]:
+                   fetch_factory: Callable[[], Callable[[str], Any]] | None = None, discovery_factory: Callable[[Conn], dict[str, Any] | None] | None = None,
+                   article_factory: Callable[[], Callable[[str], Any]] | None = None) -> dict[str, Callable[[Conn, dict], dict]]:
+    """`article_factory`: makes the reader of the full article behind a feed item that passed the word check (``sources.article``); the
+    worker passes ``article.article_fetcher``. Without it feed items are read as the feed gave them."""
     def source_run(conn: Conn, job: dict[str, Any]) -> dict[str, Any]:
         sid = job["payload"]["source_id"]
         connector = connector_factory(sid)
@@ -25,7 +28,7 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
         ex = extractor_factory(conn) if extractor_factory else None
         if ex is not None and hasattr(ex, "reserve_fraction"):
             ex.reserve_fraction = 0.3          # monitoring never uses the last 30% of the model budget: sellers' checks come first
-        out = process_run(conn, res, extractor=ex, resolve_org=resolver)
+        out = process_run(conn, res, extractor=ex, resolve_org=resolver, fetch_article=article_factory() if article_factory and ex is not None else None)
         if res.status == "partial" and res.error_class:
             # what was stored before the stop has now become events and signals; the retry resumes from the saved cursor
             conn.commit()
@@ -291,7 +294,8 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
         ex = extractor_factory(conn) if extractor_factory else None
         if ex is not None and hasattr(ex, "reserve_fraction"):
             ex.reserve_fraction = 0.3
-        return run_scan(conn, job["payload"]["organization_id"], client=SafeClient(timeout=30), extractor=ex, resolver=resolver, force_discover=bool(job["payload"].get("rediscover")))
+        return run_scan(conn, job["payload"]["organization_id"], client=SafeClient(timeout=30), extractor=ex, resolver=resolver, force_discover=bool(job["payload"].get("rediscover")),
+                        fetch_article=article_factory() if article_factory and ex is not None else None)
 
     def ted_awards_window(conn: Conn, job: dict[str, Any]) -> dict[str, Any]:
         from ..renewals import run_window
