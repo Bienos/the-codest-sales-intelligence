@@ -25,7 +25,7 @@ from defusedxml import ElementTree as SafeET
 from ..events.classify import _LICENCE_ONLY, _WORK
 from ..market import alpha2
 from .base import (FetchBatch, HealthCheck, PolicyBlocked, RateLimited, RawItem, SchemaDrift, SourceDescriptor, SourceDocumentDraft, TransientError, ServerError)
-from .http import RATE_LIMIT_DEFAULT_WAIT, RATE_LIMIT_MAX_WAIT, UA, classify, request_json
+from .http import RATE_LIMIT_DEFAULT_WAIT, RATE_LIMIT_MAX_WAIT, UA, classify, request_json, transport_error
 from .procurement import derive_status
 from .util import excerpt, sha, utcnow
 
@@ -176,7 +176,9 @@ async def get_bytes(client: httpx.AsyncClient, url: str, *, params: dict[str, An
                 raise SchemaDrift(f"download larger than {max_bytes} bytes")
             return resp.content
         except (httpx.TimeoutException, httpx.TransportError) as exc:
-            last = TransientError(f"{type(exc).__name__}: {exc}")
+            last = transport_error(exc)
+            if not isinstance(last, TransientError):
+                raise last from exc
         except ServerError as exc:
             last = exc
         except RateLimited as exc:

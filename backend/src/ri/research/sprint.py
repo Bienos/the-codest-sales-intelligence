@@ -88,6 +88,17 @@ def _exa_share_stop(conn: Conn, now: datetime, share: float) -> bool:
     return float(b["reserved"]) + float(b["spent"]) + EST_COST_USD > float(b["cap"]) * share
 
 
+def repeated_failures(conn: Conn) -> bool:
+    """True when the last ``STOP_AFTER_FAILURES`` sprint profiles that say anything about the lane all failed. A failure that passes (429,
+    timeout, 5xx, a dropped connection) or that belongs to one company's address (no such host, an expired certificate) says nothing about
+    the next company, so it is skipped: on 1 Dec 2026 the lane sat on "repeated_failures" with 115 P1 and 520 P2 accounts waiting."""
+    from ..jobs.errors import holds_a_lane
+    rows = qa(conn, "SELECT status, error FROM account_profiles WHERE requested_by=%s AND status IN ('done','failed') "
+                    "ORDER BY coalesce(finished_at, created_at) DESC LIMIT %s", (REQUESTED_BY, STOP_AFTER_FAILURES * 10))
+    telling = [r["status"] for r in rows if r["status"] == "done" or holds_a_lane(None, r["error"])][:STOP_AFTER_FAILURES]
+    return len(telling) == STOP_AFTER_FAILURES and all(s == "failed" for s in telling)
+
+
 def schedule(conn: Conn, now: datetime | None = None, settings: Any = None) -> dict[str, Any]:
     """The lane step. Numbers only, plus ``held_by`` when something stopped it: not_set_up, repeated_failures, exa_budget, ai_budget,
     daily_limit or queue_busy."""
@@ -102,9 +113,7 @@ def schedule(conn: Conn, now: datetime | None = None, settings: Any = None) -> d
     if not configured(st, conn)["ready"]:
         out["held_by"] = "not_set_up"
         return out
-    last = [r["status"] for r in qa(conn, "SELECT status FROM account_profiles WHERE requested_by=%s AND status IN ('done','failed') "
-                                          "ORDER BY coalesce(finished_at, created_at) DESC LIMIT %s", (REQUESTED_BY, STOP_AFTER_FAILURES))]
-    if len(last) == STOP_AFTER_FAILURES and all(s == "failed" for s in last):
+    if repeated_failures(conn):
         out["held_by"] = "repeated_failures"
         return out
     if _exa_share_stop(conn, now, float(getattr(st, "discovery_auto_budget_share", 0.6) or 0.6)):

@@ -13,7 +13,9 @@ from ..db import Conn, canonical_json, jb, q1
 
 LEASE_SECONDS = 300
 RETRYABLE = {"rate_limited", "transient_network", "server_error", "timeout"}
-PERMANENT = {"auth", "access_denied", "policy_block", "schema_drift", "not_found", "invalid_payload", "budget_exceeded"}
+PERMANENT = {"auth", "access_denied", "policy_block", "schema_drift", "not_found", "invalid_payload", "budget_exceeded", "tls_invalid"}
+RATE_LIMIT_GRACE = 3        # a 429 is the provider asking us to wait, not the work failing: it gets this many attempts beyond max_attempts
+RATE_LIMIT_BACKOFF_MAX = 3600
 
 
 class JobError(Exception):
@@ -72,14 +74,21 @@ def complete(conn: Conn, job_id: str, result: dict[str, Any] | None = None) -> N
 
 
 def fail(conn: Conn, job: dict[str, Any], exc: Exception) -> str:
-    """Classify, back off (honouring Retry-After), or dead-letter. Returns resulting status."""
+    """Classify, back off (honouring Retry-After), or dead-letter. Returns resulting status.
+
+    A 429 (rate_limited) waits as long as the provider asked (Retry-After), else a growing pause, and gets ``RATE_LIMIT_GRACE`` attempts
+    more than the job's own limit: 21 jobs in a week were dead-lettered as "429 rate limited" after two or three quick tries."""
     ec = getattr(exc, "error_class", "transient_network")
     msg = f"{type(exc).__name__}: {exc}"[:2000]
+    limit = job["max_attempts"] + (RATE_LIMIT_GRACE if ec == "rate_limited" else 0)
     if isinstance(exc, RequiresApproval):
         status, delay = "requires_approval", None
     elif ec == "provider_billing":
         status, delay = "retryable_failed", 3600          # out of provider credit: never dead-letter the work, try again hourly until someone tops up
-    elif ec in PERMANENT or job["attempts"] >= job["max_attempts"]:
+    elif ec == "rate_limited" and job["attempts"] < limit:
+        base = getattr(exc, "retry_after", None)
+        status, delay = "retryable_failed", max(float(base or 0), min(2 ** job["attempts"] * 60, RATE_LIMIT_BACKOFF_MAX))     # never sooner than asked
+    elif ec in PERMANENT or job["attempts"] >= limit:
         status, delay = "permanent_failed", None
     else:
         base = getattr(exc, "retry_after", None)

@@ -43,7 +43,7 @@ from defusedxml import ElementTree as SafeET
 from ..events.classify import engineering_relevant
 from .ats import _AtsBase, classify_employment, tech_keywords
 from .base import ConnectorError, FetchBatch, HealthCheck, NotFound, PolicyBlocked, RateLimited, RawItem, SchemaDrift, ServerError, TransientError
-from .http import RATE_LIMIT_DEFAULT_WAIT, RATE_LIMIT_MAX_WAIT, UA, classify, request_json_patient
+from .http import RATE_LIMIT_DEFAULT_WAIT, RATE_LIMIT_MAX_WAIT, UA, classify, request_json_patient, transport_error
 from .util import parse_dt, utcnow
 from .webwatch import RobotsCache, xml_safe
 
@@ -207,7 +207,9 @@ async def request_text_patient(client: Any, url: str, *, check=None, sleep=async
         try:
             resp = await client.request("GET", cur, headers={"User-Agent": UA, "Accept": accept})
         except (httpx.TimeoutException, httpx.TransportError) as exc:
-            last = TransientError(f"{type(exc).__name__}: {exc}")
+            last = transport_error(exc)
+            if not isinstance(last, TransientError):
+                raise last from exc
         else:
             if resp.status_code in (301, 302, 303, 307, 308) and resp.headers.get("location"):
                 redirects += 1

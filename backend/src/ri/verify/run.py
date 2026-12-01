@@ -95,7 +95,7 @@ def run_verification(conn: Conn, request_id: str, *, fetch: Callable[[str], Page
     except ConnectorError as exc:
         _set(conn, rid, "failed", result={"reason": str(exc), "error_class": exc.error_class})
         if exc.error_class in {"transient_network", "server_error", "rate_limited"}:
-            raise JobError(str(exc), exc.error_class) from exc       # queue retries with backoff
+            raise JobError(str(exc), exc.error_class, retry_after=exc.retry_after) from exc       # queue retries with backoff
         return {"status": "failed", "reason": str(exc)}
     if len(page.text) < 200:
         _set(conn, rid, "no_event", result={"reason": "page had almost no readable text (it may need JavaScript or a login)", "chars": len(page.text)})
@@ -122,7 +122,7 @@ def run_verification(conn: Conn, request_id: str, *, fetch: Callable[[str], Page
         conn.rollback()
         _set(conn, rid, "queued", result={"reason": f"waiting for the AI provider: {exc}"[:300], "error_class": exc.error_class})
         conn.commit()
-        raise JobError(str(exc)[:300], exc.error_class) from exc
+        raise JobError(str(exc)[:300], exc.error_class, retry_after=exc.retry_after) from exc
     except JobError as exc:
         conn.rollback()
         _set(conn, rid, "failed", result={"reason": str(exc), "error_class": exc.error_class})

@@ -168,12 +168,12 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
         """Plain-English 'why it fits The Codest' for findings that do not have one yet, a batch at a time."""
         import asyncio as _a
         from ..config import Settings as _S
-        from ..events.fit import SCHEMA, assess
+        from ..events.fit import MAX_TOKENS as FIT_MAX_TOKENS, SCHEMA, assess
         from .modelcall import make_call
         st = _S.from_env(require_auth=False)
         if not st.anthropic_api_key:
             return {"skipped": "no AI key"}
-        call = make_call(conn, st, org_id=None, operation="assess_fit", key_prefix=f"fit:{job['id']}", models=[st.anthropic_model], max_tokens=6000, schema=SCHEMA)
+        call = make_call(conn, st, org_id=None, operation="assess_fit", key_prefix=f"fit:{job['id']}", models=[st.anthropic_model], max_tokens=FIT_MAX_TOKENS, schema=SCHEMA)
         out = {"assessed": 0, "batches": 0}
         for _ in range(int(job["payload"].get("batches", 4))):
             r = assess(conn, call, lambda c: _a.run(c))
@@ -201,7 +201,8 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
             return {"status": "failed"}
         conn.execute("UPDATE campaign_drafts SET status='running' WHERE id=%s", (did,))
         conn.commit()
-        call = make_call(conn, st, org_id=str(d["organization_id"]), operation="campaign_draft", key_prefix=f"draft:{did}", models=[st.anthropic_research_model, st.anthropic_model])
+        call = make_call(conn, st, org_id=str(d["organization_id"]), operation="campaign_draft", key_prefix=f"draft:{did}", models=[st.anthropic_research_model, st.anthropic_model],
+                         max_tokens=6000)      # a three-step sequence with its review; 4000 was cut off
         try:
             r = write(conn, str(d["organization_id"]), d["role"], call, _run)
         except BudgetExceeded as exc:
@@ -241,7 +242,9 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
             return run_verification(conn, rid, fetch=fetch_factory(), extractor=ex, resolver=resolver)
         except JobError as exc:
             conn.rollback()
-            retry = exc.error_class == "provider_billing" or (exc.error_class in {"rate_limited", "transient_network", "server_error", "timeout"} and int(job.get("attempts") or 1) < int(job.get("max_attempts") or 3))
+            from .queue import RATE_LIMIT_GRACE
+            limit = int(job.get("max_attempts") or 3) + (RATE_LIMIT_GRACE if exc.error_class == "rate_limited" else 0)
+            retry = exc.error_class == "provider_billing" or (exc.error_class in {"rate_limited", "transient_network", "server_error", "timeout"} and int(job.get("attempts") or 1) < limit)
             conn.execute("UPDATE verification_requests SET status=%s, updated_at=now(), result=%s WHERE id=%s", ("queued" if retry else "failed", jb({"reason": str(exc)[:300], "error_class": exc.error_class}), rid))
             conn.commit()
             raise

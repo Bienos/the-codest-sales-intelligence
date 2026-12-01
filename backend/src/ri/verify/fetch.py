@@ -11,8 +11,8 @@ from urllib.parse import urljoin, urlparse
 
 import httpx
 
-from ..sources.base import PolicyBlocked, TransientError
-from ..sources.http import UA, classify
+from ..sources.base import PolicyBlocked
+from ..sources.http import UA, classify, transport_error
 from ..sources.webwatch import RobotsCache, extract_section
 
 MAX_BYTES = 2_000_000
@@ -95,7 +95,7 @@ async def fetch_page(client: httpx.AsyncClient, url: str, *, robots: RobotsCache
                         break
                 enc = r.encoding or "utf-8"
         except (httpx.TimeoutException, httpx.TransportError) as exc:
-            raise TransientError(f"{type(exc).__name__}: {exc}") from exc
+            raise transport_error(exc) from exc
         html = bytes(buf[:MAX_BYTES]).decode(enc, errors="replace")
         text, _ = extract_section(html, None)
         tm = re.search(r"<title[^>]*>(.*?)</title>", html, re.I | re.S)
