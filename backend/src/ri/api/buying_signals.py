@@ -81,7 +81,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from fastapi import Depends, FastAPI, Query, Request
+from fastapi import Depends, FastAPI, Query, Request, Response
 
 from .. import heat_history, research_signals, signal_verdicts
 from ..access import Principal, org_scope_sql
@@ -721,11 +721,10 @@ def _attach_heat_change(conn: Conn, companies: list[dict[str, Any]], pulse_compa
     return history
 
 
-def buying_signals(conn: Conn, p: Principal, *, days: int = 90, region: str = "", q: str = "", rule: str = "", sort: str = "strength",
-                   family: str = "", pulse: bool = False, verdict: str = "", sector: str = "", discovered: int = 0, research: bool = True) -> dict[str, Any]:
-    """The page (see the module notes). ``research`` (the page's "Include your research" switch, on by default) adds the owner's own
-    workbook signals at target companies: they count everywhere a platform signal does (kinds, fingerprint, warm, heat, the sector map
-    and the pulse), carry ``origin: "your_research"`` and their workbook, and ``research`` in the answer says how many there are."""
+def _base(conn: Conn, p: Principal, *, days: int, region: str, q: str, pulse: bool, research: bool) -> dict[str, Any]:
+    """The expensive part of the page: every read from the database for one person and one view (window, region, search, your research),
+    before the kind, family, sector, verdict, new-company and sort filters. Those only reshape these rows (``_view``), so the page can
+    keep this for a short while (``ri.page_cache``) and answer every filter click without reading again."""
     from ..outbound.signal_campaigns import ANGLES, DEFAULT_ANGLE
 
     now = datetime.now(timezone.utc)
@@ -778,7 +777,15 @@ def buying_signals(conn: Conn, p: Principal, *, days: int = 90, region: str = ""
                      if any(s.get("origin") == research_signals.ORIGIN for s in c["signals"])}),
                      "only": sum(1 for c in companies if c["signals"] and all(s.get("origin") == research_signals.ORIGIN for s in c["signals"]))}
     verdicts = {"core": sum(1 for c in companies if c["verdict"] == "core"), "test": sum(1 for c in companies if c["verdict"] != "core")}
+    return {"days": days, "now": now, "companies": companies, "kinds": kind_list, "all": everything, "research": research_info, "verdicts": verdicts,
+            "history": history, "held_back": len(held_back - by_org), "pulse": _pulse(pulse_raw, pulse_companies, now) if pulse else None}
 
+
+def _view(base: dict[str, Any], *, sort: str = "strength", rule: str = "", family: str = "", verdict: str = "", sector: str = "",
+          discovered: int = 0) -> dict[str, Any]:
+    """The page from ``_base``: the filters and the order. Never changes ``base`` (it may be kept and shown again): each company is copied
+    with its own list of signals before anything is filtered or reordered."""
+    companies = [{**c, "signals": list(c["signals"])} for c in base["companies"]]
     new_companies = sum(1 for c in companies if c["organization"].get("discovered_at"))
     if discovered:
         companies = [c for c in companies if c["organization"].get("discovered_at")]
@@ -798,26 +805,59 @@ def buying_signals(conn: Conn, p: Principal, *, days: int = 90, region: str = ""
             c["signals"].sort(key=lambda s: s["rule_id"][:3] != family)
     companies.sort(key=_sort_key(sort))
     signals = [s for c in companies for s in c["signals"]]
-    out = {"days": days, "sort": sort, "rule": rule, "family": family, "verdict": verdict, "verdicts": verdicts, "sector": sector, "sectors": sector_map,
-           "research": research_info,
-           "companies": companies, "kinds": kind_list, "all": everything,
+    out = {"days": base["days"], "sort": sort, "rule": rule, "family": family, "verdict": verdict, "verdicts": base["verdicts"], "sector": sector,
+           "sectors": sector_map, "research": base["research"],
+           "companies": companies, "kinds": base["kinds"], "all": base["all"],
            "totals": {"companies": len(companies), "signals": len(signals),
                       "reachable": sum(1 for c in companies if c["organization"]["people_with_email"]),
                       "fresh": sum(1 for c in companies if c["age_days"] is not None and c["age_days"] <= FRESH_DAYS),
                       "strong": sum(1 for c in companies if c["strength"] >= 3),
-                      "held_back": len(held_back - by_org), "discovered": new_companies},
+                      "held_back": base["held_back"], "discovered": new_companies},
            "discovered": discovered, "discovered_days": DISCOVERED_DAYS,
            "fresh_days": FRESH_DAYS, "high_intent_rules": list(HIGH_INTENT_RULES), "families": list(FAMILIES),
            "best_fit": any(c["organization"].get("best_fit") for c in companies)}
-    out["movers"] = heat_history.movers(companies, history, now, FAMILIES)       # the side cards follow the same filters as the list
-    if pulse:
-        out["pulse"] = _pulse(pulse_raw, pulse_companies, now)
+    out["movers"] = heat_history.movers(companies, base["history"], base["now"], FAMILIES)       # the side cards follow the same filters as the list
+    if base["pulse"] is not None:
+        out["pulse"] = base["pulse"]
     return out
+
+
+def buying_signals(conn: Conn, p: Principal, *, days: int = 90, region: str = "", q: str = "", rule: str = "", sort: str = "strength",
+                   family: str = "", pulse: bool = False, verdict: str = "", sector: str = "", discovered: int = 0, research: bool = True) -> dict[str, Any]:
+    """The page (see the module notes). ``research`` (the page's "Include your research" switch, on by default) adds the owner's own
+    workbook signals at target companies: they count everywhere a platform signal does (kinds, fingerprint, warm, heat, the sector map
+    and the pulse), carry ``origin: "your_research"`` and their workbook, and ``research`` in the answer says how many there are."""
+    base = _base(conn, p, days=days, region=region, q=q, pulse=pulse, research=research)
+    return _view(base, sort=sort, rule=rule, family=family, verdict=verdict, sector=sector, discovered=discovered)
+
+
+def _cache_key(p: Principal, *, days: int, region: str, q: str, pulse: bool, research: bool) -> tuple[Any, ...]:
+    """Everything that decides what ``_base`` reads: the person (who may see which account, whose research, whose stars, whether contacts
+    are shown) and the view. Two people never share an entry."""
+    return ("buying_signals", p.user_id, p.email, p.role, p.team, p.pipedrive_user_id, frozenset(p.perms or ()),
+            days, region, q, pulse, research)
+
+
+def cached_buying_signals(conn_factory: Any, p: Principal, *, fresh: bool = False, days: int = 90, region: str = "", q: str = "",
+                          pulse: bool = False, research: bool = True, **filters: Any) -> tuple[dict[str, Any], bool]:
+    """``buying_signals`` for the page: the database is read only when this person's view is not in ``ri.page_cache`` (or ``fresh`` asks
+    for a new read); the filters are applied to the kept rows. Returns (the page, whether it came from the cache)."""
+    from ..page_cache import cache
+
+    key = _cache_key(p, days=days, region=region, q=q, pulse=pulse, research=research)
+    base = None if fresh else cache.get(key)
+    hit = base is not None
+    if base is None:
+        generation = cache.generation
+        with conn_factory() as conn:
+            base = _base(conn, p, days=days, region=region, q=q, pulse=pulse, research=research)
+        cache.put(key, base, generation)
+    return _view(base, **filters), hit
 
 
 def register_buying_signals(app: FastAPI) -> None:
     @app.get("/api/buying-signals")
-    def list_buying_signals(request: Request, days: int = Query(90, ge=7, le=365),
+    def list_buying_signals(request: Request, response: Response, days: int = Query(90, ge=7, le=365),
                             region: str = Query("", pattern="^(|uk|dach|nordics|poland|europe|international)$"),
                             q: str = Query("", max_length=120), rule: str = Query("", pattern=r"^(|[A-Z]{3}-\d{2})$"),
                             family: str = Query("", pattern=f"^(|{'|'.join(ALL_FAMILIES)})$"),
@@ -825,7 +865,9 @@ def register_buying_signals(app: FastAPI) -> None:
                             pulse: bool = Query(True), verdict: str = Query("", pattern="^(|core)$"),
                             sector: str = Query("", pattern="^(|banks|insurers|payments|lending|markets|software|commerce|specialist|other)$"),
                             discovered: int = Query(0, ge=0, le=DISCOVERED_DAYS), research: bool = Query(True),
+                            fresh: bool = Query(False, description="read again instead of reusing this view's rows from the last two minutes"),
                             p: Principal = Depends(require("accounts.read"))):
-        with request.app.state.db.tx() as conn:
-            return buying_signals(conn, p, days=days, region=region, q=q, rule=rule, sort=sort, family=family, pulse=pulse, verdict=verdict,
-                                  sector=sector, discovered=discovered, research=research)
+        out, hit = cached_buying_signals(request.app.state.db.tx, p, fresh=fresh, days=days, region=region, q=q, pulse=pulse, research=research,
+                                         rule=rule, sort=sort, family=family, verdict=verdict, sector=sector, discovered=discovered)
+        response.headers["X-Page-Cache"] = "hit" if hit else "miss"
+        return out

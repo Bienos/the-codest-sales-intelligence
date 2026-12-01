@@ -16,6 +16,14 @@ def _admin(url: str):
     return psycopg.connect(url, autocommit=True)
 
 
+@pytest.fixture(autouse=True)
+def _no_page_cache(monkeypatch):
+    """Tests write to the database directly and read the page right after, so the page cache is off (nothing is kept) unless a test
+    switches it on itself (tests/test_r97_page_cache.py)."""
+    from ri import page_cache
+    monkeypatch.setattr(page_cache, "cache", page_cache.PageCache(ttl=0))
+
+
 @pytest.fixture(scope="session")
 def db_url():
     """One throw-away database per test session, fully migrated."""
