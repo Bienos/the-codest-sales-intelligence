@@ -5,7 +5,7 @@ import { ApiError, api, getToken, patch, post, renewSession } from "../api";
 import { getLanguage, tr } from "../locale";
 import { Err, Skeleton } from "../components/ui";
 import { Markdown } from "../components/Markdown";
-import { ACCEPT, Attachment, MAX_FILES, kindOf, readFile, sizeText, useDictation } from "../components/assistantInput";
+import { ACCEPT, Attachment, MAX_FILES, kindOf, readFile, sizeText, useDictation, useRecorder } from "../components/assistantInput";
 import "../styles/assistant.css";
 
 /* The assistant, laid out like a chat app: past conversations on the left (pinned first, then by day), the open one on the right with its
@@ -17,7 +17,7 @@ type Msg = { role: "user" | "assistant"; content: string; steps?: Step[]; error?
 type Convo = { id: string; title: string; pinned: boolean; updated_at: string; messages: number };
 type Status = { ready: boolean; source: "personal" | "company" | null; model: string; personal_key: { saved: boolean; usable: boolean; hint?: string | null };
   company: { configured: boolean; tokens_left: number; cap: number }; tools: { name: string; title: string }[]; mcp_url: string;
-  models?: { id: ModelId; name: string; model: string }[]; model_choice?: { allowed: boolean; default: ModelId | null } };
+  voice?: "server" | "browser"; models?: { id: ModelId; name: string; model: string }[]; model_choice?: { allowed: boolean; default: ModelId | null } };
 type ModelId = "haiku" | "sonnet" | "opus";
 const MODEL_NOTE: Record<ModelId, string> = { haiku: "Fastest and cheapest, fine for quick questions",
   sonnet: "Balanced: better answers and better at reading files", opus: "Most capable, for hard questions and long documents" };
@@ -182,7 +182,24 @@ export default function Assistant({ email }: { email: string }) {
   const [reading, setReading] = useState(0);
   const [dragging, setDragging] = useState(false);
   const drags = useRef(0);
-  const voice = useDictation(setDraft);
+  const dictation = useDictation(setDraft);
+  const transcribe = useCallback(async (audio: Blob) => {
+    await renewSession();
+    const t = getToken();
+    const res = await fetch("/api/assistant/transcribe", { method: "POST", body: audio,
+      headers: { "Content-Type": audio.type || "audio/webm", ...(t ? { Authorization: `Bearer ${t}` } : {}) } });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(typeof j.detail === "string" ? tr(j.detail) : tr("Your recording could not be turned into text. Try again, or type the question."));
+    return String(j.text ?? "");
+  }, []);
+  const recorder = useRecorder(setDraft, transcribe);
+  const server = st?.voice === "server" && recorder.supported;
+  /* one face for both ways of speaking: the server records and detects the language; the browser listens live in one language */
+  const voice = server ? {
+    supported: true, listening: recorder.state === "recording", working: recorder.state === "transcribing", error: recorder.error,
+    start: (base: string) => void recorder.start(base), stop: recorder.stop,
+  } : { supported: dictation.supported, listening: dictation.listening, working: false, error: dictation.error, start: dictation.start, stop: dictation.stop };
+  const clock = `${Math.floor(recorder.seconds / 60)}:${String(recorder.seconds % 60).padStart(2, "0")}`;
   const [pick, setPick] = useState<ModelId | null>(savedPick);
   const [modelMenu, setModelMenu] = useState(false);          // a conversation this page just started: its messages are already on screen
 
@@ -211,7 +228,7 @@ export default function Assistant({ email }: { email: string }) {
   const send = async (text: string, attached: Attachment[] = []) => {
     const question = text.trim() || (attached.length ? tr("Look at what I attached and tell me what matters for us.") : "");
     if (!question || busy || reading) return;
-    if (voice.listening) voice.stop();
+    if (voice.listening) { if (server) recorder.cancel(); else voice.stop(); }      // sending now: a recording in progress is dropped
     const history: Msg[] = [...msgs, { role: "user", content: question, ...(attached.length ? { attachments: attached } : {}) }];
     setMsgs(history); setDraft(""); setFiles([]); setFileErr(null); setBusy(true); setLive([]); setStream({ step: -1, text: "", intro: "" });
     const steps: Step[] = [];
@@ -303,8 +320,9 @@ export default function Assistant({ email }: { email: string }) {
   const chosen: ModelId | null = canPick ? (pick ?? st?.model_choice?.default ?? null) : null;
   const shown = (st?.models ?? []).find((m) => m.id === chosen) ?? (st?.models ?? []).find((m) => m.model === st?.model);
   const choose = (m: ModelId) => { setPick(m); setModelMenu(false); try { localStorage.setItem(PICK_KEY, m); } catch { /* storage unavailable */ } inputRef.current?.focus(); };
-  const canSend = !busy && !reading && !!st?.ready && (!!draft.trim() || files.length > 0);
-  const hint = voice.listening ? tr("Listening… speak your question, then press stop") : reading ? tr("Reading the file…")
+  const canSend = !busy && !reading && !voice.working && !!st?.ready && (!!draft.trim() || files.length > 0);
+  const hint = voice.listening ? (server ? tr("Recording {} · speak in any language, then press stop", clock) : tr("Listening… speak your question, then press stop"))
+    : voice.working ? tr("Turning your recording into text…") : reading ? tr("Reading the file…")
     : fileErr ?? voice.error ?? (files.length ? tr("Add a question, or send the files as they are") : empty ? tr("Enter to send, Shift+Enter for a new line")
       : tr("Attach a screenshot, PDF or business card photo"));
   return <div className={`asx${drawer ? " drawer-open" : ""}`}>
@@ -394,7 +412,7 @@ export default function Assistant({ email }: { email: string }) {
           <div className="as-tools">
             <button type="button" className="as-tool" onClick={() => fileRef.current?.click()} disabled={!st?.ready || files.length >= MAX_FILES}
               aria-label={tr("Attach files")} title={tr("Attach images, PDFs or text files (or paste / drop them here)")}><Ico d={I_CLIP} /></button>
-            <span className={`as-hint${fileErr || voice.error ? " warn" : ""}`} role={fileErr || voice.error ? "alert" : undefined}>
+            <span className={`as-hint${(fileErr || voice.error) && !voice.listening && !voice.working ? " warn" : ""}${voice.working ? " working" : ""}`} role={fileErr || voice.error ? "alert" : undefined}>
               {voice.listening && <span className="as-wave" aria-hidden="true"><i /><i /><i /><i /></span>}{hint}</span>
             {st?.ready && shown && <div className="as-model">
               <button type="button" className={`as-model-btn${canPick ? "" : " locked"}`} onClick={() => setModelMenu(!modelMenu)} aria-expanded={modelMenu} aria-haspopup="menu"
@@ -407,7 +425,7 @@ export default function Assistant({ email }: { email: string }) {
                 {!canPick && <p>{tr("Choosing the model works with your own Anthropic key, paid by you.")} <Link to="/connections#ai" onClick={() => setModelMenu(false)}>{tr("Connect it under My connections")}</Link></p>}
               </div>}
             </div>}
-            <button type="button" className={`as-tool as-mic${voice.listening ? " on" : ""}`} onClick={mic} disabled={!st?.ready || busy}
+            <button type="button" className={`as-tool as-mic${voice.listening ? " on" : ""}${voice.working ? " working" : ""}`} onClick={mic} disabled={!st?.ready || busy || voice.working}
               aria-pressed={voice.listening} aria-label={voice.listening ? tr("Stop dictation") : tr("Speak your question")}
               title={voice.supported ? (voice.listening ? tr("Stop dictation") : tr("Speak your question")) : tr("Voice input works in Chrome, Edge and Safari. This browser does not offer it.")}>
               <Ico d={voice.listening ? I_STOP : I_MIC} /></button>

@@ -22,6 +22,7 @@ from .. import usage, vault
 from ..access import Principal
 from ..assistant import chat
 from ..assistant import tools as T
+from ..assistant import voice
 from ..audit import audit
 from ..db import jb, q1, qa
 from .auth import principal_dep
@@ -145,6 +146,7 @@ def register(app: FastAPI) -> None:
         return {"ready": source is not None, "source": source, "model": default,
                 "models": [{"id": k, "name": name, "model": mid} for k, (mid, name) in chat.CHOICES.items()],
                 "model_choice": {"allowed": has_personal, "default": chat.choice_of(default)},
+                "voice": "server" if st.elevenlabs_api_key else "browser",
                 "personal_key": {"saved": bool(row), "usable": has_personal, "hint": row["hint"] if row else None, "saved_at": row["created_at"] if row else None},
                 "company": {"configured": company, "tokens_left": left if company else 0, "cap": cap}, "vault_ready": vault.available(st.vault_key),
                 "tools": [{"name": t.name, "title": t.title} for t in T.tools_for(request.app, p)], "mcp_url": issuer(request) + "/mcp"}
@@ -199,6 +201,30 @@ def register(app: FastAPI) -> None:
             for m in body.messages:
                 _save_message(conn, cid, m.role, m.content, steps=m.steps, model=m.model, error=m.error)
         return {"id": cid}
+
+    @app.post("/api/assistant/transcribe")
+    async def transcribe(request: Request, p: Principal = Depends(principal_dep)):
+        """A recorded question as text, in the language it was spoken. The body is the audio itself (audio/webm, audio/mp4, ...)."""
+        st = request.app.state.settings
+        if not st.elevenlabs_api_key:
+            raise HTTPException(503, "Voice input is not set up yet: an administrator adds ELEVENLABS_API_KEY.")
+        kind = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
+        if not kind.startswith("audio/"):
+            raise HTTPException(415, "Send the recording as audio.")
+        audio = await request.body()
+        if len(audio) < 500:
+            raise HTTPException(400, "The recording is empty. Hold the microphone a little longer.")
+        if len(audio) > voice.MAX_BYTES:
+            raise HTTPException(413, "The recording is too long.")
+        try:
+            out = await voice.transcribe(st.elevenlabs_api_key, audio, kind, getattr(request.app.state, "voice_post", None))
+        except voice.VoiceError as exc:
+            raise HTTPException(502, str(exc)) from exc
+        with tx(request) as conn:
+            usage.record(conn, provider="elevenlabs", operation="assistant_transcribe", units=out["seconds"], unit="seconds",
+                         cost_usd=round(out["seconds"] / 3600 * voice.PRICE_PER_HOUR, 6), cost_basis="estimated",
+                         detail={"user_id": p.user_id, "language": out["language"], "bytes": len(audio), "model": voice.model()})
+        return {"text": out["text"], "language": out["language"]}
 
     @app.post("/api/assistant/chat")
     async def ask(body: AskIn, request: Request, p: Principal = Depends(principal_dep)):

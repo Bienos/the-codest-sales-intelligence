@@ -284,3 +284,10 @@
 .as-model-menu p { margin: 4px 0 2px; padding: 8px 12px 6px; border-top: 1px solid rgba(13, 18, 76, .08); color: #4A4F7C; font: 400 12.5px/1.45 "Inter Tight", var(--font-body); }
 .as-model-menu p a { color: var(--navy); font-weight: 600; text-decoration-color: #F2096E; text-underline-offset: 2px; }
 @media (max-width: 640px) { .as-compose .as-model-btn { padding: 0 8px; font-size: 12px; } }
+
+/* voice through the server: after stop, while the recording becomes text */
+.as-compose .as-mic.working { background: rgba(138, 79, 224, .14); color: #8A4FE0; animation: as-think 1.2s infinite ease-in-out; }
+@keyframes as-think { 50% { opacity: .45; } }
+.as-hint.working { color: #8A4FE0; font-weight: 500; }
+@media (prefers-reduced-motion: reduce) { .as-compose .as-mic.working { animation: none; } }
+.as-compose .as-tool.as-mic.on:hover:not(:disabled) { background: #D1005C; color: #fff; }
