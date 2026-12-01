@@ -45,7 +45,7 @@ def plan_contacts(conn: Conn, org_id: str, *, resume_draft: str | None = None) -
     rules = email_rules.load()
     rule = email_rules.rule_for(org.get("country_code"), rules)
     out: dict[str, Any] = {"eligible": [], "needs_verification": [], "no_email": 0, "suppressed": 0, "manual_review": 0, "already_enrolled": 0,
-                           "consent_needed": [], "email_rule": rule}
+                           "consent_needed": [], "email_rule": rule, "total": len(rows)}
     for r in rows:
         card = {"id": str(r["id"]), "name": r["full_name"], "title": r["title"], "lane": r["buyer_lane"], "email_status": r["st"]}
         email = (r["work_email"] or "").strip()

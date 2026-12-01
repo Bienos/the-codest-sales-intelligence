@@ -31,7 +31,9 @@ export const familyName = (family: string, short = false) => tr((short ? FAMILY[
 
 export type SignalRef = { rule_id: string; name: string; strength: number; group?: string; meaning?: string };
 export type SignalOption = { rule_id: string; group: string; name: string; strength: number; what_it_means: string; how_to_spot: string | null; who_to_contact: string | null;
-  accounts: number; reachable_accounts: number; latest: string | null };
+  accounts: number; reachable_accounts: number; latest: string | null;
+  /** how far this kind of signal can be trusted, and the sales play it leads to (rules/signal_verdicts.yaml, rules/sales_plays.yaml) */
+  verdict?: "core" | "test" | "cut"; evidence_grade?: string; play?: { id: string; name: string; primary_buyer?: string } | null };
 
 /** One signal on a finding: what kind it is, how strong, and (on hover or focus) what it means for us. */
 export function SignalTag({ s }: { s: SignalRef }) {

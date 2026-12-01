@@ -113,7 +113,7 @@ export default function App() {
           <Route path="/forecast" element={<div className="page">{can("forecast.read") ? <Forecast canManage={can("forecast.manage")} /> : <Navigate to="/" replace />}</div>} />
           <Route path="/clients" element={<div className="page">{can("forecast.read") ? <Clients /> : <Navigate to="/" replace />}</div>} />
           <Route path="/competitors" element={<Navigate to="/competitors/briefing" replace />} />
-          <Route path="/competitors/:view/:key?" element={<div className="page"><Competitors /></div>} />
+          <Route path="/competitors/:view/:key?" element={<div className="page"><Competitors canCampaign={can("draft.create")} /></div>} />
           <Route path="/people" element={<div className="page"><People /></div>} />
           <Route path="/people/:id" element={<div className="page"><Person key={loc.pathname} canConsent={can("draft.create")} /></div>} />
           <Route path="/campaigns" element={<div className="page"><CampaignList /></div>} />
@@ -125,7 +125,7 @@ export default function App() {
           <Route path="/feed" element={<div className="page"><Feed /></div>} />
           <Route path="/renewals" element={<div className="page"><Renewals canAdd={can("research.request")} /></div>} />
           <Route path="/search" element={<div className="page"><Search /></div>} />
-          <Route path="/library" element={<div className="page"><LibraryHub /></div>} />
+          <Route path="/library" element={<div className="page"><LibraryHub canCampaign={can("draft.create")} /></div>} />
           <Route path="/knowledge/:doc?" element={<Knowledge />} />
           <Route path="/accounts" element={<div className="page"><Accounts me={me} /></div>} />
           <Route path="/accounts/:id" element={<div className="page"><Account key={loc.pathname} me={me} /></div>} />
