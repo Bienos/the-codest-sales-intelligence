@@ -35,15 +35,8 @@
 @keyframes as-blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .as-dots i { animation: none; opacity: .8; } }
 
-/* the question box stays at the bottom of the screen */
-.as-compose { position: sticky; bottom: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 16px; padding: 12px 0 4px; background: var(--tint-1); }
-.as-compose textarea { min-height: 56px; max-height: 40vh; resize: vertical; font-size: var(--fs-input); line-height: 1.45; padding: 12px 14px; border: 2px solid var(--navy); background: var(--white); }
-.as-compose button { min-height: 48px; }
-.as-fine { margin: 8px 0 0; color: var(--muted); font-size: var(--fs-xs); line-height: 1.5; }
-@media (min-width: 641px) {
-  .as-compose { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
-  .as-empty ul { grid-template-columns: 1fr 1fr; }
-}
+@media (min-width: 641px) { .as-empty ul { grid-template-columns: 1fr 1fr; } }
+.as-fine { margin: 10px 0 0; color: var(--muted); font-size: var(--fs-xs); line-height: 1.5; }
 
 /* Markdown inside answers */
 .md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }
@@ -198,3 +191,103 @@
   border: 1px solid rgba(138, 79, 224, .3); background: rgba(184, 125, 255, .08); color: var(--navy); font: 500 13.5px/1.35 "Inter Tight", var(--font-body); text-transform: none; letter-spacing: 0; }
 .as-next button span { color: #F2096E; flex: none; }
 .as-next button:hover:not(:disabled) { background: rgba(184, 125, 255, .16); border-color: rgba(138, 79, 224, .55); }
+
+/* ---------------------------------------------------------------- the composer (1 Dec 2026): one card with files above the question and a
+   row of tools under it (attach · hint · speak · send), so every control lines up on one baseline whatever the question's length */
+.as-compose { position: sticky; bottom: 14px; z-index: 2; margin-top: 18px; padding: 0; background: transparent; }
+.as-compose::before { content: ""; position: absolute; inset: -18px 0 -14px; z-index: -1; pointer-events: none;
+  background: linear-gradient(to bottom, rgba(247, 245, 252, 0), rgba(247, 245, 252, .94) 38%); }
+.as-box { display: grid; gap: 4px; padding: 10px 10px 10px 12px; border: 1px solid rgba(13, 18, 76, .1); border-radius: 24px; background: #fff;
+  box-shadow: 0 1px 0 #fff inset, 0 30px 60px -30px rgba(13, 18, 76, .45), 0 0 0 6px rgba(184, 125, 255, .08); transition: box-shadow .15s, border-color .15s; }
+.as-box:focus-within { border-color: rgba(138, 79, 224, .5); box-shadow: 0 30px 60px -30px rgba(13, 18, 76, .45), 0 0 0 4px rgba(138, 79, 224, .2); }
+.as-compose.listening .as-box { border-color: rgba(242, 9, 110, .55); box-shadow: 0 30px 60px -30px rgba(13, 18, 76, .45), 0 0 0 4px rgba(242, 9, 110, .14); }
+.as-compose .as-box textarea { display: block; width: 100%; box-sizing: border-box; min-height: 44px; max-height: 34vh; margin: 0; padding: 10px 8px 4px; border: 0; border-radius: 0;
+  background: transparent; box-shadow: none; outline: none; resize: none; overflow-y: auto; color: var(--navy); font: 400 16px/1.5 "Inter Tight", var(--font-body); }
+.as-compose .as-box textarea:focus { outline: none; box-shadow: none; }
+.as-compose .as-box textarea::placeholder { color: #9A9CBE; }
+.as-tools { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.as-compose .as-tool { flex: none; width: 40px; height: 40px; min-height: 0; padding: 0; display: grid; place-items: center; border-radius: 999px; border: 1px solid transparent;
+  background: transparent; color: #4A4F7C; text-transform: none; letter-spacing: 0; box-shadow: none; transition: background .15s, color .15s; }
+.as-compose .as-tool:hover:not(:disabled) { background: rgba(13, 18, 76, .06); color: var(--navy); }
+.as-compose .as-tool:disabled { opacity: .4; }
+.as-compose .as-mic.on { background: #F2096E; color: #fff; animation: as-pulse 1.6s infinite; }
+@keyframes as-pulse { 0% { box-shadow: 0 0 0 0 rgba(242, 9, 110, .45); } 70% { box-shadow: 0 0 0 10px rgba(242, 9, 110, 0); } 100% { box-shadow: 0 0 0 0 rgba(242, 9, 110, 0); } }
+.as-hint { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #8487AE; font: 400 13px "Inter Tight", var(--font-body); }
+.as-hint.warn { color: #C0004F; }
+.as-compose.listening .as-hint { color: #C0004F; font-weight: 500; }
+.as-wave { display: inline-flex; align-items: center; gap: 2px; height: 14px; flex: none; }
+.as-wave i { width: 3px; height: 100%; border-radius: 2px; background: #F2096E; animation: as-wave 1s infinite ease-in-out; }
+.as-wave i:nth-child(2) { animation-delay: .15s; } .as-wave i:nth-child(3) { animation-delay: .3s; } .as-wave i:nth-child(4) { animation-delay: .45s; }
+@keyframes as-wave { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
+.as-compose button.as-send { flex: none; width: 40px; height: 40px; min-height: 0; padding: 0; display: grid; place-items: center; border-radius: 999px; }
+.as-compose button.as-send:disabled { background: #D9DAEC; border-color: #D9DAEC; color: #fff; box-shadow: none; }
+.as-compose.off .as-box { background: #FAFAFD; }
+@media (prefers-reduced-motion: reduce) { .as-compose .as-mic.on, .as-wave i { animation: none; } }
+@media (max-width: 640px) { .as-compose .as-hint { font-size: 12px; } }
+
+/* files: in the box before sending, and in the question once sent */
+.as-files { list-style: none; margin: 0; padding: 2px 2px 4px; display: flex; flex-wrap: wrap; gap: 8px; }
+.as-file { position: relative; display: flex; align-items: center; gap: 10px; max-width: 240px; min-width: 0; padding: 6px 30px 6px 6px; border-radius: 14px;
+  border: 1px solid rgba(13, 18, 76, .1); background: #F7F5FC; }
+.as-file img { width: 40px; height: 40px; flex: none; object-fit: cover; border-radius: 9px; background: #fff; }
+.as-file-ico { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 9px; background: #fff; color: #8A4FE0; }
+.as-file.pdf .as-file-ico { color: #F2096E; }
+.as-file-txt { min-width: 0; display: grid; line-height: 1.25; }
+.as-file-txt b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--navy); font: 600 13px "Inter Tight", var(--font-body); }
+.as-file-txt small { color: #8487AE; font: 500 11px "JetBrains Mono", ui-monospace, monospace; letter-spacing: .04em; text-transform: uppercase; }
+.as-compose .as-file-x { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; min-height: 0; padding: 0; display: grid; place-items: center; border: 0;
+  border-radius: 999px; background: transparent; color: #6B6F99; box-shadow: none; }
+.as-compose .as-file-x svg { width: 13px; height: 13px; }
+.as-compose .as-file-x:hover { background: rgba(13, 18, 76, .08); color: var(--navy); }
+.as-files.in-msg { padding: 0 0 8px; justify-content: flex-end; }
+.as-msg.user .as-file { padding-right: 10px; background: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .18); }
+.as-msg.user .as-file-txt b { color: #fff; } .as-msg.user .as-file-txt small { color: rgba(255, 255, 255, .65); }
+.as-msg.user .as-file-ico { background: rgba(255, 255, 255, .14); color: #fff; }
+.as-msg.user:has(.as-files) { white-space: normal; } .as-msg.user:has(.as-files) > p { white-space: pre-wrap; }
+
+/* drop files anywhere on the conversation */
+.as { position: relative; }
+.as-dropzone { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; border-radius: 24px; border: 2px dashed rgba(138, 79, 224, .6);
+  background: rgba(247, 245, 252, .88); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); pointer-events: none; }
+.as-dropzone span { display: inline-flex; align-items: center; gap: 10px; padding: 12px 18px; border-radius: 999px; background: #fff; color: var(--navy);
+  font: 600 15px "Inter Tight", var(--font-body); box-shadow: 0 20px 40px -20px rgba(13, 18, 76, .5); }
+
+/* the empty page: other ways to ask, under the starter cards */
+.as-also { display: flex; margin-top: -2px; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; color: #8487AE; font: 400 13px "Inter Tight", var(--font-body); }
+.as-also button { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px dashed rgba(138, 79, 224, .4);
+  background: rgba(255, 255, 255, .6); color: var(--navy); font: 500 13.5px "Inter Tight", var(--font-body); text-transform: none; letter-spacing: 0; box-shadow: none; }
+.as-also button svg { width: 16px; height: 16px; color: #8A4FE0; }
+.as-also button:hover { border-style: solid; background: #fff; }
+/* the starter cards: label and question sit together, centred against the arrow, whatever the question's length */
+.main .as-empty ul button { align-content: center; }
+/* a new conversation on a computer: no bar title above the centred welcome */
+@media (min-width: 1000px) { .as.is-empty .asx-bar-title { visibility: hidden; } }
+@media (max-width: 640px) { .as-box > .as-files { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .as-box > .as-files .as-file { flex: none; max-width: 210px; } }
+
+/* which model answers: a choice for people paying with their own key, shown locked otherwise */
+.as-model { position: relative; flex: none; }
+.as-compose .as-model-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; min-height: 0; padding: 0 10px; border-radius: 999px; border: 1px solid rgba(13, 18, 76, .12);
+  background: #F7F5FC; color: var(--navy); font: 600 12.5px "Inter Tight", var(--font-body); text-transform: none; letter-spacing: 0; box-shadow: none; white-space: nowrap; }
+.as-compose .as-model-btn span { color: #8487AE; font-size: 10px; }
+.as-compose .as-model-btn svg { width: 13px; height: 13px; }
+.as-compose .as-model-btn.locked { color: #6B6F99; }
+.as-compose .as-model-btn:hover { border-color: rgba(138, 79, 224, .5); background: #fff; }
+.as-model-menu { position: absolute; z-index: 6; right: 0; bottom: calc(100% + 8px); width: min(300px, 80vw); padding: 6px; border-radius: 16px; background: #fff;
+  border: 1px solid rgba(13, 18, 76, .1); box-shadow: 0 24px 48px -16px rgba(13, 18, 76, .4); display: grid; gap: 2px; }
+.as-compose .as-model-menu button { display: grid; gap: 2px; width: 100%; min-height: 0; padding: 9px 12px; border: 0; border-radius: 11px; background: transparent; text-align: left;
+  color: var(--navy); text-transform: none; letter-spacing: 0; box-shadow: none; }
+.as-compose .as-model-menu button b { font: 600 14px "Inter Tight", var(--font-body); }
+.as-compose .as-model-menu button small { color: #6B6F99; font: 400 12.5px/1.35 "Inter Tight", var(--font-body); }
+.as-compose .as-model-menu button:hover:not(:disabled) { background: rgba(13, 18, 76, .05); }
+.as-compose .as-model-menu button.on { background: rgba(138, 79, 224, .1); }
+.as-compose .as-model-menu button:disabled { opacity: .55; cursor: default; }
+.as-model-menu p { margin: 4px 0 2px; padding: 8px 12px 6px; border-top: 1px solid rgba(13, 18, 76, .08); color: #4A4F7C; font: 400 12.5px/1.45 "Inter Tight", var(--font-body); }
+.as-model-menu p a { color: var(--navy); font-weight: 600; text-decoration-color: #F2096E; text-underline-offset: 2px; }
+@media (max-width: 640px) { .as-compose .as-model-btn { padding: 0 8px; font-size: 12px; } }
+
+/* voice through the server: after stop, while the recording becomes text */
+.as-compose .as-mic.working { background: rgba(138, 79, 224, .14); color: #8A4FE0; animation: as-think 1.2s infinite ease-in-out; }
+@keyframes as-think { 50% { opacity: .45; } }
+.as-hint.working { color: #8A4FE0; font-weight: 500; }
+@media (prefers-reduced-motion: reduce) { .as-compose .as-mic.working { animation: none; } }
+.as-compose .as-tool.as-mic.on:hover:not(:disabled) { background: #D1005C; color: #fff; }

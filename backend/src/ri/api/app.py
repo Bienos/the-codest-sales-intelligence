@@ -28,11 +28,12 @@ from ..target_market import account_workspace_sql, target_sql
 from .auth import TokenVerifier, principal_dep, require
 
 CSP = ("default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; "
-       "img-src 'self' data: https:; font-src 'self'; connect-src 'self' https://accounts.google.com/gsi/; frame-src 'self' https://accounts.google.com/gsi/; "
+       "img-src 'self' data: https:; font-src 'self'; connect-src 'self' https://accounts.google.com/gsi/ wss://api.elevenlabs.io; frame-src 'self' https://accounts.google.com/gsi/; "
        "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 
 WEBHOOK_MAX_BYTES = 1_000_000
 JSON_MAX_BYTES = 2_000_000
+ASSISTANT_MAX_BYTES = 42_000_000     # the assistant's files (api/assistant_api.py CHAT_MAX_BYTES) plus the conversation
 
 
 class RedactSecretsInAccessLog:
@@ -127,7 +128,8 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
         from fastapi.responses import JSONResponse
         cl = request.headers.get("content-length")
         path = request.url.path
-        limit = WEBHOOK_MAX_BYTES if path.startswith("/webhooks/") else None if path.startswith("/api/admin/kb/") or path == "/api/admin/import/upload" else JSON_MAX_BYTES
+        limit = (WEBHOOK_MAX_BYTES if path.startswith("/webhooks/") else None if path.startswith("/api/admin/kb/") or path == "/api/admin/import/upload"
+                 else ASSISTANT_MAX_BYTES if path in ("/api/assistant/chat", "/api/assistant/transcribe") else JSON_MAX_BYTES)      # a question can carry screenshots and PDFs
         if limit and cl and cl.isdigit() and int(cl) > limit:
             return JSONResponse({"detail": "request body too large"}, status_code=413)
         return await call_next(request)
@@ -149,7 +151,7 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
         h.setdefault("X-Content-Type-Options", "nosniff")
         h.setdefault("X-Frame-Options", "DENY")
         h.setdefault("Referrer-Policy", "no-referrer")
-        h.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+        h.setdefault("Permissions-Policy", "camera=(), microphone=(self), geolocation=(), payment=()")      # microphone: the assistant's voice input, this site only
         h.setdefault("Cross-Origin-Opener-Policy", "same-origin-allow-popups")     # Google Sign-In popup needs this relaxed value
         if request.url.path.startswith(("/api/", "/webhooks/", "/metrics", "/mcp", "/oauth/", "/.well-known/")):
             h.setdefault("Cache-Control", "no-store")                             # never cache personal or commercial data

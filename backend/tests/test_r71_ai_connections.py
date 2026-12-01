@@ -515,3 +515,114 @@ def test_in_production_the_answer_streams_as_it_is_written_and_the_follow_ups_ar
     assert "<<next>>" in calls[0]["system"][0]["text"] and "colleague" in calls[0]["system"][0]["text"]
     one = env["c"].get(f"/api/assistant/conversations/{evs[0]['id']}", headers=env["h"]("ann")).json()
     assert one["messages"][-1]["content"] == "You own **Orchard Bank**." and one["messages"][-1]["followups"] == ans["followups"]
+
+
+def test_a_question_can_carry_a_screenshot_and_a_pdf_and_only_their_names_are_kept(env):
+    """1 Dec 2026: the composer attaches screenshots, photos, PDFs and text files. They reach the model as image and document blocks;
+    the stored message keeps only what was attached; a file the page no longer holds is named, not sent."""
+    c, h = env["c"], env["h"]
+    fake = FakeModel()
+    env["app"].state.assistant_post = fake
+    png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    files = [{"name": "card.png", "media_type": "image/png", "size": 70, "data": png},
+             {"name": "tender.pdf", "media_type": "application/pdf", "size": 9, "data": "JVBERi0xLjQK"},
+             {"name": "notes.txt", "media_type": "text/plain", "size": 5, "data": "hello"}]
+    r = c.post("/api/assistant/chat", headers=h("ann"), json={"messages": [{"role": "user", "content": "Who is this?", "attachments": files}]})
+    assert r.status_code == 200
+    first = fake.bodies[0][1]["messages"][0]["content"]
+    assert [b["type"] for b in first] == ["image", "document", "document", "text"] and first[-1]["text"] == "Who is this?"
+    assert first[0]["source"]["data"] == png and first[1]["title"] == "tender.pdf" and first[2]["source"]["type"] == "text"
+    cid = json.loads(r.text.splitlines()[0])["id"]
+    kept = c.get(f"/api/assistant/conversations/{cid}", headers=h("ann")).json()["messages"][0]
+    assert kept["attachments"] == [{"name": "card.png", "media_type": "image/png", "size": 70},
+                                   {"name": "tender.pdf", "media_type": "application/pdf", "size": 9},
+                                   {"name": "notes.txt", "media_type": "text/plain", "size": 5}]
+    # reopened later: the page only knows the names, so the model is told a file was there
+    fake2 = FakeModel()
+    env["app"].state.assistant_post = fake2
+    c.post("/api/assistant/chat", headers=h("ann"), json={"conversation_id": cid, "messages": [
+        {"role": "user", "content": "Who is this?", "attachments": [{"name": "card.png", "media_type": "image/png", "size": 70}]},
+        {"role": "assistant", "content": "Jane at Orchard."}, {"role": "user", "content": "And her company?"}]})
+    old = fake2.bodies[0][1]["messages"][0]["content"]
+    assert isinstance(old, str) and "card.png" in old and "no longer available" in old
+    # only known file types are taken
+    bad = c.post("/api/assistant/chat", headers=h("ann"), json={"messages": [{"role": "user", "content": "x",
+                 "attachments": [{"name": "a.exe", "media_type": "application/x-msdownload", "data": "TVo="}]}]})
+    assert bad.status_code == 422
+
+
+def test_people_with_their_own_key_choose_the_model_and_the_company_key_does_not(env):
+    """1 Dec 2026: Haiku, Sonnet or Opus can be picked in the composer, only when the person pays with their own key."""
+    c, h, app = env["c"], env["h"], env["app"]
+    fake = FakeModel()
+    app.state.assistant_post = fake
+    st = c.get("/api/assistant/status", headers=h("ann")).json()
+    assert [m["id"] for m in st["models"]] == ["haiku", "sonnet", "opus"] and st["model_choice"]["allowed"] is False
+    c.post("/api/assistant/chat", headers=h("ann"), json={"model": "opus", "messages": [{"role": "user", "content": "hi"}]})
+    company = fake.bodies[0][1]["model"]
+    assert company != "claude-opus-5-5"                                    # the company key keeps its own model
+    async def accept(key):
+        return None
+    app.state.assistant_check_key = accept
+    assert c.put("/api/me/ai-key", headers=h("ann"), json={"api_key": "sk-ant-api03-annpersonal-good"}).status_code == 200
+    st = c.get("/api/assistant/status", headers=h("ann")).json()
+    assert st["model_choice"] == {"allowed": True, "default": "sonnet"}
+    fake = FakeModel()
+    app.state.assistant_post = fake
+    c.post("/api/assistant/chat", headers=h("ann"), json={"model": "opus", "messages": [{"role": "user", "content": "hi"}]})
+    assert fake.bodies[0][1]["model"] == "claude-opus-5-5" and fake.bodies[0][0] == "sk-ant-api03-annpersonal-good"
+    assert c.post("/api/assistant/chat", headers=h("ann"), json={"model": "gpt", "messages": [{"role": "user", "content": "hi"}]}).status_code == 422
+
+
+def test_a_spoken_question_becomes_text_in_the_language_it_was_spoken(env):
+    """1 Dec 2026: the microphone records, ElevenLabs Scribe turns it into text and detects the language; the audio is not kept."""
+    c, h, app = env["c"], env["h"], env["app"]
+    audio = b"\x1aE\xdf\xa3" + b"0" * 2000
+    assert c.get("/api/assistant/status", headers=h("ann")).json()["voice"] == "browser"
+    assert c.post("/api/assistant/transcribe", headers={**h("ann"), "content-type": "audio/webm"}, content=audio).status_code == 503
+    import dataclasses
+    before = app.state.settings
+    app.state.settings = dataclasses.replace(before, elevenlabs_api_key="el-test-key")
+    seen = []
+    async def fake(key, data, kind):
+        seen.append((key, len(data), kind))
+        return {"language_code": "pol", "language_probability": 0.97, "text": " Co wiemy o Orchard Bank? ",
+                "words": [{"text": "Co", "start": 0, "end": 0.3}, {"text": "Bank?", "start": 1.2, "end": 2.4}]}
+    app.state.voice_post = fake
+    try:
+        assert c.get("/api/assistant/status", headers=h("ann")).json()["voice"] == "server"
+        r = c.post("/api/assistant/transcribe", headers={**h("ann"), "content-type": "audio/webm;codecs=opus"}, content=audio)
+        assert r.status_code == 200 and r.json() == {"text": "Co wiemy o Orchard Bank?", "language": "pl"}
+        assert seen == [("el-test-key", len(audio), "audio/webm")]
+        u = q1(env["conn"], "SELECT units, unit, cost_basis, detail FROM provider_usage WHERE provider='elevenlabs'")
+        assert float(u["units"]) == 2.4 and u["unit"] == "seconds" and u["detail"]["language"] == "pl"
+        assert c.post("/api/assistant/transcribe", headers={**h("ann"), "content-type": "text/plain"}, content=audio).status_code == 415
+        assert c.post("/api/assistant/transcribe", headers={**h("ann"), "content-type": "audio/webm"}, content=b"x").status_code == 400
+        assert c.post("/api/assistant/transcribe", content=audio, headers={"content-type": "audio/webm"}).status_code == 401
+    finally:
+        app.state.settings = before
+
+
+def test_live_dictation_gets_a_single_use_token_and_the_key_never_reaches_the_page(env):
+    """1 Dec 2026: the page streams the microphone to ElevenLabs itself and shows the words as they are said; the server only hands out a
+    single-use token and counts the seconds."""
+    import dataclasses
+    c, h, app = env["c"], env["h"], env["app"]
+    assert c.post("/api/assistant/voice-token", headers=h("ann")).status_code == 503
+    before = app.state.settings
+    app.state.settings = dataclasses.replace(before, elevenlabs_api_key="el-secret-key")
+    async def fake(key):
+        assert key == "el-secret-key"
+        return {"token": "sutkn_abc123"}
+    app.state.voice_token_post = fake
+    try:
+        r = c.post("/api/assistant/voice-token", headers=h("ann"))
+        assert r.status_code == 200 and r.json()["token"] == "sutkn_abc123" and r.json()["model"] == "scribe_v2_realtime"
+        assert "el-secret-key" not in r.text
+        assert c.post("/api/assistant/voice-token").status_code == 401
+        assert c.post("/api/assistant/voice-usage", headers=h("ann"), json={"seconds": 12.5}).status_code == 200
+        assert c.post("/api/assistant/voice-usage", headers=h("ann"), json={"seconds": 9999}).status_code == 422
+        u = q1(env["conn"], "SELECT units, cost_basis FROM provider_usage WHERE operation='assistant_live_voice'")
+        assert float(u["units"]) == 12.5 and u["cost_basis"] == "estimated"
+    finally:
+        app.state.settings = before

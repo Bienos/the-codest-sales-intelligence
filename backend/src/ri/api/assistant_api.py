@@ -22,20 +22,43 @@ from .. import usage, vault
 from ..access import Principal
 from ..assistant import chat
 from ..assistant import tools as T
+from ..assistant import voice
 from ..audit import audit
 from ..db import jb, q1, qa
 from .auth import principal_dep
 from .oauth import issuer
 
 
+IMAGE_TYPES = ("image/png", "image/jpeg", "image/gif", "image/webp")
+FILE_TYPES = IMAGE_TYPES + ("application/pdf", "text/plain")
+MAX_FILES = 5                       # per question
+MAX_FILE_CHARS = 14_000_000         # one file's base64 (about 10 MB of PDF), or one text file's characters
+CHAT_MAX_BYTES = 40_000_000         # the whole request, files included (app.py lets this path past the JSON limit)
+
+
+class VoiceUsage(BaseModel):
+    seconds: float = Field(ge=0, le=300)
+
+
+class Attachment(BaseModel):
+    """A file sent with a question. `data` is base64 (images, PDFs) or the text itself (text/plain); it is absent when the page only knows
+    the file's name (a reopened conversation), and then the model is told a file was there."""
+    name: str = Field(min_length=1, max_length=200)
+    media_type: str = Field(pattern="^(" + "|".join(re.escape(t) for t in FILE_TYPES) + ")$")
+    size: int = Field(0, ge=0, le=50_000_000)
+    data: str | None = Field(None, max_length=MAX_FILE_CHARS)
+
+
 class Turn(BaseModel):
     role: str = Field(pattern="^(user|assistant)$")
     content: str = Field(max_length=20000)
+    attachments: list[Attachment] = Field(default_factory=list, max_length=MAX_FILES)
 
 
 class AskIn(BaseModel):
     messages: list[Turn] = Field(min_length=1, max_length=60)
     lang: str = Field("en", pattern="^(en|pl)$")
+    model: str | None = Field(None, pattern="^(haiku|sonnet|opus)$")     # honoured only with the person's own key
     conversation_id: str | None = Field(None, pattern=r"^[0-9a-fA-F-]{36}$")
 
 
@@ -68,9 +91,11 @@ def _own(conn, p: Principal, cid: str) -> dict | None:
 
 
 def _save_message(conn, cid: str, role: str, content: str, *, steps: list | None = None, model: str | None = None, error: bool = False,
-                  followups: list[str] | None = None) -> None:
-    conn.execute("INSERT INTO assistant_messages(conversation_id, role, content, steps, model, error, followups) VALUES (%s,%s,%s,%s,%s,%s,%s)",
-                 (cid, role, content[:20000], jb(steps or []), model, error, [f[:200] for f in (followups or [])][:3]))
+                  followups: list[str] | None = None, attachments: list[Attachment] | None = None) -> None:
+    files = [{"name": a.name, "media_type": a.media_type, "size": a.size} for a in (attachments or [])]       # what was attached, never the bytes
+    conn.execute("INSERT INTO assistant_messages(conversation_id, role, content, steps, model, error, followups, attachments) "
+                 "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                 (cid, role, content[:20000], jb(steps or []), model, error, [f[:200] for f in (followups or [])][:3], jb(files)))
     conn.execute("UPDATE assistant_conversations SET updated_at=now() WHERE id=%s", (cid,))
 
 
@@ -121,7 +146,11 @@ def register(app: FastAPI) -> None:
             left = max(0.0, cap - float(b["reserved"]) - float(b["spent"])) if b else cap
         company = bool(st.anthropic_api_key) and cap > 0
         source = "personal" if has_personal else "company" if company and left > 0 else None
-        return {"ready": source is not None, "source": source, "model": chat.personal_model() if has_personal else chat.company_model(st),
+        default = chat.personal_model() if has_personal else chat.company_model(st)
+        return {"ready": source is not None, "source": source, "model": default,
+                "models": [{"id": k, "name": name, "model": mid} for k, (mid, name) in chat.CHOICES.items()],
+                "model_choice": {"allowed": has_personal, "default": chat.choice_of(default)},
+                "voice": "server" if st.elevenlabs_api_key else "browser",
                 "personal_key": {"saved": bool(row), "usable": has_personal, "hint": row["hint"] if row else None, "saved_at": row["created_at"] if row else None},
                 "company": {"configured": company, "tokens_left": left if company else 0, "cap": cap}, "vault_ready": vault.available(st.vault_key),
                 "tools": [{"name": t.name, "title": t.title} for t in T.tools_for(request.app, p)], "mcp_url": issuer(request) + "/mcp"}
@@ -145,7 +174,7 @@ def register(app: FastAPI) -> None:
             c = _own(conn, p, cid) if re.fullmatch(r"[0-9a-fA-F-]{36}", cid) else None
             if not c:
                 raise HTTPException(404, "No such conversation.")
-            msgs = qa(conn, "SELECT role, content, steps, model, error, followups, created_at FROM assistant_messages WHERE conversation_id=%s ORDER BY id", (cid,))
+            msgs = qa(conn, "SELECT role, content, steps, model, error, followups, attachments, created_at FROM assistant_messages WHERE conversation_id=%s ORDER BY id", (cid,))
         return {"id": str(c["id"]), "title": c["title"], "pinned": c["pinned"], "created_at": c["created_at"], "updated_at": c["updated_at"], "messages": msgs}
 
     @app.patch("/api/assistant/conversations/{cid}")
@@ -177,10 +206,56 @@ def register(app: FastAPI) -> None:
                 _save_message(conn, cid, m.role, m.content, steps=m.steps, model=m.model, error=m.error)
         return {"id": cid}
 
+    @app.post("/api/assistant/transcribe")
+    async def transcribe(request: Request, p: Principal = Depends(principal_dep)):
+        """A recorded question as text, in the language it was spoken. The body is the audio itself (audio/webm, audio/mp4, ...)."""
+        st = request.app.state.settings
+        if not st.elevenlabs_api_key:
+            raise HTTPException(503, "Voice input is not set up yet: an administrator adds ELEVENLABS_API_KEY.")
+        kind = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
+        if not kind.startswith("audio/"):
+            raise HTTPException(415, "Send the recording as audio.")
+        audio = await request.body()
+        if len(audio) < 500:
+            raise HTTPException(400, "The recording is empty. Hold the microphone a little longer.")
+        if len(audio) > voice.MAX_BYTES:
+            raise HTTPException(413, "The recording is too long.")
+        try:
+            out = await voice.transcribe(st.elevenlabs_api_key, audio, kind, getattr(request.app.state, "voice_post", None))
+        except voice.VoiceError as exc:
+            raise HTTPException(502, str(exc)) from exc
+        with tx(request) as conn:
+            usage.record(conn, provider="elevenlabs", operation="assistant_transcribe", units=out["seconds"], unit="seconds",
+                         cost_usd=round(out["seconds"] / 3600 * voice.PRICE_PER_HOUR, 6), cost_basis="estimated",
+                         detail={"user_id": p.user_id, "language": out["language"], "bytes": len(audio), "model": voice.model()})
+        return {"text": out["text"], "language": out["language"]}
+
+    @app.post("/api/assistant/voice-token")
+    async def voice_token(request: Request, p: Principal = Depends(principal_dep)):
+        """A single-use token for live dictation: the page streams the microphone straight to the speech service and shows the words as they are said."""
+        st = request.app.state.settings
+        if not st.elevenlabs_api_key:
+            raise HTTPException(503, "Voice input is not set up yet: an administrator adds ELEVENLABS_API_KEY.")
+        try:
+            return await voice.live_token(st.elevenlabs_api_key, getattr(request.app.state, "voice_token_post", None))
+        except voice.VoiceError as exc:
+            raise HTTPException(502, str(exc)) from exc
+
+    @app.post("/api/assistant/voice-usage")
+    async def voice_usage(body: VoiceUsage, request: Request, p: Principal = Depends(principal_dep)):
+        """How many seconds a live dictation ran, for the usage report (an estimate: the page reports it, the speech service bills it)."""
+        with tx(request) as conn:
+            usage.record(conn, provider="elevenlabs", operation="assistant_live_voice", units=body.seconds, unit="seconds",
+                         cost_usd=round(body.seconds / 3600 * voice.PRICE_PER_HOUR, 6), cost_basis="estimated", detail={"user_id": p.user_id, "live": True})
+        return {"ok": True}
+
     @app.post("/api/assistant/chat")
     async def ask(body: AskIn, request: Request, p: Principal = Depends(principal_dep)):
         st = request.app.state.settings
-        question = body.messages[-1].content if body.messages[-1].role == "user" else ""
+        last = body.messages[-1]
+        question = last.content if last.role == "user" else ""
+        if sum(len(a.data or "") for m in body.messages for a in m.attachments) > CHAT_MAX_BYTES:
+            raise HTTPException(413, "The attached files are too large together. Attach fewer or smaller files.")
         with tx(request) as conn:
             mine = personal_key(conn, st, p)
             key = mine or st.anthropic_api_key
@@ -195,11 +270,12 @@ def register(app: FastAPI) -> None:
                 title = title_from(question or "Conversation")
                 cid, created = str(conn.execute("INSERT INTO assistant_conversations(user_id, title) VALUES (%s,%s) RETURNING id", (p.user_id, title)).fetchone()["id"]), True
             if question:
-                _save_message(conn, cid, "user", question)
+                _save_message(conn, cid, "user", question, attachments=last.attachments)
             if mine:
                 conn.execute("UPDATE ai_personal_keys SET last_used_at=now() WHERE user_id=%s AND provider='anthropic'", (p.user_id,))
             conn.execute("INSERT INTO product_events(user_id, event, detail) VALUES (%s,'assistant_question',%s)",
-                         (p.user_id, jb({"turns": len(body.messages), "chars": len(body.messages[-1].content), "personal_key": bool(mine)})))
+                         (p.user_id, jb({"turns": len(body.messages), "chars": len(last.content), "personal_key": bool(mine),
+                             "files": [a.media_type for a in last.attachments]})))
         ctx = T.ToolContext(request.app, p, "in-app", issuer(request))
         post = getattr(request.app.state, "assistant_post", None)          # tests put a fake model here
 
@@ -214,7 +290,7 @@ def register(app: FastAPI) -> None:
             followups: list[str] = []
             try:
                 async for ev in chat.run(ctx, st, request.app.state.db, [m.model_dump() for m in body.messages], api_key=key, personal=bool(mine),
-                                         lang=body.lang, post=post):
+                                         lang=body.lang, post=post, choice=body.model if mine else None):
                     if ev.get("type") == "tool":
                         steps.append({k: ev.get(k) for k in ("name", "title", "args")})
                     elif ev.get("type") == "answer":

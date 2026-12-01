@@ -115,12 +115,7 @@
 .main .as-msg.assistant.error { background: #FFF5F8; }
 .main .as-steps summary { font: 500 10.5px "JetBrains Mono", monospace; letter-spacing: .1em; }
 .main .as-dots i { border-radius: 3px; }
-.main .as-compose { position: sticky; bottom: 14px; display: block; padding: 0; margin-top: 18px; background: transparent; }
-.main .as-compose textarea { width: 100%; box-sizing: border-box; min-height: 64px; padding: 20px 76px 20px 22px; border: 1px solid var(--v3-edge); border-radius: 24px; background: #fff;
-  box-shadow: 0 1px 0 #fff inset, 0 30px 60px -30px rgba(13, 18, 76, .45), 0 0 0 6px rgba(184, 125, 255, .08); resize: none; font: 400 16px/1.45 "Inter Tight", sans-serif; }
-.main .as-compose textarea:focus { outline: none; box-shadow: 0 30px 60px -30px rgba(13, 18, 76, .45), 0 0 0 3px rgba(138, 79, 224, .35); }
-.main .as-compose button.as-send { position: absolute; right: 12px; bottom: 12px; width: 46px; height: 46px; min-height: 0; padding: 0; display: grid; place-items: center; border-radius: 999px; }
-.main .as-compose button.as-send:disabled { background: #C9CBE3; border-color: #C9CBE3; box-shadow: none; }
+/* the question box: styles/assistant.css ("the composer") */
 .main .as-fine { text-align: center; }
 @media (max-width: 700px) { .main .as-empty ul { grid-template-columns: 1fr; } .main .as-empty button { min-height: 0; } .main .as-msg.assistant::before { display: none; } }
 
