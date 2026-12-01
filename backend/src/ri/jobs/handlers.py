@@ -372,8 +372,9 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
         """Lemlist activity (opens, replies, bounces, unsubscribes) back into the people database, then the words of replies that came
         without them, then the words cleaned by an older version cleaned again (each conversation read again once to get the email as
         Lemlist gave it), then every email onto the person's Conversations timeline. Around it: history stored before its person existed
-        is linked to them (before and after), and who is in which campaign is refreshed (at most every six hours). Read-only towards
-        Lemlist; each step is idempotent."""
+        is linked to them (before and after), and who is in which campaign is refreshed (at most every six hours). A reply from another
+        address of someone we emailed is linked by Lemlist's contact id, and an empty duplicate person an older sync made for it is folded
+        into the real one (`repair`). Read-only towards Lemlist; each step is idempotent."""
         import httpx
 
         from ..config import Settings
@@ -382,6 +383,7 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
         from ..outbound.lemlist import LemlistClient, LemlistError
         from ..outbound.replies import fill_reply_bodies, reclean
         from ..people import sync_lemlist
+        from ..people_merge import repair_lemlist_people
         s = Settings.from_env(require_auth=False)
         client = LemlistClient(s.lemlist_api_key)
         relinked = relink_lemlist_activities(conn)
@@ -393,6 +395,11 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
             res["campaign_leads"] = {"error": f"{type(exc).__name__}: {exc}"[:200]}
         after = relink_lemlist_activities(conn)
         res["relinked"] = {k: relinked.get(k, 0) + after.get(k, 0) for k in relinked}
+        try:      # one human, one record: a reply from another address of someone we emailed left an empty second person; fold it into the real one
+            res["repair"] = repair_lemlist_people(conn)
+        except Exception as exc:  # noqa: BLE001  (the sync above stands; the repair is tried again next hour)
+            conn.rollback()
+            res["repair"] = {"error": f"{type(exc).__name__}: {exc}"[:200]}
         res["reply_text"] = fill_reply_bodies(conn, client)
         res["reclean"] = reclean(conn, client)
         res["timeline"] = record_timeline(conn)

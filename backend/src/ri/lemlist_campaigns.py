@@ -21,7 +21,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable
 
 from .db import Conn, q1, qa
-from .people import ensure_person, org_for_email, person_by_email, record_source
+from .people import ensure_person, is_role_mailbox, name_from_email, org_for_email, person_by_lemlist_ids, record_alias, record_source, resolve_person
 
 REFRESH_EVERY = timedelta(hours=6)
 SKIP_CAMPAIGN_STATUSES = {"archived"}
@@ -149,17 +149,21 @@ def membership_statuses(rows: Iterable[dict[str, Any]] | None) -> list[str]:
 
 
 # ------------------------------------------------------------------ linking
-def _link(conn: Conn, email: str, *, name: str | None, title: str | None, campaign_id: str | None, campaign_name: str | None) -> str | None:
-    """The person for an address: by email, else created at the one account whose domain matches. None when neither works."""
-    pid = person_by_email(conn, [email])
+def _link(conn: Conn, email: str, *, name: str | None, title: str | None, campaign_id: str | None, campaign_name: str | None,
+          contact_id: str | None = None, lead_id: str | None = None) -> str | None:
+    """The person for an address: the one Lemlist's contact/lead is already linked to (or the address's own person), else created at the one
+    account whose domain matches. None when neither works, and for a shared mailbox (info@, noreply@) nobody is created."""
+    pid, by_id = resolve_person(conn, email, contact_id, lead_id)
     if pid:
+        if by_id:
+            record_alias(conn, pid, email)
         if campaign_id:
             record_source(conn, pid, "lemlist", campaign_id, {"campaign": campaign_name} if campaign_name else None)
         return pid
     org_id = org_for_email(conn, email)
-    if not org_id:
+    if not org_id or is_role_mailbox(email):
         return None
-    return ensure_person(conn, name=name or email.split("@")[0], email=email, org_id=org_id, title=title, email_status=LEMLIST_EMAIL_STATUS,
+    return ensure_person(conn, name=name or name_from_email(email), email=email, org_id=org_id, title=title, email_status=LEMLIST_EMAIL_STATUS,
                          system="lemlist", external_id=campaign_id or "", detail={"campaign": campaign_name} if campaign_name else None)
 
 
@@ -173,7 +177,7 @@ def relink_lemlist_activities(conn: Conn, *, limit: int = 2000, timeline: bool =
     is a person's work email, then, address by address, the ones whose domain names exactly one account (the person is created there,
     as the activity sync would have). Bounces and unsubscribes suppress the person, as they do when they arrive. The newly linked emails
     go on the Conversations timeline. Commits; cheap when nothing is unlinked (a partial index holds only the unlinked rows)."""
-    out = {"activities": 0, "campaign_leads": 0, "by_domain": 0, "timeline": 0}
+    out = {"activities": 0, "campaign_leads": 0, "by_domain": 0, "by_id": 0, "timeline": 0}
     linked = qa(conn, """
         WITH m AS (
           SELECT la.id, p.id AS pid FROM lemlist_activities la
@@ -190,6 +194,22 @@ def relink_lemlist_activities(conn: Conn, *, limit: int = 2000, timeline: bool =
           WHERE l.person_id IS NULL LIMIT %s)
         UPDATE lemlist_campaign_leads l SET person_id = m.pid, updated_at = now() FROM m WHERE l.id = m.id
         RETURNING l.person_id, l.campaign_id, l.campaign_name""", (limit,))
+    # what is still unlinked: Lemlist's contact/lead id says whose it is (a reply from another address of someone already linked)
+    for table, cols in (("lemlist_activities", "id, type, person_id, campaign_id, campaign_name, email"),
+                        ("lemlist_campaign_leads", "person_id, campaign_id, campaign_name, email")):
+        for ids in qa(conn, f"SELECT DISTINCT lemlist_contact_id, lemlist_lead_id FROM {table} WHERE person_id IS NULL "
+                            "AND (lemlist_contact_id IS NOT NULL OR lemlist_lead_id IS NOT NULL) LIMIT %s", (limit,)):          # noqa: S608
+            pid = person_by_lemlist_ids(conn, ids["lemlist_contact_id"], ids["lemlist_lead_id"])
+            if not pid:
+                continue
+            touch = ", updated_at = now()" if table == "lemlist_campaign_leads" else ""
+            got = qa(conn, f"UPDATE {table} SET person_id=%s{touch} WHERE person_id IS NULL AND lemlist_contact_id IS NOT DISTINCT FROM %s "
+                           f"AND lemlist_lead_id IS NOT DISTINCT FROM %s RETURNING {cols}",
+                     (pid, ids["lemlist_contact_id"], ids["lemlist_lead_id"]))                                                 # noqa: S608
+            for r in got:
+                record_alias(conn, pid, r["email"])
+            (linked if table == "lemlist_activities" else leads).extend(got)
+            out["by_id"] += len(got)
     # what is still unlinked: try the address's domain, once per address
     rest = qa(conn, """
         SELECT lower(x.email) AS email, max(l.first_name) AS first_name, max(l.last_name) AS last_name, max(l.job_title) AS job_title,
@@ -323,7 +343,8 @@ def sync_campaign_leads(conn: Conn, client: Any, *, now: datetime | None = None,
             pid = known.get(lead["email"])
             if not pid:
                 name = " ".join(x for x in (lead["first_name"], lead["last_name"]) if x) or None
-                pid = _link(conn, lead["email"], name=name, title=lead["job_title"], campaign_id=cid, campaign_name=c["name"])
+                pid = _link(conn, lead["email"], name=name, title=lead["job_title"], campaign_id=cid, campaign_name=c["name"],
+                            contact_id=lead["contact_id"], lead_id=lead["lead_id"])
                 out["linked"] += 1 if pid else 0
             row = _upsert(conn, c, lead, pid, now)
             out["leads"] += 1

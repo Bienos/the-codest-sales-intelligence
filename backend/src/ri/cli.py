@@ -1,5 +1,5 @@
 """Operational CLI:  python -m ri.cli <command>
-(migrate | seed | import-sheets A|B|C|D | import-dry-run <file.xlsx>|A|B|C|D | sync-crm | schedule | worker | digest | serve)"""
+(migrate | seed | import-sheets A|B|C|D | import-dry-run <file.xlsx>|A|B|C|D | sync-crm | repair-lemlist-people [dry-run] | schedule | worker | digest | serve)"""
 from __future__ import annotations
 
 import argparse
@@ -19,7 +19,7 @@ def _seed_competitors(conn) -> dict[str, int]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="ri")
-    ap.add_argument("cmd", choices=["migrate", "seed", "import-sheets", "import-dry-run", "sync-crm", "backfill-deal-history", "schedule", "worker", "digest", "serve"])
+    ap.add_argument("cmd", choices=["migrate", "seed", "import-sheets", "import-dry-run", "sync-crm", "backfill-deal-history", "repair-lemlist-people", "schedule", "worker", "digest", "serve"])
     ap.add_argument("arg", nargs="?")
     a = ap.parse_args(argv)
     s = Settings.from_env(require_auth=(a.cmd == "serve"))      # only the web app handles logins; worker/scheduler/migrate must not need them
@@ -112,6 +112,11 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"BLOCKED: {exc}", file=sys.stderr)
                 return 3
             print(backfill_deal_history(conn, reader, limit=int(a.arg or 500)))
+        elif a.cmd == "repair-lemlist-people":      # fold ghost duplicates a reply from another address left, and name people made from an address; "dry-run" writes nothing
+            import json
+
+            from .people_merge import repair_lemlist_people
+            print(json.dumps(repair_lemlist_people(conn, dry_run=(a.arg or "") == "dry-run"), indent=2, default=str))
         elif a.cmd == "schedule":
             from .scheduler import crm_sync_step, exa_budget_set, lemlist_sync_step, run_maintenance, schedule_due
             from .heartbeat import beat
