@@ -35,7 +35,10 @@ Rules for every page: robots.txt and AI content signals are obeyed, no login is 
 | Web search | Once a day, when the Exa key and a monthly cap are set | Yes |
 | Read a page, keep only quoted claims | Every source run and page check | Yes |
 | Finding, signal, programme, card, score | Every verified finding, straight away | Yes |
-| Company research for P1 and P2 | Scheduler, every hour: Exa research for up to three P1 accounts without a profile (then P2), at most 40 a day (`RI_RESEARCH_SPRINT_PER_DAY`), while automatic web search is under 60% of the month's Exa budget; it pauses after three failures in a row | Yes |
+| Read a news or regulator feed item with the AI | Only when its title or summary names one of our accounts (name, alias or the name without its legal ending), or names a sector we sell to with a funding, new-leader, vendor, programme, licence or acquisition word. Everything else is kept as seen and skipped for free. Short items are read up to six to one AI call | Yes |
+| Company research (profile) | A person presses "Research with Exa", or the scheduler, every hour, for up to three target accounts that got a verified core signal in the last three days and whose profile is missing or older than 90 days, at most 10 a day (`RI_PROFILE_AUTO_PER_DAY`), while automatic web search is under 60% of the month's Exa budget | Yes, for new core signals |
+| Web search after a first free signal | Scheduler, every hour: one Exa search (last 30 days: funding, a new technology leader, a programme, a vendor chosen) for a target account whose free signal just fired and that has no core signal, once per company in 30 days, at most 15 a day (`RI_EXA_FOLLOWUP_PER_DAY`). Found pages go through the normal page check | Yes |
+| Pause a feed that brings nothing | Scheduler, once a day: a news or regulator feed read for 60 days that cost AI money and brought no verified signal is paused with its reason. An administrator switches it on again in Library, Sources, which also shows each source's cost per signal | Yes |
 | Find hard-to-fill roles | Scheduler, once a day: engineering ads at our accounts still open after 60 days, or posted again after an earlier ad for the same role closed (rule CAP-03) | Yes |
 | Expire old signals, move programmes on | Scheduler | Yes |
 | Daily digest to Slack | Scheduler, only if a Slack webhook is set | If set |

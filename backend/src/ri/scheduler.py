@@ -42,7 +42,8 @@ LANES: tuple[Lane, ...] = (
          HOUR, can_pause=True, main=True, queues="gmail_sync"),
     Lane("market_tagged", "Market and region tags", "Gives each new finding its market, region and public or private lane."),
     Lane("public_bodies_tagged", "Public bodies", "Marks public-sector buyers so they are not offered as sales accounts."),
-    Lane("retriaged", "Re-check skipped articles", "Articles the cheap word check skipped are checked again when the word list changes.", HOUR, adjustable=True),
+    Lane("retriaged", "Re-check skipped articles", "Articles the cheap word check skipped are checked again when the word list changes, and news items "
+         "skipped because they named none of our accounts are checked again when accounts are added.", HOUR, adjustable=True),
     Lane("procurement_events_backfilled", "Repair tenders left without a finding", "Makes the finding for any tender a stopped run saved without one. Also runs straight after a tender source fails.",
          HOUR, adjustable=True),
     Lane("tender_relevance", "Re-judge tender findings", "Applies the current software-work test to tender findings judged under an older one.", HOUR, adjustable=True),
@@ -56,6 +57,10 @@ LANES: tuple[Lane, ...] = (
          queues="identity_autoresolve"),
     Lane("source_check_queued", "Daily test of every source", "Once a day, queues the server test that switches safe public sources on by themselves.", HOUR, can_pause=True, main=True,
          queues="sources_validate_daily"),
+    Lane("source_autopause", "Pause news feeds that bring nothing",
+         "Once a day, pauses a general news or regulator feed that was read for 60 days, cost AI money and brought no verified buying signal, "
+         "with the reason. Never tenders, job boards, companies' own pages, registries or page checks. An administrator can switch it on again in Library, Sources.",
+         86400, can_pause=True, main=True),
     Lane("account_match", "Findings matched to our accounts",
          "Every hour, and before any new company is created, links findings about one of our listed accounts written another way (Lloyds for "
          "Lloyds Banking Group, PayPal Holdings, Inc. for PayPal) and judges them again, so their signals form on the account; a name that fits "
@@ -82,9 +87,16 @@ LANES: tuple[Lane, ...] = (
     Lane("competitor_trouble", "Competitor trouble at our accounts",
          "Every hour, crosses confirmed competitor moves that mean trouble (ownership change, investigation, cuts, sudden change at the top, falling demand) with that competitor's known clients among our accounts; each becomes a SRC-09 signal for 120 days.",
          HOUR, can_pause=True, main=True),
-    Lane("research_sprint", "Company research for P1 and P2 accounts",
-         "Every hour, queues Exa company research for up to three P1 accounts without a profile (then P2), at most 40 a day, while automatic web search is under 60% of this month's Exa budget.",
+    Lane("research_sprint", "Company research for accounts with a new core signal",
+         "Every hour, queues Exa company research for up to three target accounts that got a verified core signal in the last three days and whose "
+         "profile is missing or older than 90 days, at most 10 a day (RI_PROFILE_AUTO_PER_DAY), while automatic web search is under 60% of this month's "
+         "Exa budget. Any other profile is made only when someone asks for it on the account page.",
          HOUR, can_pause=True, main=True, queues="account_profile"),
+    Lane("exa_followup", "Web search after a first free signal",
+         "Every hour, queues ONE Exa search (last 30 days: funding, a new technology leader, a programme or a vendor chosen) for each target account "
+         "whose free signal (a hiring signal, say) just fired and that has no core signal yet, at most once per company in 30 days and 15 a day "
+         "(RI_EXA_FOLLOWUP_PER_DAY), inside the automatic share of the Exa budget. What it finds goes through the normal page check.",
+         HOUR, can_pause=True, main=True, queues="exa_followup"),
     Lane("people_autosearch", "Free people search for core signals",
          "Every hour, queues Apollo's free people search (names and titles only: no reveal, no email, no credits) for up to five target accounts "
          "with an active, verified core signal and fewer than three known people in its buyers' roles, at most 40 a day (RI_PEOPLE_AUTOSEARCH_PER_DAY); each account at most once "
@@ -179,8 +191,8 @@ def _figures(r: Any) -> dict[str, Any]:
     return {}
 
 
-PREFIXED_LANES = ("account_match", "candidates", "candidates_qualified", "market_search", "signal_coverage", "scan_rotation", "freshness", "dead_letters_replayed",
-                  "new_rules_backfilled", "competitor_trouble", "people_autosearch", "date_windows",
+PREFIXED_LANES = ("account_match", "candidates", "candidates_qualified", "market_search", "signal_coverage", "source_autopause", "exa_followup", "scan_rotation",
+                  "freshness", "dead_letters_replayed", "new_rules_backfilled", "competitor_trouble", "people_autosearch", "date_windows",
                   "heat_snapshot")         # lanes whose result figures are named for the lane in the scheduler's output ("scan_rotation_queued"), so they cannot clash with another step's
 MORE_WORK = "system:more-work"      # a slow lane that stopped at its batch limit runs again at the next tick, not an hour later
 
@@ -456,7 +468,8 @@ def run_maintenance(conn: Conn, now: datetime | None = None) -> dict:
     from .market import tag_public_bodies
     step("public_bodies_tagged", lambda: tag_public_bodies(conn, 500))
     from .events.triage import relevance_version, retriage
-    step("retriaged", lambda: retriage(conn, 500), more=lambda _r: bool(q1(
+    from .events.prefilter import recheck as recheck_names
+    step("retriaged", lambda: retriage(conn, 500) + recheck_names(conn), more=lambda _r: bool(q1(
         conn, "SELECT 1 FROM source_documents WHERE raw_meta->>'triage'='skipped_not_relevant' AND content_text IS NOT NULL "
               "AND fetched_at > now() - interval '21 days' AND coalesce(raw_meta->>'triage_v','') <> %s LIMIT 1", (relevance_version(),))))
     from .events.structured import backfill_procurement_events
@@ -475,6 +488,8 @@ def run_maintenance(conn: Conn, now: datetime | None = None) -> dict:
     step("identity_auto_queued", lambda: schedule_identity_auto(conn, now))      # hourly while company matches wait for an automatic look
     from .sources.autovalidate import schedule as schedule_source_check
     step("source_check_queued", lambda: schedule_source_check(conn, now))        # once a day: test every source, switch on the safe ones that pass
+    from .source_yield import run_daily as pause_idle_feeds
+    step("source_autopause", lambda: pause_idle_feeds(conn, now))
     from .identity.account_match import run as match_accounts
     step("account_match", lambda: match_accounts(conn, now=now), more=lambda r: int((r or {}).get("names") or 0) > 0)   # our accounts first
     step("candidates", lambda: promote_candidates(conn, now=now))
@@ -497,6 +512,8 @@ def run_maintenance(conn: Conn, now: datetime | None = None) -> dict:
     step("signal_coverage", lambda: quiet_core_rules(conn, now))
     from .research.sprint import schedule as schedule_research_sprint
     step("research_sprint", lambda: schedule_research_sprint(conn, now))
+    from .discovery.followup import schedule as schedule_exa_followup
+    step("exa_followup", lambda: schedule_exa_followup(conn, now))
     from .enrichment.people_autosearch import schedule as schedule_people_autosearch
     step("people_autosearch", lambda: schedule_people_autosearch(conn, now))
     from .crm.relationships import fill_from_pipedrive
