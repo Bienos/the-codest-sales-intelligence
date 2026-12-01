@@ -549,3 +549,26 @@ def test_a_question_can_carry_a_screenshot_and_a_pdf_and_only_their_names_are_ke
     bad = c.post("/api/assistant/chat", headers=h("ann"), json={"messages": [{"role": "user", "content": "x",
                  "attachments": [{"name": "a.exe", "media_type": "application/x-msdownload", "data": "TVo="}]}]})
     assert bad.status_code == 422
+
+
+def test_people_with_their_own_key_choose_the_model_and_the_company_key_does_not(env):
+    """1 Dec 2026: Haiku, Sonnet or Opus can be picked in the composer, only when the person pays with their own key."""
+    c, h, app = env["c"], env["h"], env["app"]
+    fake = FakeModel()
+    app.state.assistant_post = fake
+    st = c.get("/api/assistant/status", headers=h("ann")).json()
+    assert [m["id"] for m in st["models"]] == ["haiku", "sonnet", "opus"] and st["model_choice"]["allowed"] is False
+    c.post("/api/assistant/chat", headers=h("ann"), json={"model": "opus", "messages": [{"role": "user", "content": "hi"}]})
+    company = fake.bodies[0][1]["model"]
+    assert company != "claude-opus-5-5"                                    # the company key keeps its own model
+    async def accept(key):
+        return None
+    app.state.assistant_check_key = accept
+    assert c.put("/api/me/ai-key", headers=h("ann"), json={"api_key": "sk-ant-api03-annpersonal-good"}).status_code == 200
+    st = c.get("/api/assistant/status", headers=h("ann")).json()
+    assert st["model_choice"] == {"allowed": True, "default": "sonnet"}
+    fake = FakeModel()
+    app.state.assistant_post = fake
+    c.post("/api/assistant/chat", headers=h("ann"), json={"model": "opus", "messages": [{"role": "user", "content": "hi"}]})
+    assert fake.bodies[0][1]["model"] == "claude-opus-5-5" and fake.bodies[0][0] == "sk-ant-api03-annpersonal-good"
+    assert c.post("/api/assistant/chat", headers=h("ann"), json={"model": "gpt", "messages": [{"role": "user", "content": "hi"}]}).status_code == 422

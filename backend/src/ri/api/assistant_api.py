@@ -53,6 +53,7 @@ class Turn(BaseModel):
 class AskIn(BaseModel):
     messages: list[Turn] = Field(min_length=1, max_length=60)
     lang: str = Field("en", pattern="^(en|pl)$")
+    model: str | None = Field(None, pattern="^(haiku|sonnet|opus)$")     # honoured only with the person's own key
     conversation_id: str | None = Field(None, pattern=r"^[0-9a-fA-F-]{36}$")
 
 
@@ -140,7 +141,10 @@ def register(app: FastAPI) -> None:
             left = max(0.0, cap - float(b["reserved"]) - float(b["spent"])) if b else cap
         company = bool(st.anthropic_api_key) and cap > 0
         source = "personal" if has_personal else "company" if company and left > 0 else None
-        return {"ready": source is not None, "source": source, "model": chat.personal_model() if has_personal else chat.company_model(st),
+        default = chat.personal_model() if has_personal else chat.company_model(st)
+        return {"ready": source is not None, "source": source, "model": default,
+                "models": [{"id": k, "name": name, "model": mid} for k, (mid, name) in chat.CHOICES.items()],
+                "model_choice": {"allowed": has_personal, "default": chat.choice_of(default)},
                 "personal_key": {"saved": bool(row), "usable": has_personal, "hint": row["hint"] if row else None, "saved_at": row["created_at"] if row else None},
                 "company": {"configured": company, "tokens_left": left if company else 0, "cap": cap}, "vault_ready": vault.available(st.vault_key),
                 "tools": [{"name": t.name, "title": t.title} for t in T.tools_for(request.app, p)], "mcp_url": issuer(request) + "/mcp"}
@@ -237,7 +241,7 @@ def register(app: FastAPI) -> None:
             followups: list[str] = []
             try:
                 async for ev in chat.run(ctx, st, request.app.state.db, [m.model_dump() for m in body.messages], api_key=key, personal=bool(mine),
-                                         lang=body.lang, post=post):
+                                         lang=body.lang, post=post, choice=body.model if mine else None):
                     if ev.get("type") == "tool":
                         steps.append({k: ev.get(k) for k in ("name", "title", "args")})
                     elif ev.get("type") == "answer":
