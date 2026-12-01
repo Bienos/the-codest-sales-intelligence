@@ -5,7 +5,8 @@ import { counted, getLanguage, number, tr } from "../locale";
 import { AccountTier, Empty, Err, Skeleton, safeHref } from "../components/ui";
 import type { AccountTierInfo } from "../components/ui";
 import { CompanyAvatar, ago, useMedia } from "../components/Findings";
-import { FAMILIES, FAMILY, familyName, familyOf, signalName } from "../components/Signals";
+import { FAMILIES, FAMILY, VERDICT_LABEL, VERDICT_MEANS, familyName, familyOf, signalName } from "../components/Signals";
+import type { Verdict } from "../components/Signals";
 import { Feedback } from "../components/Feedback";
 import { REGIONS, countryName } from "./targetMarket";
 import "../styles/accounts.css";
@@ -42,8 +43,6 @@ type Tender = { deadline: string | null; url: string | null; title: string | nul
   wants?: string[]; wants_pl?: string[]; work_type?: string | null };
 /** Until when a signal stays useful (a tender's deadline, else the signal's expiry) and the share of that time left, 1 to 0. */
 type Warm = { until: string | null; left: number | null; closes?: boolean };
-/** How far the kind of signal can be trusted (rules/signal_verdicts.yaml): core counts towards the ranking, test is measured first. */
-type Verdict = "core" | "test" | "cut";
 type Signal = {
   verdict?: Verdict; evidence_grade?: "A" | "B" | "C" | "D"; evidence_note?: string | null; warm?: Warm; check_first?: string[];
   id: string; rule_id: string; strength: number; demand_tier: string; intent: string; event_id: string; event_type: string;
@@ -55,7 +54,13 @@ type Signal = {
   evidence: { quote: string | null; translation: string | null; url: string | null; source: string | null; published_at: string | null; grade?: "official" | "reported" };
 };
 type Company = { organization: Org; signals: Signal[]; strength: number; strength_reason: string; kinds: number; families?: string[]; latest: string | null; age_days: number | null;
-  verdict?: Verdict; family_counts?: Record<string, number>; warm?: Warm };
+  verdict?: Verdict; family_counts?: Record<string, number>; warm?: Warm;
+  /** Pieces of news in each of the last 13 weeks, oldest first, the last one this week. */
+  weeks?: number[];
+  /** How hot the company is, 0 to 100, and where the points came from (see HEAT_PARTS). */
+  heat?: Heat };
+type HeatPart = "kinds" | "core" | "strength" | "fresh" | "signals";
+type Heat = { score: number; parts: Record<HeatPart, number>; families: number; core: number; news: number };
 type Kind = { rule_id: string; name: string; group: string | null; strength: number; meaning: string; who_to_contact: string | null; companies: number; fresh: number; latest: string | null };
 type Pulse = { days: number; windows: number[]; families: { family: string; d7: number; d30: number; d90: number }[];
   weeks: { start: string; end: string; news: number; companies: number }[]; week: { news: number; companies: number }; companies: number; tenders_soon?: number };
@@ -69,7 +74,8 @@ type Fresh = {
   cooldown_minutes: number; cooldown_until: string | null; recent_minutes: number; can_refresh: boolean;
   blocked: null | "permission" | "no_sources" | "worker" | "running" | "cooldown"; poll_seconds: number;
 };
-type View = "list" | "map";
+type View = "list" | "map" | "leaders";
+const VIEWS: View[] = ["list", "map", "leaders"];
 type SectorRow = { sector: string; companies: number; families: Record<string, number> };
 
 const WINDOWS: [string, string][] = [["30", "Last 30 days"], ["90", "Last 90 days"], ["180", "Last 6 months"], ["365", "Last 12 months"]];
@@ -98,7 +104,7 @@ const SECTORS: [string, string][] = [["banks", "Banks"], ["insurers", "Insurers"
 const sectorName = (k: string) => tr(SECTORS.find(([s]) => s === k)?.[1] ?? k);
 
 function storedView(): View {
-  try { return localStorage.getItem(VIEW_KEY) === "map" ? "map" : "list"; } catch { return "list"; }
+  try { const v = localStorage.getItem(VIEW_KEY) as View; return VIEWS.includes(v) ? v : "list"; } catch { return "list"; }
 }
 function storeView(v: View) {
   try { localStorage.setItem(VIEW_KEY, v); } catch { /* storage unavailable: the choice lasts for this visit */ }
@@ -110,12 +116,6 @@ function Bars({ n }: { n: number }) {
 }
 const Swatch = ({ ruleId, family }: { ruleId?: string; family?: string }) => <i className={`bs-fam bs-fam-${(family ?? familyOf(ruleId)).toLowerCase()}`} aria-hidden="true" />;
 
-const VERDICT_LABEL: Record<Verdict, string> = { core: "Core", test: "To test", cut: "Cut" };
-const VERDICT_MEANS: Record<Verdict, string> = {
-  core: "Good evidence that this kind of signal leads to buying, or it is the purchase itself. Counts towards the ranking.",
-  test: "Plausible, but not yet proven. Shown, and measured against meetings before it counts.",
-  cut: "Weak evidence or an unreliable source.",
-};
 const EVIDENCE_LABEL: Record<string, string> = { A: "Measured in a study", B: "Practitioner guidance", C: "Reasoning only", D: "The purchase itself" };
 
 /** Core or test: how far this kind of signal can be trusted, with what the evidence is on hover and for screen readers. */
@@ -277,7 +277,7 @@ export default function BuyingSignals({ canCampaign = false, canPeople = false }
   const urlView = params.get("view");
   const phone = useMedia("(max-width: 760px)");
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [view, setView] = useState<View>(() => urlView === "map" ? "map" : urlView ? "list" : storedView());
+  const [view, setView] = useState<View>(() => VIEWS.includes(urlView as View) ? urlView as View : urlView ? "list" : storedView());
   const [search, setSearch] = useState(q);
   const serverSort = SERVER_SORTS.includes(sort) ? sort : "strength";
   const query = new URLSearchParams(Object.entries({ days: days === "90" ? "" : days, region, rule, family, sector, q, sort: serverSort === "strength" ? "" : serverSort,
@@ -332,6 +332,9 @@ export default function BuyingSignals({ canCampaign = false, canPeople = false }
   const kinds = useMemo(() => new Map((data?.kinds ?? []).map((k) => [k.rule_id, k])), [data]);
   const companies = useMemo(() => sorted(data?.companies ?? [], sort, dir, serverSort, kinds), [data, sort, dir, serverSort, kinds]);
   const shown = companies.slice(0, limit);
+  /** "Who is lighting up": the same companies (and filters), hottest first. */
+  const leaders = useMemo(() => [...(data?.companies ?? [])].sort(byHeat), [data]);
+  const listed = view === "leaders" ? leaders.length : companies.length;
   const campaignRules = rule || (data?.kinds ?? []).filter((k) => !family || k.rule_id.startsWith(family)).map((k) => k.rule_id).join(",");
   const title = tr("Buying signals").split(" ");
   // what is switched on, in a few words, for the folded filter panel on a phone
@@ -351,6 +354,7 @@ export default function BuyingSignals({ canCampaign = false, canPeople = false }
     <nav className="bs-pills" aria-label={tr("Buying signals views")}>
       <button type="button" className={view === "list" ? "on" : ""} aria-pressed={view === "list"} onClick={() => chooseView("list")}>{tr("Companies")}</button>
       <button type="button" className={view === "map" ? "on" : ""} aria-pressed={view === "map"} onClick={() => chooseView("map")}>{tr("Sector map")}</button>
+      <button type="button" className={view === "leaders" ? "on" : ""} aria-pressed={view === "leaders"} onClick={() => chooseView("leaders")}>{tr("Who is lighting up")}</button>
       <Link to="/library?tab=signals">{tr("Signal library")}</Link>
       <Link to="/competitors/profiles">{tr("Competitors' clients")}</Link>
     </nav>
@@ -432,9 +436,10 @@ export default function BuyingSignals({ canCampaign = false, canPeople = false }
       {view === "list" && phone && <ul className="bs-cards" aria-label={tr("Companies with a buying signal")}>
         {shown.map((c) => <SignalCard key={c.organization.id} c={c} kinds={kinds} canPeople={canPeople} canCampaign={canCampaign} />)}
       </ul>}
-      {view === "list" && companies.length > limit && <div className="bs-more">
-        <button type="button" onClick={() => setLimit((n) => n + PAGE)}>{tr("Show {} more", number(Math.min(PAGE, companies.length - limit)))}</button>
-        <span className="small muted">{tr("{} of {}", number(limit), number(companies.length))}</span>
+      {view === "leaders" && <Leaders companies={leaders.slice(0, limit)} kinds={kinds} />}
+      {view !== "map" && listed > limit && <div className="bs-more">
+        <button type="button" onClick={() => setLimit((n) => n + PAGE)}>{tr("Show {} more", number(Math.min(PAGE, listed - limit)))}</button>
+        <span className="small muted">{tr("{} of {}", number(limit), number(listed))}</span>
       </div>}
     </div>}
 
@@ -999,5 +1004,141 @@ function SectorMap({ rows, sector, family, windowLabel, onPick }: { rows: Sector
         counted(best.n, ["company", "companies"], ["firma", "firmy", "firm"]))} </>}
         {tr("A company with two kinds of signal counts in both columns. The map follows the region, search, time window and “Core signals only”.")}</p>
     </>}
+  </section>;
+}
+
+/* ------------------------------------------------------------------------------------------------ who is lighting up */
+
+/** Where a company's heat comes from: each part, the most it can add, and what it measures (the server's HEAT_WEIGHTS). */
+const HEAT_PARTS: [HeatPart, string, number, string][] = [
+  ["kinds", "Kinds of signal", 35, "Different families of signal at once, the best sign there is. Full at four."],
+  ["core", "Core signals", 20, "Kinds of signal proven to lead to buying. Full at two."],
+  ["strength", "Strength", 18, "The strongest signal. An open tender or a call for outside help counts as the strongest."],
+  ["fresh", "Freshness", 15, "How new the newest signal is. It halves every 30 days."],
+  ["signals", "Number of signals", 12, "Pieces of news. Full at six."],
+];
+const heatOf = (c: Company) => c.heat?.score ?? 0;
+function byHeat(a: Company, b: Company) {
+  return heatOf(b) - heatOf(a) || (b.heat?.families ?? 0) - (a.heat?.families ?? 0) || (b.latest ?? "").localeCompare(a.latest ?? "")
+    || a.organization.name.localeCompare(b.organization.name);
+}
+/** The points behind a heat score, in words, for the tooltip and screen readers. */
+const heatSaid = (h: Heat) => tr("Heat {} of 100: {}", h.score, HEAT_PARTS.map(([k, label]) => `${tr(label)} ${Math.round(h.parts[k] ?? 0)}`).join(", "));
+/** Why a company is hot, in a few words: how many kinds, how many core, how new. */
+function heatReason(c: Company): string {
+  const h = c.heat;
+  const fams = h?.families ?? c.families?.length ?? 0;
+  return [counted(fams, ["kind of signal", "kinds of signal"], ["rodzaj sygnału", "rodzaje sygnałów", "rodzajów sygnałów"]),
+    h?.core ? tr("{} core", number(h.core)) : null,
+    c.latest ? tr("newest {}", ago(c.latest)) : null].filter(Boolean).join(" · ");
+}
+
+/** The heat score as a ring that fills to the score. */
+function HeatRing({ h, big = false, d = 0 }: { h?: Heat; big?: boolean; d?: number }) {
+  const score = h?.score ?? 0;
+  const size = big ? 96 : 48, r = big ? 40 : 19, w = big ? 7 : 4;
+  const length = 2 * Math.PI * r;
+  return <span className={`bs-ring${big ? " is-big" : ""}`} title={h ? heatSaid(h) : undefined} style={{ "--d": d } as React.CSSProperties}>
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+      <circle className="bs-ring-tr" cx={size / 2} cy={size / 2} r={r} strokeWidth={w} />
+      <circle className="bs-ring-v" cx={size / 2} cy={size / 2} r={r} strokeWidth={w} style={{ strokeDasharray: `${((score / 100) * length).toFixed(1)} ${length.toFixed(1)}` }} />
+    </svg>
+    <b aria-hidden="true">{score}</b>
+    <span className="bs-vh">{h ? heatSaid(h) : tr("Heat {} of 100", score)}</span>
+  </span>;
+}
+
+/** News per week for the last 13 weeks, one cell each, darker with more; this week on the right, marked. */
+function HeatStrip({ weeks }: { weeks?: number[] }) {
+  if (!weeks?.length) return null;
+  const total = weeks.reduce((n, w) => n + w, 0);
+  const now = weeks[weeks.length - 1];
+  const level = (n: number) => (n <= 0 ? 0 : n === 1 ? 1 : n === 2 ? 2 : n <= 4 ? 3 : 4);
+  const start = (i: number) => new Date(Date.now() - (weeks.length - i) * 7 * 86_400_000).toISOString();
+  return <span className="bs-strip" role="img"
+    aria-label={tr("{} in the last 13 weeks, {} this week", counted(total, ["piece of news", "pieces of news"], ["wiadomość", "wiadomości", "wiadomości"]), number(now))}>
+    {weeks.map((n, i) => <i key={i} className={`l${level(n)}${i === weeks.length - 1 ? " is-now" : ""}`}
+      title={`${i === weeks.length - 1 ? tr("This week") : tr("Week of {}", fmtDate(start(i)))}: ${number(n)}`} />)}
+  </span>;
+}
+
+/** The one signal to read first: the strongest, newest one, with what happened in a line. */
+function TopSignal({ c, kinds, long = false }: { c: Company; kinds: Map<string, Kind>; long?: boolean }) {
+  const s = c.signals[0];
+  if (!s) return null;
+  const what = describe(s, c.organization).what;
+  return <span className="bs-lead-sig">
+    <span className="bs-lead-sig-k"><Swatch ruleId={s.rule_id} /><b>{signalName(s.rule_id, kinds.get(s.rule_id)?.name)}</b>
+      {s.happened && <time dateTime={s.happened} title={fmtDate(s.happened)}>{ago(s.happened)}</time>}</span>
+    <span className="bs-lead-sig-t" title={what}>{clip(what, long ? 160 : 90)}</span>
+  </span>;
+}
+
+/** Accounts ranked by heat: the top three large, the rest as a ranked list. Each opens the company's signal story. */
+function Leaders({ companies, kinds }: { companies: Company[]; kinds: Map<string, Kind> }) {
+  const [legend, setLegend] = useState(false);
+  const legendId = useId();
+  const top = companies.slice(0, 3);
+  const rest = companies.slice(3);
+  const story = (c: Company) => `/accounts/${c.organization.id}?story=1`;
+  const meta = (c: Company) => [countryName(c.organization.country) ?? tr("Country unknown"), c.organization.sector && c.organization.sector !== "other" ? sectorName(c.organization.sector) : null]
+    .filter(Boolean).join(" · ");
+  return <section className="bs-lead" aria-labelledby="bs-lead-h">
+    <svg width="0" height="0" className="bs-lead-defs" aria-hidden="true"><defs><linearGradient id="bs-heat-grad" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0" stopColor="#B87DFF" /><stop offset="1" stopColor="#F2096E" /></linearGradient></defs></svg>
+    <div className="bs-lead-head">
+      <div>
+        <h2 id="bs-lead-h" className="bs-sec">{tr("Who is")} <em>{tr("lighting up")}</em></h2>
+        <p>{tr("Companies ranked by heat: how many kinds of signal they show at once, how proven and strong those signals are, how fresh, and how many. Several kinds at once is the best sign there is.")}</p>
+      </div>
+      <button type="button" className="bs-lead-how" aria-expanded={legend} aria-controls={legendId} onClick={() => setLegend((o) => !o)}>
+        {tr("How heat is scored")}<Chevron className="bs-chev-t" /></button>
+    </div>
+    <div className="bs-lead-legend" id={legendId} hidden={!legend}>
+      <dl>{HEAT_PARTS.map(([k, label, most, means]) => <div key={k}><dt><b>{tr(label)}</b><span>{tr("up to {}", most)}</span></dt><dd>{tr(means)}</dd></div>)}</dl>
+      <p className="bs-lead-key"><span>{tr("News per week")}:</span>{[0, 1, 2, 3, 4].map((l) => <span key={l}><i className={`l${l}`} aria-hidden="true" />{["0", "1", "2", "3–4", "5+"][l]}</span>)}
+        <span><i className="l2 is-now" aria-hidden="true" />{tr("this week")}</span></p>
+      <p>{tr("Each part adds up to 100. A company's heat drops by itself when nothing new happens. The list follows the region, search, time window, kind, sector and “Core signals only”.")}</p>
+    </div>
+
+    <ol className="bs-lead-top" aria-label={tr("The three hottest companies")}>
+      {top.map((c, i) => <li key={c.organization.id} className={`bs-lead-pc${i === 0 ? " is-hero" : ""}`} style={{ "--d": i } as React.CSSProperties}>
+        <div className="bs-lead-pc-top">
+          <div className="bs-lead-pc-id">
+            <span className="bs-lead-rk">{tr("No. {}", i + 1)}</span>
+            <h3><Link to={story(c)}>{c.organization.name}</Link></h3>
+            <span className="bs-lead-meta">{meta(c)}</span>
+          </div>
+          <HeatRing h={c.heat} big d={i} />
+        </div>
+        <p className="bs-lead-why">{heatReason(c)}</p>
+        <TopSignal c={c} kinds={kinds} long />
+        <div className="bs-lead-row"><Fingerprint counts={c.family_counts} /><HeatStrip weeks={c.weeks} /></div>
+        <div className="bs-lead-row"><VerdictMark v={c.verdict} note={(c.signals.find((s) => s.verdict === c.verdict) ?? c.signals[0])?.evidence_note} />
+          <Link className="bs-lead-go" to={story(c)} aria-label={tr("Open the signal story of {}", c.organization.name)}>{tr("Open story")} →</Link></div>
+      </li>)}
+    </ol>
+
+    {rest.length > 0 && <div className="bs-lead-box" role="region" aria-label={tr("The rest of the list")} tabIndex={0}>
+      <div className="bs-lead-in">
+        <div className="bs-lead-r is-head" aria-hidden="true">
+          <span>#</span><span /><span>{tr("Company")}</span><span>{tr("Heat")}</span><span>{tr("Kinds")}</span><span>{tr("Last 13 weeks")}</span><span>{tr("Strongest signal")}</span><span>{tr("Verdict")}</span><span />
+        </div>
+        <ol className="bs-lead-list" start={4}>
+          {rest.map((c, i) => <li key={c.organization.id} className="bs-lead-r" style={{ "--d": Math.min(i, 12) } as React.CSSProperties}>
+            <span className="bs-lead-n"><span className="bs-vh">{tr("Rank")} </span>{i + 4}</span>
+            <span className="bs-lead-av"><CompanyAvatar name={c.organization.name} small logo={c.organization.logo_url} /></span>
+            <span className="bs-lead-nm"><Link className="bs-lead-link" to={story(c)}>{c.organization.name}</Link><span>{meta(c)}</span></span>
+            <span className="bs-lead-heat"><HeatRing h={c.heat} d={i + 3} /></span>
+            <span className="bs-lead-fp"><Fingerprint counts={c.family_counts} /></span>
+            <span className="bs-lead-st"><HeatStrip weeks={c.weeks} /></span>
+            <TopSignal c={c} kinds={kinds} />
+            <span className="bs-lead-v"><VerdictMark v={c.verdict} note={(c.signals.find((s) => s.verdict === c.verdict) ?? c.signals[0])?.evidence_note} /></span>
+            <Chevron className="bs-lead-chev" />
+            <span className="bs-lead-why">{heatReason(c)}</span>
+          </li>)}
+        </ol>
+      </div>
+    </div>}
   </section>;
 }

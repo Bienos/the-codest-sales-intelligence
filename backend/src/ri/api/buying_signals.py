@@ -51,6 +51,17 @@ Each company carries ``organization.sector``, in the words of the Tenders page (
 ``ri.tender_sector`` from its name and the segment on our lists. ``sectors`` is the sector map: for each sector, how many companies there are
 and how many show each family of signal, after the verdict switch but before the kind and sector filters, so every cell can be clicked.
 ``sector=`` keeps one sector.
+
+Each company also carries ``weeks`` (how many pieces of news it had in each of the last 13 weeks, the same rolling seven-day buckets as the
+pulse, the last one "this week") and ``heat`` (0 to 100, for "Who is lighting up"), with ``heat.parts`` saying where the points came from:
+
+* ``kinds``: different families of signal at once, the best sign there is (up to 35 points, full at four families);
+* ``core``: signals whose kind is proven to lead to buying (up to 20, full at two);
+* ``strength``: the strongest signal, an open tender or outside demand counting as the strongest (up to 18);
+* ``fresh``: how new the newest signal is, halving every 30 days (up to 15);
+* ``signals``: how many pieces of news (up to 12, full at six).
+
+``sort=heat`` orders the companies by heat. Both are worked out from the rows already read, so they cost no extra query.
 """
 from __future__ import annotations
 
@@ -82,12 +93,16 @@ HIGH_INTENT_RULES = (
     "COM-01", "COM-02",                                               # funding raised for a stated build, an acquisition with integration work
     "REL-01", "REL-03", "REL-05", "REL-07",                           # someone who knows us moves or asks
 )
-SORTS = ("strength", "newest", "priority")
+SORTS = ("strength", "newest", "priority", "heat")
 FAMILIES = ("SRC", "CAP", "PRG", "MAN", "COM", "REL")                 # the fixed order of the families on the page
 FRESH_DAYS = 14
 PULSE_DAYS = 90
 PULSE_WINDOWS = (7, 30, 90)
 PULSE_WEEKS = 13
+# Heat: the most each part can add (they sum to 100), where each part is full, and how fast freshness halves.
+HEAT_WEIGHTS = {"kinds": 35, "core": 20, "strength": 18, "fresh": 15, "signals": 12}
+HEAT_FULL = {"kinds": 4, "core": 2, "signals": 6}
+HEAT_HALF_LIFE_DAYS = 30
 _GROUP_INTENT = {"SRC": "route", "CAP": "capacity", "PRG": "programme", "MAN": "leader", "COM": "business", "REL": "relationship", "REG": "deadline"}
 _PRIORITY_RANK = {"P1": 0, "P2": 1, "P3": 2}
 
@@ -448,6 +463,8 @@ def _shape_fit(fit: Any) -> dict[str, Any] | None:
 
 
 def _sort_key(sort: str):
+    if sort == "heat":
+        return lambda c: (-c["heat"]["score"], -c["heat"]["families"], -_ts(c["latest"]), c["organization"]["name"].lower())
     if sort == "newest":
         return lambda c: (-_ts(c["latest"]), -c["strength"], c["organization"]["name"].lower())
     if sort == "priority":
@@ -518,14 +535,49 @@ def _age(happened: Any, now: datetime) -> int | None:
     return max(0, (now - happened).days) if isinstance(happened, datetime) else None
 
 
+def _week_buckets(now: datetime) -> list[tuple[datetime, datetime]]:
+    """The last PULSE_WEEKS rolling seven-day buckets, oldest first, the last one ending now ("this week")."""
+    out = []
+    for i in range(PULSE_WEEKS):
+        end = now - timedelta(days=7 * (PULSE_WEEKS - 1 - i))
+        out.append((end - timedelta(days=7), end))
+    return out
+
+
+def _weeks(rows: list[dict[str, Any]], buckets: list[tuple[datetime, datetime]]) -> list[int]:
+    """Pieces of news (distinct events) in each bucket."""
+    return [len({r["event_id"] for r in rows if isinstance(r["happened"], datetime) and start < r["happened"] <= end}) for start, end in buckets]
+
+
+def _heat(signals: list[dict[str, Any]], news: int, age_days: int | None) -> dict[str, Any]:
+    """How hot a company is, 0 to 100, and where the points came from (see the module notes). Kinds weigh most, then core signals, the
+    strongest signal, freshness and the number of pieces of news."""
+    families = len({s["rule_id"][:3] for s in signals})
+    core = sum(1 for s in signals if s.get("verdict") == "core")
+    top = max((3 if s.get("tender") or s.get("demand_tier") in ("D1", "D2") else int(s.get("strength") or 1) for s in signals), default=0)
+    fresh = 0.5 ** (age_days / HEAT_HALF_LIFE_DAYS) if age_days is not None else 0.0
+    parts = {
+        "kinds": HEAT_WEIGHTS["kinds"] * min(families, HEAT_FULL["kinds"]) / HEAT_FULL["kinds"],
+        "core": HEAT_WEIGHTS["core"] * min(core, HEAT_FULL["core"]) / HEAT_FULL["core"],
+        "strength": HEAT_WEIGHTS["strength"] * min(top, 3) / 3,
+        "fresh": HEAT_WEIGHTS["fresh"] * fresh,
+        "signals": HEAT_WEIGHTS["signals"] * min(news, HEAT_FULL["signals"]) / HEAT_FULL["signals"],
+    }
+    return {"score": max(0, min(100, round(sum(parts.values())))), "parts": {k: round(v, 1) for k, v in parts.items()},
+            "families": families, "core": core, "news": news}
+
+
 def _group(raw: list[dict[str, Any]], orgs: dict[str, dict[str, Any]], now: datetime) -> list[dict[str, Any]]:
-    """One entry per company with one line per kind of signal; older news of the same kind at the same company is folded into ``more``."""
+    """One entry per company with one line per kind of signal; older news of the same kind at the same company is folded into ``more``.
+    Each company also gets its news per week and its heat, from the same rows."""
     seen: dict[tuple[str, str], dict[str, Any]] = {}
     by_org: dict[str, dict[str, Any]] = {}
+    rows_of: dict[str, list[dict[str, Any]]] = {}
     for r in raw:
         org = orgs.get(r["organization_id"])
         if not org:
             continue
+        rows_of.setdefault(org["id"], []).append(r)
         key = (r["organization_id"], r["rule_id"])
         if key in seen:
             seen[key]["more"] += 1
@@ -536,6 +588,7 @@ def _group(raw: list[dict[str, Any]], orgs: dict[str, dict[str, Any]], now: date
         seen[key] = item
         by_org.setdefault(org["id"], {"organization": org, "signals": []})["signals"].append(item)
     companies: list[dict[str, Any]] = []
+    buckets = _week_buckets(now)
     for c in by_org.values():
         c["signals"].sort(key=lambda s: (_rank(s), -s["strength"], -_ts(s["happened"])))
         c["strength"], c["strength_reason"] = _strength(c["signals"])
@@ -549,6 +602,9 @@ def _group(raw: list[dict[str, Any]], orgs: dict[str, dict[str, Any]], now: date
             counts[s["rule_id"][:3]] = counts.get(s["rule_id"][:3], 0) + 1 + s["more"]
         c["family_counts"] = counts
         c["warm"] = _company_warm(c["signals"])
+        rows = rows_of.get(c["organization"]["id"], [])
+        c["weeks"] = _weeks(rows, buckets)
+        c["heat"] = _heat(c["signals"], len({r["event_id"] for r in rows}), c["age_days"])
         companies.append(c)
     return companies
 
@@ -575,9 +631,7 @@ def _pulse(raw: list[dict[str, Any]], companies: list[dict[str, Any]], now: date
             row[f"d{w}"] = len({r["organization_id"] for r in raw if r["rule_id"][:3] == fam and (_age(r["happened"], now) or 0) < w})
         families.append(row)
     weeks = []
-    for i in range(PULSE_WEEKS):
-        end = now - timedelta(days=7 * (PULSE_WEEKS - 1 - i))
-        start = end - timedelta(days=7)
+    for start, end in _week_buckets(now):
         hits = [r for r in raw if isinstance(r["happened"], datetime) and start < r["happened"] <= end]
         weeks.append({"start": start, "end": end, "news": len({r["event_id"] for r in hits}), "companies": len({r["organization_id"] for r in hits})})
     week = [r for r in raw if isinstance(r["happened"], datetime) and r["happened"] > now - timedelta(days=7)]

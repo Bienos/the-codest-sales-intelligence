@@ -323,7 +323,10 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
                  "confidence": r["original"].get("Evidence confidence"), "implication": r["original"].get("Potential engineering relevance")}
                 for r in qa(conn, "SELECT original FROM legacy_account_research WHERE organization_id=%s AND kind='buying_signal_log' "
                                   "ORDER BY original->>'Event date' DESC NULLS LAST, observed_at DESC LIMIT 40", (oid,))])     # the list logs one story several times
-            signals = qa(conn, f"SELECT {STORY_KEY_SQL} AS story_key, s.rule_id, s.demand_tier, s.strength, CASE WHEN s.status='active' AND (s.expires_at IS NULL OR s.expires_at>now()) AND e.lifecycle_status='active' THEN 'active' ELSE 'historical' END AS status, s.effective_from, s.expires_at, e.id::text AS event_id, e.summary, e.event_at, e.pub_at, e.first_observed_at, e.verified_at, s.evidence_claim_ids FROM signals s JOIN events e ON e.id=s.event_id AND e.subject_org_id=s.organization_id WHERE s.organization_id=%s AND (NOT %s OR e.lane <> 'public') ORDER BY s.effective_from DESC", (oid, target))
+            signals = qa(conn, f"SELECT {STORY_KEY_SQL} AS story_key, s.rule_id, s.demand_tier, s.strength, CASE WHEN s.status='active' AND (s.expires_at IS NULL OR s.expires_at>now()) AND e.lifecycle_status='active' THEN 'active' ELSE 'historical' END AS status, s.effective_from, s.expires_at, e.id::text AS event_id, e.summary, e.event_at, e.pub_at, e.first_observed_at, e.verified_at, s.evidence_claim_ids, "      # noqa: S608
+                               "s.verification_status, e.verification_status AS event_verification_status, e.is_historical_replay, l.signal AS rule_name, l.who_to_contact "
+                               "FROM signals s JOIN events e ON e.id=s.event_id AND e.subject_org_id=s.organization_id LEFT JOIN legacy_signals l ON l.id=s.rule_id "
+                               "WHERE s.organization_id=%s AND (NOT %s OR e.lane <> 'public') ORDER BY s.effective_from DESC", (oid, target))
             for signal in signals:
                 signal["evidence"] = evidence_for(conn, list(signal.pop("evidence_claim_ids") or []))
             suppliers = qa(conn, "SELECT supplier_name, supplier_role, scope_text, relation, exclusivity, status FROM supplier_edges WHERE buyer_org_id=%s", (oid,))
@@ -347,11 +350,14 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
                                     "AND (deadline_at IS NULL OR deadline_at > now()) ORDER BY deadline_at NULLS LAST LIMIT 3", (oid,))
             why = page.why_now(lead_signal=lead, signals=signals, list_signals=list_signals, recent=((profile or {}).get("content") or {}).get("recent") or [],
                                tenders=open_tenders, list_profile=list_profile, opportunities=opportunities, now=now)
+            story = page.signal_story(signals, domain=o.get("canonical_domain"), now=now)      # the timeline of checked signals and its "why now"
+            if story["lead"] and p.can("contacts.read"):
+                story["contacts"] = page.story_contacts(buyers, story["lead"]["rule_id"])
             from ..competitor_cases import for_account as competitor_cases_for
             from ..tiers import tiers_for
             return {"account": dict(o, id=str(o["id"])), "tier": tiers_for(conn, [str(o["id"])]).get(str(o["id"])),
                     "competitor_cases": competitor_cases_for(conn, oid) if p.can("competitors.read") else [], "list_profile": list_profile, "list_signals": list_signals, "buying_signal": lead, "score": score, "crm": crm, "ownership_verified": bool(crm and crm["owner_id"]), "source_rows": sources,
-                    "opportunities": opportunities, "why_now": why, "initiatives": [dict(i, id=str(i["id"])) for i in inits], "signals": signals, "suppliers": suppliers,
+                    "opportunities": opportunities, "why_now": why, "signal_story": story, "initiatives": [dict(i, id=str(i["id"])) for i in inits], "signals": signals, "suppliers": suppliers,
                     "routes": routes, "buyers": buyers, "coverage": coverage, "source_coverage_note": "Only source families listed above are monitored; missing families mean visibility unknown, not 'no activity'."}
 
     @app.get("/api/hypotheses/{hid}")

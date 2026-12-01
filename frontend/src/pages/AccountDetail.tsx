@@ -4,6 +4,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, fmtDate, fmtDateTime, post, put } from "../api";
 import { AccountFindings } from "../components/Findings";
 import { FAMILY, familyOf, SHORT } from "../components/Signals";
+import { SignalStory as StoryTimeline } from "../components/SignalStory";
 import { countryName, staffCount } from "./targetMarket";
 import { Conversations } from "./Connections";
 import { AccountDeadlines } from "./Calendar";
@@ -903,6 +904,7 @@ function Overview({ d, research, rel, orgId, me, canRun, startResearch, research
   return <>
     <WhyNow d={d} people={people} canPeople={me.permissions.includes("contacts.read")} canDraft={me.permissions.includes("draft.create")} canScan={canRun}
       scanBusy={scanBusy} runScan={runScan} goto={goto} />
+    <StoryTimeline story={d.signal_story} company={d.account.display_name} people={people} canPeople={me.permissions.includes("contacts.read")} onPeople={() => goto("people")} />
     {showState && <ResearchState r={research} kind="company" name={d.account.display_name} canRun={canRun} start={startResearch} busy={researchBusy} err={researchErr} />}
     <div className="ac-grid">
       <div className="ac-sheet">
@@ -1527,6 +1529,9 @@ export function Account({ me }: { me: { permissions: string[] } }) {
     const event = params.get("event");
     if (d && tab === "activity" && sub === "signals" && event) document.getElementById(`event-${event}`)?.scrollIntoView({ block: "center" });
   }, [d, tab, sub, params]);
+  useEffect(() => {          // "Open story" from Who is lighting up: the overview, at the signal story
+    if (d && tab === "overview" && params.has("story")) window.setTimeout(() => document.getElementById("signal-story")?.scrollIntoView({ block: "start" }), 60);
+  }, [d, tab, params]);
   if (!d || d.account.id !== id) return <>
     <p className="small mt-0"><Link to="/accounts">{tr("Accounts")}</Link></p><h1 className="title-sm">{tr("Company")}</h1>
     {err ? <Err e={err} onRetry={reloadPage} /> : <Skeleton rows={4} label={tr("Loading the company")} />}
@@ -1563,7 +1568,7 @@ export function Account({ me }: { me: { permissions: string[] } }) {
   const goto = (t: Tab, s?: string, stay = false) => {
     setTab(t); if (s) setSub(s);
     if (!stay) toTabs();
-    if (linked || params.has("tab") || params.has("sub")) { const q = new URLSearchParams(params); ["finding", "timeline", "event", "tab", "sub"].forEach((k) => q.delete(k)); setParams(q, { replace: true }); }
+    if (linked || params.has("tab") || params.has("sub") || params.has("story")) { const q = new URLSearchParams(params); ["finding", "timeline", "event", "tab", "sub", "story"].forEach((k) => q.delete(k)); setParams(q, { replace: true }); }
   };
   const jump = (anchor: string) => { goto("overview", undefined, true); setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60); };
   const companyLinkedIn = [...context.filter((x) => x.kind === "link").map((x) => x.value), ...((research?.profile?.sources ?? []).map((s: any) => s.url))]

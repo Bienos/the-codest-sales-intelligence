@@ -10,7 +10,7 @@ Everything here is pure (no database), so the rules are easy to test.
 from __future__ import annotations
 
 import re
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Iterable
 
 WORKING_TITLE = re.compile(r"\s*\((?:analyst )?working title\)\s*$", re.I)
@@ -218,3 +218,125 @@ def _next_step(reasons: list[dict[str, Any]], lead_signal: dict[str, Any] | None
             return {"kind": "opportunity", "action_type": a["action_type"], "text": a.get("objective"), "counterparty": (o.get("route") or {}).get("counterparty"),
                     "hypothesis_id": o.get("hypothesis_id")}
     return None
+
+
+# ------------------------------------------------------------------ the signal story
+STORY_DAYS = 365          # the story covers the last 12 months
+STORY_AHEAD_DAYS = 120    # how far past today the axis may run, to show where the warm window ends
+MAX_STORY = 24            # the newest stories, when there are more
+MAX_STORY_CONTACTS = 3
+
+
+def _when(v: Any) -> datetime | None:
+    if isinstance(v, datetime):
+        return v if v.tzinfo else v.replace(tzinfo=timezone.utc)
+    if isinstance(v, date):
+        return datetime(v.year, v.month, v.day, tzinfo=timezone.utc)
+    if isinstance(v, str) and v:
+        try:
+            d = datetime.fromisoformat(v.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+    return None
+
+
+def _source(evidence: Iterable[dict[str, Any]], domain: str | None) -> dict[str, Any] | None:
+    """The best source behind a signal: an official one first (their own site, a filing or a notice), then any page with a link."""
+    from .buying_signals import _grade
+    best = None
+    for e in evidence or []:
+        url = str(e.get("url") or "")
+        if not url.startswith(("http://", "https://")):
+            continue
+        grade = _grade(e.get("authority"), None, url, domain)
+        item = {"url": url, "name": e.get("source"), "grade": grade, "quote": e.get("claim"), "published_at": e.get("published_at")}
+        if grade == "official":
+            return item
+        best = best or item
+    return best
+
+
+def _lead_key(n: dict[str, Any]) -> tuple:
+    """Strongest first: a core kind of signal, then outside demand (a tender, D1 or D2), then strength, then the newest."""
+    return (n["verdict"] != "core", n["demand_tier"] not in ("D1", "D2"), -n["strength"], -n["at"].timestamp())
+
+
+def _merge(had: dict[str, Any], node: dict[str, Any]) -> dict[str, Any]:
+    """The same piece of news under two kinds of signal: one node, led by the stronger kind, live while either is, with the better source."""
+    lead, other = (node, had) if _lead_key(node) < _lead_key(had) else (had, node)
+    lead["rules"] = had["rules"] + [r for r in node["rules"] if r not in had["rules"]]
+    lead["live"] = had["live"] or node["live"]
+    if any(n["live"] and n["until"] is None for n in (had, node)):
+        lead["until"] = None
+    else:
+        lead["until"] = max(filter(None, (had["until"], node["until"])), default=None)
+    if lead["source"]["grade"] != "official" and other["source"]["grade"] == "official":
+        lead["source"] = other["source"]
+    return lead
+
+
+def signal_story(signals: Iterable[dict[str, Any]], *, domain: str | None = None, now: datetime | None = None) -> dict[str, Any]:
+    """A company's verified signals over the last 12 months as one story, oldest first, for the timeline on the company page.
+
+    One node per piece of news (the same story under two kinds of signal is one node, led by its strongest kind), each with its family,
+    date, what happened, verdict (``rules/signal_verdicts.yaml``), source and whether it is official or reported, and until when it stays
+    useful. Only checked signals count: the signal and its event verified, not a stop signal, with a source that links out.
+    ``window`` is the warm window of the live signals (from the first of them to when the last goes cold; ``until`` is None when one never
+    expires). ``lead`` is the strongest live signal (else the strongest at all) with why it matters, what to check first and who to look
+    for: the "why now". ``contacts`` is filled by the caller for people who may read contacts (``story_contacts``)."""
+    from .. import signal_verdicts
+    from .buying_signals import DEFAULT_WHY, FAMILY_WHY, RULE_WHY, _check_first
+
+    now = now or datetime.now(timezone.utc)
+    start = now - timedelta(days=STORY_DAYS)
+    stories: dict[str, dict[str, Any]] = {}
+    for s in signals:
+        rule = str(s.get("rule_id") or "")
+        if not rule or rule.startswith("NEG-") or s.get("verification_status") != "verified" or s.get("event_verification_status") != "verified" \
+                or s.get("is_historical_replay"):
+            continue
+        at = _when(s.get("event_at") or s.get("pub_at") or s.get("effective_from"))
+        if at is None or not (start < at <= now):
+            continue
+        src = _source(s.get("evidence") or [], domain)
+        if not src:
+            continue                                            # a node always carries its source
+        v = signal_verdicts.of(rule)
+        until = _when(s.get("expires_at"))
+        node = {"id": str(s.get("event_id")), "rule_id": rule, "family": rule[:3], "rule_name": s.get("rule_name"), "rules": [rule], "at": at,
+                "summary": s.get("summary"), "strength": int(s.get("strength") or 1), "demand_tier": s.get("demand_tier"),
+                "verdict": v["verdict"], "evidence_grade": v["evidence"], "who_to_contact": s.get("who_to_contact"),
+                "live": s.get("status") == "active" and (until is None or until > now), "until": until, "source": src}
+        key = str(s.get("story_key") or s.get("event_id"))
+        stories[key] = _merge(stories[key], node) if key in stories else node
+    nodes = sorted(stories.values(), key=lambda n: n["at"])[-MAX_STORY:]
+
+    live = [n for n in nodes if n["live"]]
+    window = None
+    if live:
+        open_ended = any(n["until"] is None for n in live)
+        window = {"start": min(n["at"] for n in live), "until": None if open_ended else max(n["until"] for n in live)}
+    pick = min(live or nodes, key=_lead_key) if nodes else None
+    lead = None
+    if pick:
+        lead = {"id": pick["id"], "rule_id": pick["rule_id"], "rule_name": pick["rule_name"], "family": pick["family"], "summary": pick["summary"],
+                "date": pick["at"], "verdict": pick["verdict"], "live": pick["live"],
+                "why": RULE_WHY.get(pick["rule_id"]) or FAMILY_WHY.get(pick["family"]) or DEFAULT_WHY,
+                "check_first": _check_first(pick["rule_id"]), "who_to_contact": pick["who_to_contact"], "source": pick["source"]}
+    end = now + timedelta(days=30)
+    if window and window["until"]:
+        end = max(end, min(window["until"], now + timedelta(days=STORY_AHEAD_DAYS)))
+    elif window:
+        end = now + timedelta(days=60)                          # open-ended: the band runs off the edge
+    out = [{**{k: v for k, v in n.items() if k != "at"}, "date": n["at"]} for n in nodes]
+    return {"days": STORY_DAYS, "axis": {"start": start, "end": end, "today": now}, "nodes": out, "window": window, "lead": lead,
+            "kinds": len({n["family"] for n in live}), "live": len(live), "contacts": []}
+
+
+def story_contacts(buyers: Iterable[dict[str, Any]], rule_id: str | None, limit: int = MAX_STORY_CONTACTS) -> list[dict[str, Any]]:
+    """Who to contact about the lead signal: people at the company (not opted out), the best title for that kind of signal first."""
+    from ..outbound.signal_campaigns import _rank as title_rank
+    people = [b for b in buyers if not b.get("suppressed") and b.get("name")]
+    people.sort(key=lambda b: (title_rank(b.get("title"), rule_id or ""), not b.get("title"), str(b["name"]).lower()))
+    return [{"id": b["id"], "name": b["name"], "title": b.get("title")} for b in people[:limit]]
