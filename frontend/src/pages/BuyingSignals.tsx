@@ -73,6 +73,12 @@ type Fresh = {
   manual: { at: string; by_me: boolean; jobs: number; done: number; failed: number; in_progress: number; running: boolean } | null;
   cooldown_minutes: number; cooldown_until: string | null; recent_minutes: number; can_refresh: boolean;
   blocked: null | "permission" | "no_sources" | "worker" | "running" | "cooldown"; poll_seconds: number;
+  /** True while anything collects: a source, the scans of company websites, careers pages and job boards, or the web search. */
+  collecting?: boolean; last_collected_at?: string | null;
+  collection?: { active: boolean;
+    account_scans: { accounts_scanned_7d: number; accounts_scanned_24h: number; accounts_watched: number; endpoints_watched: number; endpoints_failing: number;
+      last_scan_at: string | null; rotation: { targets_checked: number; targets_total: number; targets_without_website: number } | null };
+    web_search: { searches_this_month: number; last_search_at: string | null; cost_usd_this_month: number } };
 };
 type View = "list" | "map" | "leaders";
 const VIEWS: View[] = ["list", "map", "leaders"];
@@ -505,7 +511,9 @@ function Freshness({ state, updated }: { state: ReturnType<typeof useFreshness>;
 
   const manual = f.manual?.running ? f.manual : null;
   const healthy = f.automatic && f.worker;
-  const dot = !f.sources.watched ? "off" : f.running ? "run" : healthy ? "ok" : "warn";
+  const live = f.sources.watched > 0 || Boolean(f.collecting);
+  const dot = !live ? "off" : f.running ? "run" : healthy ? "ok" : "warn";
+  const lastAt = f.last_checked_at ?? f.last_collected_at ?? null;
   const press = async () => {
     setBusy(true); setNote(null); started.current = false;
     try {
@@ -524,11 +532,11 @@ function Freshness({ state, updated }: { state: ReturnType<typeof useFreshness>;
   let status: React.ReactNode;
   if (manual) status = <>{tr("Checking sources now")} · <b>{tr("{} of {} done", number(manual.done), number(manual.jobs))}</b></>;
   else if (f.running) status = <>{tr("Checking sources now")}</>;
-  else if (f.last_checked_at) status = <>{tr("Last checked")} <b><time dateTime={f.last_checked_at} title={fmtDateTime(f.last_checked_at)}>{since(f.last_checked_at, now)}</time></b></>;
-  else status = <>{f.sources.watched ? tr("Not checked yet") : tr("No sources switched on yet")}</>;
+  else if (lastAt) status = <>{tr("Last checked")} <b><time dateTime={lastAt} title={fmtDateTime(lastAt)}>{since(lastAt, now)}</time></b></>;
+  else status = <>{live ? tr("Not checked yet") : tr("No sources switched on yet")}</>;
   const next = !f.running && f.next_check_at ? <> · {tr("next automatic check")} <b><time dateTime={f.next_check_at} title={fmtDateTime(f.next_check_at)}>{when(f.next_check_at, now)}</time></b></> : null;
 
-  const reason = f.blocked === "no_sources" ? tr("New signals appear once an administrator switches sources on in Administration.")
+  const reason = f.blocked === "no_sources" && !live ? tr("New signals appear once an administrator switches sources on in Administration.")
     : f.blocked === "worker" ? tr("Checks are paused: the background worker is not running. Automatic checks start again by themselves when it is back.")
     : f.blocked === "cooldown" && f.cooldown_until ? tr("Checked by hand at {}. You can check again at {}: at most once every {} minutes, so the sources are not overloaded.",
       clock(f.manual?.at ?? f.cooldown_until), clock(f.cooldown_until), f.cooldown_minutes)
@@ -537,12 +545,20 @@ function Freshness({ state, updated }: { state: ReturnType<typeof useFreshness>;
   const cadence = f.sources.every_hours ? (f.sources.every_hours[0] === f.sources.every_hours[1]
     ? tr("{} sources, each checked automatically every {} hours.", number(f.sources.watched), f.sources.every_hours[0])
     : tr("{} sources, each checked automatically every {} to {} hours.", number(f.sources.watched), f.sources.every_hours[0], f.sources.every_hours[1])) : null;
-  const ai = f.sources.watched && f.ai_reading === "paused" ? tr("This month’s AI reading budget is used up: new articles are collected and read when it renews.") : null;
+  const scans = f.collection?.account_scans;
+  const rot = scans?.rotation;
+  const coverage = scans && (scans.accounts_watched || rot) ? [
+    rot ? tr("Company websites, careers pages and job boards: {} of {} companies checked, {} in the last 7 days.", number(rot.targets_checked), number(rot.targets_total), number(scans.accounts_scanned_7d))
+      : tr("Company websites, careers pages and job boards: {} companies checked in the last 7 days.", number(scans.accounts_scanned_7d)),
+    f.collection!.web_search.searches_this_month ? tr("{} web searches this month.", number(f.collection!.web_search.searches_this_month)) : "",
+  ].filter(Boolean).join(" ") : null;
+  const ai = live && f.ai_reading === "paused" ? tr("This month’s AI reading budget is used up: new articles are collected and read when it renews.") : null;
 
   return <aside className={`bs-fresh-box is-${dot}`} aria-label={tr("How fresh the signals are")}>
     <p className="bs-fresh-line" role="status" aria-live="polite"><i className="bs-dot" aria-hidden="true" /><span>{status}{next}</span></p>
     {manual && <span className="bs-progress" role="progressbar" aria-label={tr("Sources checked")} aria-valuemin={0} aria-valuemax={manual.jobs} aria-valuenow={manual.done}>
       <i style={{ inlineSize: `${manual.jobs ? Math.max(4, (manual.done / manual.jobs) * 100) : 0}%` }} /></span>}
+    {coverage && <p className="bs-fresh-sub">{coverage}</p>}
     {cadence && <p className="bs-fresh-sub">{cadence}{updated && now - updated < 10 * 60_000 ? ` ${tr("List updated at {}.", clock(new Date(updated)))}` : ""}</p>}
     {f.blocked !== "permission" && f.blocked !== "no_sources" && <div className="bs-fresh-act">
       <button type="button" className="bs-refresh" onClick={press} disabled={busy || !f.can_refresh} aria-describedby={reason || note ? noteId : undefined}>
