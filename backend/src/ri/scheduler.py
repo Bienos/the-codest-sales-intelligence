@@ -57,6 +57,10 @@ LANES: tuple[Lane, ...] = (
          queues="identity_autoresolve"),
     Lane("source_check_queued", "Daily test of every source", "Once a day, queues the server test that switches safe public sources on by themselves.", HOUR, can_pause=True, main=True,
          queues="sources_validate_daily"),
+    Lane("source_autopause", "Pause news feeds that bring nothing",
+         "Once a day, pauses a general news or regulator feed that was read for 60 days, cost AI money and brought no verified buying signal, "
+         "with the reason. Never tenders, job boards, companies' own pages, registries or page checks. An administrator can switch it on again in Library, Sources.",
+         86400, can_pause=True, main=True),
     Lane("candidates", "New companies from findings", "Turns qualified new company names found in the news into candidate accounts.", can_pause=True),
     Lane("candidate_gate", "Candidate check", "Re-checks candidate companies against the target market rules."),
     Lane("deadlines_pinned", "Regulatory deadlines on accounts",
@@ -160,7 +164,7 @@ def _figures(r: Any) -> dict[str, Any]:
     return {}
 
 
-PREFIXED_LANES = ("scan_rotation", "freshness", "dead_letters_replayed", "new_rules_backfilled", "competitor_trouble", "people_autosearch", "date_windows")         # lanes whose result figures are named for the lane in the scheduler's output ("scan_rotation_queued"), so they cannot clash with another step's
+PREFIXED_LANES = ("source_autopause", "scan_rotation", "freshness", "dead_letters_replayed", "new_rules_backfilled", "competitor_trouble", "people_autosearch", "date_windows")         # lanes whose result figures are named for the lane in the scheduler's output ("scan_rotation_queued"), so they cannot clash with another step's
 MORE_WORK = "system:more-work"      # a slow lane that stopped at its batch limit runs again at the next tick, not an hour later
 
 
@@ -455,6 +459,8 @@ def run_maintenance(conn: Conn, now: datetime | None = None) -> dict:
     step("identity_auto_queued", lambda: schedule_identity_auto(conn, now))      # hourly while company matches wait for an automatic look
     from .sources.autovalidate import schedule as schedule_source_check
     step("source_check_queued", lambda: schedule_source_check(conn, now))        # once a day: test every source, switch on the safe ones that pass
+    from .source_yield import run_daily as pause_idle_feeds
+    step("source_autopause", lambda: pause_idle_feeds(conn, now))
     step("candidates", lambda: promote_candidates(conn, 40))
     step("candidate_gate", lambda: reclassify_candidates(conn, 300))
     from .regulatory_calendar import pin as pin_deadlines
