@@ -80,6 +80,7 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
         except Exception:  # noqa: BLE001  (the import itself succeeded; the scheduler will keep relinking)
             conn.rollback()
             rl = {"checked": 0, "linked": 0}
+        _relink_lemlist_after_import(conn)
         _match_after_import(conn, res.run_id)
         return {"import_run_id": res.run_id, "status": res.status, "tabs": {k: v.get("status") for k, v in res.tabs.items()}, "reconcile": res.reconcile, "relinked": rl}
 
@@ -105,6 +106,7 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
             conn.commit()
         except Exception:  # noqa: BLE001
             conn.rollback()
+        _relink_lemlist_after_import(conn)
         _match_after_import(conn, res.run_id)
         return {"import_run_id": res.run_id, "status": res.status, "tabs": {k: v.get("status") for k, v in res.tabs.items()}, "reconcile": res.reconcile}
 
@@ -369,15 +371,28 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
     def lemlist_sync(conn: Conn, job: dict[str, Any]) -> dict[str, Any]:
         """Lemlist activity (opens, replies, bounces, unsubscribes) back into the people database, then the words of replies that came
         without them, then the words cleaned by an older version cleaned again (each conversation read again once to get the email as
-        Lemlist gave it), then every email onto the person's Conversations timeline. Read-only towards Lemlist; each step is idempotent."""
+        Lemlist gave it), then every email onto the person's Conversations timeline. Around it: history stored before its person existed
+        is linked to them (before and after), and who is in which campaign is refreshed (at most every six hours). Read-only towards
+        Lemlist; each step is idempotent."""
+        import httpx
+
         from ..config import Settings
+        from ..lemlist_campaigns import relink_lemlist_activities, sync_campaign_leads
         from ..outbound.email_timeline import record_timeline
-        from ..outbound.lemlist import LemlistClient
+        from ..outbound.lemlist import LemlistClient, LemlistError
         from ..outbound.replies import fill_reply_bodies, reclean
         from ..people import sync_lemlist
         s = Settings.from_env(require_auth=False)
         client = LemlistClient(s.lemlist_api_key)
+        relinked = relink_lemlist_activities(conn)
         res: dict[str, Any] = dict(sync_lemlist(conn, client))
+        try:
+            res["campaign_leads"] = sync_campaign_leads(conn, client)
+        except (LemlistError, httpx.HTTPError) as exc:     # the activity sync above stands; membership is tried again next hour
+            conn.rollback()
+            res["campaign_leads"] = {"error": f"{type(exc).__name__}: {exc}"[:200]}
+        after = relink_lemlist_activities(conn)
+        res["relinked"] = {k: relinked.get(k, 0) + after.get(k, 0) for k in relinked}
         res["reply_text"] = fill_reply_bodies(conn, client)
         res["reclean"] = reclean(conn, client)
         res["timeline"] = record_timeline(conn)
@@ -392,6 +407,15 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
     sheet_import_xlsx.own_transactions = True  # type: ignore[attr-defined]
     return {"competitor_watch": competitor_watch, "competitor_refresh": competitor_refresh, "competitor_cases": competitor_cases, "ted_probe": ted_probe, "ted_awards_window": ted_awards_window, "source_run": source_run, "evaluate_event": evaluate, "approval_gate": approval_gate, "sheet_import_xlsx": sheet_import_xlsx, "verify_url": verify_url, "confirm_event": confirm_event, "discovery_run": discovery_run, "exa_followup": exa_followup, "sources_validate_all": sources_validate_all, "account_scan": account_scan, "account_scan_background": account_scan, "sheet_sync": sheet_sync, "account_brief": account_brief, "campaign_draft": campaign_draft, "assess_fit": assess_fit,
             "crm_sync": crm_sync, "lemlist_sync": lemlist_sync, "tender_summaries": tender_summaries, **_exa_research_jobs(), **_admin_ops_jobs()}
+
+
+def _relink_lemlist_after_import(conn: Conn) -> None:
+    """People the import just created may be the ones Lemlist history was waiting for: link it to them now (no Lemlist call)."""
+    from ..lemlist_campaigns import relink_lemlist_activities
+    try:
+        relink_lemlist_activities(conn)
+    except Exception:  # noqa: BLE001  (the import itself succeeded; the hourly Lemlist sync relinks too)
+        conn.rollback()
 
 
 def _match_after_import(conn: Conn, run_id: str | None) -> None:

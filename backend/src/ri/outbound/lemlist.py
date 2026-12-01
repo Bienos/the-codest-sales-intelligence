@@ -28,9 +28,10 @@ class LemlistClient:
         self._auth = ("", api_key)
         self._retries = retries
 
-    def _req(self, method: str, path: str, *, retry_server_errors: bool = True, **kw: Any) -> Any:
+    def _req(self, method: str, path: str, *, retry_server_errors: bool = True, raw: bool = False, **kw: Any) -> Any:
         """`retry_server_errors=False` for a call that must never run twice (sending an email): a 5xx may mean it was done, so it is
-        raised at once. A 429 is always safe to retry: Lemlist refused the request before doing anything."""
+        raised at once. A 429 is always safe to retry: Lemlist refused the request before doing anything. `raw=True` returns the body as
+        text (an export can come back as CSV)."""
         for attempt in range(self._retries + 1):
             r = self._http.request(method, f"{BASE}{path}", auth=self._auth, **kw)
             if r.status_code >= 500 and not retry_server_errors:
@@ -44,6 +45,8 @@ class LemlistClient:
                 raise LemlistError("Lemlist refused the API key", r.status_code)
             if r.status_code >= 400:
                 raise LemlistError(f"Lemlist {r.status_code}: {r.text[:200]}", r.status_code)
+            if raw:
+                return r.text
             return r.json() if r.content else {}
         raise LemlistError("unreachable")
 
@@ -114,6 +117,32 @@ class LemlistClient:
     def campaigns(self) -> list[dict[str, Any]]:
         result = self._req("GET", "/campaigns")
         return result if isinstance(result, list) else []
+
+    def all_campaigns(self, *, page_size: int = 100, max_pages: int = 20) -> list[dict[str, Any]]:
+        """Every campaign with its status (GET /campaigns, version v2, paged). v2 answers either a bare list or {campaigns, pagination};
+        both are read. Read-only."""
+        out: dict[str, dict[str, Any]] = {}
+        for page in range(max_pages):
+            result = self._req("GET", "/campaigns", params={"version": "v2", "limit": page_size, "offset": page * page_size})
+            rows = result.get("campaigns") if isinstance(result, dict) else result
+            batch = [c for c in rows if isinstance(c, dict)] if isinstance(rows, list) else []
+            new = {str(c.get("_id") or c.get("id")): c for c in batch if (c.get("_id") or c.get("id")) and str(c.get("_id") or c.get("id")) not in out}
+            out.update(new)
+            if len(batch) < page_size or not new:       # the last page, or the same page again (paging ignored): stop
+                break
+        return list(out.values())
+
+    def export_campaign_leads(self, campaign_id: str) -> str:
+        """Every lead of a campaign with its last state and status (GET /v2/campaigns/{id}/export/leads?state=all&format=json). The
+        documented default format is CSV, so the body is returned as text and parsed by the caller (JSON array or CSV). Read-only."""
+        return self._req("GET", f"/v2/campaigns/{quote(campaign_id, safe='')}/export/leads", params={"state": "all", "format": "json"}, raw=True)
+
+    def campaign_leads(self, campaign_id: str, *, offset: int = 0, limit: int = 500) -> list[dict[str, Any]]:
+        """One page of a campaign's leads (GET /campaigns/{id}/leads/): lead id, contact id, state and `createdAt`, the date the lead
+        was added to the campaign. Read-only."""
+        result = self._req("GET", f"/campaigns/{quote(campaign_id, safe='')}/leads/", params={"offset": offset, "limit": limit})
+        rows = result.get("leads") if isinstance(result, dict) else result
+        return [x for x in rows if isinstance(x, dict)] if isinstance(rows, list) else []
 
     def create_hook(self, target_url: str, *, event_type: str | None = None) -> dict[str, Any]:
         return self._req("POST", "/hooks", json={"targetUrl": target_url, **({"type": event_type} if event_type else {})})

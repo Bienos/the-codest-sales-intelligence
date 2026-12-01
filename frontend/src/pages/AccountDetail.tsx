@@ -9,6 +9,7 @@ import { SignalsCellView } from "../components/PersonSignals";
 import { countryName, staffCount } from "./targetMarket";
 import { Conversations } from "./Connections";
 import { AccountDeadlines } from "./Calendar";
+import { LemlistLine } from "../components/LemlistStatus";
 import { AccountTier, Badge, Err, humanize, Skeleton, reloadPage, safeHref, Tabs, TIER, useLogo } from "../components/ui";
 import "../styles/account.css";
 import "../styles/suppliers.css";
@@ -391,6 +392,8 @@ function RelationshipPanel({ rel, orgId, onSaved, onOwner }: { rel: any; orgId: 
       <li>{tr("{} people known, {} with an email.", number(rel.people.n), number(rel.people.with_email))}</li>
       <li>{o.contacted ? tr("Outreach: {}. Last activity {}.", tr(o.engagement_label), fmtDate(o.last_at)) : tr("Never contacted from this platform.")}
         {o.bounces > 0 && <> {tr("{} bounced.", o.bounces)}</>}{o.unsubscribes > 0 && <> {tr("{} unsubscribed.", o.unsubscribes)}</>}</li>
+      {o.lemlist?.people > 0 && <li>{tr("In Lemlist campaigns: {} people ({} in a running sequence, {} answered), {} campaign(s).", number(o.lemlist.people), number(o.lemlist.running),
+        number(o.lemlist.answered), number(o.lemlist.campaigns))}</li>}
       {rel.campaigns.length > 0 && <li>{tr("In signal campaigns:")} {rel.campaigns.map((c: any, i: number) => <span key={c.id}>{i > 0 && ", "}<Link to={`/campaigns/${c.id}`}>{c.name}</Link></span>)}</li>}
       {rel.drafts.n > 0 && <li>{tr("{} outreach drafts written, {} approved.", rel.drafts.n, rel.drafts.approved)}</li>}
       {rel.deals.linked && <li>{tr("Deals: {} open, {} won, {} lost.", rel.deals.open, rel.deals.won, rel.deals.lost)}</li>}
@@ -1053,6 +1056,7 @@ function PersonCard({ p }: { p: any }) {
       {p.linkedin_url && safeHref(p.linkedin_url) && <a className="pp-li" href={safeHref(p.linkedin_url)} target="_blank" rel="noreferrer noopener" aria-label={tr("LinkedIn profile of {}", p.name)}><Ic.linkedin />LinkedIn</a>}
       {p.engagement && <span className={`pp-eng ${["replied", "interested"].includes(p.engagement) ? "hot" : ""}`}>{tr(p.engagement_label)}</span>}
       {p.researched_at && <span className="pp-res"><Ic.spark />{tr("Researched")}</span>}
+      {p.lemlist && <LemlistLine l={p.lemlist} short />}
       {p.suppressed && <span className="pp-dnc">{tr("Do not contact")}</span>}
     </div>
     {next && <Link className="pp-next" to={`/people/${p.id}`}><span>{next}</span><b aria-hidden="true">→</b></Link>}
