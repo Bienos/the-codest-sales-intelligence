@@ -158,7 +158,7 @@ _PATTERNS: tuple[tuple[str, str], ...] = (
     ("financial_software", r"financial (software|data|technology vendor|technology provider)|(banking|core[- ]banking|lending|treasury|trading|investment|wealth|payments?) "
                            r"(software|saas|technology vendor|technology provider|vendor)|core[- ]banking|banking[- ]as[- ]a[- ]service platform"),
     ("embedded_finance", r"embedded (finance|payments|banking)|banking[- ]as[- ]a[- ]service|baas|spend management|expense management|corporate cards?"),
-    ("wealthtech", r"wealth ?tech\w*|robo[- ]advis\w*|neo ?brokers?|online brokers?|brokerage|investing app\w*|trading (app|platform)\w*|crypto\w*|digital assets?"),
+    ("wealthtech", r"wealth ?tech\w*|wealth (&|and) investment( tech\w*)?|investment (tech\w*|platforms?|products?)|structured products|robo[- ]advis\w*|neo ?brokers?|online brokers?|brokerage|investing app\w*|trading (app|platform)\w*|crypto\w*|digital assets?"),
     ("merchant_payments", r"merchant (payments?|acquiring|services)|acquir(ing|ers?)|payment terminals?|card acceptance|soft ?pos"),
     ("payments", r"payments?|e-?money|emi|remittances?|money transfers?|cross[- ]border payments?|foreign exchange|fx|card issu\w*|psp|zahlungs\w*|p[lł]atno\w*"),
     ("lending", r"lending|lenders?|loans?|mortgages?|bnpl|buy now,? pay later|leasing|factoring|consumer finance|credit cards?|consumer credit|kredit\w*|kredyt\w*"),
