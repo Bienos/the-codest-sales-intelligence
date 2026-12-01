@@ -86,7 +86,7 @@ def signal_event_types() -> tuple[str, ...]:
     from ..signals.engine import load_rules
     out: set[str] = set()
     for r in load_rules():
-        if r.get("status") == "active" and r.get("kind") == "signal":
+        if r.get("status") == "active" and r.get("kind") != "negative":
             out.update(r.get("required_event_types") or [])
     return tuple(sorted(out))
 

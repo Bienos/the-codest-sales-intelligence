@@ -115,6 +115,15 @@ LANES: tuple[Lane, ...] = (
     Lane("dead_letters_replayed", "Replay passing failures",
          "Every half hour, replays background work that failed on a network, rate-limit or server error, at most three times for the same work in a week.",
          1800, can_pause=True, main=True),
+    Lane("market_search", "Weekly search for new companies",
+         "Once a week, one Exa web search per kind of core signal the free sources cannot see at new companies (new technology leader, funding "
+         "to build, a programme or vendor chosen, a licence granted, an acquisition to integrate) and per target region, last 10 days, at most "
+         "40 a week (RI_MARKET_SEARCH_PER_WEEK). Stops at 40% of the monthly Exa budget (RI_NEW_COMPANY_EXA_SHARE), so searches about our own "
+         "accounts keep the rest, and waits while the check of our own accounts is behind. Runs in the background.",
+         HOUR, can_pause=True, main=True, queues="discovery_run"),
+    Lane("signal_coverage", "Signal kinds still being found",
+         "Once a day, checks that every active core kind of signal was found at least once in the last 60 days and logs the ones that were not.",
+         86400),
     Lane("discovery_plans", "Saved web searches", "Keeps the saved web searches in line with the rules and the priority account list.", HOUR, adjustable=True),
 )
 LANE = {lane.key: lane for lane in LANES}
@@ -477,6 +486,10 @@ def run_maintenance(conn: Conn, now: datetime | None = None) -> dict:
     step("competitor_cases", lambda: schedule_competitor_cases(conn, now))
     from .competitor_trouble import schedule as schedule_competitor_trouble
     step("competitor_trouble", lambda: schedule_competitor_trouble(conn, now))
+    from .discovery.market_search import schedule as schedule_market_search
+    step("market_search", lambda: schedule_market_search(conn, now))
+    from .signal_directory import quiet_core_rules
+    step("signal_coverage", lambda: quiet_core_rules(conn, now))
     from .research.sprint import schedule as schedule_research_sprint
     step("research_sprint", lambda: schedule_research_sprint(conn, now))
     from .enrichment.people_autosearch import schedule as schedule_people_autosearch

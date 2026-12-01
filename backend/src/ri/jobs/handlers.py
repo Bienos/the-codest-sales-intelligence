@@ -267,7 +267,8 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
         cfg = discovery_factory(conn) if discovery_factory else None
         if cfg is None:
             return {"skipped": "Exa is not configured (no key or no budget cap)"}
-        return run_discovery(conn, cfg.pop("exa"), plan_ids=job["payload"].get("plan_ids"), requested_by=job["payload"].get("requested_by", "system:discovery"), **cfg)
+        return run_discovery(conn, cfg.pop("exa"), plan_ids=job["payload"].get("plan_ids"), requested_by=job["payload"].get("requested_by", "system:discovery"),
+                             market_search=bool(job["payload"].get("market_search")), **cfg)
 
     def sources_validate_all(conn: Conn, job: dict[str, Any]) -> dict[str, Any]:
         from ..sources import registry
