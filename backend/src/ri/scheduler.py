@@ -143,7 +143,7 @@ LANES: tuple[Lane, ...] = (
     Lane("signal_coverage", "Signal kinds still being found",
          "Once a day, checks that every active core kind of signal was found at least once in the last 60 days and logs the ones that were not.",
          86400),
-    Lane("discovery_plans", "Saved web searches", "Keeps the saved web searches in line with the rules and the priority account list.", WEEK, adjustable=True),
+    Lane("discovery_plans", "Saved web searches", "Keeps the saved web searches in line with the rules and the priority account list.", HOUR, adjustable=True),
 )
 LANE = {lane.key: lane for lane in LANES}
 

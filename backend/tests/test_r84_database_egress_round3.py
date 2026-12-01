@@ -82,8 +82,8 @@ def test_a_lane_wakes_for_its_own_kinds_only_and_polls_when_notifications_do_not
 
 # ------------------------------------------------------------------------------------------------ weekly checks
 def test_the_slow_checks_run_weekly_and_the_ones_people_wait_for_do_not():
-    weekly = {"finance_pilot_scans", "source_check_queued", "competitor_watch", "competitor_cases", "tender_relevance", "discovery_plans"}
+    weekly = {"finance_pilot_scans", "source_check_queued", "competitor_watch", "competitor_cases", "tender_relevance"}
     for key in weekly:
         assert scheduler.LANE[key].every_s == WEEK, key
-    for key in ("connection_sync", "scan_rotation", "fit_queued", "tender_summaries_queued", "dead_letters_replayed"):
+    for key in ("connection_sync", "scan_rotation", "discovery_plans", "fit_queued", "tender_summaries_queued", "dead_letters_replayed"):
         assert scheduler.LANE[key].every_s < WEEK, key
