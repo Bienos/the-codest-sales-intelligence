@@ -42,8 +42,10 @@ _A_TABS = {"MASTER BUYING SIGNALS", "BUYING SIGNAL LOG"}
 _CLOSED = re.compile(r"\b(closed|past|rejected)\b", re.I)
 _STRENGTH = {"high": 3, "strong": 3, "very high": 3, "medium": 2, "moderate": 2, "med": 2, "low": 1, "weak": 1}
 _OFFICIAL_SUFFIX = (".gov", ".gov.uk", ".gouv.fr", ".europa.eu", ".admin.ch", ".bund.de", ".gov.pl", ".gv.at", ".overheid.nl", ".regeringen.se")
-_OFFICIAL_HOSTS = ("doffin.no", "mercell.com", "e-tendering.com", "ezamowienia.gov.pl", "platformazakupowa.pl", "evergabe-online.de", "simap.ch",
+_OFFICIAL_HOSTS: tuple[str, ...] = ("doffin.no", "mercell.com", "e-tendering.com", "ezamowienia.gov.pl", "platformazakupowa.pl", "evergabe-online.de", "simap.ch",
                    "hilma.fi", "udbud.dk", "tendersireland.ie", "etenders.gov.ie", "companieshouse.gov.uk", "sec.gov")
+
+_OFFICIAL_SET = frozenset(_OFFICIAL_HOSTS)
 
 # The workbook's kind of signal -> the rule it reads as, first match wins. Only clear meanings are mapped; anything else is "Other research".
 _TYPE_RULES: list[tuple[str, re.Pattern[str]]] = [(rule, re.compile(pat, re.I)) for rule, pat in (
@@ -173,24 +175,32 @@ def workbook_of(x: dict[str, Any], sheet_title: str | None) -> str:
     return WORKBOOK_LABEL["A"] if not sheet_title else str(sheet_title)
 
 
+def _parents(host: str) -> set[str]:
+    """The host and every domain above it ("a.b.gov.uk" -> a.b.gov.uk, b.gov.uk, gov.uk, uk)."""
+    parts = host.split(".")
+    return {".".join(parts[i:]) for i in range(len(parts))}
+
+
 def grade(url: str | None, domain: str | None, official_domains: Iterable[str] = ()) -> str:
     """official: a page on the company's own domain or an official portal; reported otherwise."""
     host = _host(url)
     if not host:
         return "reported"
-    if _under(host, domain) or host.endswith(_OFFICIAL_SUFFIX) or any(_under(host, h) for h in _OFFICIAL_HOSTS):
+    if _under(host, domain) or host.endswith(_OFFICIAL_SUFFIX):
         return "official"
-    return "official" if any(_under(host, d) for d in official_domains) else "reported"
+    up = _parents(host)
+    officials = official_domains if isinstance(official_domains, (set, frozenset)) else set(official_domains)
+    return "official" if up & _OFFICIAL_SET or up & officials else "reported"
 
 
-def official_domains(conn: Conn) -> list[str]:
+def official_domains(conn: Conn) -> set[str]:
     """The domains of official (S1) sources in the registry. Never fails the caller: without them only the fixed list counts."""
     try:
         with conn.transaction():
-            return [str(r["d"]).lower() for r in qa(conn, "SELECT DISTINCT canonical_domain AS d FROM sources WHERE source_tier='S1' AND canonical_domain IS NOT NULL "
-                                                          "AND collection_method <> 'internal'")]
+            return {str(r["d"]).lower().removeprefix("www.") for r in qa(conn, "SELECT DISTINCT canonical_domain AS d FROM sources WHERE source_tier='S1' "
+                                                                            "AND canonical_domain IS NOT NULL AND collection_method <> 'internal'")}
     except Exception:  # noqa: BLE001
-        return []
+        return set()
 
 
 # ------------------------------------------------------------------------------------------------ one row -> one signal
@@ -286,7 +296,7 @@ def _window_sql(days: int | None, now: datetime) -> tuple[str, list[Any]]:
 
 
 def _shape_all(conn: Conn, rows: list[dict[str, Any]], *, days: int | None, now: datetime) -> list[dict[str, Any]]:
-    officials = official_domains(conn) if rows else []
+    officials = official_domains(conn) if rows else set()
     out = []
     for r in rows:
         s = shape(r, domain=r.get("org_domain"), now=now, days=days, officials=officials)
@@ -358,11 +368,14 @@ def collapse(research: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Workbook rows that tell the same story (the same news logged in two workbooks, or twice in one) are kept once: the stronger, then
     the one that gives a source."""
     kept: list[dict[str, Any]] = []
+    by_org: dict[str, list[dict[str, Any]]] = {}
     order = sorted(research, key=lambda s: (-int(s["strength"]), not (s.get("evidence") or {}).get("url"), s["id"]))
     for s in order:
-        twin = next((k for k in kept if k["organization_id"] == s["organization_id"] and same_story(k, s)), None)
+        mine = by_org.setdefault(s["organization_id"], [])
+        twin = next((k for k in mine if same_story(k, s)), None)
         if twin is None:
             kept.append(s)
+            mine.append(s)
         elif s["workbook"] not in twin.setdefault("also_in", []) and s["workbook"] != twin["workbook"]:
             twin["also_in"].append(s["workbook"])
     return kept

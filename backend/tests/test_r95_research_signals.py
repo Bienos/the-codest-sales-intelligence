@@ -1,5 +1,6 @@
 """Your research: the buying signals from the owner's own lead workbooks on the Buying signals tab, the company page and the people pages
 (ri.research_signals, ri.person_signals)."""
+import itertools
 import json
 from datetime import datetime, timedelta, timezone
 
@@ -88,11 +89,14 @@ def test_people_relevance_rules():
 
 
 # ------------------------------------------------------------------ the pages
-def research(conn, oid, name, row, *, kind="buying_signal_log", tab="Deep buying signals", n=[0]):
-    n[0] += 1
+_ROWS = itertools.count(1)
+
+
+def research(conn, oid, name, row, *, kind="buying_signal_log", tab="Deep buying signals"):
+    n = next(_ROWS)
     link = conn.execute("insert into account_source_links(source_system, source_file_id, sheet_id, sheet_title, row_identity, row_number, imported_hash, raw_company_name, "
                         "observed_at, organization_id) values ('google_sheets','wb','s',%s,%s,%s,'h',%s,now(),%s) returning id",
-                        (tab, f"r{n[0]}", n[0], name, oid)).fetchone()["id"]
+                        (tab, f"r{n}", n, name, oid)).fetchone()["id"]
     conn.execute("insert into legacy_account_research(organization_id, source_link_id, kind, original, observed_at) values (%s,%s,%s,%s,now())",
                  (oid, link, kind, json.dumps(row)))
     return link
