@@ -32,6 +32,7 @@ CSP = ("default-src 'self'; script-src 'self' https://accounts.google.com/gsi/cl
 
 WEBHOOK_MAX_BYTES = 1_000_000
 JSON_MAX_BYTES = 2_000_000
+ASSISTANT_MAX_BYTES = 42_000_000     # the assistant's files (api/assistant_api.py CHAT_MAX_BYTES) plus the conversation
 
 
 class RedactSecretsInAccessLog:
@@ -126,7 +127,8 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
         from fastapi.responses import JSONResponse
         cl = request.headers.get("content-length")
         path = request.url.path
-        limit = WEBHOOK_MAX_BYTES if path.startswith("/webhooks/") else None if path.startswith("/api/admin/kb/") or path == "/api/admin/import/upload" else JSON_MAX_BYTES
+        limit = (WEBHOOK_MAX_BYTES if path.startswith("/webhooks/") else None if path.startswith("/api/admin/kb/") or path == "/api/admin/import/upload"
+                 else ASSISTANT_MAX_BYTES if path == "/api/assistant/chat" else JSON_MAX_BYTES)      # a question can carry screenshots and PDFs
         if limit and cl and cl.isdigit() and int(cl) > limit:
             return JSONResponse({"detail": "request body too large"}, status_code=413)
         return await call_next(request)

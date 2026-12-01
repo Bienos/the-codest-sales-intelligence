@@ -1,10 +1,11 @@
 import { RiMark } from "../components/RiMark";
-import { FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ClipboardEvent, DragEvent, FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError, api, getToken, patch, post, renewSession } from "../api";
 import { getLanguage, tr } from "../locale";
 import { Err, Skeleton } from "../components/ui";
 import { Markdown } from "../components/Markdown";
+import { ACCEPT, Attachment, MAX_FILES, kindOf, readFile, sizeText, useDictation } from "../components/assistantInput";
 import "../styles/assistant.css";
 
 /* The assistant, laid out like a chat app: past conversations on the left (pinned first, then by day), the open one on the right with its
@@ -12,7 +13,7 @@ import "../styles/assistant.css";
    the one an older page kept in this browser is imported once. On a phone the list slides in from the side. */
 
 type Step = { name: string; title: string; args?: Record<string, unknown> };
-type Msg = { role: "user" | "assistant"; content: string; steps?: Step[]; error?: boolean; model?: string | null; followups?: string[] };
+type Msg = { role: "user" | "assistant"; content: string; steps?: Step[]; error?: boolean; model?: string | null; followups?: string[]; attachments?: Attachment[] };
 type Convo = { id: string; title: string; pinned: boolean; updated_at: string; messages: number };
 type Status = { ready: boolean; source: "personal" | "company" | null; model: string; personal_key: { saved: boolean; usable: boolean; hint?: string | null };
   company: { configured: boolean; tokens_left: number; cap: number }; tools: { name: string; title: string }[]; mcp_url: string };
@@ -53,7 +54,8 @@ async function ask(history: Msg[], conversationId: string | null, onHead: (h: He
     method: "POST",
     headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}) },
     body: JSON.stringify({ lang: getLanguage(), conversation_id: conversationId,
-      messages: history.filter((m) => !m.error).slice(-40).map((m) => ({ role: m.role, content: m.content })) }),
+      messages: history.filter((m) => !m.error).slice(-40).map((m) => ({ role: m.role, content: m.content,
+        ...(m.attachments?.length ? { attachments: m.attachments.map(({ name, media_type, size, data }) => ({ name, media_type, size, ...(data ? { data } : {}) })) } : {}) })) }),
   });
   if (!res.ok || !res.body) {
     let detail = res.statusText;
@@ -110,6 +112,20 @@ const I_PIN = "M9 4h6l-1 6 4 3H6l4-3zM12 13v7";
 const I_EDIT = "M4 20h4L19 9l-4-4L4 16zM14 6l4 4";
 const I_DEL = "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13";
 const I_X = "M6 6l12 12M18 6L6 18";
+const I_CLIP = "M20 11.5l-8.1 8.1a5 5 0 0 1-7.1-7.1l8.5-8.5a3.4 3.4 0 0 1 4.8 4.8l-8.4 8.4a1.7 1.7 0 0 1-2.4-2.4l7.7-7.7";
+const I_MIC = "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7";
+const I_STOP = "M7 7h10v10H7z";
+const I_PDF = "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4";
+
+/** A file as a small card: the picture itself for an image, otherwise its kind, name and size. */
+function FileChip({ a, onRemove }: { a: Attachment; onRemove?: () => void }) {
+  const k = kindOf(a);
+  return <li className={`as-file ${k}`} title={a.name}>
+    {a.preview ? <img src={a.preview} alt="" /> : <span className="as-file-ico" aria-hidden="true"><Ico d={k === "image" ? I_CLIP : I_PDF} /></span>}
+    <span className="as-file-txt"><b>{a.name}</b><small>{k === "pdf" ? "PDF" : k === "image" ? tr("Image") : tr("Text")}{a.size ? ` · ${sizeText(a.size)}` : ""}</small></span>
+    {onRemove && <button type="button" className="as-file-x" onClick={onRemove} aria-label={tr("Remove {}", a.name)}><Ico d={I_X} /></button>}
+  </li>;
+}
 
 function ConvoItem({ c, active, onOpen, onChanged }: { c: Convo; active: boolean; onOpen: () => void; onChanged: (deleted?: boolean) => void }) {
   const [edit, setEdit] = useState(false);
@@ -152,7 +168,14 @@ export default function Assistant({ email }: { email: string }) {
   const [copied, setCopied] = useState<number | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const fresh = useRef<string | null>(null);          // a conversation this page just started: its messages are already on screen
+  const fresh = useRef<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [files, setFiles] = useState<Attachment[]>([]);
+  const [fileErr, setFileErr] = useState<string | null>(null);
+  const [reading, setReading] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const drags = useRef(0);
+  const voice = useDictation(setDraft);          // a conversation this page just started: its messages are already on screen
 
   const loadList = useCallback((query = q) => api<{ items: Convo[] }>(`/api/assistant/conversations${query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ""}`)
     .then((r) => setList(r.items)).catch(() => setList((l) => l ?? [])), [q]);
@@ -176,11 +199,12 @@ export default function Assistant({ email }: { email: string }) {
   useEffect(() => { endRef.current?.scrollIntoView({ block: "end", behavior: "smooth" }); }, [msgs.length, live.length, busy]);
   useEffect(() => { if (!busy) inputRef.current?.focus(); }, [cid, busy]);
 
-  const send = async (text: string) => {
-    const question = text.trim();
-    if (!question || busy) return;
-    const history: Msg[] = [...msgs, { role: "user", content: question }];
-    setMsgs(history); setDraft(""); setBusy(true); setLive([]); setStream({ step: -1, text: "", intro: "" });
+  const send = async (text: string, attached: Attachment[] = []) => {
+    const question = text.trim() || (attached.length ? tr("Look at what I attached and tell me what matters for us.") : "");
+    if (!question || busy || reading) return;
+    if (voice.listening) voice.stop();
+    const history: Msg[] = [...msgs, { role: "user", content: question, ...(attached.length ? { attachments: attached } : {}) }];
+    setMsgs(history); setDraft(""); setFiles([]); setFileErr(null); setBusy(true); setLive([]); setStream({ step: -1, text: "", intro: "" });
     const steps: Step[] = [];
     const got = { step: -1, text: "" };
     let here = cid ?? null;
@@ -210,10 +234,44 @@ export default function Assistant({ email }: { email: string }) {
       if (here) void loadList();
     }
   };
-  const submit = (e: FormEvent) => { e.preventDefault(); void send(draft); };
+  const submit = (e: FormEvent) => { e.preventDefault(); void send(draft, files); };
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(draft); }
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(draft, files); }
   };
+  const addFiles = async (list: FileList | File[] | null) => {
+    const picked = Array.from(list ?? []);
+    if (!picked.length || !st?.ready) return;
+    setFileErr(null);
+    const room = MAX_FILES - files.length;
+    if (room <= 0) { setFileErr(tr("Up to {} files per question.", MAX_FILES)); return; }
+    setReading((n) => n + 1);
+    try {
+      const read = await Promise.all(picked.slice(0, room).map(readFile));
+      const ok = read.filter((r): r is Attachment => typeof r !== "string");
+      const bad = read.filter((r): r is string => typeof r === "string");
+      if (picked.length > room) bad.push(tr("Up to {} files per question.", MAX_FILES));
+      setFiles((f) => [...f, ...ok].slice(0, MAX_FILES));
+      setFileErr(bad[0] ?? null);
+    } finally { setReading((n) => n - 1); inputRef.current?.focus(); }
+  };
+  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const pasted = Array.from(e.clipboardData?.files ?? []);
+    if (pasted.length) { e.preventDefault(); void addFiles(pasted); }
+  };
+  const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
+  const drop = {
+    onDragEnter: (e: DragEvent) => { if (!hasFiles(e)) return; e.preventDefault(); drags.current += 1; setDragging(true); },
+    onDragOver: (e: DragEvent) => { if (hasFiles(e)) e.preventDefault(); },
+    onDragLeave: (e: DragEvent) => { if (!hasFiles(e)) return; drags.current = Math.max(0, drags.current - 1); if (!drags.current) setDragging(false); },
+    onDrop: (e: DragEvent) => { if (!hasFiles(e)) return; e.preventDefault(); drags.current = 0; setDragging(false); void addFiles(e.dataTransfer.files); },
+  };
+  const mic = () => { if (voice.listening) voice.stop(); else voice.start(draft); inputRef.current?.focus(); };
+  useEffect(() => {                                    // the box grows with the question, up to a third of the screen
+    const t = inputRef.current;
+    if (!t) return;
+    t.style.height = "auto";
+    t.style.height = `${Math.min(t.scrollHeight, Math.round(window.innerHeight * 0.34))}px`;
+  }, [draft]);
   const copy = (i: number, text: string) => { void navigator.clipboard?.writeText(text).then(() => { setCopied(i); window.setTimeout(() => setCopied(null), 1500); }).catch(() => undefined); };
   const lastAnswer = (() => { for (let i = msgs.length - 1; i >= 0; i--) if (msgs[i].role === "assistant") return i; return -1; })();
   const fresh_start = () => { if (busy) return; setDrawer(false); nav("/assistant"); setMsgs([]); window.setTimeout(() => inputRef.current?.focus(), 0); };
@@ -232,6 +290,10 @@ export default function Assistant({ email }: { email: string }) {
 
   const who = st?.source === "personal" ? tr("your own Anthropic key ({})", st.personal_key.hint ?? "") : st?.source === "company" ? tr("the company's AI allowance") : null;
   const empty = msgs.length === 0 && !loading && !openErr;
+  const canSend = !busy && !reading && !!st?.ready && (!!draft.trim() || files.length > 0);
+  const hint = voice.listening ? tr("Listening… speak your question, then press stop") : reading ? tr("Reading the file…")
+    : fileErr ?? voice.error ?? (files.length ? tr("Add a question, or send the files as they are") : empty ? tr("Enter to send, Shift+Enter for a new line")
+      : tr("Attach a screenshot, PDF or business card photo"));
   return <div className={`asx${drawer ? " drawer-open" : ""}`}>
     <aside className="asx-side" aria-label={tr("Conversations")}>
       <div className="asx-side-top">
@@ -248,7 +310,8 @@ export default function Assistant({ email }: { email: string }) {
     </aside>
     <div className="asx-scrim" onClick={() => setDrawer(false)} aria-hidden="true" />
 
-    <div className="as">
+    <div className={`as${empty ? " is-empty" : ""}${dragging ? " is-dragging" : ""}`} {...drop}>
+      {dragging && <div className="as-dropzone" aria-hidden="true"><span><Ico d={I_CLIP} />{tr("Drop to attach to your question")}</span></div>}
       <div className="asx-bar">
         <button type="button" className="asx-listbtn" onClick={() => setDrawer(true)} aria-label={tr("Conversations")}><Ico d={I_LIST} /><span>{tr("Conversations")}</span></button>
         <span className="asx-bar-title">{current?.title ?? (cid ? "" : tr("New conversation"))}</span>
@@ -276,11 +339,18 @@ export default function Assistant({ email }: { email: string }) {
           <h2>{tr("Try one of these")}</h2>
           <ul>{SUGGESTIONS.map((s, i) => <li key={s}><button type="button" onClick={() => void send(tr(s))} disabled={busy || !st?.ready}>
             <span className="as-k">{tr(SUG_KIND[i] ?? "Ask")}</span><span className="as-q">{tr(s)}</span><span className="as-go" aria-hidden="true">→</span></button></li>)}</ul>
+
+        </div>}
+        {empty && st?.ready && <div className="as-also">
+          <span>{tr("Or")}</span>
+          <button type="button" onClick={mic}><Ico d={I_MIC} />{tr("Speak your question")}</button>
+          <button type="button" onClick={() => fileRef.current?.click()}><Ico d={I_CLIP} />{tr("Attach a screenshot, PDF or business card")}</button>
         </div>}
         {msgs.map((m, i) => <article key={i} className={`as-msg ${m.role}${m.error ? " error" : ""}`}>
           <span className="as-sr">{m.role === "user" ? tr("You asked") : tr("The assistant answered")}</span>
           {m.steps && m.steps.length > 0 && <details className="as-steps"><summary>{tr("Looked up {} things", m.steps.length)}</summary>
             <ol>{m.steps.map((s, j) => <li key={j}><b>{tr(s.title)}</b>{argText(s.args) && <span> {argText(s.args)}</span>}</li>)}</ol></details>}
+          {m.attachments && m.attachments.length > 0 && <ul className="as-files in-msg">{m.attachments.map((a, j) => <FileChip key={j} a={a} />)}</ul>}
           {m.role === "assistant" && !m.error ? <Markdown text={m.content} /> : <p className="m-0">{m.error ? errorText(m.content) : m.content}</p>}
           {m.role === "assistant" && !m.error && <div className="as-acts">
             <button type="button" className="as-act" onClick={() => copy(i, m.content)} aria-label={tr("Copy the answer")}>
@@ -300,12 +370,28 @@ export default function Assistant({ email }: { email: string }) {
         <div ref={endRef} />
       </section>
 
-      <form className="as-compose" onSubmit={submit}>
-        <label htmlFor="as-q" className="as-sr">{tr("Your question")}</label>
-        <textarea id="as-q" ref={inputRef} rows={2} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} maxLength={8000}
-          placeholder={tr("Ask about an account, a person, a signal, a tender...")} disabled={!st?.ready} />
-        <button type="submit" className="primary as-send" disabled={busy || !draft.trim() || !st?.ready} aria-label={busy ? tr("Answering") : tr("Ask")}>
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
+      <form className={`as-compose${voice.listening ? " listening" : ""}${!st?.ready ? " off" : ""}`} onSubmit={submit}>
+        <div className="as-box">
+          {files.length > 0 && <ul className="as-files" aria-label={tr("Attached files")}>
+            {files.map((a, j) => <FileChip key={`${a.name}-${j}`} a={a} onRemove={() => setFiles((f) => f.filter((_, k) => k !== j))} />)}</ul>}
+          <label htmlFor="as-q" className="as-sr">{tr("Your question")}</label>
+          <textarea id="as-q" ref={inputRef} rows={1} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} onPaste={onPaste} maxLength={8000}
+            placeholder={voice.listening ? tr("Listening…") : tr("Ask about an account, a person, a signal, a tender...")} disabled={!st?.ready}
+            data-gramm="false" data-enable-grammarly="false" />
+          <div className="as-tools">
+            <button type="button" className="as-tool" onClick={() => fileRef.current?.click()} disabled={!st?.ready || files.length >= MAX_FILES}
+              aria-label={tr("Attach files")} title={tr("Attach images, PDFs or text files (or paste / drop them here)")}><Ico d={I_CLIP} /></button>
+            <span className={`as-hint${fileErr || voice.error ? " warn" : ""}`} role={fileErr || voice.error ? "alert" : undefined}>
+              {voice.listening && <span className="as-wave" aria-hidden="true"><i /><i /><i /><i /></span>}{hint}</span>
+            <button type="button" className={`as-tool as-mic${voice.listening ? " on" : ""}`} onClick={mic} disabled={!st?.ready || busy}
+              aria-pressed={voice.listening} aria-label={voice.listening ? tr("Stop dictation") : tr("Speak your question")}
+              title={voice.supported ? (voice.listening ? tr("Stop dictation") : tr("Speak your question")) : tr("Voice input works in Chrome, Edge and Safari. This browser does not offer it.")}>
+              <Ico d={voice.listening ? I_STOP : I_MIC} /></button>
+            <button type="submit" className="primary as-send" disabled={!canSend} aria-label={busy ? tr("Answering") : tr("Ask")}>
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
+          </div>
+        </div>
+        <input ref={fileRef} type="file" multiple accept={ACCEPT} hidden onChange={(e) => { void addFiles(e.target.files); e.target.value = ""; }} />
       </form>
       <p className="as-fine">{tr("The assistant can be wrong. Check important facts on the linked pages. Your conversations are kept for you only and you can delete them.")}</p>
     </div>

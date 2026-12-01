@@ -515,3 +515,37 @@ def test_in_production_the_answer_streams_as_it_is_written_and_the_follow_ups_ar
     assert "<<next>>" in calls[0]["system"][0]["text"] and "colleague" in calls[0]["system"][0]["text"]
     one = env["c"].get(f"/api/assistant/conversations/{evs[0]['id']}", headers=env["h"]("ann")).json()
     assert one["messages"][-1]["content"] == "You own **Orchard Bank**." and one["messages"][-1]["followups"] == ans["followups"]
+
+
+def test_a_question_can_carry_a_screenshot_and_a_pdf_and_only_their_names_are_kept(env):
+    """1 Dec 2026: the composer attaches screenshots, photos, PDFs and text files. They reach the model as image and document blocks;
+    the stored message keeps only what was attached; a file the page no longer holds is named, not sent."""
+    c, h = env["c"], env["h"]
+    fake = FakeModel()
+    env["app"].state.assistant_post = fake
+    png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    files = [{"name": "card.png", "media_type": "image/png", "size": 70, "data": png},
+             {"name": "tender.pdf", "media_type": "application/pdf", "size": 9, "data": "JVBERi0xLjQK"},
+             {"name": "notes.txt", "media_type": "text/plain", "size": 5, "data": "hello"}]
+    r = c.post("/api/assistant/chat", headers=h("ann"), json={"messages": [{"role": "user", "content": "Who is this?", "attachments": files}]})
+    assert r.status_code == 200
+    first = fake.bodies[0][1]["messages"][0]["content"]
+    assert [b["type"] for b in first] == ["image", "document", "document", "text"] and first[-1]["text"] == "Who is this?"
+    assert first[0]["source"]["data"] == png and first[1]["title"] == "tender.pdf" and first[2]["source"]["type"] == "text"
+    cid = json.loads(r.text.splitlines()[0])["id"]
+    kept = c.get(f"/api/assistant/conversations/{cid}", headers=h("ann")).json()["messages"][0]
+    assert kept["attachments"] == [{"name": "card.png", "media_type": "image/png", "size": 70},
+                                   {"name": "tender.pdf", "media_type": "application/pdf", "size": 9},
+                                   {"name": "notes.txt", "media_type": "text/plain", "size": 5}]
+    # reopened later: the page only knows the names, so the model is told a file was there
+    fake2 = FakeModel()
+    env["app"].state.assistant_post = fake2
+    c.post("/api/assistant/chat", headers=h("ann"), json={"conversation_id": cid, "messages": [
+        {"role": "user", "content": "Who is this?", "attachments": [{"name": "card.png", "media_type": "image/png", "size": 70}]},
+        {"role": "assistant", "content": "Jane at Orchard."}, {"role": "user", "content": "And her company?"}]})
+    old = fake2.bodies[0][1]["messages"][0]["content"]
+    assert isinstance(old, str) and "card.png" in old and "no longer available" in old
+    # only known file types are taken
+    bad = c.post("/api/assistant/chat", headers=h("ann"), json={"messages": [{"role": "user", "content": "x",
+                 "attachments": [{"name": "a.exe", "media_type": "application/x-msdownload", "data": "TVo="}]}]})
+    assert bad.status_code == 422
