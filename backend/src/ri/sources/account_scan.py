@@ -20,8 +20,8 @@ from .webwatch import RobotsCache
 NEWS_PATH = re.compile(r"/(news|newsroom|press|press-releases?|media|media-centre|media-center|presse|pressemitteilungen|medien|medienmitteilungen|biuro-prasowe|aktualnosci|pressrum|pressemeddelelser|insights|stories|blog)(/|$|\?)", re.I)
 CAREERS_PATH = re.compile(r"/(careers?|jobs|join-us|work-with-us|vacancies|karriere|offene-stellen|kariera|oferty-pracy|ledige-stillinger|lediga-jobb)(/|$|\?)", re.I)
 PROCUREMENT_PATH = re.compile(r"/(procurement|suppliers?|supplier-portal|become-a-supplier|supplier-registration|supplying-goods-and-services|tenders?|ausschreibungen|lieferanten|zamowienia|przetargi|dostawcy|upphandling|anskaffelser|udbud)(/|$)", re.I)
-ATS = [("greenhouse", re.compile(r"(?:boards|job-boards)\.greenhouse\.io/(?:embed/job_board\?for=)?([a-z0-9_-]+)", re.I)),
-       ("greenhouse_eu", re.compile(r"(?:boards|job-boards)\.eu\.greenhouse\.io/(?:embed/job_board\?for=)?([a-z0-9_-]+)", re.I)),
+ATS = [("greenhouse", re.compile(r"(?:boards|job-boards)\.greenhouse\.io/(?:embed/job_board(?:/js)?\?for=)?([a-z0-9_-]+)", re.I)),
+       ("greenhouse_eu", re.compile(r"(?:boards|job-boards)\.eu\.greenhouse\.io/(?:embed/job_board(?:/js)?\?for=)?([a-z0-9_-]+)", re.I)),
        ("lever", re.compile(r"jobs\.lever\.co/([a-z0-9_-]+)", re.I)),
        ("lever_eu", re.compile(r"jobs\.eu\.lever\.co/([a-z0-9_-]+)", re.I)),
        ("ashby", re.compile(r"jobs\.ashbyhq\.com/([a-z0-9_.-]+)", re.I)),
@@ -58,28 +58,158 @@ def name_matches(org_name: str, found_name: str | None) -> bool:
     return small <= big
 
 
-async def probe_boards(client: httpx.AsyncClient, domain: str, org_name: str) -> list[tuple[str, str]]:
-    """No job board linked from the website: try the company's short name on boards whose API states the company name, and keep a hit only if that name matches.
-    Lever and Ashby do not state a company name, so they are never guessed."""
-    label = domain.removeprefix("www.").split(".")[0]
-    slugs = list(dict.fromkeys([label, re.sub(r"[^a-z0-9]", "", org_name.lower().split(" ")[0])]))
+# ---- guessing a job board from the company's name -------------------------------------------------------------------------------------------------
+# A company whose website links to no job board may still have one: try its short name as the board's slug on every career system we can read
+# through a public interface, ONE request each. A hit is kept only when the board itself names this company: its own company name (Greenhouse,
+# SmartRecruiters, Workable, Recruitee, Personio, Teamtailor) must match (``name_matches``), and boards whose interface states no name (Lever,
+# Ashby, and a Personio or Recruitee board without one) must name the company's website or its full name in their adverts. A miss is
+# remembered for ``GUESS_MISS_DAYS`` (``ats_board_guesses``), so the same address is not asked again on every scan. A board that did not
+# answer (timeout, 429, 5xx) is not remembered: it is asked again at the next scan.
+GUESS_PROVIDERS = ("greenhouse", "lever", "ashby", "smartrecruiters", "workable", "recruitee", "personio", "teamtailor")
+GUESS_MISS_DAYS = 30
+_GUESS_URL = {
+    "greenhouse": "https://boards-api.greenhouse.io/v1/boards/{slug}",
+    "lever": "https://api.lever.co/v0/postings/{slug}?mode=json&limit=5",
+    "ashby": "https://api.ashbyhq.com/posting-api/job-board/{slug}",
+    "smartrecruiters": "https://api.smartrecruiters.com/v1/companies/{slug}/postings?limit=1",
+    "workable": "https://apply.workable.com/api/v1/widget/accounts/{slug}",
+    "recruitee": "https://{slug}.recruitee.com/api/offers/",
+    "personio": "https://{slug}.jobs.personio.de/xml",
+    "teamtailor": "https://{slug}.teamtailor.com/jobs.rss",
+}
+_GUESS_ROBOTS = {"workable", "recruitee", "personio", "teamtailor"}      # the readers in ats_more honour robots.txt on these hosts; so does the guess
+_SLUG_OK = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$")
+
+
+def guess_slugs(domain: str, org_name: str) -> list[str]:
+    """At most two slugs: the website's first label (acme for acme.com) and the first word of the name."""
+    label = domain.removeprefix("www.").split(".")[0].lower()
+    first = re.sub(r"[^a-z0-9]", "", (org_name or "").lower().split(" ")[0])
+    return [x for x in dict.fromkeys([label, first]) if len(x) >= 3 and _SLUG_OK.match(x)][:2]
+
+
+def names_company_in_text(org_name: str, domain: str, texts: list[str]) -> bool:
+    """For boards that state no company name: an advert names the company's website, or every word of its name (legal endings left out)."""
+    d = domain.lower().removeprefix("www.")
+    words = _name_tokens(org_name)
+    for t in texts:
+        low = (t or "").lower()
+        if d and d in low:
+            return True
+        if words and all(re.search(rf"(?<![a-z0-9]){re.escape(w)}(?![a-z0-9])", low) for w in words):
+            return True
+    return False
+
+
+def _xml_root(text: str):
+    from defusedxml import ElementTree as SafeET
+
+    from .webwatch import xml_safe
+    try:
+        return SafeET.fromstring(xml_safe(text).lstrip("\ufeff \t\r\n"))
+    except Exception:  # noqa: BLE001 - not a feed: no board here
+        return None
+
+
+def _local(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
+
+
+def board_identity(provider: str, resp: httpx.Response) -> tuple[str | None, list[str]]:
+    """(the company name the board states, advert texts to look for the company in) from one answer; (None, []) when the answer is not a board."""
+    if resp.status_code != 200:
+        return None, []
+    if provider in ("personio", "teamtailor"):
+        root = _xml_root(resp.text)
+        if root is None:
+            return None, []
+        if provider == "teamtailor":
+            ch = next((c for c in root if _local(c.tag) == "channel"), None) if _local(root.tag) == "rss" else None
+            title = next(((c.text or "").strip() for c in ch if _local(c.tag) == "title"), None) if ch is not None else None
+            return title or None, []
+        if _local(root.tag) != "workzag-jobs":
+            return None, []
+        name = next(((e.text or "").strip() for e in root.iter() if _local(e.tag) == "subcompany" and (e.text or "").strip()), None)
+        return name, [" ".join((e.text or "") for e in p.iter()) for p in root if _local(p.tag) == "position"][:5]
+    try:
+        data = resp.json()
+    except ValueError:
+        return None, []
+    if provider == "greenhouse":
+        return (data.get("name") if isinstance(data, dict) else None), []
+    if provider == "smartrecruiters":
+        c = (data.get("content") or []) if isinstance(data, dict) else []
+        return ((c[0].get("company") or {}).get("name") if c and isinstance(c[0], dict) else None), []
+    if provider == "workable":
+        return (data.get("name") if isinstance(data, dict) and isinstance(data.get("name"), str) else None), []
+    if provider == "recruitee":
+        offers = (data.get("offers") or []) if isinstance(data, dict) else []
+        name = next((o.get("company_name") for o in offers if isinstance(o, dict) and o.get("company_name")), None)
+        return name, [f"{o.get('title') or ''} {o.get('description') or ''}" for o in offers[:5] if isinstance(o, dict)]
+    if provider == "lever":
+        posts = data if isinstance(data, list) else []
+        return None, [f"{p.get('text') or ''} {p.get('descriptionPlain') or ''} {p.get('additionalPlain') or ''}" for p in posts[:5] if isinstance(p, dict)]
+    if provider == "ashby":
+        jobs = (data.get("jobs") or []) if isinstance(data, dict) else []
+        return None, [f"{j.get('title') or ''} {j.get('descriptionPlain') or ''}" for j in jobs[:5] if isinstance(j, dict)]
+    return None, []
+
+
+async def guess_board(client: httpx.AsyncClient, provider: str, slug: str, domain: str, org_name: str, robots: RobotsCache | None = None) -> tuple[str | None, str | None]:
+    """('hit' or 'miss', the board's company name) for one guessed board; (None, None) when it did not answer and should be asked again later."""
+    url = _GUESS_URL[provider].format(slug=slug)
+    try:
+        if provider in _GUESS_ROBOTS and robots is not None and not await robots.allowed(client, url):
+            return None, None
+        r = await client.get(url, headers={"User-Agent": UA})
+    except (httpx.HTTPError, NotFound, TransientError):
+        return None, None
+    except Exception as exc:  # noqa: BLE001 - a refused address (PolicyBlocked from the safe client) is a miss, not a crash
+        return ("miss", None) if getattr(exc, "error_class", None) in ("policy_block", "access_denied") else (None, None)
+    if r.status_code == 429 or r.status_code >= 500:
+        return None, None
+    name, texts = board_identity(provider, r)
+    if name and name_matches(org_name, name):
+        return "hit", name
+    if not name and texts and names_company_in_text(org_name, domain, texts):
+        return "hit", None
+    return "miss", name
+
+
+async def probe_boards(client: httpx.AsyncClient, domain: str, org_name: str, *, skip: set[tuple[str, str]] | None = None,
+                       outcomes: list[tuple[str, str, str, str | None]] | None = None, robots: RobotsCache | None = None) -> list[tuple[str, str]]:
+    """No job board linked from the website: try the company's short name on every career system with a public interface (one request each)
+    and keep a hit only when the board names this company. `skip`: (provider, slug) pairs that missed recently. Each answer that says
+    something is added to `outcomes` as (provider, slug, 'hit' or 'miss', the board's name) for the caller to remember."""
     hits: list[tuple[str, str]] = []
-    for slug in [x for x in slugs if len(x) >= 3][:2]:
-        try:
-            r = await client.get(f"https://boards-api.greenhouse.io/v1/boards/{slug}", headers={"User-Agent": UA})
-            if r.status_code == 200 and name_matches(org_name, (r.json() or {}).get("name")):
-                hits.append(("greenhouse", slug))
-        except (httpx.HTTPError, ValueError):
-            pass
-        try:
-            r = await client.get(f"https://api.smartrecruiters.com/v1/companies/{slug}/postings", params={"limit": 1}, headers={"User-Agent": UA})
-            if r.status_code == 200:
-                c = (r.json() or {}).get("content") or []
-                if c and name_matches(org_name, (c[0].get("company") or {}).get("name")):
-                    hits.append(("smartrecruiters", slug))
-        except (httpx.HTTPError, ValueError):
-            pass
+    for slug in guess_slugs(domain, org_name):
+        for provider in GUESS_PROVIDERS:
+            if (provider, slug) in (skip or set()) or any(p == provider for p, _ in hits):
+                continue
+            outcome, name = await guess_board(client, provider, slug, domain, org_name, robots)
+            if outcome is None:
+                continue
+            if outcomes is not None:
+                outcomes.append((provider, slug, outcome, name))
+            if outcome == "hit":
+                hits.append((provider, slug))
     return hits
+
+
+def recent_misses(conn, org_id: str) -> set[tuple[str, str]]:
+    """Guessed boards that missed in the last GUESS_MISS_DAYS: not asked again yet."""
+    from ..db import qa
+    return {(r["provider"], r["slug"]) for r in qa(conn, "SELECT provider, slug FROM ats_board_guesses WHERE organization_id=%s AND outcome='miss' "
+                                                       "AND checked_at > now() - make_interval(days => %s)", (org_id, GUESS_MISS_DAYS))}
+
+
+def remember_guesses(conn, org_id: str, outcomes: list[tuple[str, str, str, str | None]]) -> None:
+    for provider, slug, outcome, name in outcomes:
+        conn.execute("INSERT INTO ats_board_guesses(organization_id, provider, slug, outcome, board_name, checked_at) VALUES (%s,%s,%s,%s,%s,now()) "
+                     "ON CONFLICT (organization_id, provider, slug) DO UPDATE SET outcome=EXCLUDED.outcome, board_name=EXCLUDED.board_name, checked_at=now()",
+                     (org_id, provider, slug, outcome, (name or None) and str(name)[:200]))
+
+
 MAX_CAREERS_PAGES = 4                     # careers pages read when looking for a job board (home page links first, then what those pages link to)
 EMPTY_LISTING = "Listing was empty"      # marker kept in `account_endpoints.last_detail` after a first empty read of a job board
 FEED_GUESSES = ("/feed", "/rss.xml", "/news/feed", "/blog/feed")
@@ -259,20 +389,36 @@ def boards_in_links(links: list[str], base_url: str, readable: set[str]) -> list
     return [pb for pb in dict.fromkeys(out) if pb[0] in readable]
 
 
+async def _get_page(client: httpx.AsyncClient, robots: RobotsCache, url: str) -> tuple[str | None, str]:
+    """(the page's text or None, the address it ended at after redirects)."""
+    try:
+        if not await robots.allowed(client, url):
+            return None, url
+        r = await client.get(url, headers={"User-Agent": UA}, follow_redirects=True)
+    except (httpx.HTTPError, NotFound, TransientError):
+        return None, url
+    return (r.text if r.status_code == 200 else None), str(r.url)
+
+
 async def _get(client: httpx.AsyncClient, robots: RobotsCache, url: str) -> str | None:
     """The page's text, or None when it cannot be read. A host that does not resolve (the safe client raises NotFound) is "cannot be read"
     too, so discover() goes on to try www.: bancaditalia.it has no address of its own, only www.bancaditalia.it, and the scan failed daily."""
-    try:
-        if not await robots.allowed(client, url):
-            return None
-        r = await client.get(url, headers={"User-Agent": UA}, follow_redirects=True)
-    except (httpx.HTTPError, NotFound, TransientError):
-        return None
-    return r.text if r.status_code == 200 else None
+    return (await _get_page(client, robots, url))[0]
 
 
-async def discover(client: httpx.AsyncClient, domain: str, robots: RobotsCache | None = None, org_name: str | None = None) -> dict[str, Any]:
-    """Returns {endpoints: [{kind,url,provider,board}], notes: [...]}. Never raises for an unreachable site: that is a finding, not a failure."""
+def board_at(url: str) -> tuple[str, str] | None:
+    """The job board an address belongs to (a careers link that redirects to boards.greenhouse.io/acme is that board), else None."""
+    for prov, rx in ATS:
+        m = rx.search(url)
+        if m and m.group(1).lower() not in {"embed", "jobs", "www"}:
+            return prov, m.group(1)
+    return ats_more.detect_board(url)
+
+
+async def discover(client: httpx.AsyncClient, domain: str, robots: RobotsCache | None = None, org_name: str | None = None,
+                   skip_guesses: set[tuple[str, str]] | None = None) -> dict[str, Any]:
+    """Returns {endpoints: [{kind,url,provider,board}], notes: [...], guesses: [(provider, slug, outcome, name)]}. Never raises for an
+    unreachable site: that is a finding, not a failure. `skip_guesses`: guessed boards that missed recently (not asked again)."""
     robots = robots or RobotsCache()
     domain = domain.strip().lower().removeprefix("https://").removeprefix("http://").strip("/")
     home_url = f"https://{domain}/"
@@ -282,7 +428,7 @@ async def discover(client: httpx.AsyncClient, domain: str, robots: RobotsCache |
         html = await _get(client, robots, f"https://www.{domain}/") if not domain.startswith("www.") else None
         home_url = f"https://www.{domain}/" if html else home_url
     if html is None:
-        return {"endpoints": [], "notes": [f"{domain}: home page could not be read (blocked by robots.txt, an error, or no response)"]}
+        return {"endpoints": [], "notes": [f"{domain}: home page could not be read (blocked by robots.txt, an error, or no response)"], "guesses": []}
     found = parse_page(html, home_url, domain)
     feeds, news, careers, ats, unread = list(found["feeds"]), list(found["news"]), list(found["careers"]), list(found["ats"]), list(found["unread"])
     medium = [f for f in found["medium"] if f not in feeds]          # the account's own Medium publication, if its site links to one (kept apart: it must not stop the plain feed guesses)
@@ -294,7 +440,10 @@ async def discover(client: httpx.AsyncClient, domain: str, robots: RobotsCache |
         if careers_url in read_pages:
             continue
         read_pages.add(careers_url)
-        page = await _get(client, robots, careers_url)
+        page, landed = await _get_page(client, robots, careers_url)
+        moved = board_at(landed) if landed != careers_url else None
+        if moved:                                # the careers link redirects straight to a job board
+            ats.append(moved)
         if page:
             more = parse_page(page, careers_url, domain)
             ats += more["ats"]
@@ -308,8 +457,9 @@ async def discover(client: httpx.AsyncClient, domain: str, robots: RobotsCache |
     for prov, board in dict.fromkeys(unread):    # a board we recognise but cannot read: say so instead of staying silent
         if prov in UNREAD_NOTE:
             notes.append(f"{domain}: " + UNREAD_NOTE[prov].format(board=board))
+    guesses: list[tuple[str, str, str, str | None]] = []
     if not ats and org_name:                     # nothing linked from the site: try the company's short name, accepting only a board that names this company
-        ats += await probe_boards(client, domain, org_name)
+        ats += await probe_boards(client, domain, org_name, skip=skip_guesses, outcomes=guesses, robots=robots)
         if ats:
             notes.append(f"{domain}: job board found by name match, not linked from the website: {', '.join(f'{p}/{b}' for p, b in ats)}")
     if news:                                     # a newsroom often advertises its own feed
@@ -357,7 +507,7 @@ async def discover(client: httpx.AsyncClient, domain: str, robots: RobotsCache |
         eps.append({"kind": "job_board", "url": board_url(prov, board), "provider": prov, "board": board})
     if not eps:
         notes.append(f"{domain}: no news feed, press page, careers page or job board found on the home page")
-    return {"endpoints": eps, "notes": notes}
+    return {"endpoints": eps, "notes": notes, "guesses": guesses}
 
 
 def run_scan(conn, org_id: str, *, client: httpx.AsyncClient, extractor=None, resolver=None, now=None, force_discover: bool = False) -> dict[str, Any]:
@@ -379,8 +529,9 @@ def run_scan(conn, org_id: str, *, client: httpx.AsyncClient, extractor=None, re
     if force_discover or not existing or not q1(
         conn, "SELECT 1 FROM account_source_coverage WHERE organization_id=%s AND source_family='procurement'", (org_id,)
     ):
-        d = _run(discover(client, org["canonical_domain"], org_name=org["display_name"]))
+        d = _run(discover(client, org["canonical_domain"], org_name=org["display_name"], skip_guesses=recent_misses(conn, org_id)))
         notes += d["notes"]
+        remember_guesses(conn, org_id, d.get("guesses") or [])
         for e in d["endpoints"]:
             conn.execute("INSERT INTO account_endpoints(organization_id, kind, url, provider, board) VALUES (%s,%s,%s,%s,%s) "
                          "ON CONFLICT (organization_id, url) DO UPDATE SET provider = EXCLUDED.provider WHERE account_endpoints.kind = 'feed' AND account_endpoints.provider IS NULL AND EXCLUDED.provider IS NOT NULL",
