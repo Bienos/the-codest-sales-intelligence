@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable
 
 from ..db import Conn, jb, q1
+from ..events import prefilter
 from ..events.extract import EventExtractor, process_document
 from ..events.structured import emit_job_event, emit_officer_event, emit_procurement_events
 from ..events.verify import verify_event
@@ -61,8 +62,12 @@ def process_run(conn: Conn, res: RunResult, *, extractor: EventExtractor | None 
                          "WHERE id=%s AND content_text IS NOT NULL AND coalesce(raw_meta->>'structured','') = ''", (doc_id,))
     if extractor is not None:
         pending = [str(r["id"]) for r in conn.execute("SELECT id FROM source_documents WHERE raw_meta->>'pending_extraction'='true' AND content_text IS NOT NULL ORDER BY fetched_at LIMIT 50").fetchall()]
-        for doc_id in [*res.new_doc_ids, *res.changed_doc_ids, *[p for p in pending if p not in res.new_doc_ids]]:
-            d = q1(conn, "SELECT raw_meta, title, canonical_url, coalesce(content_text, excerpt) AS body FROM source_documents WHERE id=%s", (doc_id,))
+        todo = list(dict.fromkeys([*res.new_doc_ids, *res.changed_doc_ids, *pending]))
+        to_read: list[dict[str, Any]] = []          # what passed the free checks, in order: read alone, or with others in one call
+        index = None                                # our accounts' names, built once for this run when a generic feed item needs it
+        for doc_id in todo:
+            d = q1(conn, "SELECT d.raw_meta, d.title, d.canonical_url, d.source_id, coalesce(d.content_text, d.excerpt) AS body, s.source_family, s.collection_method "
+                         "FROM source_documents d JOIN sources s USING (source_id) WHERE d.id=%s", (doc_id,))
             if not d or (d["raw_meta"] or {}).get("structured"):
                 continue
             from ..events.triage import looks_relevant
@@ -80,36 +85,154 @@ def process_run(conn: Conn, res: RunResult, *, extractor: EventExtractor | None 
                 conn.execute("UPDATE source_documents SET raw_meta = (raw_meta - 'pending_extraction') || '{\"triage\": \"skipped_not_relevant\"}'::jsonb WHERE id=%s", (doc_id,))
                 summary["skipped_not_relevant"] = summary.get("skipped_not_relevant", 0) + 1
                 continue
+            if prefilter.is_generic(d["source_family"], d["collection_method"]):
+                # a generic news or regulator feed: read only items that name one of our accounts (or a sector plus a signal word); free
+                if index is None:
+                    index = prefilter.AccountIndex.build(conn)
+                why = prefilter.check(index, d["title"], d["body"])
+                if not why:
+                    conn.execute("UPDATE source_documents SET raw_meta = (raw_meta - 'pending_extraction') || jsonb_build_object('triage', %s::text, 'prefilter_v', %s::text) WHERE id=%s",
+                                 (prefilter.SKIP, index.version(), doc_id))
+                    summary[prefilter.SKIP] = summary.get(prefilter.SKIP, 0) + 1
+                    continue
+                key = "prefilter_account" if why.startswith("account:") else "prefilter_discovery"
+                summary[key] = summary.get(key, 0) + 1
             if fetch_article is not None and articles_read < article.MAX_PER_RUN and article.wants_article(d["raw_meta"], d["canonical_url"]):
                 articles_read += 1
                 got = article.expand(conn, doc_id, fetch_article)          # the full article in place of the summary (the summary stays if it fails)
                 summary[f"articles_{got}"] = summary.get(f"articles_{got}", 0) + 1
-            if hasattr(extractor, "ctx"):
-                extractor.ctx = {"document_id": doc_id}
+            to_read.append({"id": doc_id, "source_id": d["source_id"], "batchable": _batchable(conn, doc_id, d)})
+        stop = _read_all(conn, to_read, extractor, summary, resolve_org=resolve_org, recheck=recheck, now=now, replay=replay)
+        if stop is not None:
+            # the model provider failed (out of credit, rate limit, outage): keep this and every remaining document queued and stop calling it for this run
+            left = [x["id"] for x in to_read[stop:]]
+            conn.execute("UPDATE source_documents SET raw_meta = coalesce(raw_meta,'{}'::jsonb) || '{\"pending_extraction\": true}'::jsonb "
+                         "WHERE id = ANY(%s::uuid[]) AND content_text IS NOT NULL AND coalesce(raw_meta->>'triage','') = '' AND coalesce(raw_meta->>'structured','') = '' "
+                         "AND NOT EXISTS (SELECT 1 FROM event_documents ed WHERE ed.document_id = source_documents.id)", (left,))
+    return summary
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------
+# Reading several short feed items in one AI call (1 Dec 2026). The reading instructions are about 1,700 tokens and a feed summary is often
+# a few hundred: reading six summaries in one call sends the instructions once instead of six times. Each item keeps its own claims and
+# quotes, and a quote must still appear word for word in THAT item's text (extract.process_document). A batch that fails, or an item the
+# answer did not cover, is read again on its own.
+BATCH_SIZE = 6                # at most this many items in one call
+BATCH_MAX_CHARS = 2500        # an item longer than this (a full article) is read on its own
+
+
+def _batchable(conn: Conn, doc_id: str, d: dict[str, Any]) -> bool:
+    """A short feed item (a summary, or a short article) that is not a search snippet."""
+    row = q1(conn, "SELECT raw_meta, length(coalesce(content_text,'')) AS n FROM source_documents WHERE id=%s", (doc_id,)) or {}
+    m = row.get("raw_meta") or {}
+    feedish = d.get("collection_method") == "feed" or bool(m.get("feed_item"))
+    return feedish and not m.get("discovery_only") and 0 < int(row.get("n") or 0) <= BATCH_MAX_CHARS
+
+
+def _batches(items: list[dict[str, Any]], size: int) -> list[list[int]]:
+    """Positions in `items`, grouped: batchable items of the same source in groups of up to `size` (in order), every other item alone."""
+    out: list[list[int]] = []
+    open_: dict[str, list[int]] = {}
+    for i, it in enumerate(items):
+        if not it["batchable"] or size < 2:
+            out.append([i])
+            continue
+        g = open_.get(it["source_id"])
+        if g is None or len(g) >= size:
+            g = []
+            open_[it["source_id"]] = g
+            out.append(g)
+        g.append(i)
+    return out
+
+
+def _can_batch(extractor: Any) -> bool:
+    """A budgeted extractor says so (``batch_ok``); a bare one (tests) by offering ``extract_batch``."""
+    flag = getattr(extractor, "batch_ok", None)
+    return bool(flag) if flag is not None else hasattr(extractor, "extract_batch")
+
+
+def _read_all(conn: Conn, items: list[dict[str, Any]], extractor: Any, summary: dict[str, Any], *, resolve_org, recheck, now, replay) -> int | None:
+    """Read every item: groups of short items in one call when the extractor can, the rest alone. Returns the position from which the
+    provider failed (everything from there stays queued), or None."""
+    groups = _batches(items, BATCH_SIZE if _can_batch(extractor) else 1)
+    for g in groups:
+        raws: list[Any] = [None] * len(g)
+        if len(g) > 1:
             try:
-                with conn.transaction():
-                    out = process_document(conn, doc_id, extractor, resolve_org=resolve_org, replay=replay)
-                    conn.execute("UPDATE source_documents SET raw_meta = raw_meta - 'pending_extraction' WHERE id=%s", (doc_id,))
+                raws = _ask_batch(conn, [items[i] for i in g], extractor)
+                summary["batch_calls"] = summary.get("batch_calls", 0) + 1
+                summary["batched_items"] = summary.get("batched_items", 0) + sum(1 for r in raws if r is not None)
             except BudgetExceeded:
-                # cap reached: the document stays queued (text retained) and is retried when budget is available - never silently dropped
-                conn.execute("UPDATE source_documents SET raw_meta = raw_meta || '{\"pending_extraction\": true}'::jsonb WHERE id=%s", (doc_id,))
-                summary["deferred_budget"] = summary.get("deferred_budget", 0) + 1
+                for i in g:
+                    _defer(conn, items[i]["id"], summary)
                 continue
             except ConnectorError as exc:
-                # the model provider failed (out of credit, rate limit, outage): keep this and every remaining document queued and stop calling it for this run
-                left = [doc_id, *[x for x in [*res.new_doc_ids, *res.changed_doc_ids, *pending] if x != doc_id]]
-                conn.execute("UPDATE source_documents SET raw_meta = coalesce(raw_meta,'{}'::jsonb) || '{\"pending_extraction\": true}'::jsonb "
-                             "WHERE id = ANY(%s::uuid[]) AND content_text IS NOT NULL AND coalesce(raw_meta->>'triage','') = '' AND coalesce(raw_meta->>'structured','') = '' "
-                             "AND NOT EXISTS (SELECT 1 FROM event_documents ed WHERE ed.document_id = source_documents.id)", (left,))
                 summary["deferred_provider"] = exc.error_class
-                break
-            except JobError as exc:       # one bad document must not abort the run: dead-letter it and carry on
-                conn.execute("INSERT INTO dead_letters(kind, payload, error_class, error) VALUES ('extract_document',%s,%s,%s)", (jb({"document_id": doc_id}), exc.error_class, str(exc)[:500]))
+                return min(g)
+            except Exception as exc:  # noqa: BLE001 - an unusable batch answer: read each item alone instead
+                summary["batch_fallback"] = summary.get("batch_fallback", 0) + 1
+                summary["batch_fallback_error"] = type(exc).__name__[:60]
+                raws = [None] * len(g)
+        for i, raw in zip(g, raws, strict=True):
+            if _read_one(conn, items[i], extractor, summary, raw=raw, resolve_org=resolve_org, recheck=recheck, now=now, replay=replay) == "provider":
+                return i
+    return None
+
+
+def _ask_batch(conn: Conn, group: list[dict[str, Any]], extractor: Any) -> list[Any]:
+    from ..events.extract import _run
+    docs = [q1(conn, "SELECT id, title, content_text, published_at FROM source_documents WHERE id=%s", (x["id"],)) for x in group]
+    if not all(docs):
+        raise ValueError("a document disappeared before its batch was read")
+    batch = [{"title": d["title"], "text": d["content_text"] or "", "published_at": d["published_at"].isoformat() if d["published_at"] else None} for d in docs]
+    if hasattr(extractor, "ctx"):
+        extractor.ctx = {"source_id": group[0]["source_id"]}
+    ids = [x["id"] for x in group]
+    out = _run(extractor.extract_batch(batch, document_ids=ids) if hasattr(extractor, "inner") else extractor.extract_batch(batch))
+    if not isinstance(out, list) or len(out) != len(group):
+        raise ValueError("the batch answer does not have one part per document")
+    return out
+
+
+def _defer(conn: Conn, doc_id: str, summary: dict[str, Any]) -> None:
+    # cap reached: the document stays queued (text retained) and is retried when budget is available - never silently dropped
+    conn.execute("UPDATE source_documents SET raw_meta = raw_meta || '{\"pending_extraction\": true}'::jsonb WHERE id=%s", (doc_id,))
+    summary["deferred_budget"] = summary.get("deferred_budget", 0) + 1
+
+
+def _read_one(conn: Conn, item: dict[str, Any], extractor: Any, summary: dict[str, Any], *, raw, resolve_org, recheck, now, replay) -> str | None:
+    """One document: from its part of a batch answer when there is one (a part that fails the checks is read again alone), else read alone.
+    Returns None when read, else 'budget', 'provider' or 'failed'."""
+    doc_id = item["id"]
+    attempts = [raw, None] if raw is not None else [None]
+    out: dict[str, Any] | None = None
+    for attempt in attempts:
+        if hasattr(extractor, "ctx"):
+            extractor.ctx = {"document_id": doc_id}
+        try:
+            with conn.transaction():
+                out = process_document(conn, doc_id, extractor, resolve_org=resolve_org, replay=replay, raw=attempt)
                 conn.execute("UPDATE source_documents SET raw_meta = raw_meta - 'pending_extraction' WHERE id=%s", (doc_id,))
-                summary["extraction_failed"] = summary.get("extraction_failed", 0) + 1
-                continue
-            for e in conn.execute("SELECT DISTINCT e.id FROM events e JOIN event_documents ed ON ed.event_id=e.id WHERE ed.document_id=%s", (doc_id,)).fetchall():
-                r = finish_event(conn, str(e["id"]), recheck=recheck, now=now)
-                summary["signals"] += len(r["signals"]); summary["negatives"] += len(r["negatives"])
-            summary["events_created"] += out.get("events", 0)
-    return summary
+            break
+        except BudgetExceeded:
+            _defer(conn, doc_id, summary)
+            return "budget"
+        except ConnectorError as exc:
+            summary["deferred_provider"] = exc.error_class
+            return "provider"
+        except JobError as exc:       # one bad document must not abort the run: dead-letter it and carry on
+            if attempt is not None:
+                summary["batch_item_reread"] = summary.get("batch_item_reread", 0) + 1
+                continue              # its part of the batch answer did not pass the checks: read it alone
+            conn.execute("INSERT INTO dead_letters(kind, payload, error_class, error) VALUES ('extract_document',%s,%s,%s)", (jb({"document_id": doc_id}), exc.error_class, str(exc)[:500]))
+            conn.execute("UPDATE source_documents SET raw_meta = raw_meta - 'pending_extraction' WHERE id=%s", (doc_id,))
+            summary["extraction_failed"] = summary.get("extraction_failed", 0) + 1
+            return "failed"
+    if out is None:
+        return "failed"
+    for e in conn.execute("SELECT DISTINCT e.id FROM events e JOIN event_documents ed ON ed.event_id=e.id WHERE ed.document_id=%s", (doc_id,)).fetchall():
+        r = finish_event(conn, str(e["id"]), recheck=recheck, now=now)
+        summary["signals"] += len(r["signals"]); summary["negatives"] += len(r["negatives"])
+    summary["events_created"] += out.get("events", 0)
+    return None
