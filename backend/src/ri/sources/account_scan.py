@@ -162,7 +162,9 @@ async def guess_board(client: httpx.AsyncClient, provider: str, slug: str, domai
         if provider in _GUESS_ROBOTS and robots is not None and not await robots.allowed(client, url):
             return None, None
         r = await client.get(url, headers={"User-Agent": UA})
-    except (httpx.HTTPError, NotFound, TransientError):
+    except NotFound:
+        return "miss", None                      # no such host (a board subdomain that does not exist): permanent for this address
+    except (httpx.HTTPError, TransientError):
         return None, None
     except Exception as exc:  # noqa: BLE001 - a refused address (PolicyBlocked from the safe client) is a miss, not a crash
         return ("miss", None) if getattr(exc, "error_class", None) in ("policy_block", "access_denied") else (None, None)
