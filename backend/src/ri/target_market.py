@@ -75,18 +75,26 @@ def could_fit_sql(alias: str = "o") -> str:
     )
 
 
+def qualified_sql(alias: str = "o") -> str:
+    """A company found in the news that was qualified (by itself or by a person, ``identity.discovery``): a target account although it is
+    not on the lead list. State-owned companies never are."""
+    return (f"(EXISTS (SELECT 1 FROM new_company_candidates nq WHERE nq.organization_id={alias}.id AND nq.status='qualified') "
+            f"AND {alias}.company_ownership <> 'state_owned')")
+
+
 def target_sql(alias: str = "o", *, review: bool = False) -> str:
     """``review=False``: target accounts. ``review=True``: companies still being filled in (they could fit; a fact is missing).
-    Never NULL: callers read it as a flag."""
+    Never NULL: callers read it as a flag. A qualified new company (``qualified_sql``) is a target account."""
     if review:
         waiting = (
             f"(coalesce({alias}.list_eligibility, '') = 'Review' OR ({alias}.list_eligibility IS NULL "
             f"AND ({sector_sql(alias + '.segment')}) = 'finance'))"
         )
-        return f"({waiting} AND NOT {facts_fit_sql(alias)} AND {could_fit_sql(alias)} AND {commercial_sql(alias)} AND {_kept(alias)})"
+        return (f"({waiting} AND NOT {facts_fit_sql(alias)} AND {could_fit_sql(alias)} AND {commercial_sql(alias)} AND {_kept(alias)} "
+                f"AND NOT ({alias}.list_eligibility IS NULL AND {qualified_sql(alias)}))")
     chosen = (
         f"(coalesce({alias}.list_eligibility, '') = 'Eligible' OR ((coalesce({alias}.list_eligibility, 'Review') = 'Review') "
-        f"AND {facts_fit_sql(alias)}))"
+        f"AND {facts_fit_sql(alias)}) OR ({alias}.list_eligibility IS NULL AND {qualified_sql(alias)}))"
     )
     return f"({chosen} AND {commercial_sql(alias)} AND {_kept(alias)})"
 

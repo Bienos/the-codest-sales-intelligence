@@ -56,7 +56,17 @@ LANES: tuple[Lane, ...] = (
          queues="identity_autoresolve"),
     Lane("source_check_queued", "Daily test of every source", "Once a day, queues the server test that switches safe public sources on by themselves.", HOUR, can_pause=True, main=True,
          queues="sources_validate_daily"),
-    Lane("candidates", "New companies from findings", "Turns qualified new company names found in the news into candidate accounts.", can_pause=True),
+    Lane("account_match", "Findings matched to our accounts",
+         "Every hour, and before any new company is created, links findings about one of our listed accounts written another way (Lloyds for "
+         "Lloyds Banking Group, PayPal Holdings, Inc. for PayPal) and judges them again, so their signals form on the account; a name that fits "
+         "several accounts goes to company-match review. The first runs work through the last 120 days.", HOUR, can_pause=True, main=True),
+    Lane("candidates", "New companies from findings",
+         "Turns findings about companies we do not know yet (banks, insurers, payments and fintech, lenders, market infrastructure, in our "
+         "markets or a market still unknown, from kinds of news an active rule needs, last 120 days) into candidate accounts, then links their "
+         "findings. Skipped while the check of our own accounts is behind.", can_pause=True),
+    Lane("candidates_qualified", "New companies qualified",
+         "Qualifies a candidate by itself once company research confirms a financial-services company in our markets, of a plausible size, with "
+         "a verified signal; it then counts as a target account and joins the rotating page check. Rejections keep their reason.", HOUR, can_pause=True),
     Lane("candidate_gate", "Candidate check", "Re-checks candidate companies against the target market rules."),
     Lane("deadlines_pinned", "Regulatory deadlines on accounts",
          "Once a day, pins each upcoming EU deadline from the regulatory calendar to the target accounts it applies to (country and kind of firm), so sellers see what each must build and by when.",
@@ -157,7 +167,7 @@ def _figures(r: Any) -> dict[str, Any]:
     return {}
 
 
-PREFIXED_LANES = ("scan_rotation", "freshness", "dead_letters_replayed", "new_rules_backfilled", "competitor_trouble", "people_autosearch", "date_windows")         # lanes whose result figures are named for the lane in the scheduler's output ("scan_rotation_queued"), so they cannot clash with another step's
+PREFIXED_LANES = ("account_match", "candidates", "candidates_qualified", "market_search", "signal_coverage", "scan_rotation", "freshness", "dead_letters_replayed", "new_rules_backfilled", "competitor_trouble", "people_autosearch", "date_windows")         # lanes whose result figures are named for the lane in the scheduler's output ("scan_rotation_queued"), so they cannot clash with another step's
 MORE_WORK = "system:more-work"      # a slow lane that stopped at its batch limit runs again at the next tick, not an hour later
 
 
@@ -451,8 +461,12 @@ def run_maintenance(conn: Conn, now: datetime | None = None) -> dict:
     step("identity_auto_queued", lambda: schedule_identity_auto(conn, now))      # hourly while company matches wait for an automatic look
     from .sources.autovalidate import schedule as schedule_source_check
     step("source_check_queued", lambda: schedule_source_check(conn, now))        # once a day: test every source, switch on the safe ones that pass
-    step("candidates", lambda: promote_candidates(conn, 40))
+    from .identity.account_match import run as match_accounts
+    step("account_match", lambda: match_accounts(conn, now=now), more=lambda r: int((r or {}).get("names") or 0) > 0)   # our accounts first
+    step("candidates", lambda: promote_candidates(conn, now=now))
     step("candidate_gate", lambda: reclassify_candidates(conn, 300))
+    from .identity.discovery import qualify_candidates
+    step("candidates_qualified", lambda: qualify_candidates(conn, now=now))
     from .regulatory_calendar import pin as pin_deadlines
     step("deadlines_pinned", lambda: pin_deadlines(conn, now), more=lambda r: bool((r or {}).get("more_to_pin")))      # after the target checks above
     from .signals.hiring import emit_hard_to_fill

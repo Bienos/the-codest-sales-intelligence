@@ -162,6 +162,22 @@ def pick(rows: list[dict[str, Any]], now: datetime, limit: int, *, rescan_days: 
     return out
 
 
+def account_work_behind(conn: Conn, now: datetime | None = None) -> bool:
+    """Is the check of our own accounts behind? True while more never-checked P1 or P2 targets wait than today's sprint quota can still take,
+    read from this lane's last run (no new query over the targets). Discovery of new companies (identity.discovery, the weekly market search,
+    company facts for candidates) waits while it is, so our own accounts keep the worker and the budgets first."""
+    now = now or datetime.now(timezone.utc)
+    try:
+        r = q1(conn, "SELECT last_result, last_run_at FROM scheduler_lanes WHERE lane='scan_rotation'")
+    except Exception:  # noqa: BLE001 - no lane table yet: nothing is behind
+        return False
+    if not r or not r["last_result"] or not r["last_run_at"] or r["last_run_at"] < now - timedelta(hours=3):
+        return False
+    res = r["last_result"] or {}
+    left, today = int(res.get("sprint_left") or 0), int(res.get("queued_today") or 0)
+    return left > max(0, SPRINT_PER_DAY - today)
+
+
 def schedule(conn: Conn, now: datetime | None = None, limits: Limits | None = None) -> dict[str, Any]:
     """The lane step: queue the next few accounts and say how far the rotation has got. Numbers only (the page prints each as "<n> <name>"),
     plus ``held_by`` when a limit stopped it: ``ai_budget``, ``daily_limit`` or ``queue_busy``."""

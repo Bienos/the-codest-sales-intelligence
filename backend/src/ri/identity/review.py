@@ -123,6 +123,9 @@ def apply_decision(conn: Conn, rid: str, decision: str, *, actor: str, note: str
                 conn.execute("INSERT INTO organization_aliases(organization_id, alias, alias_norm, source_ref) VALUES (%s,%s,%s,'identity_review') ON CONFLICT DO NOTHING",
                              (org_id, alt, n))
         applied["aliases_added"] = sorted(_aliases(conn, org_id) - before)
+        if feats.get("kind") == "event_subject":          # a finding's company name (identity.account_match): its findings join the account
+            from .account_match import link_review_events
+            applied["events_linked"] = link_review_events(conn, dict(r), org_id)
     status = STATUS[decision]
     ev = dict(evidence or {})
     ev["applied"] = applied

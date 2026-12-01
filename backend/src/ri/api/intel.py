@@ -862,7 +862,7 @@ def register_scan(app: FastAPI) -> None:
                 name = (body.name or "").strip() or domain.split(".")[0].replace("-", " ").title()
                 row = conn.execute("INSERT INTO organizations(display_name, canonical_domain, in_master_list) VALUES (%s,%s,false) RETURNING id", (name, domain)).fetchone()
                 oid, created = str(row["id"]), True    # type: ignore[index]
-                conn.execute("INSERT INTO new_company_candidates(organization_id, icp_note) VALUES (%s,%s)", (oid, f"Added by {p.email}. Not yet qualified."))
+                conn.execute("INSERT INTO new_company_candidates(organization_id, icp_note, origin) VALUES (%s,%s,'person')", (oid, f"Added by {p.email}. Not yet qualified."))
             for kind, val in [*[("link", x) for x in links], *([("note", body.notes.strip())] if body.notes and body.notes.strip() else []), *([("region", body.region.strip())] if body.region and body.region.strip() else [])]:
                 conn.execute("INSERT INTO account_context(organization_id, kind, value, added_by) VALUES (%s,%s,%s,%s)", (oid, kind, val, p.email))
             jid, _ = enqueue(conn, "account_scan", {"organization_id": oid, "rediscover": True}, idempotency_key=f"account-scan:{oid}:{datetime.now(timezone.utc).strftime('%Y%m%d%H%M')}", max_attempts=2)

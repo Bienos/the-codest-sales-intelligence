@@ -70,10 +70,10 @@ def test_proven_events_about_unknown_core_market_companies_become_candidates_onc
         conn.execute("insert into event_documents(event_id, document_id) values (%s,%s)", (eid, did))
         verify_event(conn, eid)
     out = promote_candidates(conn, 10)
-    assert out["candidates_created"] == 1
+    assert out["created"] == 1
     names = [r["display_name"] for r in conn.execute("select o.display_name from organizations o join new_company_candidates c on c.organization_id=o.id").fetchall()]
     assert names == ["Synthetic Nordic Bank AB"]
-    assert promote_candidates(conn, 10)["candidates_created"] == 0
+    assert promote_candidates(conn, 10)["created"] == 0
 
 
 @pytest.fixture()
