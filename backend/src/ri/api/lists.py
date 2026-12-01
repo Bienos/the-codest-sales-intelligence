@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from ..access import Principal, org_scope_sql
 from ..audit import audit
+from ..icp import FILTER_PATTERN as ICP_FILTER_PATTERN
 from ..sheets.reconcile import VENDOR_WORDS, market_focus
 from ..db import q1, qa
 from ..jobs.queue import enqueue
@@ -66,8 +67,11 @@ def prospect_item(r: dict[str, Any], kind: str, can_contacts: bool, today: date)
     return item
 
 
-def prospects_for(conn, p: Principal, *, lane: str, q: str, limit: int, focus: str = "", target: bool = False, region: str = "", offset: int = 0, workbook: bool = False) -> list[dict[str, Any]]:
+def prospects_for(conn, p: Principal, *, lane: str, q: str, limit: int, focus: str = "", target: bool = False, region: str = "", offset: int = 0, workbook: bool = False,
+                  icp_segment: str = "") -> list[dict[str, Any]]:
     today = datetime.now(timezone.utc).date()
+    from ..icp import filter_sql as icp_filter_sql
+    from ..icp import org_icp_sql
     from ..market import sector_sql
 
     where, params = org_scope_sql(p, "o.id")
@@ -81,7 +85,8 @@ def prospects_for(conn, p: Principal, *, lane: str, q: str, limit: int, focus: s
         f"FROM legacy_account_research r JOIN organizations o ON o.id=r.organization_id "
         f"WHERE r.kind IN ('priority_outreach','master_account') AND ({where}) AND {eligibility} AND ({match}) "
         f"AND (%s='' OR (o.entity_type<>'public_body' AND (({sector})='finance')=(%s='finance'))) "
-        f"ORDER BY r.organization_id, r.kind, r.observed_at DESC", [*params, *search_args, focus, focus])
+        f"AND (%s='' OR (o.entity_type<>'public_body' AND {icp_filter_sql(org_icp_sql('o'))})) "
+        f"ORDER BY r.organization_id, r.kind, r.observed_at DESC", [*params, *search_args, focus, focus, icp_segment, icp_segment, icp_segment, icp_segment])
     can_contacts = p.can("contacts.read")
     by_org: dict[str, dict[str, Any]] = {}
     for r in rows:
@@ -139,9 +144,10 @@ def register(app: FastAPI) -> None:
     @app.get("/api/prospects")
     def prospects(request: Request, lane: str = Query("all", pattern="^(all|shortlist|signals)$"), q: str = Query("", max_length=120), limit: int = Query(40, ge=1, le=200),
                   focus: str = Query("", pattern="^(|finance|other)$"), target: bool = False, region: str = Query("", pattern="^(|uk|dach|nordics|poland|europe|international)$"), page: int = Query(1, ge=1),
-                  workbook: bool = False, p: Principal = Depends(require("accounts.read"))):
+                  workbook: bool = False, icp_segment: str = Query("", pattern=ICP_FILTER_PATTERN), p: Principal = Depends(require("accounts.read"))):
         with tx(request) as conn:
-            items = prospects_for(conn, p, lane=lane, q=q, limit=limit, focus=focus, target=target, region=region, offset=(page - 1) * limit, workbook=workbook)
+            items = prospects_for(conn, p, lane=lane, q=q, limit=limit, focus=focus, target=target, region=region, offset=(page - 1) * limit, workbook=workbook,
+                                  icp_segment=icp_segment)
             total = items[0]["_total"] if items else 0
             for i in items:
                 i.pop("_total", None)

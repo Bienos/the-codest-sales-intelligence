@@ -1,0 +1,23 @@
+/* A person's Lemlist status: one line on cards, a short list on the person page. */
+.lem-line { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; min-width: 0; max-width: 100%; font-size: var(--fs-xs); line-height: 1.35; color: var(--navy); }
+.lem-line .lem-k { font-size: var(--fs-label); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.lem-line b { font-weight: 600; }
+.lem-line .lem-c { min-width: 0; overflow-wrap: anywhere; color: var(--navy); }
+.lem-line small, .lem-when { color: var(--muted); }
+.lem-dot { display: inline-block; flex: none; width: 8px; height: 8px; background: var(--off, #c8c8d4); align-self: center; }
+.lem-dot.ok { background: var(--dot-ok); }
+.lem-dot.info { background: var(--purple); }
+.lem-dot.warn { background: var(--orange); }
+.lem-dot.bad { background: var(--pink-solid, var(--pink)); }
+.lem-dot.off { background: var(--muted); opacity: .45; }
+.lem-list { list-style: none; margin: 0; padding: 0; font-size: var(--fs-sm); }
+.lem-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 7px 0; border-top: 1px solid var(--line); }
+.lem-list li:first-child { border-top: 0; }
+.lem-list .lem-name { min-width: 0; overflow-wrap: anywhere; }
+.lem-list .lem-state { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 600; }
+.lem-list .lem-when { grid-column: 1 / -1; font-size: var(--fs-xs); }
+.plc-lem { margin: 4px 0 0; }
+.pp-foot .lem-line { flex-basis: 100%; }
+@media (max-width: 560px) {
+  .lem-list li { grid-template-columns: minmax(0, 1fr); }
+}

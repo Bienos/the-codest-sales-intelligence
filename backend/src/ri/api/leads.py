@@ -21,7 +21,9 @@ from ..access import Principal, org_scope_sql
 from ..audit import audit
 from ..db import jb, q1, qa
 from ..jobs.queue import enqueue
-from ..market import REGIONS, region_for, sector_sql
+from ..icp import FILTER_PATTERN, ICP_SEGMENTS, SECTORS, SEGMENTS, classify_segment, org_icp_sql
+from ..icp import matches as icp_matches
+from ..market import REGIONS, region_for
 from ..sheets.reconcile import icp_band
 from ..signals.seller import leading_signals
 from ..target_market import (
@@ -82,7 +84,7 @@ def _rows(conn, p: Principal, q: str, scope: str = "", *, every_state: bool = Fa
     terms = tokens(q) or ([q.strip()] if q.strip() else [])
     match, search_args = all_like("concat_ws(' ', o.display_name, o.canonical_domain, o.segment, o.country_code, ls.signal)", terms) if terms else ("TRUE", [])
     rows = qa(conn,
-        f"{_LIST_SIGNALS_CTE}SELECT {sector_sql('o.segment')} AS sector, o.id, o.display_name AS name, o.country_code, o.segment, o.employees_estimate AS employees, o.employees_uncertain, o.in_master_list, o.canonical_domain, o.logo_url, o.entity_type, o.company_ownership, "      # noqa: S608
+        f"{_LIST_SIGNALS_CTE}SELECT {org_icp_sql('o')} AS icp_segment, o.id, o.display_name AS name, o.country_code, o.segment, o.employees_estimate AS employees, o.employees_uncertain, o.in_master_list, o.canonical_domain, o.logo_url, o.entity_type, o.company_ownership, "      # noqa: S608
         f"o.company_profile_source_url, o.facts_checked_at, o.facts_status, o.facts_source->'_last' AS facts_last, "
         f"o.created_at, s.score, s.band, s.groups, s.signal_count, s.stopped, s.last_signal_at, s.top, c.status AS candidate_status, c.icp_note, "
         f"o.list_priority, o.list_score, o.list_eligibility, ls.signal AS list_signal, "
@@ -104,6 +106,11 @@ def _rows(conn, p: Principal, q: str, scope: str = "", *, every_state: bool = Fa
         row = {**r, "id": str(r["id"]), "region": (target_region if scope else region_for)(r["country_code"]), "icp": icp["band"], "boundary_uncertain": icp["boundary_uncertain"], "origin": _origin(r),
                "band": r["band"] or "none", "score": float(r["score"]) if r["score"] is not None else None, "groups": list(r["groups"] or []),
                "list_score": float(r["list_score"]) if r["list_score"] is not None else None}
+        # the older finance focus, and the company's sector and fit in the ICP map (ri.icp), for the row's ICP chip
+        row["sector"] = "finance" if r["icp_segment"] in ("fs", "banks") else "unclassified" if r["icp_segment"] == "unclassified" else "other"
+        hit = classify_segment(r["segment"], employees=r["employees"], country=r["country_code"], name=r["name"]) if r["icp_segment"] in ICP_SEGMENTS else None
+        row["icp_sector"] = hit[1] if hit and hit[0] == r["icp_segment"] else None
+        row["icp_fit"] = SECTORS[row["icp_sector"]].fit if row["icp_sector"] else None
         row["missing"] = missing_facts(row) if r["state"] == "review" else []
         row["not_fit"] = not_fit_reason(row) if r["state"] == "other" else None
         out.append(row)
@@ -147,7 +154,7 @@ def _list_leads(conn, ids: list[str], can_contacts: bool) -> dict[str, dict[str,
 
 
 def _filter(rows, *, region, icp, segment, band, origin, signal_days, shortlist, public, watched=False, lane="", focus="", qualification="",
-            priority="", has_email=False, has_signal=False):
+            priority="", has_email=False, has_signal=False, icp_segment=""):
     now = datetime.now(timezone.utc)
     cut = now - timedelta(days=signal_days) if signal_days else None
     out = []
@@ -171,6 +178,8 @@ def _filter(rows, *, region, icp, segment, band, origin, signal_days, shortlist,
         if qualification and r["candidate_status"] != qualification:
             continue
         if focus and r["sector"] != focus:
+            continue
+        if icp_segment and not icp_matches(r["icp_segment"], icp_segment):
             continue
         if priority and r["list_priority"] != priority:
             continue
@@ -197,6 +206,7 @@ def _facets(rows) -> dict[str, Any]:
     return {"region": count("region", lambda r: r["region"]), "icp": count("icp", lambda r: r["icp"]), "segment": count("segment", lambda r: r["segment"]),
             "band": count("band", lambda r: r["band"]), "origin": count("origin", lambda r: r["origin"]),
             "priority": count("priority", lambda r: r["list_priority"] if r["list_priority"] in _LIST_RANK else "none"),
+            "icp_segment": count("icp_segment", lambda r: r["icp_segment"]),
             "has_email": sum(1 for r in rows if r["people_with_email"]), "has_signal": sum(1 for r in rows if r["has_signal"])}
 
 
@@ -220,17 +230,17 @@ def register_leads(app: FastAPI) -> None:
                   icp=Query("", max_length=40), segment=Query("", max_length=60), band=Query("", pattern="^(|hot|warm|watch|none)$"),
                   origin=Query("", pattern="^(|list|added|discovered)$"), watched=Query(False), signal_days=Query(0, ge=0, le=365), shortlist=Query(False), public=Query(False), lane=Query("", pattern="^(|public)$"), focus=Query("", pattern="^(|finance|other|unclassified)$"),
                   qualification=Query("", pattern="^(|pending_qualification)$"), sort=Query("score", pattern="^(score|name|size|recent|priority|list_score|tier)$"), scope=Query("", pattern="^(|target|review|other)$"),
-                  priority=Query("", pattern="^(|P1|P2|P3)$"), has_email=Query(False), has_signal=Query(False), by_region=Query(True))
+                  priority=Query("", pattern="^(|P1|P2|P3)$"), has_email=Query(False), has_signal=Query(False), by_region=Query(True), icp_segment=Query("", pattern=FILTER_PATTERN))
 
     @app.get("/api/leads")
     def leads(request: Request, page: int = Query(1, ge=1), size: int = Query(50, ge=10, le=200), q: str = Params["q"], region: str = Params["region"], icp: str = Params["icp"],
               segment: str = Params["segment"], band: str = Params["band"], origin: str = Params["origin"], signal_days: int = Params["signal_days"],
               shortlist: bool = Params["shortlist"], public: bool = Params["public"], lane: str = Params["lane"], watched: bool = Params["watched"], sort: str = Params["sort"], scope: str = Params["scope"], focus: str = Params["focus"], qualification: str = Params["qualification"],
-              priority: str = Params["priority"], has_email: bool = Params["has_email"], has_signal: bool = Params["has_signal"], by_region: bool = Params["by_region"], p: Principal = Depends(require("accounts.read"))):
+              priority: str = Params["priority"], has_email: bool = Params["has_email"], has_signal: bool = Params["has_signal"], by_region: bool = Params["by_region"], icp_segment: str = Params["icp_segment"], p: Principal = Depends(require("accounts.read"))):
         with tx(request) as conn:
             everything = _rows(conn, p, q, scope, every_state=True)
             matching = _filter(everything, region=region, icp=icp, segment=segment, band=band, origin=origin, signal_days=signal_days, shortlist=shortlist, public=public, watched=watched, lane=lane, focus=focus, qualification=qualification,
-                               priority=priority, has_email=has_email, has_signal=has_signal)
+                               priority=priority, has_email=has_email, has_signal=has_signal, icp_segment=icp_segment)
             # how many companies each state has for these filters: the page's switch, and "3 more in Still being filled in" when a search finds nothing here
             counts = {k: sum(1 for r in matching if r["state"] == k) for k in STATES} if scope else None
             allrows = [r for r in everything if r["state"] == scope] if scope else everything
@@ -292,20 +302,20 @@ def register_leads(app: FastAPI) -> None:
     def leads_csv(request: Request, q: str = Params["q"], region: str = Params["region"], icp: str = Params["icp"], segment: str = Params["segment"], band: str = Params["band"],
                   origin: str = Params["origin"], signal_days: int = Params["signal_days"], shortlist: bool = Params["shortlist"], public: bool = Params["public"], lane: str = Params["lane"],
                   sort: str = Params["sort"], scope: str = Params["scope"], watched: bool = Params["watched"], focus: str = Params["focus"], qualification: str = Params["qualification"],
-                  priority: str = Params["priority"], has_email: bool = Params["has_email"], has_signal: bool = Params["has_signal"], by_region: bool = Params["by_region"], p: Principal = Depends(require("accounts.read"))):
+                  priority: str = Params["priority"], has_email: bool = Params["has_email"], has_signal: bool = Params["has_signal"], by_region: bool = Params["by_region"], icp_segment: str = Params["icp_segment"], p: Principal = Depends(require("accounts.read"))):
         with tx(request) as conn:
             rows = _filter(_rows(conn, p, q, scope), region=region, icp=icp, segment=segment, band=band, origin=origin, signal_days=signal_days, shortlist=shortlist, public=public, lane=lane, watched=watched, focus=focus, qualification=qualification,
-                           priority=priority, has_email=has_email, has_signal=has_signal)
+                           priority=priority, has_email=has_email, has_signal=has_signal, icp_segment=icp_segment)
             _order(rows, sort, scope, by_region)
             rows = rows[:5000]
             audit(conn, actor=p.email, operation="leads_exported", record_type="organization", record_id="export", detail={"rows": len(rows)})
         safe = lambda v: ("'" + v) if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r") else v      # noqa: E731  spreadsheet formula injection
         buf = io.StringIO()
         w = csv.writer(buf)
-        w.writerow(["Company", "Website", "Country", "Region", "Segment", "Employees", "ICP band", "Score", "Band", "Signal groups", "Last signal", "Origin",
+        w.writerow(["Company", "Website", "Country", "Region", "Segment", "ICP segment", "Employees", "ICP band", "Score", "Band", "Signal groups", "Last signal", "Origin",
                     "Status", "List priority", "List score", "People", "People with email"])
         for r in rows:
-            w.writerow([safe(x) for x in [r["name"], r["canonical_domain"] or "", r["country_code"] or "", r["region"], r["segment"] or "", r["employees"] or "", r["icp"],
+            w.writerow([safe(x) for x in [r["name"], r["canonical_domain"] or "", r["country_code"] or "", r["region"], r["segment"] or "", SEGMENTS[r["icp_segment"]].label if r["icp_segment"] in SEGMENTS else "", r["employees"] or "", r["icp"],
                                           r["score"] if r["score"] is not None else "", r["band"], " ".join(r["groups"]), r["last_signal_at"].date().isoformat() if r["last_signal_at"] else "", ORIGIN_LABEL[r["origin"]],
                                           STATE_LABEL.get(r["state"] or "", ""),
                                           r["list_priority"] or "", r["list_score"] if r["list_score"] is not None else "", r["people"], r["people_with_email"]]])

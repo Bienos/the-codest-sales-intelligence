@@ -182,7 +182,7 @@ def test_new_companies_wait_while_the_check_of_our_own_accounts_is_behind(conn):
 # ------------------------------------------------------------------------------------------------ qualification
 def _row(**kw):
     base = {"name": "Nordlys Bank ASA", "entity_type": "company", "company_ownership": "private", "segment": "Retail banking", "country_code": "NO",
-            "employees_estimate": 300, "facts_checked_at": NOW, "created_at": NOW - timedelta(days=3)}
+            "employees_estimate": 800, "facts_checked_at": NOW, "created_at": NOW - timedelta(days=3)}
     return {**base, **kw}
 
 
@@ -193,10 +193,16 @@ def test_a_candidate_qualifies_only_on_confirmed_facts_and_a_verified_signal():
     assert j(_row(), sig=False) == ("waiting", "no_verified_signal")
     assert j(_row(created_at=NOW - timedelta(days=200)), sig=False) == ("rejected", "no_signal")
     assert j(_row(facts_checked_at=None)) == ("waiting", "waiting_for_facts")
-    assert j(_row(segment="Software consulting")) == ("rejected", "not_finance")
+    assert j(_row(segment="Software consulting")) == ("rejected", "seller")         # a software house sells what we sell
+    assert j(_row(name="Nordlys Tele ASA", segment="Telecommunications")) == ("rejected", "not_icp")
     assert j(_row(country_code="IN")) == ("rejected", "outside_markets")
-    assert j(_row(country_code="US", employees_estimate=5000)) == ("qualified", None)
+    # the ICP map's markets: the US is a backup pool and the rest of Europe is outside the main markets; a person decides, never the platform
+    assert j(_row(country_code="US", employees_estimate=5000)) == ("waiting", "backup_market")
+    assert j(_row(country_code="FR")) == ("waiting", "outside_main_markets")
+    assert j(_row(country_code="PL")) == ("qualified", None)                          # Poland: banks only
+    assert j(_row(country_code="PL", name="Kraków Shop Sp. z o.o.", segment="E-commerce")) == ("waiting", "outside_main_markets")
     assert j(_row(employees_estimate=12)) == ("rejected", "too_small")
+    assert j(_row(employees_estimate=450)) == ("rejected", "too_small")              # the ICP size rule: more than 500 staff
     assert j(_row(company_ownership="state_owned")) == ("rejected", "state_owned")
     assert j(_row(country_code=None)) == ("waiting", "country_unknown")
     assert j(_row(country_code=None, created_at=NOW - timedelta(days=60))) == ("rejected", "country_unknown")
@@ -212,7 +218,7 @@ def test_a_qualified_candidate_is_a_target_account_joins_the_page_check_and_a_re
     ids = {r["display_name"]: str(r["id"]) for r in conn.execute("select o.id, o.display_name from organizations o join new_company_candidates c on c.organization_id=o.id")}
     assert set(ids) == {"Nordlys Bank ASA", "Tiny Pay Ltd"}
     # company facts (Exa) found these; written directly here (no network in tests)
-    conn.execute("update organizations set country_code='NO', segment='Retail banking', employees_estimate=400, canonical_domain='nordlys.no', "
+    conn.execute("update organizations set country_code='NO', segment='Retail banking', employees_estimate=900, canonical_domain='nordlys.no', "
                  "company_ownership='private', facts_checked_at=now() where id=%s", (ids["Nordlys Bank ASA"],))
     conn.execute("update organizations set country_code='GB', segment='Payments', employees_estimate=8, facts_checked_at=now() where id=%s", (ids["Tiny Pay Ltd"],))
     ev = conn.execute("select id from events where subject_org_id=%s limit 1", (ids["Nordlys Bank ASA"],)).fetchone()["id"]

@@ -31,6 +31,7 @@ class Lane:
 
 
 HOUR = 3600
+CONNECTION_CHECK_S = 15 * 60       # a connection that fell due just after a check waits at most this long, not a whole hour
 LANES: tuple[Lane, ...] = (
     Lane("finance_pilot_scans", "Daily check of the top accounts' own pages", "Once a day, queues a read of the news, careers and supplier pages of the 25 priority accounts.",
          HOUR, can_pause=True, main=True, queues="account_scan"),
@@ -38,8 +39,8 @@ LANES: tuple[Lane, ...] = (
     Lane("scan_rotation", "Rotating check of every target account's own pages",
          "Every hour, queues a read of the news, careers and supplier pages of a few target accounts, the longest-unchecked first (about 150 a day while P1 or P2 targets wait for their first check, then 40 a day), so every target gets its turn. Runs in the background.",
          HOUR, can_pause=True, main=True, queues="account_scan_background"),
-    Lane("connection_sync", "Personal connections: sync", "Every hour, queues a sync of each person's own connected Gmail and Lemlist, so conversations with our contacts appear on the person and company pages. Runs in the background.",
-         HOUR, can_pause=True, main=True, queues="gmail_sync"),
+    Lane("connection_sync", "Personal connections: sync", "Every 15 minutes, queues a sync of each person's own connected Gmail (every 30 minutes) and Lemlist (every hour) that is due, so conversations with our contacts appear on the person and company pages soon after they happen. Runs in the background.",
+         CONNECTION_CHECK_S, can_pause=True, main=True, queues="gmail_sync"),
     Lane("market_tagged", "Market and region tags", "Gives each new finding its market, region and public or private lane."),
     Lane("public_bodies_tagged", "Public bodies", "Marks public-sector buyers so they are not offered as sales accounts."),
     Lane("retriaged", "Re-check skipped articles", "Articles the cheap word check skipped are checked again when the word list changes, and news items "

@@ -251,8 +251,10 @@ def _list_signals(conn: Conn, targets: dict[str, dict[str, Any]], today: date) -
 
 
 def _checked_signals(conn: Conn, p: Principal) -> dict[str, Any]:
+    """The platform's checked signals only: the lead list's own log is read by ``_list_signals`` with its own rules (tender deadlines, the
+    opening question), so the Buying signals page's "your research" (and its dedupe against these signals) stays out of Today."""
     from .buying_signals import buying_signals
-    return buying_signals(conn, p, days=NEWS_DAYS)
+    return buying_signals(conn, p, days=NEWS_DAYS, research=False)
 
 
 def _tenders(conn: Conn, p: Principal) -> tuple[list[dict[str, Any]], int]:

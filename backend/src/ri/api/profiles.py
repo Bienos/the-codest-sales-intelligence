@@ -18,8 +18,11 @@ from pydantic import BaseModel, Field
 from ..access import Principal, org_scope_sql
 from ..audit import audit
 from ..db import q1, qa
+from ..icp import committee_role
 from ..enrichment.exa_people import seniority as seniority_from_title
 from ..jobs.queue import enqueue
+from ..lemlist_campaigns import account_counts as lemlist_account_counts, attach as attach_lemlist, membership_statuses, memberships
+from ..lemlist_campaigns import summary as lemlist_summary
 from ..people import ACTIVITY_STATUS, SYSTEM_LABEL, current_person_sql, email_state, engagement
 from ..research.exa_search import configured
 from .auth import require
@@ -190,7 +193,8 @@ def relationship_facts(conn, oid: str) -> dict[str, Any]:
     crm = q1(conn, "SELECT c.open_deals_count, (SELECT count(*) FROM crm_deals d WHERE d.crm_org_id=c.crm_id AND d.status='won') AS won, "
                    "(SELECT count(*) FROM crm_deals d WHERE d.crm_org_id=c.crm_id AND d.status='lost') AS lost FROM crm_organizations c "
                    "WHERE c.organization_id=%s AND c.link_status='linked' LIMIT 1", (oid,))
-    statuses = [*enrol.keys(), *(ACTIVITY_STATUS.get(t) for t in act)]
+    lem = lemlist_account_counts(conn, oid)
+    statuses = [*enrol.keys(), *(ACTIVITY_STATUS.get(t) for t in act), *(["pushed"] if lem["people"] else [])]
     eng = engagement(statuses)
     contacted = bool(enrol) or any(t in act for t in ("emailsSent", "emailsOpened", "emailsClicked", "emailsReplied", "emailsBounced"))
     lasts = [x["last"] for x in [*enrol.values(), *act.values()] if x["last"]]
@@ -216,7 +220,7 @@ def relationship_facts(conn, oid: str) -> dict[str, Any]:
         "outreach": {"contacted": contacted, "engagement": eng, "engagement_label": ENGAGEMENT_LABEL.get(eng, eng), "last_at": max(lasts) if lasts else None,
                      "enrolments": sum(x["n"] for x in enrol.values()), "replies": sum(act.get(t, {}).get("n", 0) for t in ("emailsReplied", "emailsInterested", "interested")),
                      "bounces": act.get("emailsBounced", {}).get("n", 0) + enrol.get("bounced", {}).get("n", 0),
-                     "unsubscribes": act.get("emailsUnsubscribed", {}).get("n", 0) + enrol.get("unsubscribed", {}).get("n", 0)},
+                     "unsubscribes": act.get("emailsUnsubscribed", {}).get("n", 0) + enrol.get("unsubscribed", {}).get("n", 0), "lemlist": lem},
         "campaigns": [dict(c, id=str(c["id"])) for c in campaigns], "drafts": {"n": int(drafts["n"]), "approved": int(drafts["approved"])},
         "deals": {"open": open_deals, "won": won, "lost": int(crm["lost"]) if crm else 0, "linked": bool(crm)},
     }
@@ -259,7 +263,9 @@ def account_people(conn, oid: str) -> list[dict[str, Any]]:
                (SELECT array_agg(DISTINCT la.type) FROM lemlist_activities la WHERE la.person_id=pe.id) AS activity_types,
                (SELECT array_agg(oe.status) FROM outbound_enrolments oe WHERE oe.person_id=pe.id) AS enrol_statuses,
                (SELECT max(la.happened_at) FROM lemlist_activities la WHERE la.person_id=pe.id) AS last_activity_at,
-               (SELECT max(pp.finished_at) FROM person_profiles pp WHERE pp.person_id=pe.id AND pp.status='done') AS researched_at
+               (SELECT max(pp.finished_at) FROM person_profiles pp WHERE pp.person_id=pe.id AND pp.status='done') AS researched_at,
+               (SELECT jsonb_agg(jsonb_build_object('s', l.state, 'st', l.status, 'p', l.is_paused, 'cs', l.campaign_status))
+                  FROM lemlist_campaign_leads l WHERE l.person_id=pe.id AND l.removed_at IS NULL) AS lemlist_rows
         FROM employment e JOIN people pe ON pe.id=e.person_id
         WHERE e.organization_id=%s AND pe.erased_at IS NULL AND {current_person_sql("pe")}
         ORDER BY pe.id, (e.valid_to IS NULL) DESC, e.observed_at DESC NULLS LAST""", (oid,))
@@ -271,8 +277,8 @@ def account_people(conn, oid: str) -> list[dict[str, Any]]:
             if s["system"] == "sheets":
                 lead.update({k: str(v).strip() for k, v in (s["detail"] or {}).items() if k in LIST_KEYS and str(v or "").strip() and str(v).strip() != "Unknown"})
         exa = next((s["detail"] for s in r["sources"] if s["system"] == "exa"), None)
-        eng = engagement([*(r["enrol_statuses"] or []), *(ACTIVITY_STATUS.get(t) for t in (r["activity_types"] or []))])
-        if r["enrol_statuses"] or r["activity_types"]:
+        eng = engagement([*(r["enrol_statuses"] or []), *(ACTIVITY_STATUS.get(t) for t in (r["activity_types"] or [])), *membership_statuses(r["lemlist_rows"])])
+        if r["enrol_statuses"] or r["activity_types"] or r["lemlist_rows"]:
             systems.add("lemlist")
         seniority = lead.get("seniority") or (exa or {}).get("seniority") or title_seniority(r["title"])
         persona = lead.get("persona") or (exa or {}).get("persona")
@@ -280,12 +286,13 @@ def account_people(conn, oid: str) -> list[dict[str, Any]]:
                     "linkedin_url": r["linkedin_url"], "photo_url": r["photo_url"], "email": email_state(r["work_email"], r["email_verification_status"]), "has_email": bool(r["work_email"]),
                     "suppressed": bool(r["suppressed"]), "suppression_reason": r["suppression_reason"] if r["suppressed"] else None,
                     "lead_list": lead or None, "seniority": seniority, "persona": persona,
-                    "committee": committee_group(r["title"], seniority, persona, lead.get("committee_role")),
+                    "committee": committee_group(r["title"], seniority, persona, lead.get("committee_role")), "icp_role": committee_role(r["title"]),
                     "sources": sorted(systems, key=lambda s: list(SYSTEM_LABEL).index(s) if s in SYSTEM_LABEL else 99),
                     "engagement": eng, "engagement_label": ENGAGEMENT_LABEL.get(eng, eng), "last_activity_at": r["last_activity_at"], "researched_at": r["researched_at"]})
     prio = {"P1": 0, "P2": 1, "P3": 2}
     out.sort(key=lambda x: (x["suppressed"], prio.get((x["lead_list"] or {}).get("priority", ""), 5), SENIORITY_ORDER.get(x["seniority"] or "", 6),
                             0 if x["has_email"] else 1, x["name"].casefold()))      # every address we hold is usable: having one is what counts
+    attach_lemlist(conn, out)
     return out
 
 
@@ -338,6 +345,8 @@ def register_profiles(app: FastAPI) -> None:
         with tx(request) as conn:
             o = _visible_org(conn, p, oid)
             items = account_people(conn, str(o["id"]))
+            from .people import _signal_cells
+            _signal_cells(conn, p, items)           # each person's "Signals" cell: the company's signals, the ones relevant to them marked
             audit(conn, actor=p.email, operation="pii_read", record_type="organization_people", record_id=str(o["id"]), detail={"count": len(items)})
             return {"items": items, "sources": SYSTEM_LABEL, "can_research": p.can("research.request")}
 
@@ -353,7 +362,7 @@ def register_profiles(app: FastAPI) -> None:
                 audit(conn, actor=p.email, operation="pii_read", record_type="people_candidates", record_id=str(o["id"]), detail={"count": len(items)})
             ready = _setup(request, conn)["exa"]
             return {"search": _run_row(s), "running": bool(s and s["status"] in ("queued", "running")),
-                    "items": [{**_run_row(i), "committee": committee_group(i["title"], i["seniority"], i["persona"])} for i in items],
+                    "items": [{**_run_row(i), "committee": committee_group(i["title"], i["seniority"], i["persona"]), "icp_role": committee_role(i["title"])} for i in items],
                     "setup": {"ready": ready,
                               "note": None if ready else "Finding people with Exa is not set up in this environment. It needs EXA_API_KEY and RI_EXA_MONTHLY_CAP_USD on the worker."},
                     "can_run": p.can("research.request")}
@@ -462,12 +471,14 @@ def register_profiles(app: FastAPI) -> None:
                 colleagues = [{k: x[k] for k in ("id", "name", "title", "committee", "has_email", "seniority", "suppressed", "photo_url")}
                               for x in account_people(conn, oid) if x["id"] != pid][:12]
             ll_lead = lead or {}
-            eng = engagement([*(e["status"] for e in enrol), *(ACTIVITY_STATUS.get(a["type"]) for a in activity)])
+            lem = memberships(conn, [pid]).get(pid, [])
+            eng = engagement([*(e["status"] for e in enrol), *(ACTIVITY_STATUS.get(a["type"]) for a in activity),
+                              *(m["engagement"] for m in lem)])
             audit(conn, actor=p.email, operation="pii_read", record_type="person", record_id=pid, detail={"view": "profile"})
             return {
                 "person": {"id": pid, "name": pe["full_name"], "linkedin_url": pe["linkedin_url"], "photo_url": pe["photo_url"], "email": email_state(pe["work_email"], pe["email_verification_status"]),
                            "has_email": bool(pe["work_email"]), "seniority": ll_lead.get("seniority") or title_seniority(jobs[0]["title"] if jobs else None),
-                           "committee": committee_group(jobs[0]["title"] if jobs else None, ll_lead.get("seniority"), ll_lead.get("persona"), ll_lead.get("committee_role")),
+                           "committee": committee_group(jobs[0]["title"] if jobs else None, ll_lead.get("seniority"), ll_lead.get("persona"), ll_lead.get("committee_role")), "icp_role": committee_role(jobs[0]["title"] if jobs else None),
                            "suppressed": bool(pe["suppressed"]), "suppression_reason": pe["suppression_reason"] if pe["suppressed"] else None, "created_at": pe["created_at"]},
                 "employment": [{"title": j["title"], "lane": j["buyer_lane"], "role_confirmed": j["verification_status"] == "verified", "evidence_url": j["evidence_url"],
                                 "current": j["valid_to"] is None, "valid_from": j["valid_from"], "valid_to": j["valid_to"],
@@ -477,7 +488,7 @@ def register_profiles(app: FastAPI) -> None:
                 "sources": [{"system": s["system"], "label": SYSTEM_LABEL.get(s["system"], s["system"]), "first_seen_at": s["first_seen_at"], "last_seen_at": s["last_seen_at"]} for s in sources],
                 "outreach": {"engagement": eng, "engagement_label": ENGAGEMENT_LABEL.get(eng, eng), "activity": activity,
                              "enrolments": [{k: (str(x) if k.endswith("_id") and x else x) for k, x in e.items()} for e in enrol],
-                             "campaigns": [dict(m, id=str(m["id"])) for m in members]},
+                             "campaigns": [dict(m, id=str(m["id"])) for m in members], "lemlist": lemlist_summary(lem)},
                 "research": research, "can_research": p.can("research.request"), "company": company, "colleagues": colleagues,
             }
 

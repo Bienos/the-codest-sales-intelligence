@@ -18,6 +18,7 @@ from ..crm import pipedrive as pd
 from ..db import Database, jb, q1, qa
 from ..jobs import queue
 from ..opportunity import engine, states
+from ..icp import FILTER_PATTERN as ICP_FILTER_PATTERN
 from ..sheets.client import ConnectorBlocked
 from ..signals.seller import leading_signals
 from ..feed import STORY_KEY_SQL
@@ -228,9 +229,10 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
 
     # ------------------------------------------------------------------ Today
     @app.get("/api/today")
-    def get_today(request: Request, focus: str = Query("", pattern="^(|finance|other|public)$"), target: bool = False, p: Principal = Depends(require("today.read"))):
+    def get_today(request: Request, focus: str = Query("", pattern="^(|finance|other|public)$"), target: bool = False,
+                  icp_segment: str = Query("", pattern=ICP_FILTER_PATTERN), p: Principal = Depends(require("today.read"))):
         with tx(request) as conn:
-            out = today(conn, p, focus=focus, target=target)
+            out = today(conn, p, focus=focus, target=target, icp_segment=icp_segment)
             for sec in out["sections"].values():
                 for c in sec:
                     event(conn, p, "recommendation_presented", c["hypothesis_id"], c["account"]["id"], priority=c["priority"])
@@ -319,12 +321,15 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
             # what the lead list itself says about the account (unverified, labelled as such on screen)
             lp = q1(conn, "SELECT original FROM legacy_account_research WHERE organization_id=%s AND kind='master_account' ORDER BY observed_at DESC LIMIT 1", (oid,))
             list_profile = {k: v for k, v in (lp["original"] if lp else {}).items() if k in LIST_PROFILE_KEYS and str(v or "").strip()}
+            from .. import research_signals
             list_signals = page.dedupe_list_signals([
                 {"event": r["original"].get("Verified event"), "date": r["original"].get("Event date"), "category": r["original"].get("Signal type"),
                  "source_url": r["original"].get("Source URL") if str(r["original"].get("Source URL") or "").lower().startswith(("http://", "https://")) else None,
-                 "confidence": r["original"].get("Evidence confidence"), "implication": r["original"].get("Potential engineering relevance")}
-                for r in qa(conn, "SELECT original FROM legacy_account_research WHERE organization_id=%s AND kind='buying_signal_log' "
-                                  "ORDER BY original->>'Event date' DESC NULLS LAST, observed_at DESC LIMIT 40", (oid,))])     # the list logs one story several times
+                 "confidence": r["original"].get("Evidence confidence") or r["original"].get("Signal Strength"), "implication": r["original"].get("Potential engineering relevance"),
+                 "status": r["original"].get("Status") or None, "origin": research_signals.ORIGIN, "workbook": research_signals.workbook_of(r["original"], r["sheet_title"])}
+                for r in qa(conn, "SELECT r.original, l.sheet_title FROM legacy_account_research r LEFT JOIN account_source_links l ON l.id=r.source_link_id "
+                                  "WHERE r.organization_id=%s AND r.kind='buying_signal_log' "
+                                  "ORDER BY r.original->>'Event date' DESC NULLS LAST, r.observed_at DESC LIMIT 40", (oid,))])     # the list logs one story several times
             signals = qa(conn, f"SELECT {STORY_KEY_SQL} AS story_key, s.rule_id, s.demand_tier, s.strength, CASE WHEN s.status='active' AND (s.expires_at IS NULL OR s.expires_at>now()) AND e.lifecycle_status='active' THEN 'active' ELSE 'historical' END AS status, s.effective_from, s.expires_at, e.id::text AS event_id, e.summary, e.event_at, e.pub_at, e.first_observed_at, e.verified_at, s.evidence_claim_ids, "      # noqa: S608
                                "s.verification_status, e.verification_status AS event_verification_status, e.is_historical_replay, l.signal AS rule_name, l.who_to_contact "
                                "FROM signals s JOIN events e ON e.id=s.event_id AND e.subject_org_id=s.organization_id LEFT JOIN legacy_signals l ON l.id=s.rule_id "
@@ -352,12 +357,20 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
                                     "AND (deadline_at IS NULL OR deadline_at > now()) ORDER BY deadline_at NULLS LAST LIMIT 3", (oid,))
             why = page.why_now(lead_signal=lead, signals=signals, list_signals=list_signals, recent=((profile or {}).get("content") or {}).get("recent") or [],
                                tenders=open_tenders, list_profile=list_profile, opportunities=opportunities, now=now)
-            story = page.signal_story(signals, domain=o.get("canonical_domain"), now=now)      # the timeline of checked signals and its "why now"
+            # the timeline of checked signals, with the owner's own workbook signals of the same 12 months ("your research"), and its "why now"
+            research = research_signals.for_orgs(conn, [oid], days=page.STORY_DAYS, now=now).get(oid, [])
+            story = page.signal_story(signals, domain=o.get("canonical_domain"), now=now, research=research)
             if story["lead"] and p.can("contacts.read"):
                 story["contacts"] = page.story_contacts(buyers, story["lead"]["rule_id"])
             from ..competitor_cases import for_account as competitor_cases_for
+            from ..icp import describe as icp_describe
             from ..tiers import tiers_for
-            return {"account": dict(o, id=str(o["id"])), "tier": tiers_for(conn, [str(o["id"])]).get(str(o["id"])),
+            icp = icp_describe(o.get("segment"), employees=o.get("employees_estimate"), country=o.get("country_code"), name=o.get("display_name"))
+            # one group is one account: a company the data places under a parent is flagged, so nobody pitches a subsidiary that cannot buy alone
+            parent = q1(conn, "SELECT id::text AS id, display_name AS name FROM organizations WHERE id=%s", (o["parent_id"],)) if o.get("parent_id") else None
+            icp["subsidiary_of"] = parent
+            icp["subsidiary"] = bool(parent) or o.get("entity_type") == "subsidiary"
+            return {"account": dict(o, id=str(o["id"])), "tier": tiers_for(conn, [str(o["id"])]).get(str(o["id"])), "icp": icp,
                     "competitor_cases": competitor_cases_for(conn, oid) if p.can("competitors.read") else [], "list_profile": list_profile, "list_signals": list_signals, "buying_signal": lead, "score": score, "crm": crm, "ownership_verified": bool(crm and crm["owner_id"]), "source_rows": sources,
                     "opportunities": opportunities, "why_now": why, "signal_story": story, "initiatives": [dict(i, id=str(i["id"])) for i in inits], "signals": signals, "suppliers": suppliers,
                     "routes": routes, "buyers": buyers, "coverage": coverage, "source_coverage_note": "Only source families listed above are monitored; missing families mean visibility unknown, not 'no activity'."}

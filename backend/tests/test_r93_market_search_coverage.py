@@ -19,13 +19,18 @@ def market_plans(exa):
 
 
 def test_forty_searches_one_per_kind_region_and_language_over_the_last_ten_days():
+    from collections import Counter
     plans = ms.build_plans()
     assert len(plans) == 40 and len({p.plan_id for p in plans}) == 40
     assert {p.signal_rule_id for p in plans} == {"MAN-01", "COM-01", "PRG-01", "COM-04", "COM-02"}
-    assert {p.geography for p in plans} == {"UK", "DACH", "Nordics", "Poland", "Rest of Europe"}
+    # the ICP map's main markets (Poland for banks only), split across its segments by priority, the same 40 a week
+    assert {p.geography for p in plans} == {"UK", "DACH", "Nordics", "Poland"}
+    assert Counter(ms.segment_of(p) for p in plans) == {"fs": 20, "software": 10, "commerce": 5, "specialist": 5}
+    assert all("bank" in p.query for p in plans if p.geography == "Poland")
     assert {p.language for p in plans} == {"en", "de", "sv", "pl"} and all(p.recency_days == 10 for p in plans)
-    uk = next(p for p in plans if p.signal_rule_id == "MAN-01" and p.geography == "UK")
+    uk = next(p for p in plans if p.signal_rule_id == "MAN-01" and p.geography == "UK" and ms.segment_of(p) == "fs")
     assert "chief technology officer" in uk.query and "United Kingdom" in uk.query
+    assert any("e-commerce" in p.query for p in plans) and any("SaaS" in p.query for p in plans) and any("adtech" in p.query for p in plans)
 
 
 def test_the_weekly_search_finds_pages_about_any_company_once_a_week_within_its_cap(conn, monkeypatch):

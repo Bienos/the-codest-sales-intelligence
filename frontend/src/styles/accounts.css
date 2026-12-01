@@ -85,6 +85,23 @@
 .acc-seg button[aria-pressed="true"] b, .acc-chip[aria-pressed="true"] b { color: var(--on-navy-muted); }
 .acc-seg button:focus-visible, .acc-chip:focus-visible { outline: 3px solid var(--purple); outline-offset: 1px; position: relative; z-index: 1; }
 
+/* the ICP map's segments: always on show, one row (it scrolls sideways inside itself on a phone, never the page) */
+.acc-icp { display: flex; align-items: stretch; min-width: 0; border-bottom: 1px solid var(--line); }
+.acc-icp-l { flex: none; display: inline-flex; align-items: center; padding: 0 14px; background: var(--tint-1); border-right: 1px solid var(--line);
+  font: 600 var(--fs-sm)/1 var(--font-body); color: var(--muted); white-space: nowrap; }
+.acc-icp-row { flex: 1 1 auto; min-width: 0; gap: 0; }
+.acc-icp-row button { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; min-block-size: 40px; padding: 0 13px;
+  font: 600 var(--fs-sm)/1 var(--font-body); color: var(--navy); background: var(--white); white-space: nowrap; border-right: 1px solid var(--line); }
+.acc-icp-row button:hover { background: var(--tint-1); }
+.acc-icp-row button[aria-pressed="true"] { background: var(--navy); color: var(--white); }
+.acc-icp-row button b { font: 800 var(--fs-sm)/1 var(--font-head); font-variant-numeric: tabular-nums; color: var(--muted); }
+.acc-icp-row button[aria-pressed="true"] b { color: var(--on-navy-muted); }
+.acc-icp-row button:focus-visible { outline: 3px solid var(--purple); outline-offset: -3px; }
+.acc-tag-icp { border-color: var(--navy); background: var(--white); }
+.acc-tag-icp.is-fs, .acc-tag-icp.is-banks { box-shadow: inset 3px 0 0 var(--purple); padding-left: 8px; }
+.acc-tag-icp.is-software { box-shadow: inset 3px 0 0 var(--navy); padding-left: 8px; }
+.acc-tag-icp.is-commerce, .acc-tag-icp.is-specialist { box-shadow: inset 3px 0 0 var(--pink); padding-left: 8px; }
+
 /* the filter button, the Select button, the meaning line: phone only */
 .acc-filter-toggle, .acc-selmode, .acc-meaning { display: none; }
 .acc-selbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 10px; padding: 8px 14px; background: var(--navy); color: var(--white); }
@@ -254,6 +271,12 @@
   .acc-tools-panel.is-open .acc-chips { display: grid; }
   .acc-bar { border-bottom: 1px solid var(--line); }
   .acc-tools-panel:not(.is-open) .acc-bar { border-bottom: 0; }
+  .acc-icp { flex-direction: column; border-top: 1px solid var(--line); border-bottom: 0; }
+  .acc-tools-panel.is-open .acc-icp { border-top: 0; }
+  .acc-icp-l { padding: 8px 12px 0; background: none; border-right: 0; font-size: var(--fs-xs); }
+  .acc-icp-row { padding: 6px 12px 10px; gap: 6px; }
+  .acc-icp-row button { min-block-size: 40px; padding: 0 11px; border: 1px solid var(--line); }
+  .acc-icp-row button[aria-pressed="true"] { border-color: var(--navy); }
   .acc-bar > .acc-q { border-bottom: 1px solid var(--line); }
   .acc-ctl { padding: 0 12px; }
   .acc-ctl input, .acc-ctl select { min-block-size: 48px; font-size: var(--fs-input); }

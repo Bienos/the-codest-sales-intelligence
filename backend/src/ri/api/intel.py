@@ -14,6 +14,7 @@ from ..access import Principal, org_scope_sql
 from ..audit import audit
 from ..readmodel import coverage_health, story_sources
 from ..db import q1, qa
+from ..icp import FILTER_PATTERN as ICP_FILTER_PATTERN
 from ..jobs.queue import enqueue
 from ..target_market import account_workspace_sql, target_sql
 from .auth import principal_dep, require
@@ -31,6 +32,7 @@ class BatchIn(BaseModel):
     lane: str = Field(default="shortlist", pattern="^(all|shortlist|signals)$")
     limit: int = Field(default=10, ge=1, le=25)
     focus: str = Field(default="", pattern="^(|finance|other)$")
+    icp_segment: str = Field(default="", pattern=ICP_FILTER_PATTERN)
     target: bool = False
     workbook: bool = False
     page: int = Field(default=1, ge=1)
@@ -121,7 +123,8 @@ def register(app: FastAPI) -> None:
         from .lists import prospects_for      # shared ranking
         with tx(request) as conn:
             limit = body.page_size if body.target or body.workbook else 100
-            items = prospects_for(conn, p, lane=body.lane, q=body.q, limit=limit, focus=body.focus, target=body.target, region=body.region, offset=(body.page - 1) * limit, workbook=body.workbook)
+            items = prospects_for(conn, p, lane=body.lane, q=body.q, limit=limit, focus=body.focus, target=body.target, region=body.region, offset=(body.page - 1) * limit, workbook=body.workbook,
+                                  icp_segment=body.icp_segment)
             queued = skipped = 0
             for it in items:
                 if queued >= body.limit:
@@ -503,6 +506,8 @@ def finding_kinds(conn, p: Principal, *, days: int, region: str, qualification: 
 
 def register_feed(app: FastAPI) -> None:
     from .. import feed as fd
+    from ..icp import filter_sql as icp_filter_sql
+    from ..icp import icp_segment_sql
     from ..market import sector_sql
     from ..readmodel import evidence_for
     from ..sheets.reconcile import icp_band, market_focus
@@ -609,7 +614,7 @@ def register_feed(app: FastAPI) -> None:
                 work_type: str = Query("", pattern="^(|software_development|maintenance_support|consulting|licences_products|infrastructure_hardware|data_ai|testing_qa|other)$"),
                 max_days: int = Query(0, ge=0, le=365), min_value: float = Query(0, ge=0, le=1e12), sort: str = Query("deadline", pattern="^(deadline|fit|value|newest)$"),
                 sector: str = Query("", pattern="^(|icp|finance|banking|financial_services|other_icp|not_icp)$"),
-                group: str = Query("", pattern="^(|icp|all|banks|insurers|payments|lending|markets|other)$"),
+                group: str = Query("", pattern="^(|icp|all|banks|insurers|payments|lending|markets|software|commerce|specialist|other)$"),
                 country: str = Query("", pattern="^(|[A-Z]{2})$"), status: str = Query("", pattern="^(|new|changed)$"),
                 p: Principal = Depends(principal_dep)):
         """Open tenders for software work from every official source, banks first, then other financial services, the other ICP sectors and
@@ -695,11 +700,14 @@ def register_feed(app: FastAPI) -> None:
 
     @app.get("/api/feed")
     def market_feed(request: Request, q: str = Query("", max_length=120), days: int = Query(60, ge=1, le=365), play: str = Query("", max_length=8), rule: str = Query("", max_length=8),
-                    market: str = Query("", pattern="^(|core)$"), accounts_only: bool = True, view: str = Query("accounts", pattern="^(accounts|market|rest|public)$"), limit: int = Query(40, ge=1, le=100), fit_only: bool = False, focus: str = Query("", pattern="^(|finance|other|unclassified)$"), target: bool = False, p: Principal = Depends(require("explorer.read"))):
+                    market: str = Query("", pattern="^(|core)$"), accounts_only: bool = True, view: str = Query("accounts", pattern="^(accounts|market|rest|public)$"), limit: int = Query(40, ge=1, le=100), fit_only: bool = False, focus: str = Query("", pattern="^(|finance|other|unclassified)$"), target: bool = False,
+                    icp_segment: str = Query("", pattern=ICP_FILTER_PATTERN), p: Principal = Depends(require("explorer.read"))):
         from .search import all_like, tokens
         toks = tokens(q)
         rule_ids = fd.rules_for_play(play) if play else ([rule] if rule else [])
-        sector = sector_sql("o.segment", "CASE WHEN e.proven THEN e.attrs->>'role_of_subject' END")
+        role = "CASE WHEN e.proven THEN e.attrs->>'role_of_subject' END"
+        sector = sector_sql("o.segment", role)
+        icp = icp_segment_sql("o.segment", "o.employees_estimate", "o.display_name", role)
         active = "s.status='active' AND s.verification_status='verified' AND (s.expires_at IS NULL OR s.expires_at>now()) AND s.organization_id=e.subject_org_id"
         with tx(request) as conn:
             ew, ep = org_scope_sql(p, "e.subject_org_id")
@@ -710,7 +718,7 @@ def register_feed(app: FastAPI) -> None:
                 f"coalesce(e.event_at, e.pub_at, e.first_observed_at) AS happened FROM events e LEFT JOIN organizations o ON o.id=e.subject_org_id "
                 f"WHERE {VIEWS[view]} AND {eligibility} AND e.lifecycle_status='active' AND NOT e.is_historical_replay AND e.event_type <> 'deadline_approaching' AND coalesce(e.event_at, e.pub_at, e.first_observed_at) > now() - make_interval(days => %s) "
                 f"AND (e.subject_org_id IS NULL OR ({ew})) AND ({tw}) AND (NOT %s OR e.subject_org_id IS NOT NULL) "
-                f"AND (%s='' OR %s='public' OR ({sector})=%s) "
+                f"AND (%s='' OR %s='public' OR ({sector})=%s) AND {icp_filter_sql(icp)} "
                 f"AND (%s::text[] IS NULL OR EXISTS (SELECT 1 FROM signals s WHERE s.event_id=e.id AND ({active}) AND s.rule_id = ANY(%s))) "
                 f"AND (NOT %s OR e.attrs->'fit'->>'level' IN ('strong','possible'))), "
                 f"stories AS (SELECT (array_agg(id ORDER BY happened ASC, id))[1] AS representative, array_agg(id) AS event_ids "
@@ -723,7 +731,7 @@ def register_feed(app: FastAPI) -> None:
                 f"(SELECT jsonb_build_object('id', i.id, 'title', i.title, 'stage', i.stage) FROM initiative_events ie JOIN initiatives i ON i.id=ie.initiative_id WHERE ie.event_id=e.id LIMIT 1) AS programme, "
                 f"coalesce(e.event_at, e.pub_at, e.first_observed_at) AS happened, e.attrs->'fit' AS ai_fit, e.attrs->>'language' AS lang, e.attrs->>'summary_en' AS summary_en "
                 f"FROM stories st JOIN events e ON e.id=st.representative LEFT JOIN organizations o ON o.id=e.subject_org_id "
-                f"ORDER BY happened DESC NULLS LAST LIMIT %s", [days, *ep, *tp, accounts_only and view == "accounts", focus, view, focus, rule_ids or None, rule_ids or None, fit_only, limit * 2])
+                f"ORDER BY happened DESC NULLS LAST LIMIT %s", [days, *ep, *tp, accounts_only and view == "accounts", focus, view, focus, icp_segment, icp_segment, icp_segment, rule_ids or None, rule_ids or None, fit_only, limit * 2])
             items = []
             for r in rows:
                 mk = market_focus(r["country_code"], r["segment"])

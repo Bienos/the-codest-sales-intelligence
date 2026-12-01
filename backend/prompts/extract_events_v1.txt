@@ -11,7 +11,10 @@ RULES
 - Every claim MUST include `anchor`: an EXACT verbatim excerpt (<= 300 chars) from the document that states the proposition.
 - event_type must be one of: {event_types}
 - attrs: only from this controlled vocabulary when stated in the text: programme_domain (core_banking|payments_rail|cloud_data|digital_channels|
-  lending|fraud_aml|ai_use_case|api_platform|other), role_of_subject (bank|vendor|si|fintech|other), named_systems[], has_dated_milestones (bool),
+  lending|fraud_aml|ai_use_case|api_platform|other), role_of_subject (what the subject's own business is: bank|insurer|fintech|payments|lender|
+  software (a company whose product is software or SaaS, in news about itself)|data|ecommerce|marketplace|retail|retailtech|adtech|martech|hrtech|
+  healthtech|iot|regtech|insurtech|vendor (a technology supplier chosen by, or delivering to, another organisation in this story)|
+  si (a systems integrator, IT services firm, consultancy or software house)|other), named_systems[], has_dated_milestones (bool),
   external_scope_stated (bool: text explicitly says external/partner/supplier work is sought), counterparty_selected (bool), award_scope_includes_dev (bool),
   programme_name (official name only if stated in the text), programme_status (announced|planning|implementation|delayed|cancelled|paused|completed), milestone_date (ISO, only if stated), panel_open_for_applications (bool), it_services_scope (bool: the panel's, or the exiting supplier's, scope is IT services, software or engineering),
   contingent_labour_call (bool), panel_closed (bool), supplier_list_reduced (bool), outsourcing_contract_covers_scope (bool: a large SI/outsourcing contract
@@ -33,15 +36,18 @@ RULES
   Write `summary` in plain English and `summary_pl` as a faithful Polish translation. Keep company and product names unchanged. Keep every `anchor` VERBATIM in the document's original language (it is checked against the text), and add
   `anchor_en`: a faithful English translation of that anchor (repeat it unchanged when the document is English). Set `language` to the document's
   ISO 639-1 code (de, pl, sv, no, da, fi, en...).
-- FIT FOR THE CODEST: The Codest is a software engineering and AI partner for banks, payment companies, fintechs and insurers in the UK, Germany,
-  Austria, Switzerland, the Nordics and Poland. It offers three things: staff_augmentation (adding experienced engineers to a client's team),
+- FIT FOR THE CODEST: The Codest is a software engineering and AI partner in the UK, Germany, Austria, Switzerland, the Nordics and Poland for
+  financial services (banks, payment companies, fintechs, lenders, wealth and insurers), enterprise software companies (SaaS, ERP and workflow,
+  procurement and data platforms), digital commerce (e-commerce, marketplaces, retail technology) and specialist technology companies (AdTech
+  and MarTech, HRTech, RegTech, InsurTech, HealthTech, IoT). Software houses, IT consultancies and outsourcing firms are competitors, not
+  clients. It offers three things: staff_augmentation (adding experienced engineers to a client's team),
   team_extension (a team that takes ownership of a defined piece of software work), ai_services (testing or building AI in a real business process).
   For each event add `fit`: {{"level": "strong|possible|none", "service": "staff_augmentation|team_extension|ai_services|none",
   "reason": "<one or two short sentences in plain English a salesperson can repeat: what is happening, and why it could create software engineering work>"}}.
   strong = the text itself shows technology work the organisation must deliver (a platform migration, a new product or market launch to build,
   engineering hiring, an integration, an AI programme, a regulatory technology deadline, a vendor implementation). possible = a business change that
   usually leads to such work (funding for growth, an acquisition to integrate, a new licence) but the text does not say so. none = no link to software
-  work, or the organisation is outside banking, payments, fintech and insurance. Never invent a need, a budget or an intention: if the text does not
+  work, or the organisation is outside those sectors (or is a software house, IT consultancy or outsourcing firm). Never invent a need, a budget or an intention: if the text does not
   show one, say what is unclear. No marketing words.
 - If nothing qualifies return {{"events": []}}.
 

@@ -88,7 +88,7 @@ def test_findings_acceptance_matrix(conn, db_url):
         ("Small UK bank", {"size": 500}), ("Small US bank", {"country": "US", "size": 2000}),
         ("Listed bank", {"ownership": "listed"}), ("State bank", {"ownership": "state_owned"}),
         ("Unknown ownership", {"ownership": "unknown", "proof": False}), ("Missing proof", {"proof": False}),
-        ("Public body", {"entity": "public_body"}), ("ZUS", {}), ("Software vendor", {"sector": "Banking software"}),
+        ("Public body", {"entity": "public_body"}), ("ZUS", {}), ("Software vendor", {"sector": "Banking software house"}),
         ("Unverified country", {"country": "ZZ"}),
     ]:
         made, _ = signal(label, org(label, **options))

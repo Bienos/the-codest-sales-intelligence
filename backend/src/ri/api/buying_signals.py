@@ -9,6 +9,11 @@ anchored claim with a web source, inside the window) at a target-market company 
   programme, hiring beyond capacity, a funded programme under way, a new technology leader in the first months, funding raised to build,
   an acquisition with integration work, or a known contact in a new role.
 
+Your research: with ``research`` on (the default; the page's "Include your research" switch, ``research=off`` in its address), the
+owner's own lead-workbook signals at target companies are added (``ri.research_signals``, one read for every company in the window), marked
+``origin: "your_research"`` with their workbook, counted everywhere a platform signal is, and dropped when they repeat a platform signal at
+the same company (which then says ``also_in_research``). Today asks without them: it reads the log itself.
+
 Open tenders for software work at target companies come from the same read model as the findings archive. Accounts with a stop signal
 (a hiring freeze, an exclusive supplier) are held back and only counted. Context-only news (a market launch, a new product line, a
 partnership) stays in the findings archive.
@@ -78,7 +83,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, Query, Request
 
-from .. import heat_history, signal_verdicts
+from .. import heat_history, research_signals, signal_verdicts
 from ..access import Principal, org_scope_sql
 from ..db import Conn, qa
 from ..events.classify import non_engineering_title_sql_pattern
@@ -102,6 +107,9 @@ HIGH_INTENT_RULES = (
 )
 SORTS = ("strength", "newest", "priority", "heat")
 FAMILIES = ("SRC", "CAP", "PRG", "MAN", "COM", "REL")                 # the fixed order of the families on the page
+# Your research: a workbook signal whose kind maps to no rule family is "Other research" (ri.research_signals). It is listed after the six
+# families, and only where there is one (the pulse's fixed rows stay the six).
+ALL_FAMILIES = (*FAMILIES, research_signals.RESEARCH_FAMILY)
 FRESH_DAYS = 14
 PULSE_DAYS = 90
 PULSE_WINDOWS = (7, 30, 90)
@@ -258,10 +266,13 @@ def _strength(signals: list[dict[str, Any]]) -> tuple[int, str]:
     return level, "strong_kind" if top >= 3 else "clear" if level == 2 else "early"
 
 
-def _signals(conn: Conn, p: Principal, *, days: int, q: str) -> list[dict[str, Any]]:
+def _signals(conn: Conn, p: Principal, *, days: int, q: str, org_ids: list[str] | None = None) -> list[dict[str, Any]]:
+    """The live high-intent signals in the window at target companies; with ``org_ids``, at those companies instead (target or not: the
+    people pages show a person's company whatever its state)."""
     from .search import all_like, tokens
 
     where, args = org_scope_sql(p, "o.id")
+    companies, cargs = ("o.id = ANY(%s::uuid[])", [list(org_ids)]) if org_ids is not None else (target_sql(), [])
     terms = tokens(q) or ([q.strip()] if q.strip() else [])
     match, search_args = all_like("concat_ws(' ', o.display_name, o.canonical_domain, e.summary, l.signal)", terms) if terms else ("TRUE", [])
     return qa(conn, f"""
@@ -302,10 +313,10 @@ def _signals(conn: Conn, p: Principal, *, days: int, q: str) -> list[dict[str, A
                OR (coalesce(e.attrs->>'title','') !~* %s AND (NOT (e.attrs ? 'job_id') OR EXISTS (
                    SELECT 1 FROM job_postings j WHERE j.provider=e.attrs->>'provider' AND j.board=e.attrs->>'board'
                    AND j.job_id=e.attrs->>'job_id' AND j.open_status='open'))))
-          AND ({where}) AND {target_sql()} AND ({match})
+          AND ({where}) AND {companies} AND ({match})
         ORDER BY s.demand_tier, s.strength DESC, coalesce(e.event_at, e.pub_at, s.effective_from) DESC, s.id
         LIMIT 600
-        """, [list(HIGH_INTENT_RULES), days, non_engineering_title_sql_pattern(), *args, *search_args])      # noqa: S608
+        """, [list(HIGH_INTENT_RULES), days, non_engineering_title_sql_pattern(), *args, *cargs, *search_args])      # noqa: S608
 
 
 def _notice_extras(conn: Conn, tenders: list[dict[str, Any]], now: datetime) -> dict[tuple[str, str], dict[str, Any]]:
@@ -486,9 +497,32 @@ def _sort_key(sort: str):
                       _PRIORITY_RANK.get(c["organization"]["list_priority"] or "", 9), c["organization"]["name"].lower())
 
 
-def _collect(conn: Conn, p: Principal, *, days: int, region: str, q: str) -> tuple[list[dict[str, Any]], set[str], dict[str, dict[str, Any]]]:
+def platform_item(r: dict[str, Any], now: datetime) -> dict[str, Any]:
+    """One row of ``_signals`` as a signal on the page."""
+    return {"id": r["signal_id"], "rule_id": r["rule_id"], "strength": int(r["strength"]), "demand_tier": r["demand_tier"],
+            "intent": _intent(r["rule_id"], r["demand_tier"], int(r["strength"])),
+            "event_id": r["event_id"], "event_type": r["event_type"], "summary": r["summary"],
+            "summary_en": r["summary_en"], "summary_pl": r["summary_pl"], "happened": r["happened"], "fit": r["fit"], "tender": None,
+            "evidence": {"quote": r["excerpt"], "translation": r["translation"], "url": r["url"], "source": r["source_name"], "published_at": r["published_at"],
+                         "grade": _grade(r["source_tier"], r["official_url"], r["url"], r["org_domain"])},
+            "organization_id": r["organization_id"], "warm": _warm(r["happened"], r["expires_at"], now), **_verdict(r["rule_id"]),
+            **dict(zip(("why", "why_pl", "why_specific"), _why(r["rule_id"], r["fit"]), strict=True))}
+
+
+def _rule_meta(conn: Conn, meta: dict[str, dict[str, Any]], rule_ids: set[str]) -> None:
+    """The names of rules seen only through a tender or the workbooks (one small read), and "Other research" for what maps to no rule."""
+    missing = sorted(r for r in rule_ids if r not in meta and r != research_signals.RESEARCH_RULE)
+    if missing:
+        for row in qa(conn, "SELECT id, signal, grp, ordinal, who_to_contact FROM legacy_signals WHERE id = ANY(%s)", (missing,)):
+            meta[row["id"]] = {"name": row["signal"], "group": row["grp"], "ordinal": row["ordinal"], "who_to_contact": row["who_to_contact"]}
+    if research_signals.RESEARCH_RULE in rule_ids:
+        meta.setdefault(research_signals.RESEARCH_RULE, {"name": research_signals.RESEARCH_NAME, "group": "Your research", "ordinal": 998, "who_to_contact": None})
+
+
+def _collect(conn: Conn, p: Principal, *, days: int, region: str, q: str, research: bool = True) -> tuple[list[dict[str, Any]], set[str], dict[str, dict[str, Any]]]:
     """Every live high-intent signal in the window, one entry per piece of news (strongest and newest first), the companies held back
-    by a stop signal, and the names of the rules seen."""
+    by a stop signal, and the names of the rules seen. With ``research`` (the default), the owner's own workbook signals at target companies
+    too (``ri.research_signals``: one more read), less those that repeat a platform signal at the same company."""
     from ..findings import findings
 
     raw: list[dict[str, Any]] = []
@@ -527,19 +561,19 @@ def _collect(conn: Conn, p: Principal, *, days: int, region: str, q: str) -> tup
         meta.setdefault(r["rule_id"], {"name": r["rule_name"], "group": r["rule_group"], "ordinal": r["ordinal"], "who_to_contact": r["who_to_contact"]})
         if r["event_id"] in tender_events:
             continue        # already listed as an open tender
-        raw.append({"id": r["signal_id"], "rule_id": r["rule_id"], "strength": int(r["strength"]), "demand_tier": r["demand_tier"],
-                    "intent": _intent(r["rule_id"], r["demand_tier"], int(r["strength"])),
-                    "event_id": r["event_id"], "event_type": r["event_type"], "summary": r["summary"],
-                    "summary_en": r["summary_en"], "summary_pl": r["summary_pl"], "happened": r["happened"], "fit": r["fit"], "tender": None,
-                    "evidence": {"quote": r["excerpt"], "translation": r["translation"], "url": r["url"], "source": r["source_name"], "published_at": r["published_at"],
-                                 "grade": _grade(r["source_tier"], r["official_url"], r["url"], r["org_domain"])},
-                    "organization_id": r["organization_id"], "warm": _warm(r["happened"], r["expires_at"], now), **_verdict(r["rule_id"]),
-                    **dict(zip(("why", "why_pl", "why_specific"), _why(r["rule_id"], r["fit"]), strict=True))})
+        raw.append(platform_item(r, now))
 
-    if any(i["rule_id"] == "SRC-01" for i in raw) and "SRC-01" not in meta:
-        rows = qa(conn, "SELECT id, signal, grp, ordinal, who_to_contact FROM legacy_signals WHERE id='SRC-01'")
-        if rows:
-            meta["SRC-01"] = {"name": rows[0]["signal"], "group": rows[0]["grp"], "ordinal": rows[0]["ordinal"], "who_to_contact": rows[0]["who_to_contact"]}
+    if research:
+        mine = []
+        for s in research_signals.for_targets(conn, p, days=days, q=q, now=now):
+            if region and target_region(s["_country"]) != region:
+                continue
+            if s["_stopped"]:
+                held_back.add(s["organization_id"])
+                continue
+            mine.append(research_signals.public(s))
+        raw.extend(research_signals.dedupe(raw, mine))
+    _rule_meta(conn, meta, {i["rule_id"] for i in raw})
     return raw, held_back, meta
 
 
@@ -605,7 +639,7 @@ def _group(raw: list[dict[str, Any]], orgs: dict[str, dict[str, Any]], now: date
         c["signals"].sort(key=lambda s: (_rank(s), -s["strength"], -_ts(s["happened"])))
         c["strength"], c["strength_reason"] = _strength(c["signals"])
         c["kinds"] = len({s["rule_id"] for s in c["signals"]})
-        c["families"] = sorted({s["rule_id"][:3] for s in c["signals"]}, key=lambda f: FAMILIES.index(f) if f in FAMILIES else 99)
+        c["families"] = sorted({s["rule_id"][:3] for s in c["signals"]}, key=lambda f: ALL_FAMILIES.index(f) if f in ALL_FAMILIES else 99)
         c["latest"] = max((s["happened"] for s in c["signals"] if s["happened"]), default=None)
         c["age_days"] = min((s["age_days"] for s in c["signals"] if s["age_days"] is not None), default=None)
         c["verdict"] = "core" if any(s["verdict"] == "core" for s in c["signals"]) else "test"
@@ -637,7 +671,8 @@ def _pulse(raw: list[dict[str, Any]], companies: list[dict[str, Any]], now: date
     """The picture at the top: companies per family over 7, 30 and 90 days, news per week, the strongest new signal, and how many open
     tenders close in the next TENDERS_SOON_DAYS days."""
     families = []
-    for fam in FAMILIES:
+    shown = FAMILIES + ((research_signals.RESEARCH_FAMILY,) if any(r["rule_id"][:3] == research_signals.RESEARCH_FAMILY for r in raw) else ())
+    for fam in shown:
         row: dict[str, Any] = {"family": fam}
         for w in PULSE_WINDOWS:
             row[f"d{w}"] = len({r["organization_id"] for r in raw if r["rule_id"][:3] == fam and (_age(r["happened"], now) or 0) < w})
@@ -660,7 +695,11 @@ def _pulse(raw: list[dict[str, Any]], companies: list[dict[str, Any]], now: date
 
     soon = now + timedelta(days=TENDERS_SOON_DAYS)
     tenders_soon = {r["event_id"] for r in raw if r.get("tender") and (d := _when(r["tender"].get("deadline"))) and now <= d <= soon}
+    mine = [r for r in raw if r.get("origin") == research_signals.ORIGIN]
     return {"days": PULSE_DAYS, "windows": list(PULSE_WINDOWS), "families": families, "weeks": weeks,
+            # the workbook signals counted in the picture (they are in every number above while "Include your research" is on)
+            "research": {"news": len(mine), "companies": len({r["organization_id"] for r in mine}),
+                         "week": len([r for r in mine if isinstance(r["happened"], datetime) and r["happened"] > now - timedelta(days=7)])},
             "week": {"news": len({r["event_id"] for r in week}), "companies": len({r["organization_id"] for r in week})},
             "tenders_soon": len(tenders_soon), "tenders_soon_days": TENDERS_SOON_DAYS,
             "companies": len({r["organization_id"] for r in raw}),
@@ -668,31 +707,35 @@ def _pulse(raw: list[dict[str, Any]], companies: list[dict[str, Any]], now: date
 
 
 def _attach_heat_change(conn: Conn, companies: list[dict[str, Any]], pulse_companies: list[dict[str, Any]], now: datetime, *,
-                        comparable: bool) -> dict[str, Any]:
+                        comparable: bool, research: bool = True) -> dict[str, Any]:
     """Give each company ``heat_change`` (the change in heat over 14 days, ``ri.heat_history``). The snapshots hold the heat over the default
-    90 days of every signal, so the score compared is that one: the company's own heat when the page shows 90 days with no search, else its
-    heat in the picture at the top (the same 90 days, unfiltered), else nothing to compare."""
+    90 days of every signal, your research included, so the score compared is that one: the company's own heat when the page shows 90 days
+    with no search, else its heat in the picture at the top (the same 90 days, unfiltered), else nothing to compare. With your research
+    switched off no heat on the page is the one stored, so there is nothing to compare."""
     history = heat_history.changes(conn, [c["organization"]["id"] for c in companies], now.date())
     pulse_heat = {c["organization"]["id"]: c["heat"]["score"] for c in pulse_companies}
     for c in companies:
         oid = c["organization"]["id"]
-        score = c["heat"]["score"] if comparable else pulse_heat.get(oid)
+        score = None if not research else c["heat"]["score"] if comparable else pulse_heat.get(oid)
         c["heat_change"] = heat_history.heat_change(score, oid, history)
     return history
 
 
 def buying_signals(conn: Conn, p: Principal, *, days: int = 90, region: str = "", q: str = "", rule: str = "", sort: str = "strength",
-                   family: str = "", pulse: bool = False, verdict: str = "", sector: str = "", discovered: int = 0) -> dict[str, Any]:
+                   family: str = "", pulse: bool = False, verdict: str = "", sector: str = "", discovered: int = 0, research: bool = True) -> dict[str, Any]:
+    """The page (see the module notes). ``research`` (the page's "Include your research" switch, on by default) adds the owner's own
+    workbook signals at target companies: they count everywhere a platform signal does (kinds, fingerprint, warm, heat, the sector map
+    and the pulse), carry ``origin: "your_research"`` and their workbook, and ``research`` in the answer says how many there are."""
     from ..outbound.signal_campaigns import ANGLES, DEFAULT_ANGLE
 
     now = datetime.now(timezone.utc)
-    raw, held_back, meta = _collect(conn, p, days=days, region=region, q=q)
+    raw, held_back, meta = _collect(conn, p, days=days, region=region, q=q, research=research)
     # The picture at the top ignores the filters. With no search and no region it is a slice of the same rows; otherwise one more read.
     if pulse:
         if not region and not q.strip() and days >= PULSE_DAYS:
             pulse_raw = [r for r in raw if (_age(r["happened"], now) or 0) < PULSE_DAYS]
         else:
-            pulse_raw, _, pulse_meta = _collect(conn, p, days=PULSE_DAYS, region="", q="")
+            pulse_raw, _, pulse_meta = _collect(conn, p, days=PULSE_DAYS, region="", q="", research=research)
             for k, v in pulse_meta.items():
                 meta.setdefault(k, v)
     else:
@@ -706,7 +749,7 @@ def buying_signals(conn: Conn, p: Principal, *, days: int = 90, region: str = ""
     companies = _group(raw, orgs, now)
     by_org = {c["organization"]["id"] for c in companies}
     pulse_companies = _group(pulse_raw, orgs, now) if pulse else []
-    history = _attach_heat_change(conn, companies, pulse_companies, now, comparable=days == PULSE_DAYS and not q.strip())
+    history = _attach_heat_change(conn, companies, pulse_companies, now, comparable=days == PULSE_DAYS and not q.strip(), research=research)
     if p.can("contacts.read"):
         lead = {c["organization"]["id"]: c["signals"][0]["rule_id"] for c in companies}
         found = _contacts(conn, p, list(lead), lead)
@@ -730,6 +773,10 @@ def buying_signals(conn: Conn, p: Principal, *, days: int = 90, region: str = ""
     for k in kind_list:
         k.pop("ordinal", None)
     everything = {"companies": len(companies), "signals": sum(len(c["signals"]) for c in companies)}
+    mine = [s for c in companies for s in c["signals"] if s.get("origin") == research_signals.ORIGIN]
+    research_info = {"included": research, "signals": len(mine) + sum(s["more"] for s in mine), "companies": len({c["organization"]["id"] for c in companies
+                     if any(s.get("origin") == research_signals.ORIGIN for s in c["signals"])}),
+                     "only": sum(1 for c in companies if c["signals"] and all(s.get("origin") == research_signals.ORIGIN for s in c["signals"]))}
     verdicts = {"core": sum(1 for c in companies if c["verdict"] == "core"), "test": sum(1 for c in companies if c["verdict"] != "core")}
 
     new_companies = sum(1 for c in companies if c["organization"].get("discovered_at"))
@@ -752,6 +799,7 @@ def buying_signals(conn: Conn, p: Principal, *, days: int = 90, region: str = ""
     companies.sort(key=_sort_key(sort))
     signals = [s for c in companies for s in c["signals"]]
     out = {"days": days, "sort": sort, "rule": rule, "family": family, "verdict": verdict, "verdicts": verdicts, "sector": sector, "sectors": sector_map,
+           "research": research_info,
            "companies": companies, "kinds": kind_list, "all": everything,
            "totals": {"companies": len(companies), "signals": len(signals),
                       "reachable": sum(1 for c in companies if c["organization"]["people_with_email"]),
@@ -772,12 +820,12 @@ def register_buying_signals(app: FastAPI) -> None:
     def list_buying_signals(request: Request, days: int = Query(90, ge=7, le=365),
                             region: str = Query("", pattern="^(|uk|dach|nordics|poland|europe|international)$"),
                             q: str = Query("", max_length=120), rule: str = Query("", pattern=r"^(|[A-Z]{3}-\d{2})$"),
-                            family: str = Query("", pattern=f"^(|{'|'.join(FAMILIES)})$"),
+                            family: str = Query("", pattern=f"^(|{'|'.join(ALL_FAMILIES)})$"),
                             sort: str = Query("strength", pattern=f"^({'|'.join(SORTS)})$"),
                             pulse: bool = Query(True), verdict: str = Query("", pattern="^(|core)$"),
-                            sector: str = Query("", pattern="^(|banks|insurers|payments|lending|markets|other)$"),
-                            discovered: int = Query(0, ge=0, le=DISCOVERED_DAYS),
+                            sector: str = Query("", pattern="^(|banks|insurers|payments|lending|markets|software|commerce|specialist|other)$"),
+                            discovered: int = Query(0, ge=0, le=DISCOVERED_DAYS), research: bool = Query(True),
                             p: Principal = Depends(require("accounts.read"))):
         with request.app.state.db.tx() as conn:
             return buying_signals(conn, p, days=days, region=region, q=q, rule=rule, sort=sort, family=family, pulse=pulse, verdict=verdict,
-                                  sector=sector, discovered=discovered)
+                                  sector=sector, discovered=discovered, research=research)

@@ -5,6 +5,7 @@ draft -> approval -> lemlist (created there, waiting for Launch) -> running (ema
 or has replied, bounced or opted out). Read-only; nothing here calls Lemlist."""
 from __future__ import annotations
 
+import logging
 import re
 from datetime import datetime
 from typing import Any
@@ -20,6 +21,8 @@ from ..outbound import signal_campaigns as sc
 from ..people import ACTIVITY_STATUS, engagement
 from .auth import require
 
+log = logging.getLogger(__name__)
+PEOPLE_DAYS_PREVIEW = 180          # the window of company signals a previewed person is matched against (ri.person_signals)
 FINAL = {"replied", "interested", "not_interested", "bounced", "unsubscribed"}       # Lemlist stops writing to this person
 SENT = {"sent", "opened", "clicked", "replied", "interested", "not_interested", "bounced"}
 REPLIED = {"replied", "interested", "not_interested"}
@@ -183,7 +186,8 @@ def plan_audience(conn, p: Principal, rule_ids: list[str], *, days: int, region:
                                  "summary": a["summary"], "source_url": a["source_url"]},
                       "rules": a.get("rules") or [a["rule_id"]], "family_counts": fams.get(org, {}),
                       "hook": sc.hook_for({"summary": a["summary"], "date": a["date"]}).replace("{{companyName}}", a["display_name"] or ""),
-                      "people": [{"name": x["name"], "title": x["title"]} for x in people], "reason": plain_reason(reason)})
+                      "people": [{"name": x["name"], "title": x["title"], "_id": x.get("id")} for x in people], "reason": plain_reason(reason)})
+    _mark_relevant(conn, p, items)
     items.sort(key=lambda i: (not i["people"], -(datetime.fromisoformat(i["signal"]["date"]).timestamp() if i["signal"]["date"] else 0), i["company"] or ""))
     first = next((i for i in items if i["people"]), None)
     draft = None
@@ -197,6 +201,24 @@ def plan_audience(conn, p: Principal, rule_ids: list[str], *, days: int, region:
             "people": sum(len(i["people"]) for i in items), "left_out": sum(1 for i in items if not i["people"]),
             "people_on_file": totals["on_file"], "people_with_email": totals["with_email"], "people_in_campaign": totals["in_campaign"],
             "match": match, "plays": plays, "draft": draft, "items": items}
+
+
+def _mark_relevant(conn, p: Principal, items: list[dict[str, Any]]) -> None:
+    """Each previewed person gets ``relevant``: why one of their company's buying signals (checked or from your research) is relevant to
+    them in particular (``ri.person_signals``), or None. One batch for the whole preview; never a reason for the preview to fail."""
+    ids = [x["_id"] for i in items for x in i["people"] if x.get("_id")]
+    found: dict[str, Any] = {}
+    if ids and p.can("contacts.read"):
+        try:
+            from ..person_signals import for_people
+            with conn.transaction():
+                found = for_people(conn, p, ids, days=PEOPLE_DAYS_PREVIEW)
+        except Exception:  # noqa: BLE001  (the mark is a help; the preview must still load)
+            log.exception("person signals failed; the campaign preview is shown without the relevant marks")
+    for i in items:
+        for x in i["people"]:
+            lead = ((found.get(x.pop("_id", None) or "") or {}).get("summary") or {}).get("lead")
+            x["relevant"] = {"rule_id": lead["rule_id"], "name": lead.get("name"), "origin": lead.get("origin"), **lead["relevance"]} if lead else None
 
 
 def check_rules(conn, rule_ids: list[str]) -> None:

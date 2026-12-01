@@ -93,27 +93,30 @@ def region_for(country: str | None) -> str:
 # Classify by the buyer's stored segment, never by the presence of words like
 # "banking" in a story about a vendor. Missing classifications remain visible.
 def sector_sql(segment: str, reported_role: str = "NULL") -> str:
-    """SQL expression over trusted column references, not user input."""
-    finance = r"\m(banks?|banking|fintechs?|financial services|finance|payments?|insurance|insurers?|insurtech|reinsurance|mortgage\w*|lending|lenders?|credit unions?|building societ\w*|asset management|wealth management|capital markets|brokerage|leasing|banco|banque|sparkasse|volksbank|raiffeisen|investment management|pensions?|securities|private equity|versicherungen?|kreditinstitut(e)?|finanzdienstleistungen|ubezpieczenia|usługi finansowe)\M"
-    seller = r"\m(software|vendors?|consulting|consultancy|integrators?|outsourcing|it services|digital agency)\M"
-    return f"""CASE
-        WHEN {segment} ~* '{seller}' THEN 'other'
-        WHEN {segment} ~* '{finance}' THEN 'finance'
-        WHEN nullif(trim({segment}), '') IS NOT NULL AND lower(trim({segment})) NOT IN ('unknown','unclassified','n/a') THEN 'other'
-        WHEN {reported_role} IN ('bank','fintech') THEN 'finance'
-        ELSE 'unclassified' END"""
+    """SQL expression over trusted column references, not user input: 'finance' (the ICP map's Financial Services and Strategic Bank
+    Accounts), 'other' (every other sector, ICP or not, and sellers) or 'unclassified'. Kept for the older ``focus=finance|other`` filters;
+    ``ri.icp.icp_segment_sql`` gives the segment itself."""
+    from .icp import icp_segment_sql
+    icp = icp_segment_sql(segment, role=reported_role)
+    return f"CASE ({icp}) WHEN 'fs' THEN 'finance' WHEN 'banks' THEN 'finance' WHEN 'unclassified' THEN 'unclassified' ELSE 'other' END"
 
 
 _LEGAL_FORM = re.compile(r"((?<!\w)(ag|gmbh|kg|kgaa|ug|se|sa|s\.a\.|spa|s\.p\.a\.|srl|nv|bv|b\.v\.|ab|asa|as|a/s|aps|oy|oyj|plc|ltd|limited|llc|inc|corp|corporation|s\.r\.o\.|sp\. z o\.o\.)(?!\w)|spółka akcyjna|aktiengesellschaft|spółka z ograniczoną odpowiedzialnością)", re.I)
 _NOT_A_BUYER = re.compile(r"\b(festival|summit|conference|congress|expo|forum|sandbox|taskforce|task force|project|scheme|programme|initiative|week|awards?|ambassadors?|regulator|supervisor|"
                           r"unnamed|veteran card|association|council|consortium|working group|standard|framework)\b|\(unnamed", re.I)
 _TECH = re.compile(r"(?<!\w)(it|software|digital|tech\w*|data|daten|cloud|cyber|systems?|informatik\w*|informatyk\w*|edv|consulting|solutions|labs?|platform\w*|fintech|payments?)(?!\w)", re.I)
+# sellers named as such (the ICP map's "don't pursue": software houses, nearshore vendors, IT consultancies; GFT is an intermediary)
+_SELLER_NAME = re.compile(r"(^gft\b|\bsoftware ?house\b|\bnearshor\w*|\boffshor\w* (development|software)|\boutsourc\w*|\bit (services|consulting|consultancy)\b|"
+                          r"\bconsultancy\b|\bconsulting (group|services)\b|\bsoftware development (company|services|agency)\b|\bdigital agency\b)", re.I)
 _REGULATORS = {"bafin", "finma", "fca", "pra", "ecb", "eba", "eiopa", "esma", "bis", "sec", "finra", "bundesbank", "riksbank", "fsa"}
 
 
 def candidate_ok(name: str | None, *, role: str | None = None, via_tender: bool = False, strict: bool = True) -> tuple[bool, str]:
-    """Is this a company worth qualifying as a lead? Tender buyers must look like commercial companies; press subjects must be a bank or fintech.
-    Public bodies, regulators, events and programmes are rejected with the reason, so the list stays about buyers."""
+    """Is this a company worth qualifying as a lead? Tender buyers must look like commercial companies; press subjects must be a company of the
+    ICP map (``ri.icp``: a bank, fintech, insurer, software, commerce or specialist technology company). Public bodies, regulators, events
+    and programmes are rejected with the reason, so the list stays about buyers; so are sellers that compete with us (software houses,
+    nearshore vendors, IT consultancies, GFT)."""
+    from .icp import ICP_ROLES
     n = (name or "").strip()
     if len(n) < 3:
         return False, "name too short"
@@ -121,13 +124,15 @@ def candidate_ok(name: str | None, *, role: str | None = None, via_tender: bool 
         return False, "public body (kept in the public-sector lane)"
     if n.lower() in _REGULATORS or _NOT_A_BUYER.search(n):
         return False, "not a company (regulator, event, programme or scheme)"
+    if _SELLER_NAME.search(n):
+        return False, "a software house, IT services firm or consultancy: a seller, not a buyer"
     if not strict:
         return True, ""
     if via_tender:
         if not (_LEGAL_FORM.search(n) or _FIN.search(n)):
             return False, "tender buyer without a company form"
         return (True, "") if (_FIN.search(n) or _TECH.search(n)) else (False, "no sign of finance or technology in the name")
-    return (True, "") if role in ("bank", "fintech") else (False, f"role is {role or 'unknown'}, not a bank or fintech")
+    return (True, "") if role in ICP_ROLES else (False, f"role is {role or 'unknown'}, not a company of our ICP")
 
 
 def tag_public_bodies(conn, limit: int = 500) -> int:

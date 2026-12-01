@@ -4,8 +4,11 @@ import { api, fmtDate, post } from "../api";
 import { number, tr } from "../locale";
 import { Badge, Empty, Err, PageHeader, Skeleton, safeHref } from "../components/ui";
 import { SHORT, signalName } from "../components/Signals";
+import { SignalsCellView } from "../components/PersonSignals";
+import type { SignalsCell } from "../components/PersonSignals";
 import { Avatar, COMMITTEE, EmailMark, Ic, Monogram } from "./AccountDetail";
 import { REGIONS, countryName } from "./targetMarket";
+import { Lemlist, LemlistLine } from "../components/LemlistStatus";
 import "../styles/people.css";
 
 /** People: everyone we can reach, as cards. Each card says who they are, where they sit in the buying decision, how to reach them,
@@ -17,16 +20,18 @@ type Person = {
   committee?: string | null; seniority?: string | null; linkedin_url?: string | null; fit?: Fit | null; has_linkedin?: boolean;
   company: { id: string; name: string; country: string | null; region: string; segment: string | null; band: string; score: number | null; stopped: boolean; logo_url?: string | null };
   owner: { crm_owner_id: number | null; open_deals: number; mine: boolean };
-  sources: string[]; engagement: string | null; engagement_label: string; last_activity_at: string | null; campaigns: number;
+  sources: string[]; engagement: string | null; engagement_label: string; last_activity_at: string | null; campaigns: number; lemlist?: Lemlist | null;
   signal: { rule_id: string; name: string; summary: string; date: string | null; tier: string; source_url: string | null } | null;
+  /** The company's buying signals for this person: how many, how many relevant to them, the strongest kind (your research included). */
+  signals?: SignalsCell;
 };
 type Result = { items: Person[]; total: number; page: number; size: number; counts: any; sources: Record<string, string>; engagement_labels: Record<string, string> };
 type SyncState = Record<string, { configured: boolean; how: string; last_sync?: string | null; last_change_seen?: string | null; last_run?: { status: string; at: string; error?: string } | null }> & { can_sync: boolean };
 
 const ENG_KIND: Record<string, string> = { interested: "ok", replied: "ok", not_interested: "warn", bounced: "bad", unsubscribed: "bad", opened: "info", clicked: "info", sent: "info", pushed: "info" };
-const FILTERS = ["q", "email", "engagement", "region", "signal", "rule", "sort", "suppressed"] as const;
+const FILTERS = ["q", "email", "engagement", "lemlist", "region", "signal", "rule", "sort", "suppressed"] as const;
 /** Filters other than the search box and the sort order: the ones a person has to be told are switched on. */
-const ACTIVE = ["email", "engagement", "region", "signal", "rule", "suppressed"] as const;
+const ACTIVE = ["email", "engagement", "lemlist", "region", "signal", "rule", "suppressed"] as const;
 
 /** True when one line only repeats the other (the fit engine often quotes the very news shown above it). */
 const core = (t: string) => t.toLowerCase().replace(/\s*\([^)]*\)\s*$/, "").replace(/[^\p{L}\p{N} ]/gu, "").replace(/\s+/g, " ").trim().slice(0, 48);
@@ -99,11 +104,13 @@ function Card({ p }: { p: Person }) {
         <p className="plc-fit is-lead">{tr("Best fit")}: <b>{tr(fit.name)}</b>{fit.level === "strong" && <small>{tr("Strong fit")}</small>}</p>
         {fitWhy && <p className="plc-sum">{fitWhy}</p>}
       </> : <p className="plc-none">{tr("No live signal at {} yet.", p.company.name)}</p>}
+      {p.signals && p.signals.count > 0 && <p className="plc-sigs"><span className="plc-k">{tr("Signals")}</span> <SignalsCellView s={p.signals} /></p>}
     </div>
     <div className="plc-f">
       <a className="plc-li" href={li ?? search} target="_blank" rel="noreferrer noopener" aria-label={li ? tr("LinkedIn profile of {}", p.name) : tr("Find {} on LinkedIn", p.name)}>
         <Ic.linkedin />{li ? tr("LinkedIn") : tr("Find on LinkedIn")}<span aria-hidden="true"> ↗</span></a>
-      <p className="plc-last"><span className="plc-k">{tr("Last contact")}</span><span>{last}</span>{p.campaigns > 0 && <small>{tr("In {} signal campaign(s)", p.campaigns)}</small>}</p>
+      <p className="plc-last"><span className="plc-k">{tr("Last contact")}</span><span>{last}</span>{p.campaigns > 0 && <small>{tr("In {} signal campaign(s)", p.campaigns)}</small>}
+        {p.lemlist && <span className="plc-lem"><LemlistLine l={p.lemlist} /></span>}</p>
     </div>
   </li>;
 }
@@ -156,13 +163,17 @@ export default function People() {
         <select aria-label={tr("Buying signal")} value={params.get("rule") ?? (params.get("signal") === "yes" ? "_any" : params.get("signal") === "no" ? "_none" : "")} onChange={(e) => { const n = new URLSearchParams(params); n.delete("page"); n.delete("signal"); n.delete("rule");
           if (e.target.value === "_any") n.set("signal", "yes"); else if (e.target.value === "_none") n.set("signal", "no"); else if (e.target.value) n.set("rule", e.target.value); setParams(n); }}>
           <option value="">{tr("Any company")}</option><option value="_any">{tr("Company has a live signal")}</option><option value="_none">{tr("No live signal")}</option>
-          {Object.keys(SHORT).map((id) => <option key={id} value={id}>{signalName(id)}</option>)}
+          {Object.keys(SHORT).filter((id) => !id.startsWith("RES")).map((id) => <option key={id} value={id}>{signalName(id)}</option>)}
         </select>
         <select aria-label={tr("Email")} value={emailParam} onChange={(e) => set("email", e.target.value)}>
           <option value="">{tr("With or without email")}</option><option value="any">{tr("Has email")}</option><option value="none">{tr("No email")}</option>
         </select>
         <select aria-label={tr("Outreach")} value={params.get("engagement") ?? ""} onChange={(e) => set("engagement", e.target.value)}>
           <option value="">{tr("Any outreach")}</option>{data && Object.entries(data.engagement_labels).map(([k, l]) => <option key={k} value={k}>{tr(l)}</option>)}
+        </select>
+        <select aria-label={tr("Lemlist")} value={params.get("lemlist") ?? ""} onChange={(e) => set("lemlist", e.target.value)}>
+          <option value="">{tr("In Lemlist or not")}</option><option value="in">{tr("In Lemlist")}</option><option value="out">{tr("Not in Lemlist")}</option>
+          <option value="replied">{tr("Replied")}</option>
         </select>
         <select aria-label={tr("Region")} value={params.get("region") ?? ""} onChange={(e) => set("region", e.target.value)}>
           <option value="">{tr("All regions")}</option>{REGIONS.filter(([id]) => id !== "international").map(([id, label]) => <option key={id} value={id}>{tr(label)}</option>)}

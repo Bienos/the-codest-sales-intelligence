@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { api, fmtDate } from "../api";
 import { counted, number, tr } from "../locale";
 import { Err, Skeleton, Strength, groupName } from "./ui";
+import "../styles/your-research.css";
 
 /** Short, plain names for the signals that can fire. The full rule text stays one click away. */
 export const SHORT: Record<string, string> = {
@@ -13,6 +14,7 @@ export const SHORT: Record<string, string> = {
   "REL-03": "Known contact in a new role", "COM-01": "Funding round", "COM-02": "Acquisition with integration work", "COM-03": "New market launch",
   "COM-04": "New licence for a launch", "COM-05": "Customer go-live", "COM-06": "New product line", "COM-07": "Partnership with integration work",
   "COM-08": "Cost programme with a technology scope",
+  "PRG-15": "Vendor platform selected", "REL-04": "Warm path", "RES-01": "Other research",
 };
 export const signalName = (id: string, fallback?: string) => tr(SHORT[id] ?? fallback ?? id);
 
@@ -27,6 +29,8 @@ export const VERDICT_MEANS: Record<Verdict, string> = {
 
 /** The families of buying signal (the letters before the dash), in the order pages show them, with a plain name and one line on what they mean. */
 export const FAMILIES =["SRC", "CAP", "PRG", "MAN", "COM", "REL"] as const;
+/** The six families, then "Other research": a signal from your own workbooks whose kind fits none of them (shown only where there is one). */
+export const ALL_FAMILIES = [...FAMILIES, "RES"] as const;
 export const FAMILY: Record<string, { name: string; short: string; meaning: string }> = {
   SRC: { name: "Tenders and buying routes", short: "Tenders and panels", meaning: "They are buying now: a tender, a supplier panel, or a partner chosen for a programme." },
   CAP: { name: "Hiring", short: "Hiring", meaning: "They are hiring more engineers than they can easily find." },
@@ -34,7 +38,18 @@ export const FAMILY: Record<string, { name: string; short: string; meaning: stri
   MAN: { name: "New technology leaders", short: "New tech leaders", meaning: "A new technology leader is setting the roadmap and the team model." },
   COM: { name: "Funding and deals", short: "Funding and deals", meaning: "Money raised or a deal done that comes with build or integration work." },
   REL: { name: "People we know", short: "People we know", meaning: "Someone who knows us has moved to a new role or asked for help." },
+  RES: { name: "Other research", short: "Other research", meaning: "A signal from your own research whose kind fits none of the families above." },
 };
+/** Where a signal comes from: the owner's own lead workbooks ("your research") or the platform's checks. */
+export const YOUR_RESEARCH = "your_research";
+/** A signal's name: for one from your research, the workbook's own words for its kind when it gives them. */
+export const kindName = (s: { rule_id: string; origin?: string | null; label?: string | null }, fallback?: string | null) =>
+  s.origin === YOUR_RESEARCH && s.label ? s.label : signalName(s.rule_id, fallback ?? undefined);
+/** The small "Your research" mark, with the workbook it came from on hover and for screen readers. */
+export function ResearchMark({ workbook, className = "" }: { workbook?: string | null; className?: string }) {
+  const said = workbook ? tr("From your research: {}. Not checked by the platform.", workbook) : tr("From your research. Not checked by the platform.");
+  return <span className={`yr-mark ${className}`} title={said}>{tr("Your research")}<span className="yr-vh">. {said}</span></span>;
+}
 export const familyOf = (ruleId?: string | null) => (ruleId ?? "").slice(0, 3).toUpperCase();
 export const familyName = (family: string, short = false) => tr((short ? FAMILY[family]?.short : FAMILY[family]?.name) ?? family);
 

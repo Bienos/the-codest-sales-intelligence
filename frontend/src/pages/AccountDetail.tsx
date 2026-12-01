@@ -3,11 +3,14 @@ import { Fragment, ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, fmtDate, fmtDateTime, post, put } from "../api";
 import { AccountFindings } from "../components/Findings";
-import { FAMILY, familyOf, SHORT } from "../components/Signals";
+import { FAMILY, familyOf, SHORT, YOUR_RESEARCH } from "../components/Signals";
 import { SignalStory as StoryTimeline } from "../components/SignalStory";
+import { SignalsCellView } from "../components/PersonSignals";
 import { countryName, staffCount } from "./targetMarket";
+import { ICP_FIT, ICP_ROLE, ICP_SECTORS, ICP_SEGMENTS, icpSegmentName } from "./icp";
 import { Conversations } from "./Connections";
 import { AccountDeadlines } from "./Calendar";
+import { LemlistLine } from "../components/LemlistStatus";
 import { AccountTier, Badge, Err, humanize, Skeleton, reloadPage, safeHref, Tabs, TIER, useLogo } from "../components/ui";
 import "../styles/account.css";
 import "../styles/suppliers.css";
@@ -343,6 +346,28 @@ function OwnerControl({ rel, orgId, onChange }: { rel: any; orgId: string; onCha
   </>;
 }
 
+/** Where the company sits in the ICP map: segment, sector and fit, with the first persona and buying trigger in the tooltip.
+ *  A hypothesis sector and a subsidiary (one group is one account) say so. */
+export function IcpBadge({ icp }: { icp: any }) {
+  if (!icp?.segment || !ICP_SEGMENTS.some(([k]) => k === icp.segment)) {
+    if (icp?.segment === "other") return <span className="icp-badge is-out on-navy"><i aria-hidden="true" />{tr(icp.sector === "seller" ? "Sells what we sell" : "Outside our ICP")}</span>;
+    return null;
+  }
+  const sector = icp.sector ? tr(ICP_SECTORS[icp.sector] ?? icp.sector) : "";
+  const tip = [icp.persona ? `${tr("First persona")}: ${icp.persona}` : "", icp.trigger ? `${tr("Buying trigger")}: ${icp.trigger}` : "",
+    icp.segment_rule ? tr(icp.segment_rule) : "", icp.below_size ? tr("Below the size rule ({} staff)", number(icp.min_staff)) : ""].filter(Boolean).join("\n");
+  return <>
+    <span className={`icp-badge is-${icp.segment} fit-${icp.fit ?? "none"} on-navy`} title={tip || undefined}>
+      <i aria-hidden="true" /><b>{icp.segment_number}</b>
+      <span>{icpSegmentName(icp.segment)}{sector && <> · {sector}</>}</span>
+      {icp.fit && <span className="icp-fit">{tr(ICP_FIT[icp.fit])}</span>}
+      {icp.hypothesis && <span className="icp-fit">{tr("Hypothesis")}</span>}
+    </span>
+    {icp.subsidiary && <span className="icp-badge is-sub on-navy" title={tr("One group is one account: check the group can buy for it.")}>
+      <i aria-hidden="true" />{icp.subsidiary_of ? tr("Part of {}", icp.subsidiary_of.name) : tr("Subsidiary")}</span>}
+  </>;
+}
+
 /** Our relationship as one clear badge: recorded, or what our data suggests. */
 export function RelBadge({ rel, onNavy = false }: { rel: any; onNavy?: boolean }) {
   if (!rel) return null;
@@ -390,6 +415,8 @@ function RelationshipPanel({ rel, orgId, onSaved, onOwner }: { rel: any; orgId: 
       <li>{tr("{} people known, {} with an email.", number(rel.people.n), number(rel.people.with_email))}</li>
       <li>{o.contacted ? tr("Outreach: {}. Last activity {}.", tr(o.engagement_label), fmtDate(o.last_at)) : tr("Never contacted from this platform.")}
         {o.bounces > 0 && <> {tr("{} bounced.", o.bounces)}</>}{o.unsubscribes > 0 && <> {tr("{} unsubscribed.", o.unsubscribes)}</>}</li>
+      {o.lemlist?.people > 0 && <li>{tr("In Lemlist campaigns: {} people ({} in a running sequence, {} answered), {} campaign(s).", number(o.lemlist.people), number(o.lemlist.running),
+        number(o.lemlist.answered), number(o.lemlist.campaigns))}</li>}
       {rel.campaigns.length > 0 && <li>{tr("In signal campaigns:")} {rel.campaigns.map((c: any, i: number) => <span key={c.id}>{i > 0 && ", "}<Link to={`/campaigns/${c.id}`}>{c.name}</Link></span>)}</li>}
       {rel.drafts.n > 0 && <li>{tr("{} outreach drafts written, {} approved.", rel.drafts.n, rel.drafts.approved)}</li>}
       {rel.deals.linked && <li>{tr("Deals: {} open, {} won, {} lost.", rel.deals.open, rel.deals.won, rel.deals.lost)}</li>}
@@ -508,7 +535,8 @@ function StrengthMark({ n }: { n: number }) {
   const word = tr(STRENGTH[n] ?? STRENGTH[1]);
   return <span className="wn-str" title={word}><span className="ac-sr">{word}</span>{[1, 2, 3].map((i) => <i key={i} className={i <= n ? "on" : ""} aria-hidden="true" />)}</span>;
 }
-const origin = (r: any) => (r.kind === "signal" && r.rule_id && SHORT[r.rule_id] ? tr(SHORT[r.rule_id]) : tr(ORIGIN[r.kind] ?? "Finding we checked"));
+const origin = (r: any) => (r.origin === YOUR_RESEARCH ? (r.workbook ? `${tr("Your research")} · ${r.workbook}` : tr("Your research"))
+  : r.kind === "signal" && r.rule_id && SHORT[r.rule_id] ? tr(SHORT[r.rule_id]) : tr(ORIGIN[r.kind] ?? "Finding we checked"));
 
 /** Who to talk to first: a decision maker we can email, then a technical buyer, then anyone with an email. */
 function firstContact(people: any[] | null) {
@@ -545,7 +573,7 @@ function WhyNow({ d, people, canPeople, canDraft, canScan, scanBusy, runScan, go
             <p className="wn-meta"><StrengthMark n={r.strength} />
               <span>{r.kind === "tender" && r.deadline ? tr("Closes {}", fmtDate(r.deadline)) : fmtDay(r.date)}</span>
               {href && <a href={href} target="_blank" rel="noreferrer noopener">{host(r.url)} ↗</a>}
-              <span className="wn-origin">{origin(r)}</span></p>
+              <span className={`wn-origin${r.origin === YOUR_RESEARCH ? " yr-mark" : ""}`}>{origin(r)}</span></p>
             {open && r.detail && <p className="wn-detail">{r.detail}</p>}
           </div>
         </li>;
@@ -1040,16 +1068,20 @@ function PersonCard({ p }: { p: any }) {
       <div className="pp-who"><Link className="pp-name" to={`/people/${p.id}`}>{p.name}</Link><span className="pp-title">{p.title || tr("Role not recorded")}</span></div>
       {prio && <span className={`ac-tag ${prio.toLowerCase()}`} title={tr("Contact priority on your lead list")}>{prio}</span>}
     </div>
-    {(seniority || ll.committee_role) && <div className="ac-tags">
+    {(seniority || ll.committee_role || ICP_ROLE[p.icp_role]) && <div className="ac-tags">
+      {ICP_ROLE[p.icp_role] && <span className="ac-tag icp-role" title={tr("Part in the buying committee (ICP map), read from the job title")}>
+        <b aria-hidden="true">{p.icp_role}</b>{tr(ICP_ROLE[p.icp_role])}</span>}
       {seniority && <span className="ac-tag">{tr(seniority)}</span>}
       {ll.committee_role && <span className="ac-tag">{tr(ll.committee_role)}</span>}
     </div>}
     {ll.angle && <p className="pp-angle">{ll.angle}</p>}
+    {p.signals && <p className="pp-sig"><SignalsCellView s={p.signals} /></p>}
     <div className="pp-foot">
       <EmailMark has={Boolean(p.has_email)} />
       {p.linkedin_url && safeHref(p.linkedin_url) && <a className="pp-li" href={safeHref(p.linkedin_url)} target="_blank" rel="noreferrer noopener" aria-label={tr("LinkedIn profile of {}", p.name)}><Ic.linkedin />LinkedIn</a>}
       {p.engagement && <span className={`pp-eng ${["replied", "interested"].includes(p.engagement) ? "hot" : ""}`}>{tr(p.engagement_label)}</span>}
       {p.researched_at && <span className="pp-res"><Ic.spark />{tr("Researched")}</span>}
+      {p.lemlist && <LemlistLine l={p.lemlist} short />}
       {p.suppressed && <span className="pp-dnc">{tr("Do not contact")}</span>}
     </div>
     {next && <Link className="pp-next" to={`/people/${p.id}`}><span>{next}</span><b aria-hidden="true">→</b></Link>}
@@ -1593,6 +1625,7 @@ export function Account({ me }: { me: { permissions: string[] } }) {
             {(sector || hq || size) && <p className="ac-sub">{[sector, hq, size, ownership].filter(Boolean).map((x, i) => <span key={i}>{x}</span>)}</p>}
             <div className="ac-links">
               {d.tier && <AccountTier t={d.tier} onNavy withWhy />}
+              <IcpBadge icp={d.icp} />
               <RelBadge rel={rel} onNavy />
               {a.canonical_domain && <a href={`https://${a.canonical_domain}`} target="_blank" rel="noreferrer noopener" title={a.canonical_domain}><Ic.web /><span>{a.canonical_domain}</span></a>}
               {companyLinkedIn ? <a href={safeHref(companyLinkedIn)} target="_blank" rel="noreferrer noopener"><Ic.linkedin /><span>LinkedIn</span></a>
