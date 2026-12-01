@@ -9,6 +9,11 @@ anchored claim with a web source, inside the window) at a target-market company 
   programme, hiring beyond capacity, a funded programme under way, a new technology leader in the first months, funding raised to build,
   an acquisition with integration work, or a known contact in a new role.
 
+Your research: with ``research`` on (the default; the page's "Include your research" switch, ``research=off`` in its address), the
+owner's own lead-workbook signals at target companies are added (``ri.research_signals``, one read for every company in the window), marked
+``origin: "your_research"`` with their workbook, counted everywhere a platform signal is, and dropped when they repeat a platform signal at
+the same company (which then says ``also_in_research``). Today asks without them: it reads the log itself.
+
 Open tenders for software work at target companies come from the same read model as the findings archive. Accounts with a stop signal
 (a hiring freeze, an exclusive supplier) are held back and only counted. Context-only news (a market launch, a new product line, a
 partnership) stays in the findings archive.
