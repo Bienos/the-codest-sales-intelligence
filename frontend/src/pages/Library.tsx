@@ -75,7 +75,7 @@ export const TIERS: Record<string, string> = { S1: "Official records", S2: "Comp
 const hk = (s: string) => s === "healthy" ? "ok" : ["degraded", "failed", "blocked", "failing"].includes(s) ? "bad" : "";
 const HEALTH: Record<string, string> = { healthy: "Working", unconfigured: "Not set up yet", paused: "Paused", degraded: "Having problems", failing: "Failing", failed: "Failed", blocked: "Access blocked" };
 const METHOD: Record<string, string> = { feed: "Reads its feed", change_monitor: "Checks the page for changes", api: "Calls its API", official_api: "Calls its API", search: "Searches the web", internal: "Internal" };
-const FAMILY: Record<string, string> = { attention: "Press and news", vendor: "Vendors and integrators", regulatory: "Regulators", procurement: "Tenders", jobs: "Job boards",
+export const FAMILY: Record<string, string> = { attention: "Press and news", vendor: "Vendors and integrators", regulatory: "Regulators", procurement: "Tenders", jobs: "Job boards",
   verification: "Page checks", registry: "Company registers", internal: "Internal", company_ir: "Company news and careers", discovery: "Web search" };
 const MODES: Record<string, string> = { account: "Runs per account", identity: "Company identity checks", on_demand: "On demand or requires setup" };
 /** Where a source stands in setting it up (from Administration's connection directory). */
@@ -98,7 +98,8 @@ function Brought({ s }: { s: any }) {
   const pages = Number(s.pages_30d), found = Number(s.findings_30d), ours = Number(s.findings_target_30d);
   const read = s.monitoring_mode === "scheduled" || s.monitoring_mode === "account";
   if (!pages && !found && !read) return null;
-  const flag = s.yield_note === "finds_little" ? tr("Finds little for our accounts") : s.yield_note === "paused_after_review" ? tr("Paused after a review") : null;
+  const flag = s.yield_note === "finds_little" ? tr("Finds little for our accounts") : s.yield_note === "paused_after_review" ? tr("Paused after a review")
+    : s.yield_note === "auto_paused" ? tr("Paused automatically: no signals in 60 days") : null;
   return (
     <span className="lrow-brought">
       <span className="lrow-brought-k">{tr("What it brought (30 days)") + ":"}</span>{" "}
@@ -109,7 +110,7 @@ function Brought({ s }: { s: any }) {
           {found > 0 && <>{", "}<b>{tr("{} about our accounts", number(ours))}</b></>}
         </>
         : <span>{s.documents ? tr("Nothing read in the last 30 days") : tr("Nothing read yet")}</span>}
-      {flag && <span className="lrow-flag" title={s.yield_note === "paused_after_review" ? s.pause_reason ?? undefined : tr("It read many pages in the last 30 days and almost none were about our target accounts.")}>{flag}</span>}
+      {flag && <span className="lrow-flag" title={s.yield_note === "paused_after_review" || s.yield_note === "auto_paused" ? s.pause_reason ?? undefined : tr("It read many pages in the last 30 days and almost none were about our target accounts.")}>{flag}</span>}
     </span>
   );
 }
