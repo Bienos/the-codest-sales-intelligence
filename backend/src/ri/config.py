@@ -91,6 +91,7 @@ class Settings:
     discovery_coverage_cycle_days: int = 35                 # RI_DISCOVERY_COVERAGE_CYCLE_DAYS, an account is searched again after this many days
     discovery_auto_budget_share: float = 0.60               # RI_DISCOVERY_AUTO_BUDGET_SHARE, automatic searches stop at this share of the monthly Exa cap
     # --- end of the area 2 settings ---
+    discovery_watch_searches_per_run: int = 35              # RI_DISCOVERY_WATCH_SEARCHES_PER_RUN, weekly targeted search of P1 accounts (discovery.run.watch_pass); 0 switches it off
     allowed_email_domain: str | None = None
     api_rate_per_minute: int = 600              # per caller; 0 switches the limiter off
     google_require_workspace: bool = False      # true: only accounts managed by the company's Google Workspace (token `hd` = allowed domain)
@@ -148,6 +149,7 @@ class Settings:
             discovery_coverage_max_new_requests_per_run=int(os.environ.get("RI_DISCOVERY_COVERAGE_MAX_NEW_REQUESTS_PER_RUN", "45")),
             discovery_coverage_cycle_days=int(os.environ.get("RI_DISCOVERY_COVERAGE_CYCLE_DAYS", "35")),
             discovery_auto_budget_share=_f("RI_DISCOVERY_AUTO_BUDGET_SHARE", 0.60),
+            discovery_watch_searches_per_run=int(os.environ.get("RI_DISCOVERY_WATCH_SEARCHES_PER_RUN", "35")),
             exa_est_cost_per_search=float(os.environ["RI_EXA_EST_COST_PER_SEARCH"]) if os.environ.get("RI_EXA_EST_COST_PER_SEARCH") else None,
             allowed_email_domain=(os.environ.get("RI_ALLOWED_EMAIL_DOMAIN") or "").lower() or None,
             api_rate_per_minute=int(os.environ.get("RI_API_RATE_PER_MINUTE", "600")),
