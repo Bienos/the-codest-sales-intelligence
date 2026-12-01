@@ -136,6 +136,23 @@ def page_extras(conn, items: list[dict[str, Any]]) -> None:
         i["fit"] = fits.get(i["company"]["id"])
 
 
+def _signal_cells(conn, p: Principal, items: list[dict[str, Any]]) -> None:
+    """The "Signals" cell of each person on the page (``ri.person_signals``): how many buying signals their company has, how many are
+    relevant to them, and the strongest kind. One read of the page's companies, never a reason for the list to fail."""
+    from ..person_signals import for_people
+    if not items:
+        return
+    try:
+        with conn.transaction():
+            found = for_people(conn, p, [i["id"] for i in items])
+    except Exception:  # noqa: BLE001  (the cell is a help; the list must still load)
+        import logging
+        logging.getLogger(__name__).exception("person signals failed; the people list is shown without them")
+        return
+    for i in items:
+        i["signals"] = (found.get(i["id"]) or {}).get("summary")
+
+
 def _filter(rows, *, source: str, email: str, eng: str, region: str, signal: str, rule: str, owner: str, suppressed: bool) -> list[dict[str, Any]]:
     out = []
     for r in rows:
@@ -205,6 +222,7 @@ def register_people(app: FastAPI) -> None:
                 i["signal"] = {"rule_id": s["rule_id"], "name": s["label"], "summary": s["summary"], "date": (s["happened_at"] or s["published_at"]), "tier": s["demand_tier"],
                                "source_url": s["source_url"], "source_name": s["source_name"]} if s else None
             page_extras(conn, items)
+            _signal_cells(conn, p, items)
             counts = {"total": len(rows), "with_signal": sum(1 for r in rows if r["signal"] and not r["suppressed"]),
                       "verified_email": sum(1 for r in rows if r["email"] == "verified" and not r["suppressed"]),
                       "with_email": sum(1 for r in rows if r["email"] != "none" and not r["suppressed"]),
@@ -244,6 +262,22 @@ def register_people(app: FastAPI) -> None:
             jid, created = enqueue(conn, kind, {"by": p.email}, idempotency_key=f"{kind}:manual:{datetime.now(timezone.utc):%Y%m%d%H%M}", max_attempts=2)
             audit(conn, actor=p.email, operation=f"{kind}_requested", record_type="job", record_id=jid, detail={})
             return {"job_id": jid, "queued": created}
+
+    @app.get("/api/people/{pid}/signals")
+    def person_signals(pid: str, request: Request, days: int = Query(180, ge=30, le=365), p: Principal = Depends(require("contacts.read"))):
+        """The buying signals of the person's company, the ones relevant to them first and why (``ri.person_signals``), with what the
+        workbooks say about them (committee role, signal alignment). Row scope follows the account: 404 outside it."""
+        from ..person_signals import for_people, public_facts
+        from .profiles import _visible_person
+        with tx(request) as conn:
+            v = _visible_person(conn, p, pid)
+            pid = str(v["id"])
+            found = for_people(conn, p, [pid], days=days).get(pid) or {"facts": {}, "signals": [], "total": 0, "summary": {"count": 0, "relevant": 0, "top": None}}
+            f = found["facts"]
+            co = q1(conn, "SELECT id::text AS id, display_name AS name FROM organizations WHERE id=%s", (f.get("org_id"),)) if f.get("org_id") else None
+            audit(conn, actor=p.email, operation="pii_read", record_type="person", record_id=pid, detail={"view": "signals"})
+            return {"person": {"id": pid, "name": f.get("name"), "title": f.get("title")}, "company": co, "lead_list": public_facts(f),
+                    "signals": found["signals"], "total": found["total"], "summary": found["summary"], "days": days}
 
     @app.get("/api/people/{pid}")
     def person(pid: str, request: Request, p: Principal = Depends(require("contacts.read"))):

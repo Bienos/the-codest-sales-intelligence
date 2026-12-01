@@ -338,6 +338,8 @@ def register_profiles(app: FastAPI) -> None:
         with tx(request) as conn:
             o = _visible_org(conn, p, oid)
             items = account_people(conn, str(o["id"]))
+            from .people import _signal_cells
+            _signal_cells(conn, p, items)           # each person's "Signals" cell: the company's signals, the ones relevant to them marked
             audit(conn, actor=p.email, operation="pii_read", record_type="organization_people", record_id=str(o["id"]), detail={"count": len(items)})
             return {"items": items, "sources": SYSTEM_LABEL, "can_research": p.can("research.request")}
 
