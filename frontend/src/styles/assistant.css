@@ -263,8 +263,3 @@
 /* a new conversation on a computer: no bar title above the centred welcome */
 @media (min-width: 1000px) { .as.is-empty .asx-bar-title { visibility: hidden; } }
 @media (max-width: 640px) { .as-box > .as-files { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .as-box > .as-files .as-file { flex: none; max-width: 210px; } }
-/* the language the microphone listens in, next to it */
-.as-compose .as-lang { flex: none; height: 28px; min-height: 0; min-width: 34px; padding: 0 8px; border-radius: 999px; border: 1px solid rgba(13, 18, 76, .14); background: #F7F5FC;
-  color: #4A4F7C; font: 600 11.5px "JetBrains Mono", ui-monospace, monospace; letter-spacing: .06em; text-transform: none; box-shadow: none; }
-.as-compose .as-lang:hover:not(:disabled) { border-color: rgba(138, 79, 224, .5); color: var(--navy); background: #fff; }
-.as-compose .as-lang:disabled { opacity: .4; }

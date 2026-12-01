@@ -383,9 +383,6 @@ export default function Assistant({ email }: { email: string }) {
               aria-label={tr("Attach files")} title={tr("Attach images, PDFs or text files (or paste / drop them here)")}><Ico d={I_CLIP} /></button>
             <span className={`as-hint${fileErr || voice.error ? " warn" : ""}`} role={fileErr || voice.error ? "alert" : undefined}>
               {voice.listening && <span className="as-wave" aria-hidden="true"><i /><i /><i /><i /></span>}{hint}</span>
-            {voice.supported && <button type="button" className="as-lang" onClick={() => voice.setLang(voice.lang === "pl" ? "en" : "pl")} disabled={!st?.ready || busy}
-              aria-label={voice.lang === "pl" ? tr("Dictation language: Polish. Switch to English") : tr("Dictation language: English. Switch to Polish")}
-              title={tr("Language you speak in")}>{voice.lang === "pl" ? "PL" : "EN"}</button>}
             <button type="button" className={`as-tool as-mic${voice.listening ? " on" : ""}`} onClick={mic} disabled={!st?.ready || busy}
               aria-pressed={voice.listening} aria-label={voice.listening ? tr("Stop dictation") : tr("Speak your question")}
               title={voice.supported ? (voice.listening ? tr("Stop dictation") : tr("Speak your question")) : tr("Voice input works in Chrome, Edge and Safari. This browser does not offer it.")}>

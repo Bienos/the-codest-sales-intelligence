@@ -85,27 +85,11 @@ const Recognition = (): RecCtor | null => {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 };
 
-export type SpeechLang = "pl" | "en";
-const LANG_KEY = "ri_dictation_lang";
-/** The language to listen in: the person's last choice, else Polish when the browser or the app is Polish. It is separate from the app's
- *  language because many people keep the app in English and still speak Polish. */
-function firstLang(): SpeechLang {
-  try { const v = localStorage.getItem(LANG_KEY); if (v === "pl" || v === "en") return v; } catch { /* storage unavailable */ }
-  const nav = (navigator.languages ?? [navigator.language]).map((l) => l.toLowerCase());
-  return getLanguage() === "pl" || nav.some((l) => l.startsWith("pl")) ? "pl" : "en";
-}
-
 /** Speak a question into the box: `base` is what was typed before, and what is said is added after it as it is recognised. */
 export function useDictation(onText: (text: string) => void) {
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const rec = useRef<Rec | null>(null);
-  const [lang, setLangState] = useState<SpeechLang>(firstLang);
-  const setLang = useCallback((l: SpeechLang) => {
-    setLangState(l);
-    try { localStorage.setItem(LANG_KEY, l); } catch { /* storage unavailable */ }
-    rec.current?.stop();                                                   // a running dictation ends; the next one listens in the new language
-  }, []);
   const supported = typeof window !== "undefined" && !!Recognition();
 
   const stop = useCallback(() => { rec.current?.stop(); }, []);
@@ -114,7 +98,7 @@ export function useDictation(onText: (text: string) => void) {
     if (!Ctor) { setError(tr("Voice input works in Chrome, Edge and Safari. This browser does not offer it.")); return; }
     setError(null);
     const r = new Ctor();
-    r.lang = lang === "pl" ? "pl-PL" : "en-GB";
+    r.lang = getLanguage() === "pl" ? "pl-PL" : "en-GB";
     r.continuous = true;
     r.interimResults = true;
     const lead = base.trim() ? base.replace(/\s*$/, " ") : "";
@@ -136,7 +120,7 @@ export function useDictation(onText: (text: string) => void) {
     r.onend = () => { setListening(false); rec.current = null; };
     rec.current = r;
     try { r.start(); setListening(true); } catch { setListening(false); }
-  }, [onText, lang]);
+  }, [onText]);
   useEffect(() => () => rec.current?.abort(), []);
-  return { supported, listening, error, start, stop, lang, setLang, clearError: () => setError(null) };
+  return { supported, listening, error, start, stop, clearError: () => setError(null) };
 }
