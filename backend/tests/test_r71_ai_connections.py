@@ -617,12 +617,15 @@ def test_live_dictation_gets_a_single_use_token_and_the_key_never_reaches_the_pa
     app.state.voice_token_post = fake
     try:
         r = c.post("/api/assistant/voice-token", headers=h("ann"))
-        assert r.status_code == 200 and r.json()["token"] == "sutkn_abc123" and r.json()["model"] == "scribe_v2_realtime"
+        assert r.status_code == 200 and r.json()["token"] == "sutkn_abc123" and r.json()["model"] == "scribe_v3_live"
+        j = r.json()
+        assert j["params"]["secondary_languages"] == ["pl", "en"] and j["params"]["commit_strategy"] == "turn_prediction"     # Polish and English, sentence-end commits
+        assert j["fallback"]["model_id"] == "scribe_v2_realtime" and "secondary_languages" not in j["fallback"]
         assert "el-secret-key" not in r.text
         assert c.post("/api/assistant/voice-token").status_code == 401
-        assert c.post("/api/assistant/voice-usage", headers=h("ann"), json={"seconds": 12.5}).status_code == 200
+        assert c.post("/api/assistant/voice-usage", headers=h("ann"), json={"seconds": 12.5, "first_ms": 420, "model": "scribe_v3_live"}).status_code == 200
         assert c.post("/api/assistant/voice-usage", headers=h("ann"), json={"seconds": 9999}).status_code == 422
-        u = q1(env["conn"], "SELECT units, cost_basis FROM provider_usage WHERE operation='assistant_live_voice'")
-        assert float(u["units"]) == 12.5 and u["cost_basis"] == "estimated"
+        u = q1(env["conn"], "SELECT units, cost_basis, detail FROM provider_usage WHERE operation='assistant_live_voice'")
+        assert float(u["units"]) == 12.5 and u["cost_basis"] == "estimated" and u["detail"]["first_ms"] == 420
     finally:
         app.state.settings = before
