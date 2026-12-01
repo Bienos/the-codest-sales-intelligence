@@ -1088,7 +1088,7 @@ function Leaders({ companies, kinds }: { companies: Company[]; kinds: Map<string
       <stop offset="0" stopColor="#B87DFF" /><stop offset="1" stopColor="#F2096E" /></linearGradient></defs></svg>
     <div className="bs-lead-head">
       <div>
-        <h2 id="bs-lead-h" className="bs-sec">{tr("Who is")} <em>{tr("lighting up")}</em></h2>
+        <h2 id="bs-lead-h" className="bs-sec">{(() => { const w = tr("Who is lighting up").split(" "); return <>{w.slice(0, -1).join(" ")} <em>{w[w.length - 1]}</em></>; })()}</h2>
         <p>{tr("Companies ranked by heat: how many kinds of signal they show at once, how proven and strong those signals are, how fresh, and how many. Several kinds at once is the best sign there is.")}</p>
       </div>
       <button type="button" className="bs-lead-how" aria-expanded={legend} aria-controls={legendId} onClick={() => setLegend((o) => !o)}>

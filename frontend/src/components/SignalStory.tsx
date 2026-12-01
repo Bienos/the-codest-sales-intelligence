@@ -62,7 +62,7 @@ export function SignalStory({ story, company, people, canPeople, onPeople }: {
   }, [nodes.length]);
   if (!story) return null;
   if (!nodes.length) return <section className="ss-story is-empty" id="signal-story" aria-labelledby="ss-h">
-    <h2 id="ss-h" className="ss-title">{tr("Signal")} <em>{tr("story")}</em></h2>
+    <h2 id="ss-h" className="ss-title">{(() => { const w = tr("Signal story").split(" "); return <>{w.slice(0, -1).join(" ")} <em>{w[w.length - 1]}</em></>; })()}</h2>
     <p>{tr("No checked signal in the last 12 months yet. New signals appear here once their source is checked.")}</p>
   </section>;
 
@@ -105,14 +105,14 @@ export function SignalStory({ story, company, people, canPeople, onPeople }: {
   return <section className="ss-story" id="signal-story" aria-labelledby="ss-h">
     <header className="ss-head">
       <div>
-        <h2 id="ss-h" className="ss-title">{tr("Signal")} <em>{tr("story")}</em></h2>
+        <h2 id="ss-h" className="ss-title">{(() => { const w = tr("Signal story").split(" "); return <>{w.slice(0, -1).join(" ")} <em>{w[w.length - 1]}</em></>; })()}</h2>
         <p className="ss-sum">{summary}</p>
       </div>
       <p className="ss-legend" aria-hidden="true">
         <span><i className="ss-key-band" />{tr("Warm window")}</span>
         <span><i className="ss-key-today" />{tr("Today")}</span>
-        <span><i className="ss-key-src is-official" />{tr("Official")}</span>
-        <span><i className="ss-key-src is-reported" />{tr("Reported")}</span>
+        <span><i className="ss-key-src is-official" />{tr("Official source")}</span>
+        <span><i className="ss-key-src is-reported" />{tr("Reported source")}</span>
       </p>
     </header>
 
@@ -126,7 +126,7 @@ export function SignalStory({ story, company, people, canPeople, onPeople }: {
       <div className="ss-layer">
         <div className="ss-future" style={{ left: `${x(today)}%` }} />
         {w && <div className="ss-band" style={{ left: `${x(w.start)}%`, width: `${Math.max(0.6, (w.until ? x(w.until) : 100) - x(w.start))}%` }}>
-          <span>{w.until ? tr("Warm until {}", fmtDate(w.until)) : tr("Warm")}</span></div>}
+          <span>{w.until ? tr("Warm until {}", fmtDate(w.until)) : tr("Warm, no end date")}</span></div>}
         <div className="ss-today" style={{ left: `${x(today)}%` }} />
       </div>
       {lanes.map((f, li) => <div key={f} className="ss-lane" style={{ gridRow: li + 2 }}>
