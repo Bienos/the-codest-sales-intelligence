@@ -52,6 +52,23 @@ sectors:
   - Volksbank
   - bankowy
   - ubezpieczyciel
+  # the other segments of the ICP map (ri.icp, 1 Dec 2026): enterprise software, digital commerce, specialist technology
+  - SaaS
+  - software company
+  - enterprise software
+  - ERP
+  - procurement software
+  - spend management
+  - data platform
+  - e-?commerce
+  - online retailer
+  - marketplace
+  - retail ?tech
+  - ad ?tech
+  - mar ?tech
+  - HR ?tech
+  - health ?tech
+  - IoT
 
 # Kinds of news that become a signal: funding, a new technology leader, a vendor chosen, a programme launched, a licence, an acquisition.
 signal_patterns:

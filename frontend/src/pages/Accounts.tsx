@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, fmtDate, getToken, post } from "../api";
 import { CHECKING, ListLeadLine } from "./Prospects";
 import { REGIONS, countryName } from "./targetMarket";
+import { ICP_FIT, ICP_SECTORS, ICP_SEGMENTS } from "./icp";
 import { AccountTier, Badge, Err, Skeleton, groupName, safeHref } from "../components/ui";
 import { CompanyAvatar, ListRank, ago } from "../components/Findings";
 import { signalName } from "../components/Signals";
@@ -25,14 +26,14 @@ const VIEWS: { key: View; label: string; hint: string }[] = [
   { key: "other", label: "Not a fit", hint: "Outside what you sell to" },
 ];
 const VIEW_LINE: Record<View, string> = {
-  target: "The companies you can sell to now: your lead list's eligible companies, plus companies in financial services that are big enough and not state-owned.",
+  target: "The companies you can sell to now: your lead list's eligible companies, plus companies in our ICP that are big enough and not state-owned.",
   filling: "These may be target accounts, but a fact is missing. Exa looks it up for you, and a company moves to Target accounts as soon as its facts fit.",
   other: "On your lead list or in your workbooks, but outside what you sell to. The reason is on each row.",
 };
 
 /** The target profile in plain words: what each fact is for. */
 const RULES: [string, string][] = [
-  ["In financial services", "Banks, insurers, payments, lending, wealth and fintech companies. Companies that sell software to them are not targets."],
+  ["In our ICP", "Financial services, enterprise software, digital commerce, specialist technology, and banks with 5,000+ staff. Software houses, IT consultancies and agencies sell what we sell, so they are not targets."],
   ["Big enough", "More than 500 staff in Europe, or more than 2,000 elsewhere."],
   ["Not owned by the state", "Privately held, listed and mutual companies are fine. State-owned companies and public bodies buy through public tenders instead: you find those on Open tenders."],
   ["Your lead list comes first", "A company your lead list marks eligible is always a target account. For the others, each fact needs a web page that says so, and Exa finds it."],
@@ -77,12 +78,15 @@ const TOGGLES: [string, string, string, string][] = [
   ["shortlist", "shortlist", "true", "Shortlist"],
 ];
 const ORIGIN: Record<string, string> = { added: "Added by the team", discovered: "Found by research" };
+const ICP_KEYS = new Set(ICP_SEGMENTS.map(([key]) => key));
 const PRIORITY = /^P[123]$/;
 const MISSING: Record<string, string> = { ownership: "Who owns it", employees: "Headcount", country: "Country", sector: "Sector", website: "Website" };
 const WHY_NOT: Record<string, string> = {
   list_out_of_scope: "Lead list: out of scope",
   state_owned: "State-owned",
   not_finance: "Not financial services",
+  not_icp: "Outside our ICP",
+  seller: "Sells what we sell",
   too_small: "500 staff or fewer",
   too_small_outside_europe: "Outside Europe, 2,000 staff or fewer",
   sector_unknown: "Sector not known",
@@ -187,10 +191,11 @@ function CompanyDirectory({ view, research, params, update, counts, setCounts }:
   const region = REGIONS.some(([key]) => key === requestedRegion) ? requestedRegion : "";
   const segment = params.get("segment") ?? "";
   const priority = PRIORITY.test(params.get("priority") ?? "") ? params.get("priority")! : "";
+  const icp = ICP_KEYS.has(params.get("icp") ?? "") ? params.get("icp")! : "";      // one segment of the ICP map
   const sort = SORTS.some(([key]) => key === params.get("sort")) ? params.get("sort")! : "score";
   const page = Math.max(1, Number(params.get("page")) || 1);
   const on = Object.fromEntries(TOGGLES.map(([key]) => [key, params.get(key) === "1"]));
-  const filters: Record<string, string> = { scope: SCOPE[view], by_region: "false", sort, q, region, segment, priority };
+  const filters: Record<string, string> = { scope: SCOPE[view], by_region: "false", sort, q, region, segment, priority, icp_segment: icp };
   TOGGLES.forEach(([key, name, value]) => { if (on[key]) filters[name] = value; });
   const filterQuery = new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== "")).toString();
   const query = `${filterQuery}&size=${SIZE}&page=${page}`;
@@ -262,9 +267,9 @@ function CompanyDirectory({ view, research, params, update, counts, setCounts }:
     } catch (e) { setErr(e); }
   };
   const goTo = (next: number) => { update({ page: next > 1 ? String(next) : "" }); top.current?.scrollIntoView({ block: "start" }); };
-  const clear = () => update({ q: "", region: "", segment: "", priority: "", ...Object.fromEntries(TOGGLES.map(([key]) => [key, ""])) });
-  const filtered = Boolean(q || region || segment || priority || TOGGLES.some(([key]) => on[key]));
-  const filterCount = [region, segment, priority, ...TOGGLES.map(([key]) => on[key])].filter(Boolean).length;
+  const clear = () => update({ q: "", region: "", segment: "", priority: "", icp: "", ...Object.fromEntries(TOGGLES.map(([key]) => [key, ""])) });
+  const filtered = Boolean(q || region || segment || priority || icp || TOGGLES.some(([key]) => on[key]));
+  const filterCount = [region, segment, priority, icp, ...TOGGLES.map(([key]) => on[key])].filter(Boolean).length;
 
   const pages = d ? Math.max(1, Math.ceil(d.total / d.size)) : 1;
   const visiblePage = d?.page ?? page;
@@ -322,6 +327,15 @@ function CompanyDirectory({ view, research, params, update, counts, setCounts }:
               {SORTS.map(([key, label]) => <option key={key} value={key}>{tr(label)}</option>)}
             </select>{Ico.chev}
           </label>
+        </div>
+        <div className="acc-icp" role="group" aria-label={tr("ICP segment")}>
+          <span className="acc-icp-l" aria-hidden="true">{tr("ICP segment")}</span>
+          <div className="acc-icp-row scroll-x">
+            <button type="button" aria-pressed={!icp} onClick={() => update({ icp: "" })}>{tr("All")}</button>
+            {ICP_SEGMENTS.map(([key, short, full, n]) => <button key={key} type="button" aria-pressed={icp === key} title={`${n} ${tr(full)}`}
+              aria-label={tr("{}: {}", tr(full), number(facets?.icp_segment?.[key] ?? 0))} onClick={() => update({ icp: icp === key ? "" : key })}>
+              {tr(short)}<b>{number(facets?.icp_segment?.[key] ?? 0)}</b></button>)}
+          </div>
         </div>
         <div className="acc-chips" id="acc-more">
           <div className="acc-seg" role="group" aria-label={tr("Lead list priority")}>
@@ -435,6 +449,13 @@ function ContactsCell({ r }: { r: any }) {
   </>;
 }
 
+/** The company's segment of the ICP map on its row; the sector and fit in the tooltip. */
+function IcpTag({ r }: { r: any }) {
+  const seg = ICP_SEGMENTS.find(([key]) => key === r.icp_segment)!;
+  const why = [tr(seg[2]), r.icp_sector ? tr(ICP_SECTORS[r.icp_sector] ?? r.icp_sector) : null, r.icp_fit ? tr(ICP_FIT[r.icp_fit]) : null].filter(Boolean).join(" · ");
+  return <span className={`acc-tag acc-tag-icp is-${r.icp_segment}`} title={why}>{tr(seg[1])}</span>;
+}
+
 function AccountRow({ r, view, research, selectable, selected, full, onSelect, onWatch, onDecide, onChanged }: {
   r: any; view: View; research: boolean; selectable: boolean; selected: boolean; full: boolean;
   onSelect: () => void; onWatch: () => void; onDecide: (decision: "qualify" | "reject") => void; onChanged: () => void;
@@ -447,6 +468,7 @@ function AccountRow({ r, view, research, selectable, selected, full, onSelect, o
     <span className="acc-av"><CompanyAvatar name={r.name} logo={r.logo_url} /></span>
     <div className="acc-id">
       <span className="acc-name-row"><Link className="acc-name" to={to} title={r.name}>{r.name}</Link>
+        {ICP_KEYS.has(r.icp_segment) && <IcpTag r={r} />}
         {r.shortlist && <span className="acc-tag">{tr("Shortlist")}</span>}
         {ORIGIN[r.origin] && <span className="acc-tag">{tr(ORIGIN[r.origin])}</span>}</span>
       <span className="acc-facts" title={facts.join(" · ")}>{facts.length ? facts.map((f, i) => <span key={i}>{f}</span>) : <span>{tr("Details not known yet")}</span>}</span>

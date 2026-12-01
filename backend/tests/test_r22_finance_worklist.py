@@ -15,14 +15,15 @@ def test_finance_worklist_shows_exact_account_signal_with_source(conn, db_url):
     sync_rule_versions(conn)
     mk_user(conn, "seller@demo.invalid", "bdm", 555)
     orgs = {}
-    for segment in ("Banking", "Banking software vendor", None):
+    # a software house selling to banks is a seller, not a buyer (a banking software vendor is Financial Software: ICP 01 since 1 Dec 2026)
+    for segment in ("Banking", "Banking software house", None):
         row = conn.execute(
             "INSERT INTO organizations (display_name, segment, country_code) VALUES (%s,%s,'GB') RETURNING id",
             (f"Synthetic {segment}", segment),
         ).fetchone()
         orgs[segment] = row["id"]
     finance = orgs["Banking"]
-    other = orgs["Banking software vendor"]
+    other = orgs["Banking software house"]
     conn.execute("INSERT INTO new_company_candidates(organization_id) VALUES (%s)", (finance,))
     for subject, signal_account in ((finance, finance), (finance, other)):
         event = conn.execute("""

@@ -4,13 +4,16 @@ There is one list of companies. Every company the workspace knows from the lead 
 exactly one of three states:
 
 * **target account** (``target_sql()``): the lead list marks it "Eligible"; or the lead list marks it "Review", or it is not on the list,
-  and its facts fit. Facts fit = privately held, listed, or a mutual or cooperative, with the page that says so; financial services; a
+  and its facts fit. Facts fit = privately held, listed, or a mutual or cooperative, with the page that says so; in our ICP; a
   known country; more than 500 staff in Europe (2,000 elsewhere). State-owned companies and public bodies are never targets.
+  "In our ICP" (``ri.icp``) is any of the five segments of the ICP map: Financial Services, Enterprise Software, Digital Commerce,
+  Specialist Technology and the Strategic Bank Accounts. Sellers (software houses, nearshore vendors, IT consultancies, integrators,
+  agencies, GFT) and sectors outside the map are not. Until 1 Dec 2026 only financial services counted.
 * **still being filled in** (``target_sql(review=True)``): nothing known rules it out, but a fact is missing (ownership, headcount,
   country). Exa looks these up automatically (``research.company_facts``) and the company becomes a target account as soon as its facts
-  fit. Lead-list "Review" rows, and financial companies found by research that are not on the list.
+  fit. Lead-list "Review" rows, and ICP companies found by research that are not on the list.
 * **not a fit** (``not_fit_sql()``): every other company on the lead list or in the workbooks (marked "Out of scope" by the list,
-  state-owned, too small, not financial services, or removed by a person). ``not_fit_reason`` says which, in a word the page translates.
+  state-owned, too small, outside the ICP, a seller, or removed by a person). ``not_fit_reason`` says which, in a word the page translates.
 
 The lead list's own "Eligible" stays decisive: research never takes a company the list chose off the target list.
 """
@@ -18,7 +21,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from .market import CORE, EUROPE, region_for, sector_sql
+from .icp import ICP_LIST_SQL, classify_segment, org_icp_sql
+from .market import CORE, EUROPE, region_for
 
 TARGET_REGIONS = [
     ("uk", "United Kingdom"), ("dach", "DACH"), ("nordics", "Nordics"),
@@ -57,19 +61,28 @@ def min_staff_sql(alias: str = "o") -> str:
     return f"CASE WHEN {alias}.country_code IN ({_EUROPE}) THEN {MIN_STAFF_EUROPE} ELSE {MIN_STAFF_ELSEWHERE} END"
 
 
+def icp_sql(alias: str = "o") -> str:
+    """The company's ICP segment (``ri.icp``): fs, software, commerce, specialist, banks, other or unclassified."""
+    return org_icp_sql(alias)
+
+
+def in_icp_sql(alias: str = "o") -> str:
+    return f"(({icp_sql(alias)}) IN ({ICP_LIST_SQL}))"
+
+
 def facts_fit_sql(alias: str = "o") -> str:
-    """Every fact a target needs is known and fits: ownership with its source, financial services, the country, the size. Never NULL."""
+    """Every fact a target needs is known and fits: ownership with its source, an ICP segment, the country, the size. Never NULL."""
     return (
         f"coalesce({alias}.company_ownership IN ({_OK}) AND {alias}.company_profile_source_url IS NOT NULL "
-        f"AND ({sector_sql(alias + '.segment')}) = 'finance' AND {country_ok_sql(alias)} "
+        f"AND {in_icp_sql(alias)} AND {country_ok_sql(alias)} "
         f"AND {alias}.employees_estimate > {min_staff_sql(alias)}, false)"
     )
 
 
 def could_fit_sql(alias: str = "o") -> str:
-    """Nothing we know rules it out yet: not state-owned, not outside financial services, not known to be too small. Never NULL."""
+    """Nothing we know rules it out yet: not state-owned, not outside the ICP, not known to be too small. Never NULL."""
     return (
-        f"coalesce({alias}.company_ownership <> 'state_owned' AND ({sector_sql(alias + '.segment')}) IN ('finance','unclassified') "
+        f"coalesce({alias}.company_ownership <> 'state_owned' AND ({icp_sql(alias)}) IN ({ICP_LIST_SQL}, 'unclassified') "
         f"AND ({alias}.employees_estimate IS NULL OR {alias}.employees_estimate > "
         f"CASE WHEN {country_ok_sql(alias)} THEN {min_staff_sql(alias)} ELSE {MIN_STAFF_EUROPE} END), false)"
     )
@@ -88,7 +101,7 @@ def target_sql(alias: str = "o", *, review: bool = False) -> str:
     if review:
         waiting = (
             f"(coalesce({alias}.list_eligibility, '') = 'Review' OR ({alias}.list_eligibility IS NULL "
-            f"AND ({sector_sql(alias + '.segment')}) = 'finance'))"
+            f"AND {in_icp_sql(alias)}))"
         )
         return (f"({waiting} AND NOT {facts_fit_sql(alias)} AND {could_fit_sql(alias)} AND {commercial_sql(alias)} AND {_kept(alias)} "
                 f"AND NOT ({alias}.list_eligibility IS NULL AND {qualified_sql(alias)}))")
@@ -147,6 +160,14 @@ def min_staff(country: Any) -> int:
     return MIN_STAFF_EUROPE if country in EUROPE_CODES else MIN_STAFF_ELSEWHERE
 
 
+def _icp(r: dict[str, Any]) -> str:
+    """The row's ICP segment: ``icp_segment`` when the query gave it, else read from its segment text (``ri.icp``)."""
+    if r.get("icp_segment"):
+        return r["icp_segment"]
+    hit = classify_segment(r.get("segment"), employees=r.get("employees"), country=r.get("country_code"), name=r.get("name"))
+    return hit[0] if hit else "unclassified"
+
+
 def missing_facts(r: dict[str, Any]) -> list[str]:
     """What a company still being filled in lacks, as codes the page turns into words: ownership, employees, country, sector, website."""
     out = []
@@ -156,7 +177,7 @@ def missing_facts(r: dict[str, Any]) -> list[str]:
         out.append("employees")
     if not _country_ok(r.get("country_code")):
         out.append("country")
-    if r.get("sector") == "unclassified":
+    if _icp(r) == "unclassified":
         out.append("sector")
     if not r.get("canonical_domain"):
         out.append("website")
@@ -171,13 +192,13 @@ def not_fit_reason(r: dict[str, Any]) -> str:
         return "list_out_of_scope"
     if r.get("company_ownership") == "state_owned":
         return "state_owned"
-    if r.get("sector") == "other":
-        return "not_finance"
+    if _icp(r) == "other":
+        return "seller" if classify_segment(r.get("segment"), name=r.get("name")) == ("other", "seller") else "not_icp"
     employees = r.get("employees")
     if employees is not None:
         country = r.get("country_code")
         if employees <= MIN_STAFF_EUROPE or (_country_ok(country) and employees <= min_staff(country)):
             return "too_small" if employees <= MIN_STAFF_EUROPE else "too_small_outside_europe"
-    if r.get("sector") == "unclassified" and r.get("list_eligibility") is None:
+    if _icp(r) == "unclassified" and r.get("list_eligibility") is None:
         return "sector_unknown"
     return "other"

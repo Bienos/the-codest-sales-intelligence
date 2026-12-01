@@ -100,7 +100,8 @@ def test_only_accounts_with_a_verified_core_signal_and_few_known_buyers_are_queu
     out = pa.schedule(conn, NOW, READY)
     assert out["queued"] == 3 and queued(conn) == ["Alpha Bank", "Theta Bank", "Zeta Bank"]
     job = q1(conn, "select * from jobs where kind='people_autosearch' and payload->'rules' ? 'MAN-01' limit 1")
-    assert job["payload"]["titles"][0] == "CTO" and job["max_attempts"] == 1
+    # the ICP map's first persona for a digital bank leads, then the champions and the rule's buyer roles
+    assert job["payload"]["titles"][0] == "Director of AI Engineering" and "CTO" in job["payload"]["titles"] and job["max_attempts"] == 1
     assert pa.schedule(conn, NOW + timedelta(hours=1), READY)["queued"] == 0         # each account at most once in 30 days
 
 

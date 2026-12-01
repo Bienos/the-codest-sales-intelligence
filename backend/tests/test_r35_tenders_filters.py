@@ -23,7 +23,7 @@ def notice(conn, nid, buyer, *, days=20, country="DEU", cpv=("72000000",), detai
 
 # ------------------------------------------------------------------------------------------------ the chips
 def test_every_buyer_kind_belongs_to_one_chip_banks_first():
-    assert sec.GROUPS == ("banks", "insurers", "payments", "lending", "markets", "other")
+    assert sec.GROUPS == ("banks", "insurers", "payments", "lending", "markets", "software", "commerce", "specialist", "other")
     every_kind = {k for kinds in sec.KINDS.values() for k in kinds}
     assert {sec.group_of(s, k) for s, kinds in sec.KINDS.items() for k in kinds} == set(sec.GROUPS)
     assert {k for kinds in sec.GROUP_KINDS.values() for k in kinds} <= every_kind
@@ -31,7 +31,8 @@ def test_every_buyer_kind_belongs_to_one_chip_banks_first():
     assert sec.group_of("banking", "central_bank") == "markets" and sec.group_of("financial_services", "financial_authority") == "markets"
     assert sec.group_of("financial_services", "insurance") == "insurers" and sec.group_of("financial_services", "payments") == "payments"
     assert sec.group_of("financial_services", "pension") == "lending" and sec.group_of("financial_services", "asset_management") == "lending"
-    assert sec.group_of("other_icp", "digital_commerce") == "other" and sec.group_of("not_icp", "public_body") == "other"
+    assert sec.group_of("other_icp", "digital_commerce") == "commerce" and sec.group_of("not_icp", "public_body") == "other"
+    assert sec.group_of("other_icp", "enterprise_software") == "software" and sec.group_of("other_icp", "specialist_tech") == "specialist"
     assert sec.group_of(None, None) == "other" and sec.group_of("banking", "mystery") == "banks"
 
 
@@ -42,7 +43,7 @@ def test_cpv_codes_in_the_search_become_prefixes():
 
 
 def test_rules_v2_pensioners_homes_and_czech_development_banks():
-    assert sec.RULES_VERSION == 2
+    assert sec.RULES_VERSION == 3
     assert sec.classify("Fonds Kuratorium Wiener Pensionisten-Wohnhäuser").kind != "pension"
     assert (sec.classify("Národní rozvojová banka, a.s.").kind, sec.classify("Husbanken").kind) == ("development_bank", "development_bank")
     assert sec.classify("Fjärde AP-fonden").kind == "pension"                 # real pension funds unchanged
@@ -62,14 +63,14 @@ def test_arrange_counts_leave_out_their_own_filter():
              item(5, "not_icp", "public_body", days=12, value=5_000_000),
              item(6, "other_icp", "digital_commerce", days=8, region="poland", country="PL", new=True)]
     shown, counts, facets = sec.arrange([dict(i) for i in items], view="icp", region="core")
-    assert [i["id"] for i in shown] == ["0001", "0003"]                 # banks, then insurers; the payments one closes in 2 days; the central bank is not in our markets
-    assert counts["closing_too_soon"] == 1 and counts["other_regions"] == 1 and counts["new"] == 1
-    assert facets["groups"] == {"banks": 1, "insurers": 1, "payments": 0, "lending": 0, "markets": 0, "other": 2, "icp": 2, "all": 4}
-    assert facets["region"]["core"] == 2 and facets["region"]["europe"] == 1 and facets["region"]["all"] == 3
-    assert facets["value"] == {"100k": 2, "500k": 1, "1m": 1, "any": 2} and facets["within"]["14"] == 1 and facets["status"] == {"new": 1, "changed": 1, "any": 2}
+    assert [i["id"] for i in shown] == ["0001", "0003", "0006"]         # banks, insurers, then digital commerce (ICP map); the payments one closes in 2 days; the central bank is not in our markets
+    assert counts["closing_too_soon"] == 1 and counts["other_regions"] == 1 and counts["new"] == 2
+    assert facets["groups"] == {"banks": 1, "insurers": 1, "payments": 0, "lending": 0, "markets": 0, "software": 0, "commerce": 1, "specialist": 0, "other": 1, "icp": 3, "all": 4}
+    assert facets["region"]["core"] == 3 and facets["region"]["europe"] == 1 and facets["region"]["all"] == 4
+    assert facets["value"] == {"100k": 2, "500k": 1, "1m": 1, "any": 3} and facets["within"]["14"] == 2 and facets["status"] == {"new": 2, "changed": 1, "any": 3}
     # "all" really is everything; "other" is everyone outside the financial chips
     assert len(sec.arrange([dict(i) for i in items], view="all", region="", min_days=0)[0]) == 6
-    assert [i["id"] for i in sec.arrange([dict(i) for i in items], view="other", region="")[0]] == ["0006", "0005"]
+    assert [i["id"] for i in sec.arrange([dict(i) for i in items], view="other", region="")[0]] == ["0005"]
     # one chip, a country, a status, a value
     assert [i["id"] for i in sec.arrange([dict(i) for i in items], view="markets", region="")[0]] == ["0002"]
     shown, _, facets = sec.arrange([dict(i) for i in items], view="all", region="nordics", country="SE")
@@ -102,7 +103,7 @@ def test_api_group_view_chips_counts_all_tenders_and_cpv_search(world):
     icp = get("group=icp&region=core&sort=fit")
     assert [i["notice_id"] for i in icp["items"]] == ["1-2026", "2-2026", "3-2026"]           # banks, insurers, then central banks; no public body
     assert [i["group"] for i in icp["items"]] == ["banks", "insurers", "markets"]
-    assert icp["groups"] == {"banks": 1, "insurers": 1, "payments": 0, "lending": 0, "markets": 1, "other": 2, "icp": 3, "all": 5}
+    assert icp["groups"] == {"banks": 1, "insurers": 1, "payments": 0, "lending": 0, "markets": 1, "software": 0, "commerce": 0, "specialist": 0, "other": 2, "icp": 3, "all": 5}
     assert icp["counts"]["other_regions"] == 1 and icp["facets"]["region"]["europe"] == 1
     first = icp["items"][0]
     assert first["is_new"] is True and first["cpv"] == ["72200000", "72262000"] and first["value_eur"] == 1_250_000

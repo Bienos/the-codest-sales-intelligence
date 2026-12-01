@@ -677,6 +677,6 @@ def test_finance_source_pilot_reports_only_eligible_priority_accounts(api, conn)
     result = c.post("/api/admin/scan-accounts", headers=h("admin"),
                     json={"limit": 10, "finance_only": True, "with_search": False})
     assert result.status_code == 200 and result.json()["queued"] == 1
-    conn.execute("UPDATE organizations SET segment='Software vendor' WHERE id=%s", (w["org"],))
+    conn.execute("UPDATE organizations SET segment='Software house' WHERE id=%s", (w["org"],))
     conn.commit()
     assert c.get("/api/admin/source-pilot", headers=h("admin")).json()["items"] == []

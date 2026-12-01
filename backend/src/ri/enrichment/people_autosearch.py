@@ -9,8 +9,10 @@ for those roles and saves what it finds as candidates (``people_candidates``, pr
 What it never does: no reveal, no email address, no credits (only Apollo's search address can be called: ``only_search`` refuses any other
 request before it leaves), no Lemlist, no Pipedrive, no email. It imports nothing that could.
 
-Which roles: the rule's ``buyer_roles`` (``rules/signal_rules.yaml``) through ``ROLE_TITLES``, then the job titles in the original tracker's
-"Who to contact" column, at most ``MAX_TITLES``.
+Which roles: the company's first persona in the ICP map (``ri.icp``: the sector's first persona, e.g. a payments company's Payments
+Engineering Director or an e-commerce company's Head of E-commerce, then the segment's champions), then the rule's ``buyer_roles``
+(``rules/signal_rules.yaml``) through ``ROLE_TITLES``, then the job titles in the original tracker's "Who to contact" column, at most
+``MAX_TITLES``.
 
 Cadence: the lane runs hourly and queues up to ``PER_RUN`` searches, at most ``per_day`` a day (``RI_PEOPLE_AUTOSEARCH_PER_DAY``, default 40;
 0 switches it off). A company searched in the last ``SKIP_DAYS`` days (by this lane or a person's Exa search) is skipped. Nothing runs
@@ -26,6 +28,7 @@ from typing import Any
 import httpx
 
 from ..db import Conn, q1, qa
+from ..icp import persona_titles
 from ..jobs.queue import enqueue
 from ..sources.base import PolicyBlocked
 from ..target_market import target_sql
@@ -112,8 +115,12 @@ def titles_by_rule(conn: Conn) -> dict[str, list[str]]:
     return out
 
 
-def titles_for(rules: list[str], by_rule: dict[str, list[str]]) -> list[str]:
+def titles_for(rules: list[str], by_rule: dict[str, list[str]], persona: list[str] | None = None) -> list[str]:
+    """The titles to search for: the company's first persona in the ICP map (``ri.icp.persona_titles``: the sector's first persona, then
+    the segment's champions) up to half the room, then the signal rules' buyer roles, at most ``MAX_TITLES``."""
     seen: dict[str, str] = {}
+    for t in (persona or [])[:MAX_TITLES // 2]:
+        seen.setdefault(t.casefold(), t)
     for rid in rules:
         for t in by_rule.get(rid, []):
             seen.setdefault(t.casefold(), t)
@@ -161,18 +168,18 @@ def candidates(conn: Conn, now: datetime, limit: int) -> list[dict[str, Any]]:
     """Target accounts with a website and an active, verified core signal, not searched for people in the last ``SKIP_DAYS`` days and with
     fewer than ``ENOUGH_PEOPLE`` known people in its buyers' roles; the strongest and newest signal first."""
     rows = qa(conn, f"""
-        SELECT o.id, o.display_name, array_agg(DISTINCT s.rule_id ORDER BY s.rule_id) AS rules
+        SELECT o.id, o.display_name, o.segment, o.employees_estimate, o.country_code, array_agg(DISTINCT s.rule_id ORDER BY s.rule_id) AS rules
         FROM organizations o JOIN signals s ON s.organization_id=o.id
         WHERE {target_sql('o')} AND nullif(btrim(o.canonical_domain), '') IS NOT NULL
           AND s.status='active' AND s.verification_status='verified' AND s.rule_id = ANY(%s) AND (s.expires_at IS NULL OR s.expires_at > %s)
           AND NOT EXISTS (SELECT 1 FROM people_searches ps WHERE ps.organization_id=o.id AND ps.created_at > %s)
-        GROUP BY o.id, o.display_name
+        GROUP BY o.id, o.display_name, o.segment, o.employees_estimate, o.country_code
         ORDER BY max(s.strength) DESC, max(s.effective_from) DESC, o.id LIMIT %s""",   # noqa: S608 - target_sql builds fixed SQL
               (core_rule_ids(), now, now - timedelta(days=SKIP_DAYS), limit * 5))
     by_rule = titles_by_rule(conn) if rows else {}
     out = []
     for r in rows:
-        titles = titles_for(list(r["rules"]), by_rule)
+        titles = titles_for(list(r["rules"]), by_rule, persona=persona_titles(r["segment"], employees=r["employees_estimate"], country=r["country_code"]))
         if known_in_role(conn, str(r["id"]), titles) < ENOUGH_PEOPLE:
             out.append({"organization_id": str(r["id"]), "name": r["display_name"], "rules": list(r["rules"]), "titles": titles})
         if len(out) >= limit:

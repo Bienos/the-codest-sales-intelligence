@@ -16,7 +16,8 @@ RULES_VERSION is part of the stored basis: raise it whenever a rule changes, and
 
 The list's buyer chips (GROUPS, icp_view at the end) put The Codest's ICP in its own words: banks first, then insurers, payments and fintech,
 lenders, pension funds and asset managers, and the institutions that run the financial markets (central banks, supervisors, exchanges);
-every other buyer is "other sectors", and "all" really is every open notice."""
+then the other segments of the ICP map (ri.icp): enterprise software, digital commerce and specialist technology; every other buyer is
+"other sectors", and "all" really is every open notice."""
 from __future__ import annotations
 
 import re
@@ -24,7 +25,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-RULES_VERSION = 2
+RULES_VERSION = 3              # 3 (1 Dec 2026): the other ICP segments (ri.icp) from the account's segment; software houses are not ICP
 SECTORS = ("banking", "financial_services", "other_icp", "not_icp")
 SECTOR_RANK = {"banking": 0, "financial_services": 1, "other_icp": 2, "not_icp": 3}
 ICP = ("banking", "financial_services", "other_icp")
@@ -32,7 +33,7 @@ ICP = ("banking", "financial_services", "other_icp")
 KINDS = {
     "banking": ("bank", "central_bank", "development_bank", "savings_bank", "cooperative_bank", "building_society"),
     "financial_services": ("insurance", "payments", "market_infrastructure", "asset_management", "pension", "lending", "financial_software", "financial_authority"),
-    "other_icp": ("digital_commerce", "enterprise_software", "adtech_martech"),
+    "other_icp": ("digital_commerce", "enterprise_software", "adtech_martech", "specialist_tech"),
     "not_icp": ("public_body", "social_insurance", "public_finance", "company"),
 }
 # The fixed set the model chooses from (ri.tender_summary), and where each answer lands.
@@ -151,7 +152,7 @@ LENDING = _rx(rf"{B}(leasing|factoring|kredit\w*|credit\w*|crédit|kredyt\w*|len
 ASSET_MGMT = _rx(
     rf"{B}(asset management|investment management|fund management|kapitalverwaltung\w*|kapitalanlage\w*|fondsgesellschaft|fondsmægler\w*|kapitalforvaltning|"
     rf"towarzystw\w* funduszy inwestycyjnych|tfi|wealth management|verm[öo]gensverwaltung\w*|private equity|folketrygdfondet|nbim){E}")
-OTHER_ICP = _rx(rf"{B}(e-?commerce|online shop|webshop|marketplace|onlinehandel|handel internetowy|sklep internetowy|adtech|martech|advertising technology|softwarehouse|software house){E}")
+OTHER_ICP = _rx(rf"{B}(e-?commerce|online shop|webshop|marketplace|onlinehandel|handel internetowy|sklep internetowy|adtech|martech|advertising technology){E}")
 
 # ---- 5. weaker hints
 WEAK_FINANCE = _rx(rf"{B}(financ\w*|\w*finanz\w*|finans\w*|treasury|capital|invest\w*|fund|funds|fonds|fundusz\w*|rahasto\w*|kasse|kassa|kasa|caisse|exchange|clearing|securities|wertpapier\w*|bourse){E}")
@@ -192,10 +193,9 @@ SEGMENT_SECTOR = [
     (re.compile(r"lending|lender\w*|leasing|mortgage\w*|credit\b|factoring", re.I), ("financial_services", "lending")),
     (re.compile(r"financial software|fintech|regtech|financial data|insurtech|wealthtech", re.I), ("financial_services", "financial_software")),
     (re.compile(r"financial services|finance|financial", re.I), ("financial_services", "lending")),
-    (re.compile(r"commerce|retail|marketplace", re.I), ("other_icp", "digital_commerce")),
-    (re.compile(r"adtech|martech|advertis\w*|marketing tech", re.I), ("other_icp", "adtech_martech")),
-    (re.compile(r"enterprise software|procurement ?tech|saas|software", re.I), ("other_icp", "enterprise_software")),
 ]
+# the other ICP segments (ri.icp), as a kind of buyer within "other_icp"
+_OTHER_ICP_KIND = {"commerce": "digital_commerce", "software": "enterprise_software", "specialist": "specialist_tech"}
 
 
 def _hit(rx: re.Pattern[str], text: str) -> str:
@@ -204,12 +204,27 @@ def _hit(rx: re.Pattern[str], text: str) -> str:
 
 
 def _segment(*values: str | None) -> tuple[str, str] | None:
+    """The account's segment by the ICP map (ri.icp): a financial segment keeps its finer kind (bank, insurance, payments...), the other ICP
+    segments land in "other_icp", and sellers (software houses, consultancies) or sectors outside the map decide nothing here."""
+    from .icp import classify_segment
     for v in values:
         if not v or not v.strip():
             continue
+        hit = classify_segment(v)
+        if not hit or hit[0] == "other":
+            continue
+        segment, sector = hit
+        if segment in _OTHER_ICP_KIND:
+            return ("other_icp", "adtech_martech" if sector == "adtech_martech" else _OTHER_ICP_KIND[segment])
+        if sector == "financial_software":
+            return ("financial_services", "financial_software")
         for rx, out in SEGMENT_SECTOR:
             if rx.search(v):
                 return out
+        if segment == "banks" or sector == "banking":
+            return ("banking", "bank")
+        return ("financial_services", {"payments": "payments", "merchant_payments": "payments", "embedded_finance": "payments", "insurance": "insurance",
+                                       "asset_management": "asset_management", "wealthtech": "asset_management", "fintech": "financial_software"}.get(sector, "lending"))
     return None
 
 
@@ -265,7 +280,7 @@ def _rules(n: str, *, segment: str | None, list_segment: str | None, list_eligib
         if w := _hit(rx, n):
             return Sector("financial_services", kind, unsure_public, not unsure_public, "rules", w)
     if w := _hit(OTHER_ICP, n):
-        return Sector("other_icp", "enterprise_software" if "soft" in w.lower() else "digital_commerce", False, False, "rules", w)
+        return Sector("other_icp", "adtech_martech" if re.search(r"adtech|martech|advertising", w, re.I) else "digital_commerce", False, False, "rules", w)
     # 5. weaker hints: the model decides unless the name is plainly a public body
     if public_word:
         return Sector("not_icp", "public_body", True, True, "rules", public_word)
@@ -306,10 +321,14 @@ def classify_open(conn: Any, *, limit: int = 5000) -> int:
 
 
 # ------------------------------------------------------------------------------------------------ the list's buyer chips
-# The Codest's ICP for tenders, in the order the list shows it. "icp" is the five financial groups; "other" is everyone else (public bodies,
-# utilities, digital and software companies...); "all" is every open notice.
-GROUPS = ("banks", "insurers", "payments", "lending", "markets", "other")
-FINANCE_GROUPS = GROUPS[:-1]
+# The Codest's ICP for tenders, in the order the list shows it. "icp" is the five financial groups and the other ICP segments of the ICP map
+# (ri.icp: digital commerce, enterprise software, specialist technology); "other" is everyone else (public bodies, utilities, companies
+# outside the map...); "all" is every open notice.
+GROUPS = ("banks", "insurers", "payments", "lending", "markets", "software", "commerce", "specialist", "other")
+FINANCE_GROUPS = GROUPS[:5]
+OTHER_ICP_GROUPS = ("software", "commerce", "specialist")
+ICP_GROUPS = (*FINANCE_GROUPS, *OTHER_ICP_GROUPS)
+_OTHER_ICP_GROUP = {"enterprise_software": "software", "digital_commerce": "commerce", "adtech_martech": "specialist", "specialist_tech": "specialist"}
 GROUP_KINDS: dict[str, tuple[str, ...]] = {
     "banks": ("bank", "savings_bank", "cooperative_bank", "building_society", "development_bank"),
     "insurers": ("insurance",),
@@ -327,7 +346,9 @@ CPV_TOKEN = re.compile(r"^\d{4,8}(-\d)?$")     # a CPV code (or its first digits
 
 
 def group_of(sector: str | None, kind: str | None) -> str:
-    """Which buyer chip a notice belongs to."""
+    """Which buyer chip a notice (or a company) belongs to."""
+    if sector == "other_icp":
+        return _OTHER_ICP_GROUP.get(kind or "", "other")
     if sector not in ("banking", "financial_services"):
         return "other"
     return _GROUP_OF_KIND.get(kind or "", "banks" if sector == "banking" else "lending")
@@ -356,7 +377,7 @@ def arrange(items: list[dict[str, Any]], *, view: str = "icp", region: str = "co
     Returns the shown notices (ICP groups in order, banks first; `sort` within each group, then soonest deadline), the counts and the facets."""
     from .tenders import CORE_REGIONS, FIT_RANK, fit_level, has_summary, in_region, work_kind
     now = now or datetime.now(UTC)
-    shown_groups = set(FINANCE_GROUPS) if view == "icp" else set(GROUPS) if view == "all" else {view}
+    shown_groups = set(ICP_GROUPS) if view == "icp" else set(GROUPS) if view == "all" else {view}
     allowed_fit = {"strong": {"strong"}, "possible": {"strong", "possible"}}.get(fit)
     fresh = now - timedelta(days=NEW_DAYS)
     groups = {g: 0 for g in GROUPS}
@@ -435,11 +456,11 @@ def arrange(items: list[dict[str, Any]], *, view: str = "icp", region: str = "co
     regions["core"] = sum(regions.get(r, 0) for r in CORE_REGIONS)
     regions["international"] = sum(n for r, n in regions.items() if r not in (*CORE_REGIONS, "europe", "core"))
     regions["all"] = totals["region"]
-    counts = {"total": len(shown), "finance": sum(1 for i in shown if i["group"] != "other"),
+    counts = {"total": len(shown), "finance": sum(1 for i in shown if i["group"] in FINANCE_GROUPS),
               "closing_this_week": sum(1 for i in shown if i["days_left"] <= 7), "closing_too_soon": too_soon, "other_regions": elsewhere,
               "new": sum(1 for i in shown if i["is_new"]), "summarised": sum(1 for i in shown if has_summary(i)),
               "waiting_summary": sum(1 for i in shown if i.get("summary_state") == "waiting"),
-              "by_sector": by_sector, "icp": sum(groups[g] for g in FINANCE_GROUPS), "not_icp": groups["other"]}
+              "by_sector": by_sector, "icp": sum(groups[g] for g in ICP_GROUPS), "not_icp": groups["other"]}
     facets = {"groups": {**groups, "icp": counts["icp"], "all": sum(groups.values())}, "region": regions, "country": countries,
               "value": {**values, "any": totals["value"]}, "within": {**within, "any": totals["within"]},
               "status": {**statuses, "any": totals["status"]}, "fit": fits, "work_type": works}

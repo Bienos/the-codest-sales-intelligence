@@ -60,6 +60,19 @@
 .rel-badge.unset { border-style: dashed; }
 .rel-badge.on-navy { background: var(--navy-active); border-color: var(--navy-line-strong); color: var(--white); }
 .rel-badge.on-navy.unset { background: transparent; color: var(--on-navy); }
+/* the ICP map: segment number, segment and sector, fit (and a subsidiary note) */
+.icp-badge { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; max-width: 100%; padding: 4px 10px; font: 600 var(--fs-xs)/1.3 var(--font-body);
+  color: var(--navy); background: var(--tint-1); border: 1px solid var(--line); overflow-wrap: anywhere; }
+.icp-badge i { flex: none; width: 8px; height: 8px; background: var(--purple); }
+.icp-badge.is-commerce i, .icp-badge.is-specialist i { background: var(--pink); }
+.icp-badge.is-software i { background: var(--white); outline: 1px solid var(--purple); }
+.icp-badge.is-out i, .icp-badge.is-sub i { background: var(--off); }
+.icp-badge b { font: 800 var(--fs-xs)/1 var(--font-head); letter-spacing: .04em; color: var(--purple); }
+.main .icp-badge.on-navy b { color: #fff; opacity: .75; }
+.icp-badge .icp-fit { padding: 1px 6px; border: 1px solid currentColor; font-weight: 600; opacity: .9; }
+.icp-badge.on-navy { background: var(--navy-active); border-color: var(--navy-line-strong); color: var(--white); }
+.icp-badge.on-navy.is-out, .icp-badge.on-navy.is-sub { background: transparent; color: var(--on-navy); border-style: dashed; }
+.ac-tag.icp-role b { margin-right: 5px; font: 800 var(--fs-xs)/1 var(--font-head); color: var(--purple); }
 .rel-now { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .rel-owner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin: 0 0 12px; padding: 8px 10px; background: var(--tint-1); font-size: var(--fs-sm); }
 .rel-owner b { color: var(--navy); }
@@ -590,7 +603,7 @@ a.ac-cite:hover { border-color: var(--purple); color: var(--navy); background: v
   .ac-co .ac-sub span + span::before { display: none; }
   .ac-co .ac-sub span:not(:last-child)::after { content: "\00B7"; margin: 0 8px; color: var(--purple); font-weight: 900; }
   .ac-co .ac-links { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
-  .ac-co .ac-links .rel-badge { grid-column: 1 / -1; justify-self: start; }
+  .ac-co .ac-links .rel-badge, .ac-co .ac-links .icp-badge { grid-column: 1 / -1; justify-self: start; }
   .ac-co .ac-links a { display: flex; align-items: center; justify-content: flex-start; min-height: 40px; min-width: 0; padding: 0 12px; border: 1px solid var(--navy-line-strong); font-size: var(--fs-sm); text-decoration: none; }
   .ac-co .ac-links a span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ac-co .ac-links a:only-of-type { grid-column: 1 / -1; }
