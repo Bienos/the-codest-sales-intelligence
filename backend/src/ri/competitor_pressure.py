@@ -41,7 +41,7 @@ IMPACT = {3: 1.0, 2: 0.8, 1: 0.5}
 GRADE = {"official": 1.0, "reported": 0.85, "estimate": 0.6}
 QUADRANTS = ("call", "watch", "steady", "quiet")
 _DELIVERY = re.compile(r"project (failed|failure|cancel+ed|scrapped|abandoned)|contract (terminated|cancel+ed|scrapped|lost)|"
-                       r"\blost (a |the |its |\w+ )?(contract|client|account|tender)|loses (a |the |its |\w+ )?(contract|client|account|tender)|"
+                       r"\b(lost|loses) (\w+ ){0,3}(contract|client|account|tender)s?\b|"
                        r"terminates? (the |its )?(contract|agreement) with|outage|data breach|\bbreach at\b|missed (deadline|go-live|milestone)|"
                        r"go-live (delayed|postponed)|delivery (problem|failure|issue)s?|failed (migration|implementation|rollout|delivery)", re.I)
 _MERGER = re.compile(r"\bmerges? with\b|\bmerger\b", re.I)
