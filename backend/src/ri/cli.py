@@ -1,4 +1,5 @@
-"""Operational CLI:  python -m ri.cli <command>   (migrate | seed | import-sheets A|B | sync-crm | schedule | worker | digest | serve)"""
+"""Operational CLI:  python -m ri.cli <command>
+(migrate | seed | import-sheets A|B|C|D | import-dry-run <file.xlsx>|A|B|C|D | sync-crm | schedule | worker | digest | serve)"""
 from __future__ import annotations
 
 import argparse
@@ -18,7 +19,7 @@ def _seed_competitors(conn) -> dict[str, int]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="ri")
-    ap.add_argument("cmd", choices=["migrate", "seed", "import-sheets", "sync-crm", "backfill-deal-history", "schedule", "worker", "digest", "serve"])
+    ap.add_argument("cmd", choices=["migrate", "seed", "import-sheets", "import-dry-run", "sync-crm", "backfill-deal-history", "schedule", "worker", "digest", "serve"])
     ap.add_argument("arg", nargs="?")
     a = ap.parse_args(argv)
     s = Settings.from_env(require_auth=(a.cmd == "serve"))      # only the web app handles logins; worker/scheduler/migrate must not need them
@@ -64,6 +65,36 @@ def main(argv: list[str] | None = None) -> int:
                 return 3
             r = import_workbook(conn, client, a.arg or "A")
             print(r.status, r.tabs)
+        elif a.cmd == "import-dry-run":       # what an import would do, nothing kept: an uploaded export (.xlsx) or a workbook key read from Google
+            import json
+
+            from .sheets import contracts as C
+            from .sheets.client import ConnectorBlocked, GoogleSheetsClient, detect_workbook, xlsx_client
+            from .sheets.importer import import_workbook
+            arg = a.arg or ""
+            if arg.lower().endswith(".xlsx"):
+                with open(arg, "rb") as fh:
+                    data = fh.read()
+                try:
+                    key = detect_workbook(data)
+                except ValueError as exc:
+                    print(f"NOT IMPORTED: {exc}", file=sys.stderr)
+                    return 2
+                client = xlsx_client(key, C.WORKBOOK_IDS[key], data)
+            elif arg in C.WORKBOOK_IDS:
+                key = arg
+                try:
+                    client = GoogleSheetsClient(s.google_credentials_file, credentials_json=s.google_service_account_json)
+                except ConnectorBlocked as exc:
+                    print(f"BLOCKED: {exc}", file=sys.stderr)
+                    return 3
+            else:
+                print("usage: ri import-dry-run <export.xlsx> | A | B | C | D", file=sys.stderr)
+                return 2
+            r = import_workbook(conn, client, key, actor="cli:dry-run", dry_run=True)
+            print(json.dumps({"status": r.status, "summary": r.summary,
+                              "drift": {t: v for t, v in r.tabs.items() if v.get("status") in ("drift", "missing", "failed")},
+                              "errors": (r.reconcile.get("errors") or [])[:20]}, indent=2, default=str))
         elif a.cmd == "sync-crm":
             from .crm.pipedrive import PipedriveReader, process_inbox, sync_incremental
             try:
