@@ -13,6 +13,7 @@ import "../styles/accounts.css";
 import "../styles/signals.css";
 import "../styles/signals-verdict.css";
 import "../styles/signals-v3.css";
+import "../styles/signals-new.css";
 
 /** Nav icon: a pulse line. */
 export const IconSignals = (p: { className?: string }) => (
@@ -37,7 +38,9 @@ type Contact = { id: string; name: string; title: string | null; email: boolean;
 type Org = { id: string; name: string; country: string | null; region: string; segment: string | null; sector?: string; domain: string | null; logo_url?: string | null;
   list_priority: string | null; list_score: number | null; people: number; people_with_email: number; best_fit?: Fit | null; tier?: AccountTierInfo | null;
   /** Only sent to people who may read contacts: up to three, best title first, and how many there are in all. */
-  contacts?: Contact[]; contacts_total?: number };
+  contacts?: Contact[]; contacts_total?: number;
+  /** Set when the platform found this company in the news in the last 30 days (a new company, not from the lead list). */
+  discovered_at?: string | null };
 type Tender = { deadline: string | null; url: string | null; title: string | null; scope?: string | null; buyer?: string | null; value?: number | null; currency?: string | null;
   value_eur?: number | null; days_left?: number | null; title_en?: string | null; title_pl?: string | null; summary_en?: string | null; summary_pl?: string | null;
   wants?: string[]; wants_pl?: string[]; work_type?: string | null };
@@ -65,7 +68,7 @@ type Kind = { rule_id: string; name: string; group: string | null; strength: num
 type Pulse = { days: number; windows: number[]; families: { family: string; d7: number; d30: number; d90: number }[];
   weeks: { start: string; end: string; news: number; companies: number }[]; week: { news: number; companies: number }; companies: number; tenders_soon?: number };
 type Data = { days: number; sort: string; rule: string; family?: string; verdict?: string; verdicts?: { core: number; test: number }; sector?: string; sectors?: SectorRow[]; companies: Company[]; kinds: Kind[]; all: { companies: number; signals: number }; fresh_days: number;
-  totals: { companies: number; signals: number; reachable: number; fresh: number; strong: number; held_back: number }; best_fit?: boolean; pulse?: Pulse };
+  totals: { companies: number; signals: number; reachable: number; fresh: number; strong: number; held_back: number; discovered?: number }; best_fit?: boolean; pulse?: Pulse };
 type Fresh = {
   now: string; tick_minutes: number; sources: { watched: number; checked_24h: number; failing: number; every_hours: [number, number] | null };
   last_checked_at: string | null; next_check_at: string | null; due_next: number; automatic: boolean; worker: boolean; ai_reading: "on" | "paused" | "off";
@@ -278,6 +281,8 @@ export default function BuyingSignals({ canCampaign = false, canPeople = false }
   const dir: "asc" | "desc" = params.get("dir") === "asc" || params.get("dir") === "desc" ? params.get("dir") as "asc" | "desc" : DEFAULT_DIR[sort];
   const q = params.get("q") ?? "";
   const sector = SECTORS.some(([k]) => k === params.get("sector")) ? params.get("sector")! : "";
+  /** Only companies the platform found in the news in the last 30 days. */
+  const discovered = params.get("discovered") === "30" ? "30" : "";
   /** Core signals only, unless the address says otherwise: the kinds of signal with good evidence lead the list (rules/signal_verdicts.yaml). */
   const coreOnly = params.get("evidence") !== "all";
   const urlView = params.get("view");
@@ -287,7 +292,7 @@ export default function BuyingSignals({ canCampaign = false, canPeople = false }
   const [search, setSearch] = useState(q);
   const serverSort = SERVER_SORTS.includes(sort) ? sort : "strength";
   const query = new URLSearchParams(Object.entries({ days: days === "90" ? "" : days, region, rule, family, sector, q, sort: serverSort === "strength" ? "" : serverSort,
-    verdict: coreOnly ? "core" : "" })
+    verdict: coreOnly ? "core" : "", discovered })
     .filter(([, v]) => v)).toString();
   const [state, setState] = useState<{ query: string; data?: Data; error?: unknown } | null>(null);
   const [revision, setRevision] = useState(0);
@@ -331,8 +336,8 @@ export default function BuyingSignals({ canCampaign = false, canPeople = false }
   const data = state?.data;
   const error = state?.query === query ? state.error : undefined;
   const loading = state?.query !== query;
-  const filtered = Boolean(q || region || rule || family || sector || days !== "90");
-  const clear = () => { setSearch(""); update({ q: "", region: "", rule: "", family: "", sector: "", days: "" }); };
+  const filtered = Boolean(q || region || rule || family || sector || discovered || days !== "90");
+  const clear = () => { setSearch(""); update({ q: "", region: "", rule: "", family: "", sector: "", days: "", discovered: "" }); };
   const windowLabel = tr(WINDOWS.find(([k]) => k === days)?.[1] ?? "Last 90 days").toLowerCase();
   const t = data?.totals;
   const kinds = useMemo(() => new Map((data?.kinds ?? []).map((k) => [k.rule_id, k])), [data]);
@@ -345,7 +350,7 @@ export default function BuyingSignals({ canCampaign = false, canPeople = false }
   const title = tr("Buying signals").split(" ");
   // what is switched on, in a few words, for the folded filter panel on a phone
   const activeFilters = [region ? tr(REGIONS.find(([k]) => k === region)?.[1] ?? "") : "", days !== "90" ? tr(WINDOWS.find(([k]) => k === days)?.[1] ?? "") : "",
-    rule ? signalName(rule, kinds.get(rule)?.name) : family ? familyName(family) : "", sector ? sectorName(sector) : "", sort !== "strength" ? tr(SORTS.find(([k]) => k === sort)?.[1] ?? "Sorted by a column") : ""].filter(Boolean);
+    rule ? signalName(rule, kinds.get(rule)?.name) : family ? familyName(family) : "", sector ? sectorName(sector) : "", discovered ? tr("Found in the last 30 days") : "", sort !== "strength" ? tr(SORTS.find(([k]) => k === sort)?.[1] ?? "Sorted by a column") : ""].filter(Boolean);
 
   return <div className="page bs-page bs-v3">
     <header className="bs-head">
@@ -414,6 +419,7 @@ export default function BuyingSignals({ canCampaign = false, canPeople = false }
           <Swatch ruleId={rule} />{signalName(rule, kinds.get(rule)?.name)}<span aria-hidden="true">×</span></button>}
         {sector && <button type="button" className="bs-chip" onClick={() => update({ sector: "" })} aria-label={tr("Remove filter: {}", sectorName(sector))}>
           {sectorName(sector)}<span aria-hidden="true">×</span></button>}
+        <DiscoveredFilter on={Boolean(discovered)} n={t?.discovered ?? 0} onToggle={() => update({ discovered: discovered ? "" : "30" })} />
         {filtered && Boolean(data) && <button type="button" className="linkish" onClick={clear}>{tr("Clear filters")}</button>}
       </p>
     </div>
@@ -442,6 +448,7 @@ export default function BuyingSignals({ canCampaign = false, canPeople = false }
       {view === "list" && phone && <ul className="bs-cards" aria-label={tr("Companies with a buying signal")}>
         {shown.map((c) => <SignalCard key={c.organization.id} c={c} kinds={kinds} canPeople={canPeople} canCampaign={canCampaign} />)}
       </ul>}
+      {view === "leaders" && <NewInList companies={leaders.slice(0, limit)} />}
       {view === "leaders" && <Leaders companies={leaders.slice(0, limit)} kinds={kinds} />}
       {view !== "map" && listed > limit && <div className="bs-more">
         <button type="button" onClick={() => setLimit((n) => n + PAGE)}>{tr("Show {} more", number(Math.min(PAGE, listed - limit)))}</button>
@@ -461,6 +468,33 @@ export default function BuyingSignals({ canCampaign = false, canPeople = false }
     {data && t!.held_back > 0 && <p className="bs-end small muted">{tr("{} with a signal here are held back because a reason to stop or wait was also found, such as a hiring freeze or an exclusive supplier.",
       counted(t!.held_back, ["company", "companies"], ["firma", "firmy", "firm"]))}</p>}
   </div>;
+}
+
+/** "New": a company the platform found in the news in the last 30 days (not from the lead list), with the day it was found. */
+function NewMark({ org }: { org: Org }) {
+  if (!org.discovered_at) return null;
+  return <span className="bs-newco" title={tr("Found by the platform in the news on {}", fmtDate(org.discovered_at))}>{tr("New")}
+    <span className="bs-vh">. {tr("Found by the platform in the news on {}", fmtDate(org.discovered_at))}</span></span>;
+}
+
+/** The result bar's "Found in the last 30 days" filter: a button with the count while it is off, a removable chip while it is on. */
+function DiscoveredFilter({ on, n, onToggle }: { on: boolean; n: number; onToggle: () => void }) {
+  if (on) {
+    return <button type="button" className="bs-chip" onClick={onToggle} aria-label={tr("Remove filter: {}", tr("Found in the last 30 days"))}>
+      <span className="bs-newco" aria-hidden="true">{tr("New")}</span>{tr("Found in the last 30 days")}<span aria-hidden="true">×</span></button>;
+  }
+  if (n <= 0) return null;
+  return <button type="button" className="bs-newco-filter linkish" onClick={onToggle}>
+    <span className="bs-newco" aria-hidden="true">{tr("New")}</span>{tr("{} found in the last 30 days", counted(n, ["new company", "new companies"], ["nowa firma", "nowe firmy", "nowych firm"]))}</button>;
+}
+
+/** Above "Who is lighting up": which of the listed companies are new (kept apart so the leaders view itself is unchanged). */
+function NewInList({ companies }: { companies: Company[] }) {
+  const fresh = companies.map((c, i) => ({ c, rank: i + 1 })).filter(({ c }) => c.organization.discovered_at);
+  if (fresh.length === 0) return null;
+  return <p className="bs-newco-list small"><span className="bs-newco">{tr("New")}</span>{tr("New in this list:")}{" "}
+    {fresh.map(({ c, rank }, i) => <span key={c.organization.id}>{i > 0 && ", "}<Link to={`/accounts/${c.organization.id}?story=1`}>{c.organization.name}</Link>{" "}
+      <span className="muted">({tr("No. {}", rank)})</span></span>)}</p>;
 }
 
 /** Client-side order for the columns the server does not sort by, and the reverse direction for those it does. */
@@ -712,7 +746,7 @@ function CompanyRow({ c, kinds, canPeople, canCampaign, focus, onKey }: {
         <div className="bs-co-line">
           <CompanyAvatar name={org.name} small logo={org.logo_url} />
           <div className="bs-co-text">
-            <Link className="bs-co-name" to={`/accounts/${org.id}?event=${top.event_id}`}>{org.name}</Link> <AccountTier t={org.tier} />
+            <Link className="bs-co-name" to={`/accounts/${org.id}?event=${top.event_id}`}>{org.name}</Link> <AccountTier t={org.tier} /><NewMark org={org} />
             <span className="bs-co-sub">{fresh && <span className="bs-vh">{tr("News in the last two weeks")}. </span>}{meta}
               {org.list_priority && /^P[123]$/.test(org.list_priority) && <span className={`acc-p acc-${org.list_priority.toLowerCase()}`} title={tr("Lead list priority {}", org.list_priority)}>{org.list_priority}</span>}</span>
           </div>
@@ -904,7 +938,7 @@ function SignalCard({ c, kinds, canPeople, canCampaign }: { c: Company; kinds: M
       <Link className="bs-c4-co" to={link} aria-label={tr("Open company {}", org.name)}>
         <CompanyAvatar name={org.name} logo={org.logo_url} />
         <span className="bs-c4-id">
-          <span className="bs-c4-name">{org.name}</span>
+          <span className="bs-c4-name">{org.name}<NewMark org={org} /></span>
           <span className="bs-c4-sub"><span>{place || tr("Country unknown")}</span>
             {org.list_priority && /^P[123]$/.test(org.list_priority) && <span className={`acc-p acc-${org.list_priority.toLowerCase()}`} title={tr("Lead list priority {}", org.list_priority)}>{org.list_priority}</span>}</span>
         </span>

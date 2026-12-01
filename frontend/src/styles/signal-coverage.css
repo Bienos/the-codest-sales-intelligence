@@ -1,0 +1,14 @@
+/* Signal library: is each kind of signal really being found (found in 30 days, last found, collectors, "Not found in 60 days"). */
+.sd-cov { display: block; font-size: 11px; line-height: 1.35; color: var(--muted); }
+.sd-cov.is-quiet { font-weight: 600; color: #B4232C; }
+.sd-tile.is-quiet { box-shadow: inset 0 0 0 1px #E8A0A5; }
+.sd-p-cov { margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.sd-p-cov.is-quiet { border-color: #E8A0A5; background: #FFF6F6; }
+.sd-p-cov p { margin: 0; }
+.sd-p-cov p + p { margin-top: 4px; }
+.sd-p-cov .sd-cov { display: inline; font-size: inherit; }
+.sd-stat-quiet b { color: #B4232C; }
+@media (prefers-color-scheme: dark) {
+  .sd-cov.is-quiet, .sd-stat-quiet b { color: #FF8A92; }
+  .sd-p-cov.is-quiet { background: transparent; }
+}

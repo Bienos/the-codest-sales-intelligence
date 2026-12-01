@@ -1,0 +1,6 @@
+/* Buying signals: the "New" mark on companies the platform found in the news in the last 30 days, and its filter. */
+.bs-newco { display: inline-flex; align-items: center; margin-left: 6px; padding: 1px 6px; border: 1px solid var(--pink); border-radius: 999px;
+  font-size: var(--fs-xs, 11px); font-weight: 600; line-height: 1.4; letter-spacing: .02em; text-transform: uppercase; color: var(--pink); white-space: nowrap; vertical-align: middle; }
+.bs-chip > .bs-newco, .bs-newco-filter > .bs-newco, .bs-newco-list > .bs-newco { margin: 0 6px 0 0; font-size: var(--fs-xs, 11px); }
+.bs-newco-filter { display: inline-flex; align-items: center; gap: 2px; }
+.bs-newco-list { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0 0 12px; color: var(--body); }
