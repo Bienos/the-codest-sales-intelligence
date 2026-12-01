@@ -16,6 +16,7 @@ from ..sheets.reconcile import VENDOR_WORDS, market_focus
 from ..db import q1, qa
 from ..jobs.queue import enqueue
 from ..sheets.client import MAX_XLSX_BYTES, detect_workbook
+from ..sheets.contracts import WORKBOOK_IDS, WORKBOOK_NAMES
 from ..target_market import TARGET_REGION_ORDER, target_region, target_sql, workbook_company_sql
 from .auth import require
 from .search import all_like, tokens
@@ -173,7 +174,8 @@ def register(app: FastAPI) -> None:
                         "ownership_to_check": c.get("ownership_to_check", 0)} if target else {})}
 
     @app.post("/api/admin/import/upload")
-    async def upload(request: Request, file: UploadFile = File(...), p: Principal = Depends(require("admin.sources"))):
+    async def upload(request: Request, file: UploadFile = File(...), dry_run: bool = Query(False), p: Principal = Depends(require("admin.sources"))):
+        """Queue an uploaded export for import. With dry_run the worker reads and matches it in full, keeps only the summary and changes nothing."""
         data = await file.read(MAX_XLSX_BYTES + 1)
         try:
             key = detect_workbook(data)
@@ -182,18 +184,19 @@ def register(app: FastAPI) -> None:
         sha = hashlib.sha256(data).hexdigest()
         name = re.sub(r"[^\w .()\-]", "_", file.filename or "workbook.xlsx")[:120]
         with tx(request) as conn:
-            up = conn.execute("INSERT INTO import_uploads(workbook_key, filename, sha256, size_bytes, content, uploaded_by) VALUES (%s,%s,%s,%s,%s,%s) RETURNING id",
-                              (key, name, sha, len(data), data, p.email)).fetchone()
-            jid, _ = enqueue(conn, "sheet_import_xlsx", {"upload_id": str(up["id"])}, idempotency_key=f"xlsx-upload:{up['id']}", max_attempts=1)
+            up = conn.execute("INSERT INTO import_uploads(workbook_key, filename, sha256, size_bytes, content, uploaded_by, dry_run) VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id",
+                              (key, name, sha, len(data), data, p.email, dry_run)).fetchone()
+            jid, _ = enqueue(conn, "sheet_import_xlsx", {"upload_id": str(up["id"]), "dry_run": dry_run}, idempotency_key=f"xlsx-upload:{up['id']}", max_attempts=1)
             conn.execute("UPDATE import_uploads SET job_id=%s WHERE id=%s", (jid, up["id"]))
-            audit(conn, actor=p.email, operation="sheet_upload", record_type="import_upload", record_id=str(up["id"]), detail={"workbook": key, "bytes": len(data), "sha256": sha})
-            return {"upload_id": str(up["id"]), "workbook": key, "status": "queued", "bytes": len(data)}
+            audit(conn, actor=p.email, operation="sheet_upload", record_type="import_upload", record_id=str(up["id"]),
+                  detail={"workbook": key, "bytes": len(data), "sha256": sha, "dry_run": dry_run})
+            return {"upload_id": str(up["id"]), "workbook": key, "workbook_name": WORKBOOK_NAMES.get(key, key), "status": "queued", "bytes": len(data), "dry_run": dry_run}
 
     @app.post("/api/admin/import/sync")
-    def sync_from_google(request: Request, workbook: str = Query(..., pattern="^[AB]$"), p: Principal = Depends(require("admin.sources"))):
+    def sync_from_google(request: Request, workbook: str = Query(..., pattern="^[ABCD]$"), p: Principal = Depends(require("admin.sources"))):
         st = request.app.state.settings
         if not (st.google_service_account_json or st.google_credentials_file):
-            raise HTTPException(409, "Google Sheets is not connected yet. Set GOOGLE_SERVICE_ACCOUNT_JSON on the API and worker, share both workbooks with that service account, then press Sync again.")
+            raise HTTPException(409, "Google Sheets is not connected yet. Set GOOGLE_SERVICE_ACCOUNT_JSON on the API and worker, share the workbooks with that service account, then press Sync again.")
         with tx(request) as conn:
             jid, created = enqueue(conn, "sheet_sync", {"workbook": workbook, "requested_by": p.email}, idempotency_key=f"sheet-sync:{workbook}:{datetime.now(timezone.utc).strftime('%Y%m%d%H%M')}", max_attempts=1)
             audit(conn, actor=p.email, operation="sheet_sync_requested", record_type="job", record_id=jid, detail={"workbook": workbook})
@@ -211,9 +214,11 @@ def register(app: FastAPI) -> None:
                 sa_email = None
         with tx(request) as conn:
             return {"google_sheets": {"configured": bool(st.google_service_account_json or st.google_credentials_file), "service_account_email": sa_email,
-                                      "workbooks": {"A": "https://docs.google.com/spreadsheets/d/1J9vDQK3lQzZLP2tx2TkoHnQQQSFEA3-qRmXtoU4TX9Y", "B": "https://docs.google.com/spreadsheets/d/1wJKkovlp4oFGo8aj3ayRlAH-oXZ4O-RGDK8LZme9EMc"}},
+                                      "workbooks": {k: f"https://docs.google.com/spreadsheets/d/{v}" for k, v in WORKBOOK_IDS.items()}},
+                    "workbook_names": WORKBOOK_NAMES,
                     "uploads": [dict(r, id=str(r["id"])) for r in qa(conn,
-                "SELECT u.id, u.workbook_key, u.filename, u.size_bytes, u.status, u.uploaded_by, u.error, u.created_at, u.processed_at, r.stats "
+                "SELECT u.id, u.workbook_key, u.filename, u.size_bytes, u.status, u.uploaded_by, u.error, u.created_at, u.processed_at, u.dry_run, "
+                "coalesce(r.stats, u.dry_run_stats) AS stats "
                 "FROM import_uploads u LEFT JOIN import_runs r ON r.id=u.import_run_id ORDER BY u.created_at DESC LIMIT 15")],
                 "runs": [dict(r, id=str(r["id"])) for r in qa(conn, "SELECT id, workbook_key, status, started_at, finished_at, error FROM import_runs ORDER BY started_at DESC LIMIT 10")]}
 

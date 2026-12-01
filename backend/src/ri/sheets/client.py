@@ -125,6 +125,7 @@ class GoogleSheetsClient:
         return [[str(c) for c in row] for row in data.get("values", [])]
 
     def get_hyperlinks(self, workbook_id, title, col_index, first_row, last_row):
+        """=HYPERLINK() formulas, then links inserted on the cell or its text (Insert link), which no formula shows."""
         letter = col_letter(col_index)
         rng = f"'{title}'!{letter}{first_row}:{letter}{last_row}"
         data = self._get(f"{API}/{workbook_id}/values/{rng}", {"valueRenderOption": "FORMULA"})
@@ -132,6 +133,17 @@ class GoogleSheetsClient:
         for i, row in enumerate(data.get("values", [])):
             if row and (m := _HYPERLINK.match(str(row[0]))):
                 out[first_row + i] = m.group(1)
+        grid = self._get(f"{API}/{workbook_id}", {"ranges": rng, "includeGridData": "true",
+                                                  "fields": "sheets.data(startRow,rowData.values(hyperlink,textFormatRuns.format.link.uri))"})
+        for sheet in grid.get("sheets", []):
+            for block in sheet.get("data", []):
+                start = int(block.get("startRow", first_row - 1)) + 1
+                for i, rd in enumerate(block.get("rowData", [])):
+                    cell = (rd.get("values") or [{}])[0]
+                    uri = cell.get("hyperlink") or next((r.get("format", {}).get("link", {}).get("uri") for r in cell.get("textFormatRuns", [])
+                                                         if r.get("format", {}).get("link", {}).get("uri")), None)
+                    if uri and (start + i) not in out:
+                        out[start + i] = uri
         return out
 
 
@@ -288,7 +300,7 @@ MAX_XLSX_UNCOMPRESSED = 120 * 1024 * 1024        # full (not read-only) loading 
 
 
 def detect_workbook(data: bytes) -> str:
-    """Validate an uploaded .xlsx and say which contract workbook it is (A or B). Raises ValueError with a user-safe message."""
+    """Validate an uploaded .xlsx and say which contract workbook it is (A, B, C or D). Raises ValueError with a user-safe message."""
     import io
     import zipfile
 
@@ -313,4 +325,9 @@ def detect_workbook(data: bytes) -> str:
         return "A"
     if {"Accounts", "Priority Outreach"} <= names:
         return "B"
-    raise ValueError("unrecognised workbook: expected the Financial Sector Master List (A) or Codest Outreach Base (B)")
+    if {"ACCOUNTS", "LEADS", "BUYING SIGNALS"} <= names:
+        return "C"
+    if "Tier 1 | Priority Accounts" in names or {"Deep buying signals", "Buying committee"} <= names:
+        return "D"
+    raise ValueError("unrecognised workbook: expected the Financial Sector Master List (A), Codest Outreach Base (B), "
+                     "the Global lead database (C) or the Tier 1 research workbook (D)")
