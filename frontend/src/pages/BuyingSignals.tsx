@@ -97,7 +97,9 @@ type Fresh = {
   collecting?: boolean; last_collected_at?: string | null;
   collection?: { active: boolean;
     account_scans: { accounts_scanned_7d: number; accounts_scanned_24h: number; accounts_watched: number; endpoints_watched: number; endpoints_failing: number;
-      last_scan_at: string | null; rotation: { targets_checked: number; targets_total: number; targets_without_website: number } | null };
+      last_scan_at: string | null; accounts_scanned_today?: number; every_days?: number; empty_every_days?: number;
+      page_watch?: { threads: number; running: boolean };
+      rotation: { targets_checked: number; targets_total: number; targets_without_website: number; checked_today?: number | null } | null };
     web_search: { searches_this_month: number; last_search_at: string | null; cost_usd_this_month: number } };
 };
 type View = "list" | "map" | "leaders";
@@ -590,7 +592,7 @@ function Freshness({ state, updated }: { state: ReturnType<typeof useFreshness>;
       state.set(r.freshness);
       state.restart();
       started.current = r.queued > 0 && r.freshness.running;
-      setNote(r.queued ? tr("Re-reading {} news, tender and job feeds now. The list updates by itself when they are done. Company websites and careers pages are not part of this: the rotation checks them separately.", number(r.queued))
+      setNote(r.queued ? tr("Re-reading {} news, tender and job feeds now. The list updates by itself when they are done. Company websites and careers pages are not part of this: they are checked every day, and Check pages now on Accounts checks a list of them at once.", number(r.queued))
         : tr("Every feed was read in the last {} minutes or is already being read. Nothing to add.", f.recent_minutes));
     } catch (e) {
       state.restart();
@@ -616,10 +618,14 @@ function Freshness({ state, updated }: { state: ReturnType<typeof useFreshness>;
     : tr("{} sources, each checked automatically every {} to {} hours.", number(f.sources.watched), f.sources.every_hours[0], f.sources.every_hours[1])) : null;
   const scans = f.collection?.account_scans;
   const rot = scans?.rotation;
+  const daily = (scans?.every_days ?? 1) <= 1;
+  const today = scans?.accounts_scanned_today ?? scans?.accounts_scanned_24h ?? 0;
   const coverage = scans && (scans.accounts_watched || rot) ? [
-    rot ? tr("Company websites, careers pages and job boards: {} of {} companies checked, {} in the last 7 days.", number(rot.targets_checked), number(rot.targets_total), number(scans.accounts_scanned_7d))
-      : tr("Company websites, careers pages and job boards: {} companies checked in the last 7 days.", number(scans.accounts_scanned_7d)),
-    scans.endpoints_watched ? tr("{} pages watched at {} companies.", number(scans.endpoints_watched), number(scans.accounts_watched)) : "",
+    daily ? tr("Company websites, careers pages and job boards: every watched company is checked daily, {} pages at {} companies; {} checked today.",
+      number(scans.endpoints_watched), number(scans.accounts_watched), number(today))
+      : tr("Company websites, careers pages and job boards: every watched company is checked every {} days, {} pages at {} companies; {} checked today.",
+        scans.every_days, number(scans.endpoints_watched), number(scans.accounts_watched), number(today)),
+    rot && rot.targets_checked < rot.targets_total ? tr("{} of {} watched companies have had their first check.", number(rot.targets_checked), number(rot.targets_total)) : "",
     f.collection!.web_search.searches_this_month ? tr("{} web searches this month.", number(f.collection!.web_search.searches_this_month)) : "",
   ].filter(Boolean).join(" ") : null;
   const ai = live && f.ai_reading === "paused" ? tr("This month’s AI reading budget is used up: new articles are collected and read when it renews.") : null;

@@ -486,6 +486,8 @@ a.ac-cite:hover { border-color: var(--purple); color: var(--navy); background: v
 /* ---------- programmes: what it is, why it matters, what is still unknown ---------- */
 .ac-sub-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 20px 0 8px; }
 .ac-sub-row .ac-sub-h { margin: 0; }
+.ac-sub-act { min-block-size: 40px; padding: 6px 14px; }
+@media (max-width: 760px) { .ac-sub-act { min-block-size: 44px; } }
 .prg-list, .sg-list, .tn-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 10px; }
 .prg, .sg, .tn { padding: 14px 16px; background: var(--white); border: 1px solid var(--line); min-width: 0; }
 .prg { border-left: 3px solid var(--purple); }

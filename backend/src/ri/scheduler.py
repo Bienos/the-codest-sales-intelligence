@@ -36,11 +36,12 @@ LANES: tuple[Lane, ...] = (
     Lane("finance_pilot_scans", "Daily check of the top accounts' own pages", "Once a day, queues a read of the news, careers and supplier pages of the 25 priority accounts.",
          HOUR, can_pause=True, main=True, queues="account_scan"),
     Lane("watchlist_scans", "Weekly check of starred accounts", "Once a week, queues a read of the own pages of every starred account.", HOUR, can_pause=True, main=True, queues="account_scan"),
-    Lane("scan_rotation", "Rotating check of every ICP company's own pages",
-         "Every hour, queues a read of the careers pages, job boards, newsrooms, blogs, investor pages and feeds of a few ICP companies, never-checked first, "
-         "then whoever is most overdue: every ICP company at least weekly, P1 and P2 targets and targets with a recent signal every 3 days (at most 350 a day). "
-         "Only new job adverts and new posts go on to reading. Runs in the background.",
-         HOUR, can_pause=True, main=True, queues="account_scan_background"),
+    Lane("scan_rotation", "Daily check of every ICP company's own pages",
+         "Every 5 minutes, keeps the page-watch queue topped up: a read of the careers pages, job boards, newsrooms, blogs, investor pages and feeds of "
+         "every watched ICP company every day, never-checked first, then P1 and P2 targets and targets with a recent signal, then whoever is most overdue "
+         "(at most 2,000 a day). A company whose site showed nothing to watch is looked at again weekly. The worker reads them on its own page-watch "
+         "threads, so feeds and syncs never wait. Only new job adverts and new posts go on to reading.",
+         can_pause=True, main=True, queues="account_scan_background"),
     Lane("connection_sync", "Personal connections: sync", "Every 15 minutes, queues a sync of each person's own connected Gmail (every 30 minutes) and Lemlist (every hour) that is due, so conversations with our contacts appear on the person and company pages soon after they happen. Runs in the background.",
          CONNECTION_CHECK_S, can_pause=True, main=True, queues="gmail_sync"),
     Lane("market_tagged", "Market and region tags", "Gives each new finding its market, region and public or private lane."),

@@ -10,30 +10,39 @@ Which companies (``watch_sql``, the one definition)
   * and either a target account (``target_market.target_sql``) or in one of the five ICP segments (``icp``) and not marked "Out of scope"
     by the lead list. Companies with an active "stop" finding are left out by the rotation, as before.
 
-How often (``interval_days``)
-  * ``HOT_RESCAN_DAYS`` (3): a target account that is P1 or P2 on the lead list, or got a buying signal in the last 14 days;
-  * ``DEFAULT_RESCAN_DAYS`` (7): every other watched company (``RI_SCAN_ROTATION_RESCAN_DAYS``, never under ``MIN_RESCAN_DAYS``);
-  * ``EMPTY_RESCAN_DAYS`` (30): a company whose site showed nothing to watch (its pages are looked for again then).
-  Order: never checked first (P1, P2, P3, then target accounts, the master list, the account score), then whoever is most overdue.
+How often (``interval_days``), since 1 Dec 2026 every watched company every day
+  * ``DEFAULT_RESCAN_DAYS`` (1): every watched company daily (``RI_SCAN_ROTATION_RESCAN_DAYS`` can lengthen it, never under
+    ``MIN_RESCAN_DAYS`` = 1). The hot ones (``is_hot``: a target account that is P1 or P2 on the lead list, or got a buying signal in the last
+    14 days) are daily too and go first each day;
+  * ``EMPTY_RESCAN_DAYS`` (7): a company whose site showed nothing to watch (its pages are looked for again then);
+  * inside a scan, an endpoint that failed 5 checks in a row rests for 14 days (``account_scan.paused``).
+  Order: never checked first (P1, P2, P3, then target accounts, the master list, the account score), then the due hot ones, then whoever
+  is most overdue.
 
 New companies (``queue_new_company``): the places that add or link a company (sheet import, company-match review, a qualified candidate,
 company facts that found the website or the sector, the Pipedrive link) call it; it queues the first look at once when the company is
 watched and has never been looked at, at most ``NEW_MAX_QUEUED`` such jobs waiting at a time (a big import is then taken by this lane,
-never-checked first, within the hour).
+never-checked first, at the backlog pace).
 
 What it skips
   * an account with a scan job already waiting or running (any scan kind, so a seller's button press or the daily check is never doubled);
   * an account whose scan job failed or was refused in the last ``FAILED_PAUSE_DAYS`` (3) days;
   * an account this lane already queued today (the idempotency key ``scan-rotation:<account>:<day>``).
-  Inside a scan, an endpoint that failed 5 checks in a row is left alone for 14 days (``account_scan.paused``).
 
-Limits (``Limits``, settings ``RI_SCAN_ROTATION_*``)
-  * ``per_day`` 350 accounts a day, ``per_run`` 16 per hourly run, ``max_queued`` 24 jobs of this lane waiting or running at once.
-    About 2,000 companies, of which roughly 1,600 watched with a website: 1,600 / 7 + the hot few hundred / 3 is about 330 a day.
-  * A scan reads each of a company's pages once (2 to 6 requests, plus robots.txt), one request per second per host at most
-    (``account_scan.PoliteClient``). Looking for a company's pages (home page, sitemap, careers page, job-board guesses) happens once and
-    then every 30 days.
-  * Coverage sprint: while a P1 or P2 account with a website has never been checked, at least ``SPRINT_PER_DAY`` a day (``sprint_left``).
+Limits (``Limits``, settings ``RI_SCAN_ROTATION_*``) and the page-watch lane
+  * The jobs run on the worker's own PAGE-WATCH lane (``PAGE_WATCH_KINDS``, ``RI_PAGE_WATCH_THREADS`` threads, default 6, each with its own
+    database connection), never on the background lane, so feeds, AI reading and the Gmail and Lemlist syncs are never held up by scans.
+    A person's "Check pages now" (``NOW_KIND``) is taken by that lane before the rotation's queue.
+  * The step runs at every scheduler tick (5 minutes) and keeps the lane's queue topped up: ``per_run`` 120 a tick, ``max_queued`` 120 jobs
+    waiting or running at once (6 threads x 300 s / about 15 s a company is about 120 a tick), ``per_day`` 2,000 accounts a UTC day.
+    About 1,600 watched companies with a website: a full daily sweep takes about 70 to 90 minutes.
+  * Cheap ticks: while the queue is full, or every due company is already queued and the next one falls due later (``idle_until``), a tick
+    reuses the figures of the last full run (``full_at``, at most ``FULL_REFRESH_MINUTES`` old) and reads three counts instead of every
+    watched company (database egress).
+  * A scan reads each of a company's pages once (2 to 6 requests, plus robots.txt), one request per second per host at most across all
+    threads (``account_scan.PoliteClient``, ``SHARED_PACER``). Looking for a company's pages (home page, sitemap, careers page, job-board
+    guesses) happens once and then every 30 days.
+  * Coverage sprint and backlog: while P1/P2 accounts or any watched company wait for their first check, at least the sprint or backlog pace.
 
 Money and the AI
   * Reading pages costs nothing: public pages and public job-board interfaces only, through the safe client, robots.txt honoured.
@@ -41,7 +50,7 @@ Money and the AI
     word check, with the reserve the daily check uses (background reading stops at 70% of the monthly AI limit, ``AI_RESERVE_FRACTION``).
     The lane stops queueing at that point too. With no AI limit saved, accounts are still checked (items are kept for later reading).
 
-The jobs run on the BACKGROUND worker lane (``KIND``); the handler is the same function as ``account_scan``.
+The jobs run on the worker's PAGE-WATCH lane (``KIND``, ``NOW_KIND``); the handler is the same function as ``account_scan``.
 """
 from __future__ import annotations
 
@@ -55,22 +64,26 @@ from ..icp import SELLER, SELLER_NAME, _pg
 from ..jobs.queue import enqueue
 from ..target_market import _kept, commercial_sql, in_icp_sql, target_sql
 
-KIND = "account_scan_background"      # job kind: the account scan, on the background worker lane
-INTERACTIVE_KIND = "account_scan"     # job kind a seller's button press and the daily / weekly checks use
-SCAN_KINDS = (INTERACTIVE_KIND, KIND)
+KIND = "account_scan_background"      # job kind: the rotation's account scan, on the worker's page-watch lane
+NOW_KIND = "account_scan_now"         # job kind: a person's "Check pages now" (a list or a selection), page-watch lane, before the rotation
+INTERACTIVE_KIND = "account_scan"     # job kind a seller's single button press and the daily / weekly checks use (interactive lane)
+PAGE_WATCH_KINDS = (NOW_KIND, KIND)   # what the page-watch lane takes, in this order; the background lane never takes them
+SCAN_KINDS = (INTERACTIVE_KIND, KIND, NOW_KIND)
+DEFAULT_THREADS = 6                   # page-watch threads (RI_PAGE_WATCH_THREADS, 1-16), one database connection each
 CORRELATION = "scan-rotation"
 KEY_PREFIX = "scan-rotation"          # idempotency key: scan-rotation:<organization id>:<UTC day>
 NEW_KEY = "page-watch-new"            # idempotency key of a new company's first look: page-watch-new:<organization id>
 NEW_MAX_QUEUED = 25                   # first looks waiting at once; beyond that this lane takes them (never-checked first)
 
-DEFAULT_PER_DAY = 350                 # accounts queued in a UTC day: every watched company weekly, the hot ones every three days
-DEFAULT_PER_RUN = 16                  # accounts per hourly run (384 a day at most, so the day's 350 fit)
-DEFAULT_MAX_QUEUED = 24               # jobs of this lane waiting or running at once
-DEFAULT_RESCAN_DAYS = 7               # every watched company at least weekly
-HOT_RESCAN_DAYS = 3                   # P1/P2 targets and targets with a signal in the last HOT_SIGNAL_DAYS
+DEFAULT_PER_DAY = 2000                # accounts queued in a UTC day: every watched company (about 1,600) daily, with room to spare
+DEFAULT_PER_RUN = 120                 # accounts per run; the step runs at every 5-minute tick
+DEFAULT_MAX_QUEUED = 120              # jobs of this lane waiting or running at once: one tick's work for 6 threads at about 15 s a company
+DEFAULT_RESCAN_DAYS = 1               # every watched company daily
+HOT_RESCAN_DAYS = 1                   # P1/P2 targets and targets with a signal in the last HOT_SIGNAL_DAYS: daily, and first each day
 HOT_SIGNAL_DAYS = 14
-EMPTY_RESCAN_DAYS = 30                # nothing found to watch on the site: look again monthly
-MIN_RESCAN_DAYS = 3                   # a setting can lengthen the interval, never shorten it below this
+EMPTY_RESCAN_DAYS = 7                 # nothing found to watch on the site: look again weekly
+MIN_RESCAN_DAYS = 1                   # a setting can lengthen the interval, never shorten it below this
+FULL_REFRESH_MINUTES = 60             # a cheap tick reuses the last full run's figures at most this long
 REDISCOVER_DAYS = 30                  # a company's pages are looked for again this often
 SPRINT_PER_DAY = 150                  # while P1/P2 accounts wait for their first check
 SPRINT_PER_RUN = 8
@@ -93,6 +106,11 @@ def _int_env(name: str, default: int, low: int, high: int) -> int:
         return default
 
 
+def page_watch_threads() -> int:
+    """Threads of the worker's page-watch lane (``RI_PAGE_WATCH_THREADS``, 1-16, default 6). Each holds one database connection."""
+    return _int_env("RI_PAGE_WATCH_THREADS", DEFAULT_THREADS, 1, 16)
+
+
 @dataclass(frozen=True)
 class Limits:
     per_day: int = DEFAULT_PER_DAY
@@ -102,10 +120,10 @@ class Limits:
 
     @classmethod
     def from_env(cls) -> Limits:
-        """``RI_SCAN_ROTATION_PER_DAY`` (0-1000, 0 queues nothing), ``..._PER_RUN`` (1-60), ``..._MAX_QUEUED`` (1-100), ``..._RESCAN_DAYS`` (3 or more)."""
-        return cls(per_day=_int_env("RI_SCAN_ROTATION_PER_DAY", DEFAULT_PER_DAY, 0, 1000),
-                   per_run=_int_env("RI_SCAN_ROTATION_PER_RUN", DEFAULT_PER_RUN, 1, 60),
-                   max_queued=_int_env("RI_SCAN_ROTATION_MAX_QUEUED", DEFAULT_MAX_QUEUED, 1, 100),
+        """``RI_SCAN_ROTATION_PER_DAY`` (0-5000, 0 queues nothing), ``..._PER_RUN`` (1-300), ``..._MAX_QUEUED`` (1-400), ``..._RESCAN_DAYS`` (1 or more)."""
+        return cls(per_day=_int_env("RI_SCAN_ROTATION_PER_DAY", DEFAULT_PER_DAY, 0, 5000),
+                   per_run=_int_env("RI_SCAN_ROTATION_PER_RUN", DEFAULT_PER_RUN, 1, 300),
+                   max_queued=_int_env("RI_SCAN_ROTATION_MAX_QUEUED", DEFAULT_MAX_QUEUED, 1, 400),
                    rescan_days=_int_env("RI_SCAN_ROTATION_RESCAN_DAYS", DEFAULT_RESCAN_DAYS, MIN_RESCAN_DAYS, 365))
 
 
@@ -137,18 +155,24 @@ def targets(conn: Conn, now: datetime | None = None) -> list[dict[str, Any]]:
         """, {"hot": now - timedelta(days=HOT_SIGNAL_DAYS)})   # noqa: S608 - watch_sql builds fixed SQL
 
 
+def is_hot(r: dict[str, Any]) -> bool:
+    """A target account that is P1 or P2 on the lead list, or got a buying signal in the last ``HOT_SIGNAL_DAYS``: first each day."""
+    return bool(r.get("is_target") and (r.get("list_priority") in SPRINT_PRIORITIES or r.get("recent_signal")))
+
+
 def interval_days(r: dict[str, Any], rescan_days: int = DEFAULT_RESCAN_DAYS) -> int:
     """How often this company's pages are read (see the module doc)."""
     normal = max(rescan_days, MIN_RESCAN_DAYS)
     if r.get("last_checked_at") is not None and not r.get("endpoints"):
         return max(EMPTY_RESCAN_DAYS, normal)
-    if r.get("is_target") and (r.get("list_priority") in SPRINT_PRIORITIES or r.get("recent_signal")):
+    if is_hot(r):
         return min(HOT_RESCAN_DAYS, normal)
     return normal
 
 
 def order(rows: list[dict[str, Any]], now: datetime, rescan_days: int = DEFAULT_RESCAN_DAYS) -> list[dict[str, Any]]:
-    """Never checked first (P1, P2, P3, the rest; target accounts first; the master list; the account score; id), then the most overdue."""
+    """Never checked first (P1, P2, P3, the rest; target accounts first; the master list; the account score; id), then the hot companies
+    that are due, then the most overdue, then the rest by when they fall due."""
     prio = {"P1": 0, "P2": 1, "P3": 2}
 
     def key(r: dict[str, Any]):
@@ -156,7 +180,7 @@ def order(rows: list[dict[str, Any]], now: datetime, rescan_days: int = DEFAULT_
         if last is None:
             return (0, prio.get(r.get("list_priority") or "", 3), not r.get("is_target"), not r.get("in_master_list"), -(r.get("score") or -1), str(r["organization_id"]))
         due = last + timedelta(days=interval_days(r, rescan_days))
-        return (1, due.timestamp(), 0, 0, 0, str(r["organization_id"]))
+        return (1, 0 if (due <= now and is_hot(r)) else 1, due.timestamp(), 0, 0, str(r["organization_id"]))
     return sorted(rows, key=key)
 
 
@@ -236,47 +260,104 @@ def rediscover(r: dict[str, Any], now: datetime) -> bool:
     return r.get("discovered_at") is None or r["discovered_at"] < now - timedelta(days=REDISCOVER_DAYS)
 
 
+FIGURES = ("targets_checked", "targets_total", "targets_without_website", "due", "hot", "sprint_left", "backlog_left", "checked_today", "full_at")
+
+
+def _parse(v: Any) -> datetime | None:
+    try:
+        t = datetime.fromisoformat(str(v)) if v else None
+    except ValueError:
+        return None
+    return t if t is None or t.tzinfo else t.replace(tzinfo=timezone.utc)
+
+
+def _carry(conn: Conn, now: datetime) -> dict[str, Any] | None:
+    """The last full run's figures, when a cheap tick may reuse them: run less than ``FULL_REFRESH_MINUTES`` ago and nobody asked for a run."""
+    try:
+        with conn.transaction():
+            row = q1(conn, "SELECT last_result, run_requested_by FROM scheduler_lanes WHERE lane='scan_rotation'")
+    except Exception:  # noqa: BLE001 - no lane table: always a full run
+        return None
+    res = (row or {}).get("last_result") or {}
+    full = _parse(res.get("full_at"))
+    if not full or now - full >= timedelta(minutes=FULL_REFRESH_MINUTES) or now < full:
+        return None
+    if row.get("run_requested_by") and row["run_requested_by"] != "system:more-work":     # a person pressed "Run now": a full run
+        return None
+    return res
+
+
 def schedule(conn: Conn, now: datetime | None = None, limits: Limits | None = None) -> dict[str, Any]:
-    """The lane step: queue the next few accounts and say how far the rotation has got. Numbers only (the page prints each as "<n> <name>"),
-    plus ``held_by`` when a limit stopped it: ``ai_budget``, ``daily_limit`` or ``queue_busy``. ``targets_checked`` / ``targets_total``
-    count every watched company (the name is kept for the pages that read it)."""
+    """The lane step (every tick): queue the next accounts and say how far the rotation has got. Numbers only (the page prints each as
+    "<n> <name>"), plus ``held_by`` when a limit stopped it: ``ai_budget``, ``daily_limit`` or ``queue_busy``. ``targets_checked`` /
+    ``targets_total`` count every watched company (the name is kept for the pages that read it); ``checked_today`` those checked since
+    midnight UTC. ``full_at``: when every watched company was last read; ``idle_until``: nothing more is due before then."""
     now = now or datetime.now(timezone.utc)
     limits = limits or Limits.from_env()
     day = now.astimezone(timezone.utc).date().isoformat()
     conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"{KEY_PREFIX}:{day}",))       # two ticks at once cannot both queue the same day's work
 
+    def paced(sprint_left: int, backlog_left: int) -> Limits:
+        lim = limits
+        if sprint_left and lim.per_day > 0:
+            lim = Limits(per_day=max(lim.per_day, SPRINT_PER_DAY), per_run=max(lim.per_run, SPRINT_PER_RUN),
+                         max_queued=max(lim.max_queued, SPRINT_MAX_QUEUED), rescan_days=lim.rescan_days)
+        if backlog_left and lim.per_day > 0:          # the first look at every watched company is not spread over days
+            lim = Limits(per_day=max(lim.per_day, BACKLOG_PER_DAY), per_run=max(lim.per_run, BACKLOG_PER_RUN),
+                         max_queued=max(lim.max_queued, BACKLOG_MAX_QUEUED), rescan_days=lim.rescan_days)
+        return lim
+
+    def held(out: dict[str, Any], lim: Limits) -> int:
+        """Room for new jobs this tick; 0 with ``held_by`` set when a limit stops it."""
+        share = ai_share_left(conn, now)
+        if share is not None and share < AI_RESERVE_FRACTION:
+            out["held_by"] = "ai_budget"            # the last 30% of the month's AI limit is kept for the sellers' own checks
+            return 0
+        room = min(lim.per_run, lim.per_day - out["queued_today"], lim.max_queued - in_flight(conn))
+        if room <= 0:
+            out["held_by"] = "daily_limit" if lim.per_day - out["queued_today"] <= 0 else "queue_busy"
+            return 0
+        return room
+
+    carry = _carry(conn, now)
+    if carry is not None:                           # a cheap tick: three counts, not every watched company
+        out = {**{k: carry.get(k) for k in FIGURES if k in carry}, "queued": 0, "queued_today": queued_today(conn, day)}
+        if not held(out, paced(int(carry.get("sprint_left") or 0), int(carry.get("backlog_left") or 0))):
+            return out
+        idle = _parse(carry.get("idle_until"))
+        if idle and now < idle:
+            out["idle_until"] = carry["idle_until"]
+            return out
+
     rows = targets(conn, now)
     scannable = order([r for r in rows if r["website"] and not r["stopped"]], now, limits.rescan_days)
-    out: dict[str, Any] = {"queued": 0, "queued_today": queued_today(conn, day),
-                           "targets_checked": sum(1 for r in scannable if r["last_checked_at"] is not None), "targets_total": len(scannable),
-                           "targets_without_website": sum(1 for r in rows if not r["website"] and not r["stopped"]),
-                           "due": sum(1 for r in scannable if is_due(r, now, limits.rescan_days)),
-                           "hot": sum(1 for r in scannable if interval_days(r, limits.rescan_days) < max(limits.rescan_days, MIN_RESCAN_DAYS))}
-
+    u = now.astimezone(timezone.utc)
+    midnight = datetime(u.year, u.month, u.day, tzinfo=timezone.utc)
+    out = {"queued": 0, "queued_today": queued_today(conn, day),
+           "targets_checked": sum(1 for r in scannable if r["last_checked_at"] is not None), "targets_total": len(scannable),
+           "targets_without_website": sum(1 for r in rows if not r["website"] and not r["stopped"]),
+           "due": sum(1 for r in scannable if is_due(r, now, limits.rescan_days)),
+           "hot": sum(1 for r in scannable if is_hot(r)),
+           "checked_today": sum(1 for r in scannable if r["last_checked_at"] is not None and r["last_checked_at"] >= midnight)}
     out["sprint_left"] = sum(1 for r in scannable if r["last_checked_at"] is None and r.get("list_priority") in SPRINT_PRIORITIES and r.get("is_target"))
     out["backlog_left"] = sum(1 for r in scannable if r["last_checked_at"] is None)
-    if out["sprint_left"] and limits.per_day > 0:
-        limits = Limits(per_day=max(limits.per_day, SPRINT_PER_DAY), per_run=max(limits.per_run, SPRINT_PER_RUN),
-                        max_queued=max(limits.max_queued, SPRINT_MAX_QUEUED), rescan_days=limits.rescan_days)
-    if out["backlog_left"] and limits.per_day > 0:          # the first look at every watched company is not spread over days
-        limits = Limits(per_day=max(limits.per_day, BACKLOG_PER_DAY), per_run=max(limits.per_run, BACKLOG_PER_RUN),
-                        max_queued=max(limits.max_queued, BACKLOG_MAX_QUEUED), rescan_days=limits.rescan_days)
-    share = ai_share_left(conn, now)
-    if share is not None and share < AI_RESERVE_FRACTION:
-        out["held_by"] = "ai_budget"            # the last 30% of the month's AI limit is kept for the sellers' own checks
-        return out
-    room = min(limits.per_run, limits.per_day - out["queued_today"], limits.max_queued - in_flight(conn))
+    out["full_at"] = now.isoformat()
+    room = held(out, paced(out["sprint_left"], out["backlog_left"]))
     if room <= 0:
-        out["held_by"] = "daily_limit" if limits.per_day - out["queued_today"] <= 0 else "queue_busy"
         return out
 
     busy, failed = scan_jobs(conn, now, day)
-    for r in pick(scannable, now, room, rescan_days=limits.rescan_days, busy=busy, failed=failed):
+    picked = pick(scannable, now, room, rescan_days=limits.rescan_days, busy=busy, failed=failed)
+    for r in picked:
         oid = str(r["organization_id"])
         _, created = enqueue(conn, KIND, {"organization_id": oid, "rediscover": rediscover(r, now), "rotation": True},
                              idempotency_key=f"{KEY_PREFIX}:{oid}:{day}", correlation_id=CORRELATION, max_attempts=2)
         out["queued"] += int(created)
     out["queued_today"] += out["queued"]
+    if len(picked) < room:                          # every due company is queued: the next cheap ticks wait for the next one to fall due
+        later = [r["last_checked_at"] + timedelta(days=interval_days(r, limits.rescan_days)) for r in scannable
+                 if r["last_checked_at"] is not None and not is_due(r, now, limits.rescan_days)]
+        out["idle_until"] = min([*later, now + timedelta(minutes=FULL_REFRESH_MINUTES)]).isoformat()
     return out
 
 

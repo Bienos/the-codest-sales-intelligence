@@ -114,11 +114,16 @@ def test_bulk_scan_queues_selected_accounts_and_respects_the_daily_limit(world, 
     c, h, ids, _ = world
     r = c.post("/api/leads/scan", headers=h("bdm"), json={"ids": [ids["a"], ids["b"], "00000000-0000-0000-0000-000000000000"]})
     assert r.json()["queued"] == 2
-    assert conn.execute("select count(*) c from jobs where kind='account_scan'").fetchone()["c"] == 2
+    # page checks only (free): the page-watch lane, not the interactive one
+    assert conn.execute("select count(*) c from jobs where kind='account_scan_now'").fetchone()["c"] == 2
+    assert conn.execute("select count(*) c from jobs where kind='account_scan'").fetchone()["c"] == 0
     for _ in range(59):
         conn.execute("insert into audit_events(actor, operation, record_type) values ('bdm@x','account_scan_requested','organization')")
     conn.commit()
-    assert c.post("/api/leads/scan", headers=h("bdm"), json={"ids": [ids["a"], ids["b"]]}).status_code == 429
+    assert c.post("/api/leads/scan", headers=h("bdm"), json={"ids": [ids["a"], ids["b"]], "with_search": True}).status_code == 429     # the Exa search keeps 60 a day
+    conn.execute("update jobs set status='completed'")
+    conn.commit()
+    assert c.post("/api/leads/scan", headers=h("bdm"), json={"ids": [ids["a"], ids["b"]]}).json()["queued"] == 2                       # page checks have their own limit
 
 
 def test_watching_an_account_schedules_a_weekly_scan_once_and_shows_in_leads(world, conn):
