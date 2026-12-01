@@ -36,6 +36,7 @@ export default function CompetitorClients({ canCampaign }: { canCampaign: boolea
     <div className="cc-intro">
       <h2 id="cc-h">{tr("Signals at their clients")}</h2>
       <p className="sub">{tr("Companies a rival names in its own case studies already buy outside engineering. When one of them shows a buying signal of its own, it is worth a call: be the credible second option.")}</p>
+      <p className="cc-links"><Link to="/competitors/pressure">{tr("Which of their rivals are under pressure")} →</Link></p>
     </div>
     <div className="cc-kpis" role="list">
       <div role="listitem"><span className="ct-label">{tr("Their clients on our list")}</span><b>{number(d.clients)}</b><span className="xs muted">{tr("named by {}", counted(d.rivals, ["rival", "rivals"], ["konkurenta", "konkurentów", "konkurentów"]))}</span></div>

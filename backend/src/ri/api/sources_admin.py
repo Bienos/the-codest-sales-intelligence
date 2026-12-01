@@ -167,6 +167,27 @@ def register(app: FastAPI) -> None:
             registry.pause(conn, sid, p.email, body.reason)
             return {"source_id": sid, "status": "paused"}
 
+    @app.get("/api/library/source-yield")
+    def source_yield(request: Request, days: int = 30, p: Principal = Depends(require("today.read"))):
+        """What each source cost and brought over the last 30 or 90 days, most expensive signal first (``ri.source_yield``)."""
+        from .. import source_yield as sy
+        if days not in sy.WINDOWS:
+            raise HTTPException(400, "choose 30 or 90 days")
+        with tx(request) as conn:
+            return {**sy.table(conn, days), "can_resume": p.can("admin.sources")}
+
+    @app.post("/api/admin/sources/{sid}/resume")
+    def resume(sid: str, request: Request, p: Principal = Depends(require("admin.sources"))):
+        """Switch a paused source on again: one paused automatically for bringing nothing, after a review, or by a person."""
+        from .. import source_yield as sy
+        with tx(request) as conn:
+            try:
+                return sy.resume(conn, sid, p.email)
+            except KeyError as exc:
+                raise HTTPException(404, "source not found") from exc
+            except ValueError as exc:
+                raise HTTPException(400, str(exc)) from exc
+
     @app.put("/api/admin/sources/{sid}/cadence")
     def set_cadence(sid: str, body: CadenceIn, request: Request, p: Principal = Depends(require("admin.sources"))):
         """How often the scheduler reads this source. Free public sources only change load on the publisher; a fixed list of choices keeps

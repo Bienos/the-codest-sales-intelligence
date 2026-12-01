@@ -1,0 +1,200 @@
+# Free name check before the AI reads an item from a generic news or regulator feed (ri.events.prefilter).
+#
+# Why (1 Dec 2026): about 40 generic feeds ("attention-*", "regulator-*") cost about 1,000 AI reads in 30 days for about 35 signals.
+# An item from such a feed is read by the AI only when its title or summary names one of our accounts (display name, alias or the name
+# without its legal ending, matched on whole words), or, so new companies can still be found, names a sector we sell to together with a
+# kind of news that becomes a signal. Everything else is stored as seen and skipped at no cost.
+#
+# Words are matched on whole words, case-insensitive. A phrase may use a regular expression; keep them simple.
+
+# Sector words: the kinds of company we sell to (banks, payments, fintech, insurance, lending, wealth).
+sectors:
+  - bank
+  - banks
+  - banking
+  - neobank
+  - challenger bank
+  - building society
+  - credit union
+  - fintech
+  - fintechs
+  - payments?
+  - payment provider
+  - payment institution
+  - e-money
+  - EMI
+  - PSP
+  - acquirer
+  - card issuer
+  - lender
+  - lenders
+  - lending
+  - BNPL
+  - insurer
+  - insurers
+  - insurance
+  - insurtech
+  - reinsurer
+  - wealth manager
+  - wealthtech
+  - asset manager
+  - brokerage
+  - broker
+  - stockbroker
+  - trading platform
+  - crypto exchange
+  - regtech
+  - financial services
+  - Bank[a-z]*            # German and Nordic forms: Banken, Bankhaus
+  - Versicherer
+  - Versicherung
+  - Sparkasse
+  - Volksbank
+  - bankowy
+  - ubezpieczyciel
+
+# Kinds of news that become a signal: funding, a new technology leader, a vendor chosen, a programme launched, a licence, an acquisition.
+signal_patterns:
+  - raises?
+  - raised
+  - raising
+  - funding
+  - funding round
+  - Series [A-F]
+  - seed round
+  - investment round
+  - secures? \S+ (million|m|bn|billion)
+  - appoints?
+  - appointed
+  - names? (new )?(CTO|CIO|CDO|CISO|chief)
+  - named (as )?(CTO|CIO|CDO|chief)
+  - hires? (new )?(CTO|CIO|CDO|chief)
+  - (new|joins as) (CTO|CIO|CDO|Chief Technology Officer|Chief Information Officer|Chief Digital Officer|Chief Data Officer)
+  - Chief Technology Officer
+  - Chief Information Officer
+  - Chief Digital Officer
+  - Chief Data Officer
+  - head of engineering
+  - selects?
+  - selected
+  - chooses?
+  - chose
+  - picks?
+  - partners? with
+  - partnered with
+  - partnership with
+  - goes live
+  - went live
+  - launch(es|ed)? (a |its |new )?(\S+ )?(programme|program|migration|transformation|platform|core)
+  - core (banking )?(replacement|migration|modernisation|modernization|transformation)
+  - migrat(e|es|ed|ing|ion) to
+  - licen[cs]e (granted|approved|awarded)
+  - (granted|receives?|received|obtains?|obtained|secures?|secured|awarded|wins?|won) (an? |its |the )?(\S+ )?(banking |e-money |EMI |payment institution |full )?licen[cs]e
+  - authori[sz]ation (granted|received)
+  - acquires?
+  - acquired
+  - acquisition
+  - to acquire
+  - takeover
+  - merger
+
+# Single-word names too common to mean a company on their own; they never match an account by themselves.
+common_words:
+  - bank
+  - banks
+  - group
+  - capital
+  - finance
+  - financial
+  - holding
+  - holdings
+  - the
+  - plus
+  - one
+  - first
+  - national
+  - global
+  - international
+  - digital
+  - direct
+  - online
+  - pay
+  - payments
+  - money
+  - credit
+  - insurance
+  - invest
+  - partners
+  - solutions
+  - services
+  - technologies
+  - technology
+  - systems
+  - europe
+  - european
+  - new
+  - union
+  - trust
+  - fund
+  - funds
+  - asset
+  - assets
+  - management
+  - market
+  - markets
+  - fintech
+  - exchange
+  - royal
+  - general
+  - central
+  - city
+  - london
+  - nordic
+  - north
+  - south
+  - east
+  - west
+  - united
+  - standard
+  - private
+  - mutual
+  - life
+  - health
+  - home
+  - savings
+  - wealth
+  - next
+  - open
+  - smart
+  - prime
+  - core
+  - cloud
+  - data
+  - secure
+  - safe
+  - simple
+  - easy
+  - "true"
+  - blue
+  - green
+  - red
+  - black
+  - gold
+  - silver
+  - alpha
+  - beta
+  - delta
+  - omega
+  - apex
+  - summit
+  - vision
+  - future
+  - bridge
+  - link
+  - connect
+  - one
+  - zero
+  - april
+  - may
+  - june
+  - march

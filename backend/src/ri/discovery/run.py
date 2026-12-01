@@ -195,7 +195,8 @@ def _search_plan(conn: Conn, exa: ExaClient, p: dict, plan: SearchPlan, *, est: 
 def run_discovery(conn: Conn, exa: ExaClient, *, max_searches: int, max_new_requests: int, interval_days: int, est_cost: float | None,
                   plan_ids: list[str] | None = None, now: datetime | None = None, requested_by: str = "system:discovery",
                   coverage_searches: int | None = None, coverage_max_new_requests: int | None = None, coverage_cycle_days: int | None = None,
-                  auto_budget_share: float | None = None, max_seconds: float | None = 240.0, watch_searches: int | None = None) -> dict[str, Any]:
+                  auto_budget_share: float | None = None, max_seconds: float | None = 240.0, watch_searches: int | None = None,
+                  market_search: bool = False) -> dict[str, Any]:
     """The daily run. Two passes: the general saved searches that are due (every `interval_days`), then ONE search for each target account
     that has no finding in the last 90 days (never-searched first, then the oldest; see plans.py for the money arithmetic). A run that names
     `plan_ids` (a person pressed a button) runs only those, with the full monthly cap; every other run is automatic and stops at
@@ -207,9 +208,12 @@ def run_discovery(conn: Conn, exa: ExaClient, *, max_searches: int, max_new_requ
     cfg = _config({"coverage_searches": coverage_searches, "coverage_max_new_requests": coverage_max_new_requests,
                    "coverage_cycle_days": coverage_cycle_days, "auto_budget_share": auto_budget_share, "watch_searches": watch_searches})
     share = float(cfg["auto_budget_share"]) if automatic else None
+    if market_search:            # the weekly search for companies we do not know yet (discovery.market_search); nothing else in this run
+        from .market_search import run as market_run
+        return market_run(conn, exa, est=est, now=now, max_new_requests=max_new_requests, auto_budget_share=float(cfg["auto_budget_share"]))
     deadline = time.monotonic() + max_seconds if max_seconds is not None else None
     due = qa(conn,
-             "SELECT * FROM discovery_plans WHERE enabled AND (%s::text[] IS NULL OR plan_id = ANY(%s)) AND (%s::text[] IS NOT NULL OR theme NOT IN ('account_watch', %s)) AND "
+             "SELECT * FROM discovery_plans WHERE enabled AND (%s::text[] IS NULL OR plan_id = ANY(%s)) AND (%s::text[] IS NOT NULL OR theme NOT IN ('account_watch', 'market_search', %s)) AND "
              "(%s::text[] IS NOT NULL OR last_run_at IS NULL OR last_run_at < %s) ORDER BY last_run_at NULLS FIRST, (theme='private-rfp') DESC, plan_id",
              (plan_ids, plan_ids, plan_ids, COVERAGE_THEME, plan_ids, now - timedelta(days=interval_days)))
     out: dict[str, Any] = {"searches": 0, "results": 0, "requests_created": 0, "cost_usd": 0.0, "stopped": None}
@@ -389,7 +393,7 @@ def due_count(conn: Conn, interval_days: int, now: datetime | None = None) -> in
     recent finding is still waiting for its search. Asked every five minutes, so the account check stops at the first account it finds."""
     from .plans import COVERAGE_THEME, coverage_waiting
     now = now or datetime.now(timezone.utc)
-    r = q1(conn, "SELECT count(*) AS n FROM discovery_plans WHERE enabled AND theme NOT IN ('account_watch', %s) AND (last_run_at IS NULL OR last_run_at < %s)", (COVERAGE_THEME, now - timedelta(days=interval_days)))
+    r = q1(conn, "SELECT count(*) AS n FROM discovery_plans WHERE enabled AND theme NOT IN ('account_watch', 'market_search', %s) AND (last_run_at IS NULL OR last_run_at < %s)", (COVERAGE_THEME, now - timedelta(days=interval_days)))
     n = int(r["n"]) if r else 0
     if n == 0 and int(_config({})["watch_searches"] or 0) > 0:
         n = watch_waiting(conn, now)

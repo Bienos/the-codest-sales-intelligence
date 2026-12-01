@@ -26,12 +26,7 @@ class BudgetedExtractor:
 
     async def extract(self, *, title, text, published_at):
         est = float(min(len(text), 30000) // 3 + getattr(self.inner, "max_tokens_budget", 4000) + 1500)      # input chars/3 + max output + system prompt
-        if self.reserve_fraction > 0:
-            from ..sources.base import BudgetExceeded
-            left = budget.remaining(self.conn, self.provider, self.kind, self.period())
-            cap = self.conn.execute("SELECT cap FROM provider_budgets WHERE provider=%s AND kind=%s AND period=%s", (self.provider, self.kind, self.period())).fetchone()
-            if cap and float(cap["cap"]) > 0 and left - est < float(cap["cap"]) * self.reserve_fraction:
-                raise BudgetExceeded("background reading stops at 70% of the monthly model budget; the rest is reserved for seller checks")
+        self._background_stop(est)
         key = f"ai:{uuid.uuid4()}"
         budget.reserve(self.conn, self.provider, self.kind, self.period(), est, key=key, ref_type="document", purpose="event extraction")   # raises BudgetExceeded
         try:
@@ -46,3 +41,37 @@ class BudgetedExtractor:
         usage.record(self.conn, provider="anthropic", operation="extract", units=actual, unit="tokens", tokens_in=tin or None, tokens_out=tout or None,
                      cost_usd=cost, cost_basis=basis, detail={"model": getattr(self.inner, "model", None), "estimated_reservation": est, "token_count_reported": bool(tin or tout)}, **self.ctx)
         return out
+
+    @property
+    def batch_ok(self) -> bool:
+        """Can several short documents be read in one call (the inner extractor offers ``extract_batch``)?"""
+        return hasattr(self.inner, "extract_batch")
+
+    async def extract_batch(self, items: list[dict[str, Any]], *, document_ids: list[str] | None = None) -> list[dict[str, Any] | None]:
+        """Several short documents in one budget-gated call: reserved, settled and recorded once, against the source in ``ctx``."""
+        from .extract import BATCH_ITEM_CHARS
+        est = float(sum(min(len(it.get("text") or ""), BATCH_ITEM_CHARS) for it in items) // 3 + getattr(self.inner, "max_tokens_budget", 4000) + 1700)
+        self._background_stop(est)
+        key = f"ai:{uuid.uuid4()}"
+        budget.reserve(self.conn, self.provider, self.kind, self.period(), est, key=key, ref_type="document_batch", purpose="event extraction (batch)")
+        try:
+            out = await self.inner.extract_batch(items)
+        except Exception:
+            budget.release(self.conn, self.provider, self.kind, self.period(), est, key=key)
+            raise
+        actual = float(getattr(self.inner, "last_usage_tokens", 0) or est)
+        budget.settle(self.conn, self.provider, self.kind, self.period(), est, actual, key=key)
+        tin, tout = int(getattr(self.inner, "last_tokens_in", 0)), int(getattr(self.inner, "last_tokens_out", 0))
+        cost, basis = usage.model_cost(tin, tout, self.price_in, self.price_out)
+        usage.record(self.conn, provider="anthropic", operation="extract", units=actual, unit="tokens", tokens_in=tin or None, tokens_out=tout or None,
+                     cost_usd=cost, cost_basis=basis, detail={"model": getattr(self.inner, "model", None), "estimated_reservation": est, "token_count_reported": bool(tin or tout),
+                                                              "batch": len(items), "document_ids": document_ids or []}, **self.ctx)
+        return out
+
+    def _background_stop(self, est: float) -> None:
+        if self.reserve_fraction > 0:
+            from ..sources.base import BudgetExceeded
+            left = budget.remaining(self.conn, self.provider, self.kind, self.period())
+            cap = self.conn.execute("SELECT cap FROM provider_budgets WHERE provider=%s AND kind=%s AND period=%s", (self.provider, self.kind, self.period())).fetchone()
+            if cap and float(cap["cap"]) > 0 and left - est < float(cap["cap"]) * self.reserve_fraction:
+                raise BudgetExceeded("background reading stops at 70% of the monthly model budget; the rest is reserved for seller checks")

@@ -123,7 +123,7 @@ def test_only_high_intent_signals_at_target_companies(world):
     assert names == {"Kestrel Pay", "Fjord Bank"}
     # context-only news, companies outside the target market, another seller's account, a stopped account and stale news stay out
     assert not names & {"Launch Insurer", "Outside Fintech", "Owned Elsewhere", "Frozen Bank", "Old News Bank"}
-    assert body["totals"] == {"companies": 2, "signals": 2, "reachable": 1, "fresh": 2, "strong": 0, "held_back": 1}
+    assert body["totals"] == {"companies": 2, "signals": 2, "reachable": 1, "fresh": 2, "strong": 0, "held_back": 1, "discovered": 0}
     assert body["all"] == {"companies": 2, "signals": 2}
 
     # one entry per company, strongest first: a funded payments programme (strength 2) before a funding round without a named build (strength 1)

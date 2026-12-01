@@ -6,6 +6,7 @@ import { Err, humanize, Skeleton, reloadPage, Strength, Tabs } from "../componen
 import Library, { Dot, LEmpty, LFacts, LFilter, LGroup, LRow, shortUrl, TIERS } from "./Library";
 import { reasonLabel } from "../components/Feedback";
 import SignalDirectory from "./LibrarySignals";
+import SourceYield from "./SourceYield";
 
 type Tab = "signals" | "sources" | "urls";
 
@@ -166,7 +167,7 @@ export default function LibraryHub({ canCampaign = false }: { canCampaign?: bool
       <Tabs label={tr("Library sections")} items={[["signals", "Signals"], ["sources", "Sources"], ["urls", "Pages and feeds"]].map(([k, l]) => ({ key: k, label: l }))} value={tab} onChange={(k) => setSp({ tab: k, ...(q ? { q } : {}) })}>
         <div className="libtab">
           {tab === "signals" && <SignalsTab q={q} setQ={setQ} view={view} setView={setView} canCampaign={canCampaign} />}
-          {tab === "sources" && <Library query={q} setQuery={setQ} />}
+          {tab === "sources" && <><SourceYield /><Library query={q} setQuery={setQ} /></>}
           {tab === "urls" && <Urls q={q} setQ={setQ} />}
         </div>
       </Tabs>

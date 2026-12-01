@@ -187,7 +187,7 @@ def register(app: FastAPI) -> None:
     def discovery(request: Request, p: Principal = Depends(require("admin.costs"))):
         s = request.app.state.settings
         with tx(request) as conn:
-            plans = qa(conn, "SELECT * FROM discovery_plans WHERE theme <> 'account_coverage' ORDER BY theme, geography")      # the one-search-per-account plans are ~1,000 rows: their progress is in Data health
+            plans = qa(conn, "SELECT * FROM discovery_plans WHERE theme NOT IN ('account_coverage', 'account_followup') ORDER BY theme, geography")      # the one-search-per-account plans are ~1,000 rows: their progress is in Data health
             b = q1(conn, "SELECT cap, reserved, spent FROM provider_budgets WHERE provider='exa' AND kind='monthly' AND period=%s", (usage.period_now(),))
             return {"configured": bool(s.exa_api_key) if hasattr(s, "exa_api_key") else False, "key_present_on_api": bool(s.exa_api_key), "cap_usd": s.exa_monthly_cap_usd,
                     "interval_days": s.discovery_interval_days, "max_searches_per_run": s.discovery_max_searches_per_run,
@@ -292,6 +292,8 @@ def yield_note(src: dict[str, Any]) -> str | None:
     judges by this (tenders, search) or one with too little evidence. A pause by a person is just "Paused", with the reason when one was written."""
     status = src.get("status")
     if status == "paused":
+        if src.get("auto_paused"):
+            return "auto_paused"          # paused by the daily check: it cost AI money for 60 days and brought no verified signal (ri.source_yield)
         return "paused_after_review" if src.get("review_note") else None
     if status not in ("active", "degraded"):
         return None
@@ -314,7 +316,7 @@ def library_items(conn, now: datetime | None = None) -> list[dict[str, Any]]:
     rows = qa(conn,
         "SELECT s.source_id, s.display_name, s.source_tier, s.source_type, s.source_family, s.provider, s.countries, s.signal_rule_ids, s.collection_method, s.auth_mode, "
         "s.retention_policy, s.licence_notes, s.poll_interval_s, s.status, s.cost_profile, s.canonical_domain, s.config->>'url' AS url, s.config->>'url_basis' AS url_basis, s.config->'validation' AS validation, "
-        "s.config->>'review_note' AS review_note, "
+        "s.config->>'review_note' AS review_note, (s.config ? 'auto_paused') AS auto_paused, "
         "h.state AS health, h.last_success_at, h.last_attempt_at, h.consecutive_failures, h.error_class, h.detail AS health_detail "
         "FROM sources s LEFT JOIN source_health h USING (source_id) ORDER BY s.source_tier, s.source_family, s.display_name")
     docs = {r["source_id"]: r for r in qa(conn, "SELECT source_id, count(*) AS documents, count(*) FILTER (WHERE fetched_at >= %s) AS pages_30d FROM source_documents GROUP BY source_id", (since,))}
@@ -862,7 +864,7 @@ def register_scan(app: FastAPI) -> None:
                 name = (body.name or "").strip() or domain.split(".")[0].replace("-", " ").title()
                 row = conn.execute("INSERT INTO organizations(display_name, canonical_domain, in_master_list) VALUES (%s,%s,false) RETURNING id", (name, domain)).fetchone()
                 oid, created = str(row["id"]), True    # type: ignore[index]
-                conn.execute("INSERT INTO new_company_candidates(organization_id, icp_note) VALUES (%s,%s)", (oid, f"Added by {p.email}. Not yet qualified."))
+                conn.execute("INSERT INTO new_company_candidates(organization_id, icp_note, origin) VALUES (%s,%s,'person')", (oid, f"Added by {p.email}. Not yet qualified."))
             for kind, val in [*[("link", x) for x in links], *([("note", body.notes.strip())] if body.notes and body.notes.strip() else []), *([("region", body.region.strip())] if body.region and body.region.strip() else [])]:
                 conn.execute("INSERT INTO account_context(organization_id, kind, value, added_by) VALUES (%s,%s,%s,%s)", (oid, kind, val, p.email))
             jid, _ = enqueue(conn, "account_scan", {"organization_id": oid, "rediscover": True}, idempotency_key=f"account-scan:{oid}:{datetime.now(timezone.utc).strftime('%Y%m%d%H%M')}", max_attempts=2)

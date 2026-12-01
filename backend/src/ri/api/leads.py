@@ -373,7 +373,8 @@ def register_qualify(app: FastAPI) -> None:
                 raise HTTPException(404, "not a candidate company, or not visible to you")
             status = "qualified" if body.decision == "qualify" else "rejected"
             note = f"{'Qualified' if status == 'qualified' else 'Rejected'} by {p.email}" + (f": {body.note.strip()}" if body.note and body.note.strip() else ".")
-            conn.execute("UPDATE new_company_candidates SET status=%s, icp_note=%s WHERE organization_id=%s", (status, note, oid))
+            conn.execute("UPDATE new_company_candidates SET status=%s, icp_note=%s, decided_at=now(), decided_by=%s, "
+                         "reason=CASE WHEN %s='rejected' THEN 'removed_by_person' END WHERE organization_id=%s", (status, note, p.email, status, oid))
             audit(conn, actor=p.email, operation=f"candidate_{status}", record_type="organization", record_id=oid, detail={"note": body.note})
             return {"status": status}
 

@@ -100,6 +100,16 @@ def register(app: FastAPI) -> None:
         with tx(request) as conn:
             return cc.their_clients(conn, scope, args)
 
+    @app.get("/api/competitors/pressure")
+    def pressure(request: Request, lang: str = Query("en", pattern="^(en|pl)$"), p: Principal = Depends(require("competitors.read"))):
+        """Each rival that names one of the person's accounts or had trouble in the last 180 days: a pressure score (0-100) with its parts
+        and the confirmed, sourced moves behind it, its named clients on our list, how many show a buying signal of their own, the top
+        three of those, and a one-line reason (ri/competitor_pressure.py). Only accounts the person may see are counted or named."""
+        from .. import competitor_pressure as cp
+        scope, args = org_scope_sql(p, "o.id")
+        with tx(request) as conn:
+            return cp.pressure(conn, scope, args, lang=lang)
+
     @app.get("/api/competitors/{key}/cases")
     def cases(key: str, request: Request, p: Principal = Depends(require("competitors.read"))):
         """Every case study of this firm that was read: client, industry, country, what was built, technologies and languages, with the

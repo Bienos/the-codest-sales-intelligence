@@ -156,13 +156,64 @@ class AnthropicExtractor:
         out = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
         return parse_events_json(out)
 
+    async def extract_batch(self, items: list[dict[str, Any]]) -> list[dict[str, Any] | None]:
+        """Several short documents in ONE call (the instructions are sent once, not once per document). One answer per document, in order;
+        None for a document that must be read on its own. Each document's quotes are still checked against that document's own text."""
+        payload = {"model": self.model, "max_tokens": self.max_tokens, "system": self._system + BATCH_NOTE,
+                   "messages": [{"role": "user", "content": batch_message(items)}]}
+        hdrs = {"x-api-key": self.key, "anthropic-version": "2023-06-01"}
+        if self.client is None:
+            async with httpx.AsyncClient(timeout=120) as c:
+                data = await request_json(c, "POST", "https://api.anthropic.com/v1/messages", headers=hdrs, json=payload)
+        else:
+            data = await request_json(self.client, "POST", "https://api.anthropic.com/v1/messages", headers=hdrs, json=payload)
+        u = data.get("usage") or {}
+        self.last_tokens_in, self.last_tokens_out = int(u.get("input_tokens", 0)), int(u.get("output_tokens", 0))
+        self.last_usage_tokens = self.last_tokens_in + self.last_tokens_out
+        out = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
+        return split_batch(parse_events_json(out), len(items))
+
+
+BATCH_NOTE = """
+
+BATCH: several SEPARATE documents follow, each inside <document n=...>. Treat each one as its own document and never combine facts from two
+documents. Add to every event "document": the number n of the one document its claims quote; every anchor must be verbatim from THAT document.
+Return the events of all documents in one {"events": [...]} list, in document order. A document with nothing that qualifies adds no event."""
+BATCH_ITEM_CHARS = 6000
+
+
+def batch_message(items: list[dict[str, Any]]) -> str:
+    return "\n\n".join(f"<document n={i} title={json.dumps(it.get('title') or '')} published={json.dumps(it.get('published_at'))}>\n"
+                        f"{(it.get('text') or '')[:BATCH_ITEM_CHARS]}\n</document>" for i, it in enumerate(items, 1))
+
+
+def split_batch(parsed: dict[str, Any], n: int) -> list[dict[str, Any] | None]:
+    """The model's one answer for n documents, as one answer per document. An event without a valid "document" number is dropped. When the
+    answer was cut off (salvaged), the documents after the last complete event's document get None: they are read again on their own."""
+    out: list[list[dict[str, Any]]] = [[] for _ in range(n)]
+    last = 0
+    for ev in parsed.get("events") or []:
+        if not isinstance(ev, dict):
+            continue
+        try:
+            k = int(ev.pop("document", 0))
+        except (TypeError, ValueError):
+            continue
+        if 1 <= k <= n:
+            out[k - 1].append(ev)
+            last = max(last, k)
+    cut = parsed.get("_salvaged")
+    return [None if cut and i + 1 > last else {"events": evs} for i, evs in enumerate(out)]
+
 
 def _run(coro):
     import asyncio
     return asyncio.run(coro)
 
 
-def process_document(conn: Conn, doc_id: str, extractor: EventExtractor, *, resolve_org=None, replay: bool = False) -> dict[str, Any]:
+def process_document(conn: Conn, doc_id: str, extractor: EventExtractor, *, resolve_org=None, replay: bool = False,
+                     raw: dict[str, Any] | None = None) -> dict[str, Any]:
+    """`raw`: this document's part of a batch answer (``extract_batch``), already paid for; without it the extractor reads the document alone."""
     d = q1(conn, "SELECT d.*, s.source_tier, s.retention_policy FROM source_documents d JOIN sources s USING (source_id) WHERE d.id=%s", (doc_id,))
     if not d:
         raise JobError("document not found", "not_found")
@@ -180,7 +231,8 @@ def process_document(conn: Conn, doc_id: str, extractor: EventExtractor, *, reso
         conn.execute("INSERT INTO audit_events(actor, operation, record_type, record_id, detail) VALUES ('system:extract','prompt_injection_flag','source_document',%s,%s)",
                      (doc_id, jb({"source_id": d["source_id"]})))
     try:
-        raw = _run(extractor.extract(title=d["title"], text=text, published_at=d["published_at"].isoformat() if d["published_at"] else None))
+        if raw is None:
+            raw = _run(extractor.extract(title=d["title"], text=text, published_at=d["published_at"].isoformat() if d["published_at"] else None))
         parsed = XResult.model_validate(raw)
     except (ValidationError, ValueError, KeyError, TypeError) as exc:
         # schema failure: nothing is written, the job is quarantined for review (spec 03 §12)

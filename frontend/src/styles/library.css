@@ -107,3 +107,21 @@
 .lso-table th { text-align: left; font: 600 var(--fs-label)/1.2 var(--font-head); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line); }
 .lso-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .lso-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.lso-table th.num { text-align: right; }
+
+/* Library, Sources: what each source costs and brings (SourceYield.tsx) */
+.syield { margin: 0 0 var(--space-5); padding: var(--space-4); background: var(--white); border: 1px solid var(--line); }
+.main .syield { border-radius: 20px; border-color: var(--v3-edge); background: var(--v3-card); box-shadow: var(--v3-shadow); }
+.syield h3 { margin: 0; font-size: var(--fs-md); }
+.syield-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-2); }
+.syield-month { margin: 0 0 var(--space-3); padding: 8px 12px; border-left: 4px solid var(--purple); background: var(--tint-2); font-size: var(--fs-sm); color: var(--navy); }
+.syield-wrap { max-width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--white); }
+.syield-table { min-width: 640px; }
+.syield-table td:first-child { min-width: 160px; }
+.syield-none { color: var(--navy); font-weight: 600; }
+.syield-why { max-width: 36ch; margin-top: 2px; }
+.syield-on { margin-top: 6px; min-height: 32px; padding: 0 10px; }
+@media (max-width: 640px) { .syield { padding: var(--space-3); } .syield-on { min-height: 44px; } }
+/* the reason a feed was paused: two lines, the whole sentence on hover, so one long note does not stretch the row */
+.syield-why { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 46ch; }
+.syield-on { margin-top: 4px; }
