@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from ..access import Principal, org_scope_sql
 from ..audit import audit
 from ..db import q1, qa
+from ..icp import committee_role
 from ..jobs.queue import enqueue
 from ..market import region_for
 from ..outbound import email_rules
@@ -136,6 +137,7 @@ def page_extras(conn, items: list[dict[str, Any]]) -> None:
         seniority = listed.get("seniority") or found.get("seniority") or title_seniority(i["title"])
         i["seniority"] = seniority
         i["committee"] = committee_group(i["title"], seniority, listed.get("persona") or found.get("persona"), listed.get("committee_role"))
+        i["icp_role"] = committee_role(i["title"])
         i["linkedin_url"] = _safe_url(pages.get(i["id"]))
         i["fit"] = fits.get(i["company"]["id"])
 

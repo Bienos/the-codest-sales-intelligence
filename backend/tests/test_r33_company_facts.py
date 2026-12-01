@@ -118,9 +118,9 @@ def test_every_company_has_one_state_and_review_rows_need_facts_that_fit(conn):
     assert got == {
         "eligible": "target", "eligible_state": "target",
         "review_blank": "review", "review_fits": "target", "review_mutual": "target", "review_state": "other", "review_small": "other",
-        "review_vendor": "other", "out": "other",
-        "found_listed": "target", "found_no_source": "review", "found_unknown": "review", "found_us_small": None, "found_retail": None,
-        "found_retail_workbook": "other", "public": None,
+        "review_vendor": "review", "out": "other",      # Financial Software and Retail are in the ICP map since 1 Dec 2026
+        "found_listed": "target", "found_no_source": "review", "found_unknown": "review", "found_us_small": None, "found_retail": "target",
+        "found_retail_workbook": "review", "public": None,
     }
 
 

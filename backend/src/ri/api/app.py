@@ -18,6 +18,7 @@ from ..crm import pipedrive as pd
 from ..db import Database, jb, q1, qa
 from ..jobs import queue
 from ..opportunity import engine, states
+from ..icp import FILTER_PATTERN as ICP_FILTER_PATTERN
 from ..sheets.client import ConnectorBlocked
 from ..signals.seller import leading_signals
 from ..feed import STORY_KEY_SQL
@@ -226,9 +227,10 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
 
     # ------------------------------------------------------------------ Today
     @app.get("/api/today")
-    def get_today(request: Request, focus: str = Query("", pattern="^(|finance|other|public)$"), target: bool = False, p: Principal = Depends(require("today.read"))):
+    def get_today(request: Request, focus: str = Query("", pattern="^(|finance|other|public)$"), target: bool = False,
+                  icp_segment: str = Query("", pattern=ICP_FILTER_PATTERN), p: Principal = Depends(require("today.read"))):
         with tx(request) as conn:
-            out = today(conn, p, focus=focus, target=target)
+            out = today(conn, p, focus=focus, target=target, icp_segment=icp_segment)
             for sec in out["sections"].values():
                 for c in sec:
                     event(conn, p, "recommendation_presented", c["hypothesis_id"], c["account"]["id"], priority=c["priority"])
@@ -359,8 +361,14 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
             if story["lead"] and p.can("contacts.read"):
                 story["contacts"] = page.story_contacts(buyers, story["lead"]["rule_id"])
             from ..competitor_cases import for_account as competitor_cases_for
+            from ..icp import describe as icp_describe
             from ..tiers import tiers_for
-            return {"account": dict(o, id=str(o["id"])), "tier": tiers_for(conn, [str(o["id"])]).get(str(o["id"])),
+            icp = icp_describe(o.get("segment"), employees=o.get("employees_estimate"), country=o.get("country_code"), name=o.get("display_name"))
+            # one group is one account: a company the data places under a parent is flagged, so nobody pitches a subsidiary that cannot buy alone
+            parent = q1(conn, "SELECT id::text AS id, display_name AS name FROM organizations WHERE id=%s", (o["parent_id"],)) if o.get("parent_id") else None
+            icp["subsidiary_of"] = parent
+            icp["subsidiary"] = bool(parent) or o.get("entity_type") == "subsidiary"
+            return {"account": dict(o, id=str(o["id"])), "tier": tiers_for(conn, [str(o["id"])]).get(str(o["id"])), "icp": icp,
                     "competitor_cases": competitor_cases_for(conn, oid) if p.can("competitors.read") else [], "list_profile": list_profile, "list_signals": list_signals, "buying_signal": lead, "score": score, "crm": crm, "ownership_verified": bool(crm and crm["owner_id"]), "source_rows": sources,
                     "opportunities": opportunities, "why_now": why, "signal_story": story, "initiatives": [dict(i, id=str(i["id"])) for i in inits], "signals": signals, "suppliers": suppliers,
                     "routes": routes, "buyers": buyers, "coverage": coverage, "source_coverage_note": "Only source families listed above are monitored; missing families mean visibility unknown, not 'no activity'."}

@@ -8,7 +8,7 @@ import "../styles/tenders.css";
 
 type FitLevel = "strong" | "possible" | "weak" | "none";
 type Sector = "banking" | "financial_services" | "other_icp" | "not_icp";
-type Group = "banks" | "insurers" | "payments" | "lending" | "markets" | "other";
+type Group = "banks" | "insurers" | "payments" | "lending" | "markets" | "software" | "commerce" | "specialist" | "other";
 type Who = "icp" | "all" | Group;
 type Summary = {
   title_en: string; summary_en?: string; wants?: string[]; work_type?: string; technologies?: string[]; requirements?: string[];
@@ -45,7 +45,7 @@ type Refresh = { queued: string[]; already_waiting: string[]; not_switched_on: s
 type Summarise = { queued: boolean; already_running: boolean; waiting: number; cap: number };
 
 /* ---------- who is buying: The Codest's ICP in its own words, banks first ---------- */
-const FINANCE: Group[] = ["banks", "insurers", "payments", "lending", "markets"];
+const FINANCE: Group[] = ["banks", "insurers", "payments", "lending", "markets", "software", "commerce", "specialist"];      // the ICP map: finance first, then the other segments
 const WHO: Who[] = ["icp", ...FINANCE, "other", "all"];
 /** chip label, and one line on who is in it and why it matters to us */
 const GROUP: Record<Group, [string, string]> = {
@@ -54,10 +54,13 @@ const GROUP: Record<Group, [string, string]> = {
   payments: ["Payments and fintech", "Payment companies, card and transfer schemes, and makers of banking software."],
   lending: ["Lenders and investors", "Lenders, leasing companies, pension funds and asset managers."],
   markets: ["Central banks and markets", "Central banks, financial supervisors, exchanges and clearing houses. Often state-owned, but they buy banking-grade software."],
-  other: ["Other sectors", "Public bodies, utilities, hospitals, universities and companies outside finance. Outside our ICP: worth it when the work fits us, and as a reference project."],
+  software: ["Enterprise software", "SaaS, ERP and workflow, procurement and data platform companies. Not software houses: they sell what we sell."],
+  commerce: ["Digital commerce", "E-commerce, marketplaces and retail technology companies."],
+  specialist: ["Specialist technology", "AdTech and MarTech, HRTech, RegTech, InsurTech, HealthTech and IoT companies. Research first: few are proven yet."],
+  other: ["Other sectors", "Public bodies, utilities, hospitals, universities and companies outside our ICP: worth it when the work fits us, and as a reference project."],
 };
 const WHO_LINE = {
-  icp: "Our ICP: banks first, then insurers, payments and fintech, lenders and investors, central banks and markets.",
+  icp: "Our ICP: banks first, then insurers, payments and fintech, lenders and investors, central banks and markets, then enterprise software, digital commerce and specialist technology.",
   all: "Every open tender for software and IT work, from every buyer. Our ICP comes first, then everyone else.",
 };
 const LEGACY_SECTOR: Record<string, Who> = { icp: "icp", finance: "icp", banking: "banks", financial_services: "icp", other_icp: "other", not_icp: "other" };
@@ -68,6 +71,9 @@ const GLYPH: Record<Who, ReactNode> = {
   payments: <><rect x="3" y="6" width="18" height="12" /><path d="M3 10h18M7 14.5h4" /></>,
   lending: <><circle cx="12" cy="12" r="8.5" /><path d="M15 9a4 4 0 100 6M7.5 11h6M7.5 13h6" /></>,
   markets: <path d="M3 20h18M4.5 16l4.5-5.5 4 3L19.5 6M15.5 6h4v4" />,
+  software: <><rect x="3" y="4" width="18" height="13" /><path d="M8 21h8M12 17v4M8 9l-2 2 2 2M16 9l2 2-2 2" /></>,
+  commerce: <><path d="M3 4h2.5l2.2 10.5h10.8L21 7H7" /><circle cx="9" cy="19" r="1.5" /><circle cx="17" cy="19" r="1.5" /></>,
+  specialist: <><circle cx="12" cy="12" r="3" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M5.6 18.4l2.2-2.2M16.2 7.8l2.2-2.2" /></>,
   other: <path d="M4 20V9l6-3v14M10 20v-9h10v9M2.5 20h19M13 14h4M13 17h4M6.5 11h1M6.5 14h1" />,
   all: <path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" />,
 };

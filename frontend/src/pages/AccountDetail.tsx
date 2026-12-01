@@ -7,6 +7,7 @@ import { FAMILY, familyOf, SHORT, YOUR_RESEARCH } from "../components/Signals";
 import { SignalStory as StoryTimeline } from "../components/SignalStory";
 import { SignalsCellView } from "../components/PersonSignals";
 import { countryName, staffCount } from "./targetMarket";
+import { ICP_FIT, ICP_ROLE, ICP_SECTORS, ICP_SEGMENTS, icpSegmentName } from "./icp";
 import { Conversations } from "./Connections";
 import { AccountDeadlines } from "./Calendar";
 import { LemlistLine } from "../components/LemlistStatus";
@@ -342,6 +343,28 @@ function OwnerControl({ rel, orgId, onChange }: { rel: any; orgId: string; onCha
     {control}
     {owner?.assigned_at && <span className="ac-note"> {tr("since {}", fmtDate(owner.assigned_at))}</span>}
     <Err e={err} />
+  </>;
+}
+
+/** Where the company sits in the ICP map: segment, sector and fit, with the first persona and buying trigger in the tooltip.
+ *  A hypothesis sector and a subsidiary (one group is one account) say so. */
+export function IcpBadge({ icp }: { icp: any }) {
+  if (!icp?.segment || !ICP_SEGMENTS.some(([k]) => k === icp.segment)) {
+    if (icp?.segment === "other") return <span className="icp-badge is-out on-navy"><i aria-hidden="true" />{tr(icp.sector === "seller" ? "Sells what we sell" : "Outside our ICP")}</span>;
+    return null;
+  }
+  const sector = icp.sector ? tr(ICP_SECTORS[icp.sector] ?? icp.sector) : "";
+  const tip = [icp.persona ? `${tr("First persona")}: ${icp.persona}` : "", icp.trigger ? `${tr("Buying trigger")}: ${icp.trigger}` : "",
+    icp.segment_rule ? tr(icp.segment_rule) : "", icp.below_size ? tr("Below the size rule ({} staff)", number(icp.min_staff)) : ""].filter(Boolean).join("\n");
+  return <>
+    <span className={`icp-badge is-${icp.segment} fit-${icp.fit ?? "none"} on-navy`} title={tip || undefined}>
+      <i aria-hidden="true" /><b>{icp.segment_number}</b>
+      <span>{icpSegmentName(icp.segment)}{sector && <> · {sector}</>}</span>
+      {icp.fit && <span className="icp-fit">{tr(ICP_FIT[icp.fit])}</span>}
+      {icp.hypothesis && <span className="icp-fit">{tr("Hypothesis")}</span>}
+    </span>
+    {icp.subsidiary && <span className="icp-badge is-sub on-navy" title={tr("One group is one account: check the group can buy for it.")}>
+      <i aria-hidden="true" />{icp.subsidiary_of ? tr("Part of {}", icp.subsidiary_of.name) : tr("Subsidiary")}</span>}
   </>;
 }
 
@@ -1045,7 +1068,9 @@ function PersonCard({ p }: { p: any }) {
       <div className="pp-who"><Link className="pp-name" to={`/people/${p.id}`}>{p.name}</Link><span className="pp-title">{p.title || tr("Role not recorded")}</span></div>
       {prio && <span className={`ac-tag ${prio.toLowerCase()}`} title={tr("Contact priority on your lead list")}>{prio}</span>}
     </div>
-    {(seniority || ll.committee_role) && <div className="ac-tags">
+    {(seniority || ll.committee_role || ICP_ROLE[p.icp_role]) && <div className="ac-tags">
+      {ICP_ROLE[p.icp_role] && <span className="ac-tag icp-role" title={tr("Part in the buying committee (ICP map), read from the job title")}>
+        <b aria-hidden="true">{p.icp_role}</b>{tr(ICP_ROLE[p.icp_role])}</span>}
       {seniority && <span className="ac-tag">{tr(seniority)}</span>}
       {ll.committee_role && <span className="ac-tag">{tr(ll.committee_role)}</span>}
     </div>}
@@ -1600,6 +1625,7 @@ export function Account({ me }: { me: { permissions: string[] } }) {
             {(sector || hq || size) && <p className="ac-sub">{[sector, hq, size, ownership].filter(Boolean).map((x, i) => <span key={i}>{x}</span>)}</p>}
             <div className="ac-links">
               {d.tier && <AccountTier t={d.tier} onNavy withWhy />}
+              <IcpBadge icp={d.icp} />
               <RelBadge rel={rel} onNavy />
               {a.canonical_domain && <a href={`https://${a.canonical_domain}`} target="_blank" rel="noreferrer noopener" title={a.canonical_domain}><Ic.web /><span>{a.canonical_domain}</span></a>}
               {companyLinkedIn ? <a href={safeHref(companyLinkedIn)} target="_blank" rel="noreferrer noopener"><Ic.linkedin /><span>LinkedIn</span></a>

@@ -7,16 +7,18 @@ findings in a main market (UK, DACH, Nordics, Poland) about a bank or fintech be
 1. **Our accounts first** (``identity.account_match``): a finding about one of our listed accounts written another way is linked to it, never
    made into a new company. The scheduler's ``account_match`` lane runs before this one, and every name is matched again here before a
    candidate is created.
-2. **The gate** (``gate``): a private-sector company in our ICP sectors (banks, insurers, payments and fintech, lenders, market
-   infrastructure: ``tender_sector.classify`` on the name and what the finding says, plus the ``market.candidate_ok`` quality gate), in our
+2. **The gate** (``gate``): a private-sector company in any segment of the ICP map (``ri.icp``: banks, insurers, payments and fintech,
+   lenders, market infrastructure; enterprise software; digital commerce; specialist technology: ``tender_sector.classify`` on the name and
+   what the finding says, plus the ``market.candidate_ok`` quality gate, which also turns away sellers such as software houses), in our
    markets (main markets, the rest of Europe, the US) or a market still unknown (company facts resolves it), from a kind of finding that an
    active signal rule needs, within 120 days. Each finding is judged once per ``GATE_VERSION`` (cheap: no re-reading every run).
 3. **The candidate** (``promote_candidates``): created through the identity resolver (never a duplicate of a known account; an alias for the
    spelling), with the finding that found it, its sector and the date; then its findings are linked and judged, so its signals form.
    Company facts (Exa, ``research.company_facts``) looks up its website, country, size, ownership and sector, after our own accounts.
-4. **Qualification** (``qualify_candidates``): qualified by itself when company facts confirm a financial-services company in our markets
-   (outside Europe with more than 2,000 staff), of a plausible size (at least ``min_staff``, or unknown), not state-owned, with at least one
-   verified signal of an active rule. A qualified candidate is a target account (``target_market.target_sql``): it shows on Buying signals
+4. **Qualification** (``qualify_candidates``): qualified by itself when company facts confirm an ICP company in a main market of the ICP map
+   (DACH, the Nordics, the UK; Poland for banks), of the ICP size (more than 500 staff, or unknown), not state-owned and not a seller, with
+   at least one verified signal of an active rule. The US (a backup pool) and the rest of Europe are never qualified by themselves: they wait
+   for a person. A qualified candidate is a target account (``target_market.target_sql``): it shows on Buying signals
    and the other target views and joins the rotating check of every target's own pages (``sources.scan_rotation``). A rejection keeps its
    reason (``reason``, ``icp_note``); a person can still qualify, reject or remove one (``/api/leads/{id}/candidate``).
 
@@ -38,13 +40,17 @@ from ..db import Conn, jb, q1, qa
 from ..identity.resolver import resolve
 from ..sheets.parsers import normalize_name
 
-GATE_VERSION = 1                 # raise when the gate changes: findings judged under an older gate are judged again
+GATE_VERSION = 2                 # raise when the gate changes: findings judged under an older gate are judged again (2: every ICP segment)
 WINDOW_DAYS = 120
 DISCOVERY_TIERS = ("core", "secondary", "unknown")      # main markets, the rest of Europe and the US, or not known yet
 WAIT_DAYS = 45                   # a candidate whose country or sector is still unknown this long after it was found is rejected
 SIGNAL_WAIT_DAYS = WINDOW_DAYS   # a candidate without a verified signal this long is rejected
 ACTOR = "system:auto-qualify"
-ICP_GROUPS = ("banks", "insurers", "payments", "lending", "markets")
+FINANCE_GROUPS = ("banks", "insurers", "payments", "lending", "markets")
+ICP_GROUPS = (*FINANCE_GROUPS, "software", "commerce", "specialist")
+# a finding's view of the company (events attrs.role_of_subject, ri.icp.ROLE_SEGMENT) as a sector group
+_ROLE_GROUP = {"bank": "banks", "fintech": "payments", "payments": "payments", "insurer": "insurers", "lender": "lending"}
+_SEGMENT_GROUP = {"commerce": "commerce", "software": "software", "specialist": "specialist"}
 # what the finding says about the company's business, as a sector hint for tender_sector.classify
 _DOMAIN_HINT = {"core_banking": "Banking", "payments_rail": "Payments", "lending": "Lending", "fraud_aml": "Banking"}
 _LICENCE_HINT = {"bank": "Banking", "emi": "Payments", "pi": "Payments", "casp": "Fintech", "insurance": "Insurance"}
@@ -52,8 +58,12 @@ REASONS = {
     "public_body": "a public body",
     "state_owned": "state-owned",
     "not_finance": "not a financial-services company",
+    "not_icp": "outside the ICP map",
+    "seller": "a software house, IT services firm or agency (a seller, not a buyer)",
     "outside_markets": "outside our markets",
-    "too_small": "too small",
+    "backup_market": "in the US, a backup pool only: a person decides",
+    "outside_main_markets": "outside the main markets (DACH, the Nordics, the UK; Poland for banks): a person decides",
+    "too_small": "too small (500 staff or fewer)",
     "country_unknown": "its country could not be found",
     "sector_unknown": "its sector could not be found",
     "no_signal": "no verified signal",
@@ -98,23 +108,30 @@ def sector_hint(attrs: dict[str, Any] | None) -> str | None:
 
 
 def icp_group(name: str | None, *, segment: str | None = None, role: str | None = None, sure_only: bool = False) -> str | None:
-    """banks, insurers, payments, lending or markets when the company is a private financial-services company of our ICP; None otherwise.
-    Central banks, supervisors, development banks, social insurance and public finance are never ICP. ``role`` (the finding's view of the
-    company: bank, fintech) decides only when the name says nothing either way."""
+    """The company's sector group when it is a private company of our ICP map (``ri.icp``): banks, insurers, payments, lending or markets
+    (financial services), software, commerce or specialist; None otherwise. Central banks, supervisors, development banks, social insurance
+    and public finance are never ICP, and neither are sellers (software houses, IT consultancies, agencies). ``role`` (the finding's view of
+    the company: bank, fintech, software, ecommerce, adtech...) decides only when the name says nothing either way."""
+    from ..icp import ROLE_SEGMENT, is_seller
     from ..tender_sector import PUBLIC_KINDS, classify, group_of
+    if is_seller(segment, name):
+        return None
     s = classify(name, segment=segment)
     if s.sector in ("banking", "financial_services"):
         if s.public or s.kind in PUBLIC_KINDS or not s.sure:
             return None
         g = group_of(s.sector, s.kind)
         return g if g in ICP_GROUPS else None
+    if s.sector == "other_icp" and s.sure and not s.public:
+        g = group_of(s.sector, s.kind)
+        return g if g in ICP_GROUPS else None
     if sure_only or s.public or s.kind in ("social_insurance", "public_finance"):     # the rules are sure it is a public body
         return None
-    if role == "bank":
-        return "banks"
-    if role == "fintech":
-        return "payments"
-    return None
+    r = (role or "").strip().lower()
+    if r in _ROLE_GROUP:
+        return _ROLE_GROUP[r]
+    seg = ROLE_SEGMENT.get(r, ("", ""))[0]
+    return _SEGMENT_GROUP.get(seg)
 
 
 def gate(name: str | None, *, event_type: str, role: str | None, tier: str | None, attrs: dict[str, Any] | None = None) -> tuple[bool, str, str | None]:
@@ -134,7 +151,7 @@ def gate(name: str | None, *, event_type: str, role: str | None, tier: str | Non
         return False, "a systems integrator, not a buyer", None
     group = icp_group(n, segment=sector_hint(attrs), role=None if role == "vendor" else role)
     if not group:
-        return False, "not a bank, insurer, payments or fintech company, lender or market infrastructure", None
+        return False, "not in the ICP map (financial services, enterprise software, digital commerce or specialist technology)", None
     return True, "", group
 
 
@@ -232,8 +249,9 @@ def promote_candidates(conn: Conn, limit: int | None = None, tiers: tuple[str, .
 def judge(c: dict[str, Any], *, has_signal: bool, now: datetime, min_staff: int) -> tuple[str, str | None, dict[str, Any]]:
     """('qualified' | 'rejected' | 'waiting', reason code, checks) for one pending candidate. Pure: reads the row only.
     The row: name, entity_type, company_ownership, segment, country_code, employees_estimate, facts_checked_at, created_at."""
+    from ..icp import classify_segment, is_seller, market_fit
     from ..market import CORE, EUROPE, is_public_body
-    from ..target_market import MIN_STAFF_ELSEWHERE
+    from ..target_market import MIN_STAFF_ELSEWHERE, MIN_STAFF_EUROPE
     checks: dict[str, Any] = {"facts_checked": bool(c.get("facts_checked_at")), "signal": has_signal}
     age = (now - c["created_at"]).days if c.get("created_at") else 0
     if c.get("entity_type") == "public_body" or is_public_body(c.get("name")):
@@ -242,18 +260,21 @@ def judge(c: dict[str, Any], *, has_signal: bool, now: datetime, min_staff: int)
         return "rejected", "state_owned", checks
     seg = (c.get("segment") or "").strip()
     seg = "" if seg.casefold() in {"unknown", "unclassified", "n/a"} else seg
+    if is_seller(seg, c.get("name")):
+        return "rejected", "seller", checks
     group = icp_group(c.get("name"), segment=seg or None, sure_only=True)
     checks["sector"] = group
     checks["sector_basis"] = "facts" if seg else "name"
     if seg and not group:
-        return "rejected", "not_finance", checks
+        return "rejected", "not_icp", checks
     country = (c.get("country_code") or "").upper() or None
     checks["country"] = country
     employees = c.get("employees_estimate")
     checks["employees"] = employees
-    if country and country not in (CORE | EUROPE) and not (employees and employees > MIN_STAFF_ELSEWHERE):
+    if country and country not in (CORE | EUROPE | {"US"}) and not (employees and employees > MIN_STAFF_ELSEWHERE):
         return "rejected", "outside_markets", checks
-    if employees is not None and employees < min_staff:
+    # the ICP size rule: more than 500 staff (scale-ups 500+, enterprises 1,000+, banks 5,000+ in the strategic lane); unknown is checked by a person
+    if employees is not None and (employees < min_staff or employees <= MIN_STAFF_EUROPE):
         return "rejected", "too_small", checks
     if not c.get("facts_checked_at"):
         return "waiting", "waiting_for_facts", checks
@@ -261,6 +282,14 @@ def judge(c: dict[str, Any], *, has_signal: bool, now: datetime, min_staff: int)
         return ("rejected", "country_unknown", checks) if age >= WAIT_DAYS else ("waiting", "country_unknown", checks)
     if not group:
         return ("rejected", "sector_unknown", checks) if age >= WAIT_DAYS else ("waiting", "sector_unknown", checks)
+    hit = classify_segment(seg, employees=employees, country=country) if seg else None
+    segment = hit[0] if hit else ("fs" if group in FINANCE_GROUPS else group)
+    checks["icp_segment"] = segment
+    market = market_fit(country, segment, hit[1] if hit else ("banking" if group == "banks" else None))
+    checks["market"] = market
+    if market != "core":
+        # the US is a backup pool and the rest of Europe is outside the main markets: never qualified by itself, a person decides
+        return "waiting", "backup_market" if market == "backup" else "outside_main_markets", checks
     if not has_signal:
         return ("rejected", "no_signal", checks) if age >= SIGNAL_WAIT_DAYS else ("waiting", "no_verified_signal", checks)
     return "qualified", None, checks

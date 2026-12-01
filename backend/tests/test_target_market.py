@@ -30,8 +30,10 @@ def test_private_finance_target_and_workbook_leads(conn, db_url):
         ("Example Public Body", "PL", "Insurance", 6000, "private", "public_body"),
         ("ZUS Example", "PL", "Insurance", 6000, "private", "company"),
         ("Zakład Ubezpieczeń Społecznych", "PL", "Insurance", 6000, "private", "company"),
-        ("Example Bank Software Vendor", "GB", "Banking software", 9000, "private", "company"),
-        ("Example Retailer", "GB", "Retail", 9000, "private", "company"),
+        ("Example Bank Software Vendor", "GB", "Banking software", 9000, "private", "company"),     # Financial Software: ICP 01 since 1 Dec 2026
+        ("Example Retailer", "GB", "Retail", 9000, "private", "company"),                         # Digital Commerce: ICP 02
+        ("Example Software House", "GB", "Software house / nearshore development", 900, "private", "company"),   # a seller, never a target
+        ("Example Telecom", "GB", "Telecommunications", 9000, "private", "company"),             # outside the ICP map
         ("Example Unknown Location Bank", None, "Banking", 9000, "private", "company"),
         ("Example Unknown Size Bank", "GB", "Banking", None, "private", "company"),
     ]
@@ -61,14 +63,27 @@ def test_private_finance_target_and_workbook_leads(conn, db_url):
     db = Database(db_url)
     try:
         with TestClient(create_app(settings, db=db), headers=headers) as client:
-            expected = {record[0] for record in records[:6]} | {"Example Listed Bank"}         # listed is fine since round 33
+            # listed is fine since round 33; every segment of the ICP map since 1 Dec 2026 (financial software, digital commerce)
+            expected = {record[0] for record in records[:6]} | {"Example Listed Bank", "Example Bank Software Vendor", "Example Retailer"}
             response = client.get("/api/leads?scope=target")
             assert response.status_code == 200
             assert {r["name"] for r in response.json()["items"]} == expected
-            assert response.json()["facets"]["region"] == {**dict.fromkeys(["dach", "nordics", "poland", "europe", "international"], 1), "uk": 2}
+            assert response.json()["facets"]["region"] == {**dict.fromkeys(["dach", "nordics", "poland", "europe", "international"], 1), "uk": 4}
+            assert response.json()["facets"]["icp_segment"] == {"fs": 7, "banks": 1, "commerce": 1}
             # one list, three states: the switch counts each of them for the same filters
             filling = {"Example Unknown Ownership Bank", "Example Unknown Location Bank", "Example Unknown Size Bank"}
-            assert response.json()["counts"] == {"target": 7, "review": len(filling), "other": 5}
+            assert response.json()["counts"] == {"target": 9, "review": len(filling), "other": 5}
+            # the ICP segment filter, and the older finance focus (Financial Services and the strategic banks)
+            by_icp = lambda seg: {r["name"] for r in client.get(f"/api/leads?scope=target&icp_segment={seg}").json()["items"]}      # noqa: E731
+            assert by_icp("commerce") == {"Example Retailer"} and by_icp("banks") == {"Example Listed Bank"}
+            assert by_icp("icp") == expected and by_icp("software") == set()
+            assert "Example Bank Software Vendor" in by_icp("fs")
+            assert {r["name"] for r in client.get("/api/leads?scope=target&focus=finance").json()["items"]} == expected - {"Example Retailer"}
+            retailer = next(r for r in response.json()["items"] if r["name"] == "Example Retailer")
+            assert (retailer["icp_segment"], retailer["icp_sector"], retailer["icp_fit"]) == ("commerce", "ecommerce", "med")
+            page = client.get(f"/api/accounts/{ids['Example Retailer']}").json()["icp"]
+            assert (page["segment"], page["segment_number"], page["sector"], page["hypothesis"], page["market"]) == ("commerce", "02", "ecommerce", True, "core")
+            assert client.get(f"/api/accounts/{ids['Example Listed Bank']}").json()["icp"]["sector"] == "uk_banks"
             assert [r["name"] for r in client.get("/api/leads?scope=target&region=international").json()["items"]] == ["Example International Lender"]
             export = client.get("/api/leads.csv?scope=target&q=Swiss%20payments").text
             assert "Example Swiss Payments" in export
@@ -93,7 +108,7 @@ def test_private_finance_target_and_workbook_leads(conn, db_url):
             assert {r["name"]: r["missing"] for r in review}["Example Unknown Size Bank"] == ["employees", "website"]
             other = {r["name"]: r["not_fit"] for r in client.get("/api/leads?scope=other").json()["items"]}
             assert other == {"Example Too Small UK Bank": "too_small", "Example Too Small International Bank": "too_small_outside_europe",
-                             "Example State-owned Bank": "state_owned", "Example Bank Software Vendor": "not_finance", "Example Retailer": "not_finance"}
+                             "Example State-owned Bank": "state_owned", "Example Software House": "seller", "Example Telecom": "not_icp"}
             review_today = client.get("/api/review-companies")
             assert review_today.status_code == 200
             assert review_today.json()["total"] == len(filling)
@@ -105,7 +120,7 @@ def test_private_finance_target_and_workbook_leads(conn, db_url):
             assert candidate["signal"]["url"].startswith("https://example.com/news/")
             overview = client.get("/api/overview?target=true").json()
             assert overview["imported_accounts"] == len(records)
-            assert overview["accounts"] == 7
+            assert overview["accounts"] == 9
             assert overview["ownership_to_check"] == overview["being_filled_in"] == len(review)
             profile = f"/api/accounts/{ids['Example Unknown Ownership Bank']}/company-profile"
             assert client.put(profile, json={"ownership": "private"}).status_code == 422
@@ -113,11 +128,11 @@ def test_private_finance_target_and_workbook_leads(conn, db_url):
             assert client.get("/api/leads?scope=target&region=nordics").json()["total"] == 2
             refreshed = client.get("/api/overview?target=true").json()
             assert refreshed["imported_accounts"] == len(records)
-            assert refreshed["accounts"] == 8
+            assert refreshed["accounts"] == 10
             assert refreshed["ownership_to_check"] == len(filling) - 1
             assert client.get("/api/accounts/" + ids["ZUS Example"] + "?target=true").status_code == 404
             explorer = client.get("/api/explorer?target=true&entity=companies").json()
-            assert explorer["count"] == 8
+            assert explorer["count"] == 10
             search = client.get("/api/search?target=true&q=Example%20State-owned%20Bank").json()
             assert all(group["key"] != "accounts" for group in search["groups"])
             for path in ("/api/today", "/api/overview", "/api/feed", "/api/explorer?entity=events", "/api/explorer?entity=opportunities"):

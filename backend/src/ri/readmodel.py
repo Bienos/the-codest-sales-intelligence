@@ -8,6 +8,9 @@ from typing import Any
 from .access import Principal, org_scope_sql
 from .target_market import target_sql
 from .db import Conn, canonical_json, jb, q1, qa
+from .icp import filter_sql as icp_filter_sql
+from .icp import matches as icp_matches
+from .icp import org_icp_sql
 from .market import sector_sql
 from .opportunity.model import initiative_tender
 from .signals.seller import leading_signals
@@ -128,12 +131,12 @@ def _pre_section(h: dict[str, Any], rel: set[str]) -> str:
     return "existing_accounts" if h["in_master_list"] else "new_discoveries"
 
 
-def today(conn: Conn, p: Principal, now: datetime | None = None, limit: int = 10, focus: str = "", *, target: bool = False) -> dict[str, Any]:
+def today(conn: Conn, p: Principal, now: datetime | None = None, limit: int = 10, focus: str = "", *, target: bool = False, icp_segment: str = "") -> dict[str, Any]:
     now = now or datetime.now(timezone.utc)
     where, params = org_scope_sql(p, "h.organization_id")
     sector = sector_sql("o.segment")
     eligibility = target_sql() if target else "TRUE"
-    rows = qa(conn, f"SELECT h.*, o.in_master_list, o.entity_type, {sector} AS sector, "
+    rows = qa(conn, f"SELECT h.*, o.in_master_list, o.entity_type, {sector} AS sector, {org_icp_sql('o')} AS icp_segment, "
                     "EXISTS (SELECT 1 FROM initiative_events ie JOIN events e ON e.id=ie.event_id "
                     "WHERE ie.initiative_id=h.initiative_id AND ie.role='evidence' AND e.attrs ? 'notice_id') AS public_notice "
                     "FROM opportunity_hypotheses h JOIN organizations o ON o.id=h.organization_id "  # noqa: S608
@@ -153,6 +156,8 @@ def today(conn: Conn, p: Principal, now: datetime | None = None, limit: int = 10
         if focus == "finance" and (public or h["sector"] != "finance"):
             continue
         if focus == "other" and (public or h["sector"] == "finance"):
+            continue
+        if icp_segment and (public or not icp_matches(h["icp_segment"], icp_segment)):
             continue
         if focus == "public":
             if not public:
@@ -193,7 +198,8 @@ def today(conn: Conn, p: Principal, now: datetime | None = None, limit: int = 10
                    f"EXISTS (SELECT 1 FROM watchlist w WHERE w.organization_id=o.id AND w.user_email=%s) AS watched "
                    f"FROM account_scores s JOIN organizations o ON o.id=s.organization_id WHERE s.band IN ('hot','warm') AND NOT s.stopped AND o.entity_type <> 'public_body' AND ({sw}) AND {eligibility} "
                    f"AND (%s='' OR (%s='finance' AND ({sector})='finance') OR (%s='other' AND ({sector})<>'finance')) "
-                   f"ORDER BY s.score DESC LIMIT 8", [p.email, *sp, focus, focus, focus])
+                   f"AND {icp_filter_sql(org_icp_sql('o'))} "
+                   f"ORDER BY s.score DESC LIMIT 8", [p.email, *sp, focus, focus, focus, icp_segment, icp_segment, icp_segment])
     signals = leading_signals(conn, [str(r["id"]) for r in hot], commercial_only=target)
     return {"generated_at": now, "count": len(cards), "sections": sections, "empty_state": empty, "coverage": health,
             "hot_accounts": [dict(r, id=str(r["id"]), score=float(r["score"]), groups=list(r["groups"] or []),

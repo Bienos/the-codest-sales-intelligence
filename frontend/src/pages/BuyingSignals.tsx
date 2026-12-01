@@ -124,7 +124,8 @@ const FRESH_DAYS = 14;
 const VIEW_KEY = "ri.signals.view";
 /** The sectors, in the words and order of the Tenders page: banks first. */
 const SECTORS: [string, string][] = [["banks", "Banks"], ["insurers", "Insurers"], ["payments", "Payments and fintech"], ["lending", "Lenders and investors"],
-  ["markets", "Central banks and markets"], ["other", "Other sectors"]];
+  ["markets", "Central banks and markets"], ["software", "Enterprise software"], ["commerce", "Digital commerce"], ["specialist", "Specialist technology"],
+  ["other", "Other sectors"]];
 const sectorName = (k: string) => tr(SECTORS.find(([s]) => s === k)?.[1] ?? k);
 
 function storedView(): View {

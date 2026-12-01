@@ -823,7 +823,7 @@ def register_buying_signals(app: FastAPI) -> None:
                             family: str = Query("", pattern=f"^(|{'|'.join(ALL_FAMILIES)})$"),
                             sort: str = Query("strength", pattern=f"^({'|'.join(SORTS)})$"),
                             pulse: bool = Query(True), verdict: str = Query("", pattern="^(|core)$"),
-                            sector: str = Query("", pattern="^(|banks|insurers|payments|lending|markets|other)$"),
+                            sector: str = Query("", pattern="^(|banks|insurers|payments|lending|markets|software|commerce|specialist|other)$"),
                             discovered: int = Query(0, ge=0, le=DISCOVERED_DAYS), research: bool = Query(True),
                             p: Principal = Depends(require("accounts.read"))):
         with request.app.state.db.tx() as conn:

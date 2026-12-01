@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from ..access import Principal, org_scope_sql
 from ..audit import audit
 from ..db import q1, qa
+from ..icp import committee_role
 from ..enrichment.exa_people import seniority as seniority_from_title
 from ..jobs.queue import enqueue
 from ..lemlist_campaigns import account_counts as lemlist_account_counts, attach as attach_lemlist, membership_statuses, memberships
@@ -285,7 +286,7 @@ def account_people(conn, oid: str) -> list[dict[str, Any]]:
                     "linkedin_url": r["linkedin_url"], "photo_url": r["photo_url"], "email": email_state(r["work_email"], r["email_verification_status"]), "has_email": bool(r["work_email"]),
                     "suppressed": bool(r["suppressed"]), "suppression_reason": r["suppression_reason"] if r["suppressed"] else None,
                     "lead_list": lead or None, "seniority": seniority, "persona": persona,
-                    "committee": committee_group(r["title"], seniority, persona, lead.get("committee_role")),
+                    "committee": committee_group(r["title"], seniority, persona, lead.get("committee_role")), "icp_role": committee_role(r["title"]),
                     "sources": sorted(systems, key=lambda s: list(SYSTEM_LABEL).index(s) if s in SYSTEM_LABEL else 99),
                     "engagement": eng, "engagement_label": ENGAGEMENT_LABEL.get(eng, eng), "last_activity_at": r["last_activity_at"], "researched_at": r["researched_at"]})
     prio = {"P1": 0, "P2": 1, "P3": 2}
@@ -361,7 +362,7 @@ def register_profiles(app: FastAPI) -> None:
                 audit(conn, actor=p.email, operation="pii_read", record_type="people_candidates", record_id=str(o["id"]), detail={"count": len(items)})
             ready = _setup(request, conn)["exa"]
             return {"search": _run_row(s), "running": bool(s and s["status"] in ("queued", "running")),
-                    "items": [{**_run_row(i), "committee": committee_group(i["title"], i["seniority"], i["persona"])} for i in items],
+                    "items": [{**_run_row(i), "committee": committee_group(i["title"], i["seniority"], i["persona"]), "icp_role": committee_role(i["title"])} for i in items],
                     "setup": {"ready": ready,
                               "note": None if ready else "Finding people with Exa is not set up in this environment. It needs EXA_API_KEY and RI_EXA_MONTHLY_CAP_USD on the worker."},
                     "can_run": p.can("research.request")}
@@ -477,7 +478,7 @@ def register_profiles(app: FastAPI) -> None:
             return {
                 "person": {"id": pid, "name": pe["full_name"], "linkedin_url": pe["linkedin_url"], "photo_url": pe["photo_url"], "email": email_state(pe["work_email"], pe["email_verification_status"]),
                            "has_email": bool(pe["work_email"]), "seniority": ll_lead.get("seniority") or title_seniority(jobs[0]["title"] if jobs else None),
-                           "committee": committee_group(jobs[0]["title"] if jobs else None, ll_lead.get("seniority"), ll_lead.get("persona"), ll_lead.get("committee_role")),
+                           "committee": committee_group(jobs[0]["title"] if jobs else None, ll_lead.get("seniority"), ll_lead.get("persona"), ll_lead.get("committee_role")), "icp_role": committee_role(jobs[0]["title"] if jobs else None),
                            "suppressed": bool(pe["suppressed"]), "suppression_reason": pe["suppression_reason"] if pe["suppressed"] else None, "created_at": pe["created_at"]},
                 "employment": [{"title": j["title"], "lane": j["buyer_lane"], "role_confirmed": j["verification_status"] == "verified", "evidence_url": j["evidence_url"],
                                 "current": j["valid_to"] is None, "valid_from": j["valid_from"], "valid_to": j["valid_to"],
