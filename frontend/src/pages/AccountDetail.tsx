@@ -5,6 +5,7 @@ import { api, fmtDate, fmtDateTime, post, put } from "../api";
 import { AccountFindings } from "../components/Findings";
 import { FAMILY, familyOf, SHORT, YOUR_RESEARCH } from "../components/Signals";
 import { SignalStory as StoryTimeline } from "../components/SignalStory";
+import { SignalsCellView } from "../components/PersonSignals";
 import { countryName, staffCount } from "./targetMarket";
 import { Conversations } from "./Connections";
 import { AccountDeadlines } from "./Calendar";
@@ -1046,6 +1047,7 @@ function PersonCard({ p }: { p: any }) {
       {ll.committee_role && <span className="ac-tag">{tr(ll.committee_role)}</span>}
     </div>}
     {ll.angle && <p className="pp-angle">{ll.angle}</p>}
+    {p.signals && <p className="pp-sig"><SignalsCellView s={p.signals} /></p>}
     <div className="pp-foot">
       <EmailMark has={Boolean(p.has_email)} />
       {p.linkedin_url && safeHref(p.linkedin_url) && <a className="pp-li" href={safeHref(p.linkedin_url)} target="_blank" rel="noreferrer noopener" aria-label={tr("LinkedIn profile of {}", p.name)}><Ic.linkedin />LinkedIn</a>}

@@ -4,6 +4,8 @@ import { api, fmtDate, post } from "../api";
 import { number, tr } from "../locale";
 import { Badge, Empty, Err, PageHeader, Skeleton, safeHref } from "../components/ui";
 import { SHORT, signalName } from "../components/Signals";
+import { SignalsCellView } from "../components/PersonSignals";
+import type { SignalsCell } from "../components/PersonSignals";
 import { Avatar, COMMITTEE, EmailMark, Ic, Monogram } from "./AccountDetail";
 import { REGIONS, countryName } from "./targetMarket";
 import "../styles/people.css";
@@ -19,6 +21,8 @@ type Person = {
   owner: { crm_owner_id: number | null; open_deals: number; mine: boolean };
   sources: string[]; engagement: string | null; engagement_label: string; last_activity_at: string | null; campaigns: number;
   signal: { rule_id: string; name: string; summary: string; date: string | null; tier: string; source_url: string | null } | null;
+  /** The company's buying signals for this person: how many, how many relevant to them, the strongest kind (your research included). */
+  signals?: SignalsCell;
 };
 type Result = { items: Person[]; total: number; page: number; size: number; counts: any; sources: Record<string, string>; engagement_labels: Record<string, string> };
 type SyncState = Record<string, { configured: boolean; how: string; last_sync?: string | null; last_change_seen?: string | null; last_run?: { status: string; at: string; error?: string } | null }> & { can_sync: boolean };
@@ -99,6 +103,7 @@ function Card({ p }: { p: Person }) {
         <p className="plc-fit is-lead">{tr("Best fit")}: <b>{tr(fit.name)}</b>{fit.level === "strong" && <small>{tr("Strong fit")}</small>}</p>
         {fitWhy && <p className="plc-sum">{fitWhy}</p>}
       </> : <p className="plc-none">{tr("No live signal at {} yet.", p.company.name)}</p>}
+      {p.signals && p.signals.count > 0 && <p className="plc-sigs"><span className="plc-k">{tr("Signals")}</span> <SignalsCellView s={p.signals} /></p>}
     </div>
     <div className="plc-f">
       <a className="plc-li" href={li ?? search} target="_blank" rel="noreferrer noopener" aria-label={li ? tr("LinkedIn profile of {}", p.name) : tr("Find {} on LinkedIn", p.name)}>
@@ -156,7 +161,7 @@ export default function People() {
         <select aria-label={tr("Buying signal")} value={params.get("rule") ?? (params.get("signal") === "yes" ? "_any" : params.get("signal") === "no" ? "_none" : "")} onChange={(e) => { const n = new URLSearchParams(params); n.delete("page"); n.delete("signal"); n.delete("rule");
           if (e.target.value === "_any") n.set("signal", "yes"); else if (e.target.value === "_none") n.set("signal", "no"); else if (e.target.value) n.set("rule", e.target.value); setParams(n); }}>
           <option value="">{tr("Any company")}</option><option value="_any">{tr("Company has a live signal")}</option><option value="_none">{tr("No live signal")}</option>
-          {Object.keys(SHORT).map((id) => <option key={id} value={id}>{signalName(id)}</option>)}
+          {Object.keys(SHORT).filter((id) => !id.startsWith("RES")).map((id) => <option key={id} value={id}>{signalName(id)}</option>)}
         </select>
         <select aria-label={tr("Email")} value={emailParam} onChange={(e) => set("email", e.target.value)}>
           <option value="">{tr("With or without email")}</option><option value="any">{tr("Has email")}</option><option value="none">{tr("No email")}</option>
