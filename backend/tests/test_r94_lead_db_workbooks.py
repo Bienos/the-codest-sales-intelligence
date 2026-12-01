@@ -354,3 +354,24 @@ def test_upload_accepts_c_and_d_and_a_dry_run_keeps_only_its_summary(api, conn):
     assert set(listing["google_sheets"]["workbooks"]) == {"A", "B", "C", "D"} and listing["workbook_names"]["D"] == "Tier 1 research"
     assert c.post("/api/admin/import/sync?workbook=C", headers=h).status_code == 409          # accepted key; Google is not connected here
     assert c.post("/api/admin/import/sync?workbook=E", headers=h).status_code == 422
+
+
+def test_google_client_reads_inserted_links_as_well_as_hyperlink_formulas():
+    """A cell whose text is linked with Insert link has no =HYPERLINK formula; the grid data carries its link. Mocked transport only."""
+    import httpx
+
+    from ri.sheets.client import GoogleSheetsClient
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if "/values/" in req.url.path:
+            return httpx.Response(200, json={"values": [['=HYPERLINK("https://a.example/1","Signal source")'], ["Signal source"], ["Signal source"]]})
+        assert req.url.params["includeGridData"] == "true"
+        return httpx.Response(200, json={"sheets": [{"data": [{"startRow": 1, "rowData": [
+            {"values": [{}]}, {"values": [{"hyperlink": "https://b.example/2"}]},
+            {"values": [{"textFormatRuns": [{"startIndex": 0, "format": {"link": {"uri": "https://c.example/3"}}}]}]}]}]}]})
+
+    client = GoogleSheetsClient(None, credentials_json='{"client_email": "x@y", "private_key": "k", "token_uri": "https://t.example"}',
+                                http=httpx.Client(transport=httpx.MockTransport(handler)))
+    client._bearer = lambda: "token"          # no token exchange in a test
+    assert client.get_hyperlinks("wb", "Tier 1 | Priority Accounts", 14, 2, 4) == {
+        2: "https://a.example/1", 3: "https://b.example/2", 4: "https://c.example/3"}

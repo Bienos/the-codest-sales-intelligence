@@ -293,7 +293,8 @@ def _attach_signal(conn: Conn, oid: str, wb_id: str, fact: str, url: str, day: s
         "'Evidence Confidence', CASE WHEN coalesce(original->>'Evidence Confidence', '') = '' THEN %(conf)s::text END)) "
         "WHERE organization_id=%(oid)s AND kind='master_account' AND coalesce(original->>'Primary Source URL', '') = '' "
         "AND (coalesce(original->>'Strongest Buying Signal', '') = '' OR lower(original->>'Strongest Buying Signal') = lower(%(fact)s::text)) "
-        "AND source_link_id IN (SELECT id FROM account_source_links WHERE source_system=%(sys)s AND source_file_id=%(wb)s)",
+        "AND EXISTS (SELECT 1 FROM account_source_links l WHERE l.id=legacy_account_research.source_link_id AND l.source_system=%(sys)s "
+        "AND l.source_file_id=%(wb)s)",
         {"url": url, "fact": fact or None, "day": day or None, "type": sig_type or None, "conf": confidence or None, "oid": oid,
          "sys": C.SOURCE_SYSTEM, "wb": wb_id})
 

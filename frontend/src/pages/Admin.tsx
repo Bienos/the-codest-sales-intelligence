@@ -688,14 +688,24 @@ function Sources({ canEdit }: { canEdit: boolean }) {
 
 const TAB_STATUS: Record<string, string> = { ok: "imported", drift: "columns changed, paused", missing: "tab not found", failed: "failed" };
 
+/** A workbook's name on screen: A and B by letter (as before), C and D by what they are. */
+const workbookName = (k: string) => k === "C" ? tr("Global lead database") : k === "D" ? tr("Tier 1 research") : tr("Workbook {}", k);
+const SYNC_LABEL: Record<string, string> = { A: "Sync workbook A", B: "Sync workbook B", C: "Sync the Global lead database", D: "Sync Tier 1 research" };
+const OPEN_LABEL: Record<string, string> = { A: "Open A", B: "Open B", C: "Open C", D: "Open D" };
+
 function Imports() {
   const [d, setD] = useState<any>(null); const [err, setErr] = useState<unknown>(null); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState("");
-  const [tick, setTick] = useState(0);
+  const [tick, setTick] = useState(0); const [dry, setDry] = useState(false);
   const load = () => { setTick((n) => n + 1); return api("/api/admin/imports").then(setD).catch(setErr); };
   useEffect(() => { load(); const t = setInterval(() => { if (!document.hidden) load(); }, 8000); return () => clearInterval(t); }, []);
   const send = async (f: File | undefined) => {
     if (!f) return; setBusy(true); setErr(null); setMsg("");
-    try { const r = await upload("/api/admin/import/upload", f); setMsg(tr("Workbook {} received. It is being loaded now, which can take several minutes.", r.workbook)); load(); } catch (e) { setErr(e); } finally { setBusy(false); }
+    try {
+      const r = await upload(dry ? "/api/admin/import/upload?dry_run=true" : "/api/admin/import/upload", f);
+      setMsg(r.dry_run ? tr("{} received for a dry run. Nothing will be changed; the summary appears in the import history in a few minutes.", workbookName(r.workbook))
+        : tr("Workbook {} received. It is being loaded now, which can take several minutes.", r.workbook));
+      load();
+    } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   const sync = async (wb: string) => {
     setBusy(true); setErr(null); setMsg("");
@@ -704,12 +714,12 @@ function Imports() {
   const gs = d?.google_sheets;
   return (
     <>
-      <p className="adm-lead">{tr("Your two lead workbooks are the list of accounts and contacts. Load them in one of two ways.")}</p>
+      <p className="adm-lead">{tr("Your lead workbooks are the list of accounts, contacts and buying signals: workbooks A and B, the Global lead database and the Tier 1 research. Load them in one of two ways.")}</p>
       {msg && <div className="okmsg" role="status">{msg}</div>}<Err e={err} />
       <div className="adm-two">
         <div className="adm-panel">
           <h3 className="adm-h4 mt-0">{tr("Sync from Google Sheets")}</h3>
-          {gs?.configured ? <p className="mt-0"><Say k="ok">{tr("Connected")}</Say>{" " + tr("Share both workbooks with") + " "}<b>{gs.service_account_email ?? tr("the service account")}</b>{" " + tr("as Viewer, then press Sync. Each sync re-reads the sheets and keeps the data up to date.")}</p>
+          {gs?.configured ? <p className="mt-0"><Say k="ok">{tr("Connected")}</Say>{" " + tr("Share the workbooks with") + " "}<b>{gs.service_account_email ?? tr("the service account")}</b>{" " + tr("as Viewer, then press Sync. Each sync re-reads the sheets and keeps the data up to date.")}</p>
             : <ol className="small mt-0">
                 <li>{tr("In Google Cloud, create a service account in any project and enable the Google Sheets API. Create a JSON key for it.")}</li>
                 <li>{tr("In Render, add the whole JSON as the secret") + " "}<code>GOOGLE_SERVICE_ACCOUNT_JSON</code>{" " + tr("on the API and the worker.")}</li>
@@ -717,15 +727,16 @@ function Imports() {
                 <li>{tr("Come back here and press Sync. If your Google admin blocks sharing outside the company, upload the exports instead.")}</li>
               </ol>}
           <div className="row">
-            <button className="primary" disabled={busy || !gs?.configured} onClick={() => sync("A")}>{tr("Sync workbook A")}</button>
-            <button className="primary" disabled={busy || !gs?.configured} onClick={() => sync("B")}>{tr("Sync workbook B")}</button>
-            {gs?.workbooks && <><a href={gs.workbooks.A} target="_blank" rel="noreferrer">{tr("Open A")}</a><a href={gs.workbooks.B} target="_blank" rel="noreferrer">{tr("Open B")}</a></>}
+            {Object.keys(SYNC_LABEL).map((k) => <button key={k} className="primary" disabled={busy || !gs?.configured} onClick={() => sync(k)}>{tr(SYNC_LABEL[k])}</button>)}
           </div>
+          {gs?.workbooks && <div className="row small">{Object.keys(OPEN_LABEL).filter((k) => gs.workbooks[k]).map((k) =>
+            <a key={k} href={gs.workbooks[k]} target="_blank" rel="noreferrer" title={workbookName(k)}>{tr(OPEN_LABEL[k])}</a>)}</div>}
         </div>
         <div className="adm-panel">
           <h3 className="adm-h4 mt-0">{tr("Or upload a workbook export")}</h3>
           <p className="mt-0 small">{tr("In Google Sheets choose") + " "}<b>{tr("File, Download, Microsoft Excel (.xlsx)")}</b>{" " + tr("for each workbook, then upload it here. We work out which workbook it is, check every tab's column headings against the agreed layout, and load it in the background. A renamed or reordered column pauses that tab instead of guessing.")}</p>
           <label className="adm-file"><span>{tr("Workbook file (.xlsx)")}</span><input type="file" accept=".xlsx" disabled={busy} onChange={(e) => { void send(e.target.files?.[0]); e.target.value = ""; }} /></label>
+          <label className="small"><input type="checkbox" checked={dry} disabled={busy} onChange={(e) => setDry(e.target.checked)} />{" " + tr("Dry run: show what the import would change, without changing anything")}</label>
           <p className="small muted mb-0">{tr("Uploading the same file again changes nothing. We delete the file after loading it and keep only its fingerprint and the result.")}</p>
         </div>
       </div>
@@ -736,6 +747,18 @@ function Imports() {
 
 const IMPORT_STATUS: Record<string, [Kind, string]> = { completed: ["ok", "Imported"], failed: ["bad", "Failed"], running: ["info", "Loading"], queued: ["info", "Waiting"],
   paused_schema_drift: ["warn", "Paused: columns changed"] };
+
+/** What one load did (or, for a dry run, would do): accounts matched, new companies, reviews, contacts, signals and duplicates. */
+function ImportSummary({ s }: { s: any }) {
+  const lines: [number, string][] = [
+    [s.accounts_matched ?? 0, "{} matched to existing accounts"], [s.companies_created ?? 0, "{} new companies"], [s.sent_to_review ?? 0, "{} sent to review"],
+    [s.contacts_added ?? 0, "{} contacts added"], [s.contacts_updated ?? 0, "{} contacts updated"], [s.contacts_suppressed ?? 0, "{} marked do not contact"],
+    [s.signals_added ?? 0, "{} signals added"], [s.signals_duplicate ?? 0, "{} signals skipped as duplicates"],
+    [s.source_urls_queued ?? 0, "{} source pages ready for the page check"], [s.waiting_for_account ?? 0, "{} rows waiting for their account's review"]];
+  return <details className="small"><summary>{tr("Summary")}: {tr("{} rows read", number(s.rows_read ?? 0))}</summary>
+    <ul className="tight">{lines.filter(([n], i) => n > 0 || i < 2).map(([n, text]) => <li key={text}>{tr(text, number(n))}</li>)}</ul>
+    {(s.errors ?? 0) > 0 && <p className="m-0">{tr("{} rows could not be applied", number(s.errors))}</p>}</details>;
+}
 
 /** Every workbook load, uploaded or synced, newest first: what came in, and why a tab was paused or failed. */
 function ImportHistory({ tick }: { tick: number }) {
@@ -752,8 +775,9 @@ function ImportHistory({ tick }: { tick: number }) {
           return <tr key={u.id}>
             <td data-label={tr("When")} className="nowrap">{when(u.at)}</td>
             <td data-label={tr("How")} className="wide">{u.how === "upload" ? <><b>{u.name}</b><div className="small muted">{tr("Uploaded by {}", u.by ?? tr("someone"))}</div></> : <b>{tr("Synced (Google Sheets or the server)")}</b>}</td>
-            <td data-label={tr("Workbook")}>{u.workbook ? tr("Workbook {}", u.workbook) : "—"}</td>
-            <td data-label={tr("Result")}><Say k={k}>{tr(l)}</Say>{u.error && <div className="small">{u.error}</div>}</td>
+            <td data-label={tr("Workbook")}>{u.workbook ? workbookName(u.workbook) : "—"}</td>
+            <td data-label={tr("Result")}><Say k={k}>{tr(l)}</Say>{u.dry_run && <div className="small"><Say k="info">{tr("Dry run: nothing was changed")}</Say></div>}
+              {u.error && <div className="small">{u.error}</div>}{u.summary && <ImportSummary s={u.summary} />}</td>
             <td data-label={tr("New rows")} className="num">{number(u.new)}</td>
             <td data-label={tr("Rows read")} className="num">{number(u.rows)}</td>
             <td data-label={tr("Tabs")} className="small full">{known.length === 0 ? <span className="muted">—</span> : <details><summary>{plural(known.length, "One tab read", "{} tabs read")}</summary>
