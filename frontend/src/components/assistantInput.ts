@@ -124,3 +124,64 @@ export function useDictation(onText: (text: string) => void) {
   useEffect(() => () => rec.current?.abort(), []);
   return { supported, listening, error, start, stop, clearError: () => setError(null) };
 }
+
+/* ------------------------------------------------------------------ voice through the server: record, then ElevenLabs Scribe turns it into
+   text in whatever language was spoken (ri/assistant/voice.py). Used when the server has a speech key; otherwise the browser's recognition. */
+const MAX_SECONDS = 120;
+const pickType = () => {
+  const R = typeof MediaRecorder !== "undefined" ? MediaRecorder : null;
+  return R ? ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"].find((t) => R.isTypeSupported(t)) ?? "" : "";
+};
+
+export function useRecorder(onText: (text: string) => void, send: (audio: Blob) => Promise<string>) {
+  const [state, setState] = useState<"idle" | "recording" | "transcribing">("idle");
+  const [seconds, setSeconds] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const rec = useRef<{ r: MediaRecorder; stream: MediaStream; timer: number; cancelled: boolean } | null>(null);
+  const supported = typeof window !== "undefined" && typeof MediaRecorder !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
+
+  const release = () => { const c = rec.current; if (!c) return; window.clearInterval(c.timer); c.stream.getTracks().forEach((t) => t.stop()); rec.current = null; };
+  const stop = useCallback(() => { const c = rec.current; if (c && c.r.state !== "inactive") c.r.stop(); }, []);
+  const cancel = useCallback(() => { const c = rec.current; if (!c) return; c.cancelled = true; if (c.r.state !== "inactive") c.r.stop(); }, []);
+  const start = useCallback(async (base: string) => {
+    if (!supported) { setError(tr("This browser cannot record audio.")); return; }
+    setError(null);
+    let stream: MediaStream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+    catch (e) {
+      const name = (e as { name?: string }).name;
+      setError(name === "NotFoundError" ? tr("No microphone was found.") : tr("Allow the microphone for this site to speak your question."));
+      return;
+    }
+    const type = pickType();
+    const r = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+    const chunks: Blob[] = [];
+    const started = Date.now();
+    r.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    r.onstop = async () => {
+      const cancelled = rec.current?.cancelled;
+      release();
+      if (cancelled || !chunks.length) { setState("idle"); return; }
+      if (Date.now() - started < 600) { setState("idle"); setError(tr("Hold the microphone a little longer, then press stop.")); return; }
+      setState("transcribing");
+      try {
+        const text = (await send(new Blob(chunks, { type: (r.mimeType || type || "audio/webm").split(";")[0] }))).trim();
+        if (text) onText(base.trim() ? `${base.replace(/\s*$/, " ")}${text}` : text);
+        else setError(tr("No speech was heard. Try again a little closer to the microphone."));
+      } catch (e) {
+        setError(e instanceof Error && e.message ? e.message : tr("Your recording could not be turned into text. Try again, or type the question."));
+      } finally { setState("idle"); }
+    };
+    const timer = window.setInterval(() => {
+      const s = Math.floor((Date.now() - started) / 1000);
+      setSeconds(s);
+      if (s >= MAX_SECONDS) r.stop();
+    }, 250);
+    rec.current = { r, stream, timer, cancelled: false };
+    setSeconds(0);
+    r.start(1000);
+    setState("recording");
+  }, [onText, send, supported]);
+  useEffect(() => () => { rec.current && (rec.current.cancelled = true); rec.current?.r.state !== "inactive" && rec.current?.r.stop(); release(); }, []);
+  return { supported, state, seconds, error, start, stop, cancel, clearError: () => setError(null) };
+}

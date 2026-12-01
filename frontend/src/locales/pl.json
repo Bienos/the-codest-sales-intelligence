@@ -7353,5 +7353,16 @@
   "Choose the model that answers": "Wybierz model, który odpowiada",
   "Connect your own Anthropic key to choose the model": "Podłącz własny klucz Anthropic, aby wybrać model",
   "Choosing the model works with your own Anthropic key, paid by you.": "Wybór modelu działa z Twoim własnym kluczem Anthropic, płatnym przez Ciebie.",
-  "Connect it under My connections": "Podłącz go w Moich połączeniach"
+  "Connect it under My connections": "Podłącz go w Moich połączeniach",
+  "This browser cannot record audio.": "Ta przeglądarka nie potrafi nagrywać dźwięku.",
+  "Hold the microphone a little longer, then press stop.": "Mów trochę dłużej, a potem naciśnij stop.",
+  "No speech was heard. Try again a little closer to the microphone.": "Nie usłyszałem mowy. Spróbuj ponownie bliżej mikrofonu.",
+  "Your recording could not be turned into text. Try again, or type the question.": "Nie udało się zamienić nagrania na tekst. Spróbuj ponownie albo wpisz pytanie.",
+  "Recording {} · speak in any language, then press stop": "Nagrywam {} · mów w dowolnym języku, potem naciśnij stop",
+  "Turning your recording into text…": "Zamieniam nagranie na tekst…",
+  "Voice input is not set up yet: an administrator adds ELEVENLABS_API_KEY.": "Głos nie jest jeszcze skonfigurowany: administrator musi dodać ELEVENLABS_API_KEY.",
+  "The speech service refused the key. An administrator should check ELEVENLABS_API_KEY.": "Usługa mowy odrzuciła klucz. Administrator powinien sprawdzić ELEVENLABS_API_KEY.",
+  "The speech service is busy. Try again in a moment.": "Usługa mowy jest zajęta. Spróbuj za chwilę.",
+  "The recording is empty. Hold the microphone a little longer.": "Nagranie jest puste. Mów trochę dłużej.",
+  "The recording is too long.": "Nagranie jest za długie."
 }

@@ -128,7 +128,7 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
         cl = request.headers.get("content-length")
         path = request.url.path
         limit = (WEBHOOK_MAX_BYTES if path.startswith("/webhooks/") else None if path.startswith("/api/admin/kb/") or path == "/api/admin/import/upload"
-                 else ASSISTANT_MAX_BYTES if path == "/api/assistant/chat" else JSON_MAX_BYTES)      # a question can carry screenshots and PDFs
+                 else ASSISTANT_MAX_BYTES if path in ("/api/assistant/chat", "/api/assistant/transcribe") else JSON_MAX_BYTES)      # a question can carry screenshots and PDFs
         if limit and cl and cl.isdigit() and int(cl) > limit:
             return JSONResponse({"detail": "request body too large"}, status_code=413)
         return await call_next(request)
@@ -150,7 +150,7 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
         h.setdefault("X-Content-Type-Options", "nosniff")
         h.setdefault("X-Frame-Options", "DENY")
         h.setdefault("Referrer-Policy", "no-referrer")
-        h.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+        h.setdefault("Permissions-Policy", "camera=(), microphone=(self), geolocation=(), payment=()")      # microphone: the assistant's voice input, this site only
         h.setdefault("Cross-Origin-Opener-Policy", "same-origin-allow-popups")     # Google Sign-In popup needs this relaxed value
         if request.url.path.startswith(("/api/", "/webhooks/", "/metrics", "/mcp", "/oauth/", "/.well-known/")):
             h.setdefault("Cache-Control", "no-store")                             # never cache personal or commercial data

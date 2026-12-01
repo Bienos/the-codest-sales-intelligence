@@ -572,3 +572,32 @@ def test_people_with_their_own_key_choose_the_model_and_the_company_key_does_not
     c.post("/api/assistant/chat", headers=h("ann"), json={"model": "opus", "messages": [{"role": "user", "content": "hi"}]})
     assert fake.bodies[0][1]["model"] == "claude-opus-5-5" and fake.bodies[0][0] == "sk-ant-api03-annpersonal-good"
     assert c.post("/api/assistant/chat", headers=h("ann"), json={"model": "gpt", "messages": [{"role": "user", "content": "hi"}]}).status_code == 422
+
+
+def test_a_spoken_question_becomes_text_in_the_language_it_was_spoken(env):
+    """1 Dec 2026: the microphone records, ElevenLabs Scribe turns it into text and detects the language; the audio is not kept."""
+    c, h, app = env["c"], env["h"], env["app"]
+    audio = b"\x1aE\xdf\xa3" + b"0" * 2000
+    assert c.get("/api/assistant/status", headers=h("ann")).json()["voice"] == "browser"
+    assert c.post("/api/assistant/transcribe", headers={**h("ann"), "content-type": "audio/webm"}, content=audio).status_code == 503
+    import dataclasses
+    before = app.state.settings
+    app.state.settings = dataclasses.replace(before, elevenlabs_api_key="el-test-key")
+    seen = []
+    async def fake(key, data, kind):
+        seen.append((key, len(data), kind))
+        return {"language_code": "pol", "language_probability": 0.97, "text": " Co wiemy o Orchard Bank? ",
+                "words": [{"text": "Co", "start": 0, "end": 0.3}, {"text": "Bank?", "start": 1.2, "end": 2.4}]}
+    app.state.voice_post = fake
+    try:
+        assert c.get("/api/assistant/status", headers=h("ann")).json()["voice"] == "server"
+        r = c.post("/api/assistant/transcribe", headers={**h("ann"), "content-type": "audio/webm;codecs=opus"}, content=audio)
+        assert r.status_code == 200 and r.json() == {"text": "Co wiemy o Orchard Bank?", "language": "pl"}
+        assert seen == [("el-test-key", len(audio), "audio/webm")]
+        u = q1(env["conn"], "SELECT units, unit, cost_basis, detail FROM provider_usage WHERE provider='elevenlabs'")
+        assert float(u["units"]) == 2.4 and u["unit"] == "seconds" and u["detail"]["language"] == "pl"
+        assert c.post("/api/assistant/transcribe", headers={**h("ann"), "content-type": "text/plain"}, content=audio).status_code == 415
+        assert c.post("/api/assistant/transcribe", headers={**h("ann"), "content-type": "audio/webm"}, content=b"x").status_code == 400
+        assert c.post("/api/assistant/transcribe", content=audio, headers={"content-type": "audio/webm"}).status_code == 401
+    finally:
+        app.state.settings = before

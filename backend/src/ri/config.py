@@ -82,6 +82,7 @@ class Settings:
     companies_house_daily_requests: int = 1000      # RI_COMPANIES_HOUSE_DAILY_REQUESTS: calls a day to Companies House (its own limit is 600 per 5 minutes)
     people_autosearch_per_day: int = 40             # RI_PEOPLE_AUTOSEARCH_PER_DAY: companies a day given a free Apollo people search (0 switches it off)
     exa_api_key: str | None = field(default=None, repr=False)
+    elevenlabs_api_key: str | None = field(default=None, repr=False)     # the assistant's voice input: speech to text that detects the language
     anthropic_api_key: str | None = field(default=None, repr=False)
     slack_webhook_url: str | None = field(default=None, repr=False)
     approval_ttl_hours: int = 72
@@ -146,6 +147,7 @@ class Settings:
             pipedrive_webhook_secret=read_secret("PIPEDRIVE_WEBHOOK_SECRET"),
             pipedrive_write_token=read_secret("PIPEDRIVE_WRITE_TOKEN") or read_secret("PIPEDRIVE_API_TOKEN"),
             exa_api_key=read_secret("EXA_API_KEY"),
+            elevenlabs_api_key=read_secret("ELEVENLABS_API_KEY"),
             anthropic_api_key=read_secret("ANTHROPIC_API_KEY"),
             slack_webhook_url=read_secret("SLACK_WEBHOOK_URL"),
             approval_ttl_hours=int(os.environ.get("RI_APPROVAL_TTL_HOURS", "72")),
