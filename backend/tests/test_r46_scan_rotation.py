@@ -79,8 +79,8 @@ def _base(conn):
 def test_the_lane_is_declared_visible_and_pausable_and_queues_the_background_kind():
     lane = LANE["scan_rotation"]
     assert lane.main and lane.can_pause and lane.queues == KIND == "account_scan_background"
-    assert lane.every_s == scheduler.HOUR and not lane.adjustable
-    assert lane.label and lane.what and "every ICP company at least weekly" in lane.what and "every 3 days" in lane.what
+    assert lane.every_s == scheduler.TICK_SECONDS and not lane.adjustable           # every tick: the page-watch queue stays topped up
+    assert lane.label and lane.what and "every watched ICP company every day" in lane.what and "weekly" in lane.what
     keys = [x.key for x in scheduler.LANES]
     assert keys.index("finance_pilot_scans") < keys.index("watchlist_scans") < keys.index("scan_rotation")     # the daily and weekly checks queue first
 
@@ -94,9 +94,9 @@ def test_never_checked_come_first_then_the_oldest_check_and_a_page_read_counts_a
     target(conn, "Never Bank")
     out = schedule(conn, NOW, BIG)
     assert out["queued"] == 5
-    # never checked first, then the most overdue: a company with pages is due 7 days after its check, one whose site showed nothing
-    # to watch (only a coverage record) 30 days after: Older -60, Read -53, Both -13, Old -10 days
-    assert names(conn, queued(conn)) == ["Never Bank", "Older Bank", "Read Bank", "Both Bank", "Old Bank"]
+    # never checked first, then the most overdue: a company with pages is due a day after its check, one whose site showed nothing
+    # to watch (only a coverage record) 7 days after: Older -83, Read -59, Old -33, Both -19 days
+    assert names(conn, queued(conn)) == ["Never Bank", "Older Bank", "Read Bank", "Old Bank", "Both Bank"]
     assert out["targets_checked"] == 4 and out["targets_total"] == 5
 
 
@@ -124,27 +124,43 @@ def test_target_accounts_and_every_other_icp_company_with_a_website_are_checked_
     assert out["targets_total"] == 2 and out["targets_without_website"] == 1 and out["targets_checked"] == 0
 
 
-def test_cadence_weekly_for_everyone_every_three_days_for_hot_targets_and_the_interval_cannot_be_shortened_below_three_days(conn):
+def test_cadence_daily_for_every_watched_company_weekly_for_a_site_with_nothing_to_watch_and_the_floor_is_one_day(conn):
     def with_page(oid, days):
         conn.execute("insert into account_endpoints(organization_id, kind, url, last_scanned_at) values (%s,'careers',%s,%s)", (oid, f"https://{oid}.example/careers", NOW - timedelta(days=days)))
         return oid
-    fresh = with_page(target(conn, "Fresh Bank"), 6.9)
-    due = with_page(target(conn, "Due Bank"), 7.1)
-    p1_fresh = with_page(target(conn, "P1 Fresh Bank", priority="P1"), 2.9)
-    p1_due = with_page(target(conn, "P1 Due Bank", priority="P1"), 3.1)
-    icp_p1 = with_page(str(conn.execute("insert into organizations(display_name, canonical_domain, country_code, segment, entity_type, list_priority) "
-                                        "values ('Not Target P1','nt.example','GB','Banking','company','P1') returning id").fetchone()["id"]), 3.1)
-    schedule(conn, NOW, Limits(per_day=100, per_run=100, max_queued=100, rescan_days=1))      # asked for a 1-day interval: 3 days is the floor
-    got = set(queued(conn))
-    assert due in got and p1_due in got and icp_p1 in got and fresh in got                    # the floor of 3 days applies to everyone
-    assert p1_fresh not in got
+    fresh = with_page(target(conn, "Fresh Bank"), 0.9)
+    due = with_page(target(conn, "Due Bank"), 1.1)
+    p1_fresh = with_page(target(conn, "P1 Fresh Bank", priority="P1"), 0.5)
+    p1_due = with_page(target(conn, "P1 Due Bank", priority="P1"), 1.05)
+    icp = with_page(str(conn.execute("insert into organizations(display_name, canonical_domain, country_code, segment, entity_type) "
+                                     "values ('Not A Target','nt.example','GB','Banking','company') returning id").fetchone()["id"]), 1.2)
+    empty_recent = target(conn, "Empty Recent Bank", checked=NOW - timedelta(days=6.9))          # its site showed nothing to watch: weekly
+    empty_due = target(conn, "Empty Due Bank", checked=NOW - timedelta(days=7.1))
+    schedule(conn, NOW, BIG)
+    got = queued(conn)
+    assert set(got) == {due, p1_due, icp, empty_due}
+    assert got[0] == p1_due                                                                   # the hot company that is due goes first
+    assert fresh not in got and p1_fresh not in got and empty_recent not in got
     conn.execute("delete from jobs")
-    schedule(conn, NOW + timedelta(days=1), BIG)                                              # the normal weekly interval
-    got = set(queued(conn))
-    assert due in got and p1_due in got and fresh in got and p1_fresh in got       # the P1 target read 3.9 days ago is due (every 3 days) ...
-    assert icp_p1 not in got                                                         # ... a P1 that is not a target account is weekly
-    assert scan_rotation.interval_days({"last_checked_at": NOW, "endpoints": 2, "is_target": True, "recent_signal": True}) == 3
-    assert scan_rotation.interval_days({"last_checked_at": NOW, "endpoints": 0, "is_target": True, "list_priority": "P1"}) == 30   # nothing found to watch
+    schedule(conn, NOW, Limits(per_day=100, per_run=100, max_queued=100, rescan_days=2))     # a setting can lengthen the interval ...
+    assert due not in queued(conn) and icp not in queued(conn)
+    assert p1_due in queued(conn) and empty_due in queued(conn)                                # ... but the hot ones stay daily, the empty ones weekly
+    assert scan_rotation.interval_days({"last_checked_at": NOW, "endpoints": 2, "is_target": True, "recent_signal": True}) == 1
+    assert scan_rotation.interval_days({"last_checked_at": NOW, "endpoints": 2}) == 1
+    assert scan_rotation.interval_days({"last_checked_at": NOW, "endpoints": 0, "is_target": True, "list_priority": "P1"}) == 7   # nothing found to watch
+    assert scan_rotation.interval_days({"last_checked_at": NOW, "endpoints": 2}, rescan_days=0) == 1                              # ... never shorten it under a day
+    assert scan_rotation.MIN_RESCAN_DAYS == 1 and scan_rotation.EMPTY_RESCAN_DAYS == 7
+
+
+def test_each_day_the_hot_companies_that_are_due_go_first_then_the_most_overdue():
+    now = NOW
+    rows = [{"organization_id": "a", "last_checked_at": now - timedelta(days=5), "endpoints": 1},                                      # overdue by 4 days
+            {"organization_id": "b", "last_checked_at": now - timedelta(days=1.2), "endpoints": 1, "is_target": True, "list_priority": "P2"},   # hot, due
+            {"organization_id": "c", "last_checked_at": now - timedelta(days=1.1), "endpoints": 1, "is_target": True, "recent_signal": True},   # hot, due
+            {"organization_id": "d", "last_checked_at": now - timedelta(hours=2), "endpoints": 1, "is_target": True, "list_priority": "P1"},    # hot, not due
+            {"organization_id": "e", "last_checked_at": None, "list_priority": None},
+            {"organization_id": "f", "last_checked_at": now - timedelta(days=2), "endpoints": 1, "is_target": False, "list_priority": "P1"}]  # P1, not a target: not hot
+    assert [r["organization_id"] for r in scan_rotation.order(rows, now)] == ["e", "b", "c", "a", "f", "d"]
 
 
 def test_a_rescan_asks_the_scan_to_look_for_pages_again_and_a_first_scan_does_not_need_to(conn):
@@ -217,14 +233,14 @@ def test_never_more_than_the_allowed_number_waiting_or_running_at_once(conn):
 
 def test_the_default_limits_and_their_environment_overrides(monkeypatch):
     d = Limits()
-    assert (d.per_day, d.per_run, d.max_queued, d.rescan_days) == (350, 16, 24, 7)
+    assert (d.per_day, d.per_run, d.max_queued, d.rescan_days) == (2000, 120, 120, 1)
     assert Limits.from_env() == d
     monkeypatch.setenv("RI_SCAN_ROTATION_PER_DAY", "35"); monkeypatch.setenv("RI_SCAN_ROTATION_PER_RUN", "3")
     monkeypatch.setenv("RI_SCAN_ROTATION_MAX_QUEUED", "8"); monkeypatch.setenv("RI_SCAN_ROTATION_RESCAN_DAYS", "30")
     assert Limits.from_env() == Limits(35, 3, 8, 30)
-    monkeypatch.setenv("RI_SCAN_ROTATION_RESCAN_DAYS", "1"); monkeypatch.setenv("RI_SCAN_ROTATION_PER_DAY", "100000"); monkeypatch.setenv("RI_SCAN_ROTATION_PER_RUN", "x")
+    monkeypatch.setenv("RI_SCAN_ROTATION_RESCAN_DAYS", "0"); monkeypatch.setenv("RI_SCAN_ROTATION_PER_DAY", "100000"); monkeypatch.setenv("RI_SCAN_ROTATION_PER_RUN", "x")
     again = Limits.from_env()
-    assert again.rescan_days == 3 and again.per_day == 1000 and again.per_run == 16         # never under 3 days, capped, a bad value falls back
+    assert again.rescan_days == 1 and again.per_day == 5000 and again.per_run == 120        # never under a day, capped, a bad value falls back
     monkeypatch.setenv("RI_SCAN_ROTATION_PER_DAY", "0")
     assert Limits.from_env().per_day == 0
 
@@ -278,13 +294,14 @@ def test_with_more_than_25_targets_the_daily_check_takes_the_top_25_and_the_rota
 
 def test_accounts_the_daily_and_weekly_checks_read_count_as_checked_so_the_rotation_moves_on(conn):
     target(conn, "Daily Bank", checked=NOW - timedelta(hours=9))                                         # the top-25 check read it this morning
-    starred = target(conn, "Starred Bank", endpoint_read=NOW - timedelta(days=6))                         # the weekly check read it last week
-    stale_star = target(conn, "Stale Star Bank", endpoint_read=NOW - timedelta(days=10))                  # the weekly check queues it; the rotation waits (under 14 days)
+    starred = target(conn, "Starred Bank", endpoint_read=NOW - timedelta(hours=20))                       # read 20 hours ago: not due (daily)
+    stale_star = target(conn, "Stale Star Bank", endpoint_read=NOW - timedelta(days=10))                  # the weekly check queues it; the rotation does not double it
+    yesterday = target(conn, "Yesterday Bank", endpoint_read=NOW - timedelta(hours=26))                   # read over a day ago: due again
     nobody = target(conn, "Nobody Bank")
     conn.execute("insert into watchlist(organization_id, user_email) values (%s,'bdm@x'), (%s,'bdm@x')", (starred, stale_star))
     assert schedule_watchlist(conn, NOW) == 1                                                             # only the stale star
     out = schedule(conn, NOW, BIG)
-    assert queued(conn) == [nobody] and out["targets_checked"] == 3
+    assert queued(conn) == [nobody, yesterday] and out["targets_checked"] == 4
 
 
 def test_a_starred_account_never_checked_is_queued_by_the_weekly_check_and_left_to_it(conn):
@@ -334,7 +351,7 @@ def test_the_reserve_is_the_one_the_scan_handler_gives_its_extractor_and_no_exa_
 
 
 # ------------------------------------------------------------------ the lane inside the scheduler
-def test_the_lane_runs_hourly_records_its_progress_and_waits_for_the_next_hour(conn, monkeypatch):
+def test_the_lane_runs_every_tick_records_its_progress_and_cheap_ticks_reuse_the_figures(conn, monkeypatch):
     monkeypatch.setenv("RI_SCAN_ROTATION_PER_RUN", "2")
     _base(conn)
     a = target(conn, "Bank A", checked=NOW - timedelta(days=3))
@@ -346,10 +363,42 @@ def test_the_lane_runs_hourly_records_its_progress_and_waits_for_the_next_hour(c
     row = conn.execute("select * from scheduler_lanes where lane='scan_rotation'").fetchone()
     assert row["runs"] == 1 and row["last_error"] is None
     assert row["last_result"] == {"queued": 2, "queued_today": 2, "targets_checked": 1, "targets_total": 6, "targets_without_website": 1, "sprint_left": 0,
-                                  "backlog_left": 5, "due": 5, "hot": 0}
-    assert "scan_rotation_queued" not in run_maintenance(conn, NOW + timedelta(minutes=5))      # hourly: the next tick waits
-    out3 = run_maintenance(conn, NOW + timedelta(minutes=60))
-    assert out3["scan_rotation_queued"] == 2 and len(queued(conn)) == 4 and a not in queued(conn)
+                                  "backlog_left": 5, "due": 5, "hot": 0, "checked_today": 0, "full_at": NOW.isoformat()}
+    out2 = run_maintenance(conn, NOW + timedelta(minutes=5))                            # every tick: the next tick queues the next two
+    assert out2["scan_rotation_queued"] == 2 and len(queued(conn)) == 4 and a not in queued(conn)
+    assert out2["scan_rotation_targets_total"] == 6                                     # the progress figures are still there
+
+    calls = []
+    real = scan_rotation.targets
+    monkeypatch.setattr(scan_rotation, "targets", lambda c, n: calls.append(n) or real(c, n))
+    monkeypatch.setenv("RI_SCAN_ROTATION_MAX_QUEUED", "4")
+    busy = run_maintenance(conn, NOW + timedelta(minutes=10))                           # the queue is full (4 waiting): a cheap tick
+    assert busy["scan_rotation_queued"] == 0 and busy["scan_rotation_held_by"] == "queue_busy" and busy["scan_rotation_targets_total"] == 6
+    assert calls == []                                                                  # every watched company was not read again
+    conn.execute("update jobs set status='completed' where kind=%s", (KIND,))
+    full = run_maintenance(conn, NOW + timedelta(minutes=15))                           # room again: a full run
+    assert full["scan_rotation_queued"] == 1 and len(calls) == 1                         # the last due company (Bank A: nothing to watch, weekly)
+    later = run_maintenance(conn, NOW + timedelta(minutes=80))                          # the last full run's figures are over an hour old: a full run
+    assert len(calls) == 2 and later["scan_rotation_full_at"] == (NOW + timedelta(minutes=80)).isoformat()
+
+
+def test_once_every_due_company_is_queued_the_next_ticks_wait_for_the_next_one_to_fall_due(conn, monkeypatch):
+    _base(conn)
+    soon = NOW + timedelta(minutes=40)
+    t = target(conn, "Checked Bank", endpoint_read=soon - timedelta(days=1))           # falls due 40 minutes from now
+    new = target(conn, "New Bank")
+    first = run_maintenance(conn, NOW)
+    assert first["scan_rotation_queued"] == 1 and queued(conn) == [new] and first["scan_rotation_idle_until"] == soon.isoformat()
+    calls = []
+    real = scan_rotation.targets
+    monkeypatch.setattr(scan_rotation, "targets", lambda c, n: calls.append(n) or real(c, n))
+    quiet = run_maintenance(conn, NOW + timedelta(minutes=5))
+    assert quiet["scan_rotation_queued"] == 0 and calls == [] and quiet["scan_rotation_idle_until"] == soon.isoformat()
+    due = run_maintenance(conn, soon + timedelta(minutes=1))                            # it fell due: a full run queues it
+    assert due["scan_rotation_queued"] == 1 and t in queued(conn) and len(calls) == 1
+    conn.execute("update scheduler_lanes set run_requested_by='admin@x' where lane='scan_rotation'")
+    run_maintenance(conn, soon + timedelta(minutes=6))                                  # "Run now" is always a full run
+    assert len(calls) == 2
 
 
 def test_the_pause_switch_stops_the_lane_and_switching_it_on_again_resumes_it(conn):
@@ -393,7 +442,7 @@ def test_data_health_lists_the_lane_with_its_progress(conn):
     assert lane["result"]["targets_total"] == 1 and lane["result"]["queued"] == 1 and lane["last_run_at"] == NOW
 
 
-# ------------------------------------------------------------------ the background worker lane
+# ------------------------------------------------------------------ the worker's lanes: page checks on their own threads
 def _interactive_kinds() -> list[str]:
     cli = Path(scan_rotation.__file__).parents[1] / "cli.py"
     return re.findall(r'"(\w+)"', re.search(r"INTERACTIVE = \[(.*?)\]", cli.read_text(), re.S).group(1))
@@ -402,7 +451,65 @@ def _interactive_kinds() -> list[str]:
 def test_the_rotation_job_kind_is_not_on_the_workers_interactive_list():
     interactive = _interactive_kinds()
     assert "account_scan" in interactive             # a seller's button press stays on the fast lane ...
-    assert KIND not in interactive                   # ... the scheduled rotation is not on it, so the worker runs it in the background lane (every kind not listed)
+    assert KIND not in interactive and scan_rotation.NOW_KIND not in interactive      # ... page checks are not on it
+
+
+def test_the_page_watch_lane_takes_only_page_checks_and_the_background_lane_never_takes_them():
+    cli = (Path(scan_rotation.__file__).parents[1] / "cli.py").read_text()
+    assert scan_rotation.PAGE_WATCH_KINDS == ("account_scan_now", "account_scan_background")       # a person's check first, then the rotation
+    assert 'lane("background", conn, lambda all_: [k for k in all_ if k not in INTERACTIVE and k not in PAGE_WATCH])' in cli
+    assert re.search(r'target=lane, args=\(f"page-watch-\{i \+ 1\}", connect\(s\.database_url\), lambda all_: \[k for k in PAGE_WATCH if k in all_\], PAGE_WATCH\[:1\]\)', cli)
+    assert "for i in range(threads):" in cli and '"worker-page-watch"' in cli          # N threads, each its own connection, one heartbeat
+    from ri.jobs.handlers import build_handlers
+    every = list(build_handlers(connector_factory=lambda sid: None))
+    interactive = _interactive_kinds()
+    page_watch = [k for k in scan_rotation.PAGE_WATCH_KINDS if k in every]
+    background = [k for k in every if k not in interactive and k not in page_watch]
+    assert page_watch == ["account_scan_now", "account_scan_background"]
+    assert not set(background) & set(scan_rotation.SCAN_KINDS) and "source_run" in background and "lemlist_sync" in background
+
+
+def test_lanes_claim_only_their_kinds_and_a_persons_check_jumps_the_rotation_queue(conn):
+    from ri.jobs.queue import claim
+    rot = [enqueue(conn, KIND, {"organization_id": f"r{i}"}, idempotency_key=f"rot{i}")[0] for i in range(3)]
+    feed, _ = enqueue(conn, "source_run", {"source_id": "x"}, idempotency_key="feed")
+    now_job, _ = enqueue(conn, scan_rotation.NOW_KIND, {"organization_id": "p"}, idempotency_key="now")      # queued last
+    background = [k for k in ("source_run", "lemlist_sync", "gmail_sync")]
+    pw = list(scan_rotation.PAGE_WATCH_KINDS)
+    assert str(claim(conn, "page-watch-1", pw, pw[:1])["id"]) == now_job          # a person's check first, although queued last
+    assert str(claim(conn, "page-watch-2", pw, pw[:1])["id"]) == rot[0]           # then the rotation, oldest first
+    assert str(claim(conn, "background", background)["id"]) == feed                # the background lane never takes a page check
+    assert claim(conn, "background", background) is None
+    assert str(claim(conn, "page-watch-1", pw, pw[:1])["id"]) == rot[1]
+
+
+def test_two_threads_never_claim_the_same_job(conn, db_url):
+    """Each page-watch thread holds its own connection; a claim locks its row (SKIP LOCKED), so a job, and so a company, is run once."""
+    import threading
+    from ri.db import connect
+    from ri.jobs.queue import claim
+    for i in range(12):
+        enqueue(conn, KIND, {"organization_id": f"o{i}"}, idempotency_key=f"thr{i}")
+    conn.commit()
+    got: list[str] = []
+    lock = threading.Lock()
+
+    def work(n):
+        c = connect(db_url)
+        try:
+            while True:
+                j = claim(c, f"page-watch-{n}", list(scan_rotation.PAGE_WATCH_KINDS), [scan_rotation.NOW_KIND])
+                c.commit()
+                if not j:
+                    return
+                with lock:
+                    got.append(str(j["id"]))
+        finally:
+            c.close()
+    ts = [threading.Thread(target=work, args=(n,)) for n in range(4)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert len(got) == 12 and len(set(got)) == 12
 
 
 def test_the_worker_has_a_handler_for_the_rotation_kind_the_same_function_as_the_account_scan():
@@ -498,15 +605,19 @@ def test_the_sprint_never_raises_a_paused_lane(conn):
     assert out["queued"] == 0 and out["sprint_left"] == 1
 
 
-def test_the_pace_covers_every_icp_company_weekly_and_the_hot_targets_every_three_days():
-    """1 Dec 2026: about 2,000 companies, of which about 1,600 watched with a website, a few hundred of them hot (P1/P2 targets, recent
-    signals). The steady pace must fit in the hourly runs and cover them all weekly, the hot ones every three days."""
-    watched, hot = 1600, 300
-    need = (watched - hot) / scan_rotation.DEFAULT_RESCAN_DAYS + hot / scan_rotation.HOT_RESCAN_DAYS
-    assert scan_rotation.DEFAULT_RESCAN_DAYS == 7 and scan_rotation.HOT_RESCAN_DAYS == 3
-    assert need <= scan_rotation.DEFAULT_PER_DAY <= scan_rotation.DEFAULT_PER_RUN * 24
+def test_the_pace_covers_every_watched_company_daily_on_the_page_watch_threads():
+    """1 Dec 2026: about 1,600 watched companies with a website, a scan takes about 15 s on average (p90 about 40 s). Every company every day
+    must fit in the day's limit and in the 5-minute ticks, and a tick's queue must keep the page-watch threads busy until the next tick."""
+    watched, avg_s, tick_s = 1600, 15, 300
+    threads = scan_rotation.page_watch_threads()
+    assert threads == scan_rotation.DEFAULT_THREADS == 6
+    assert scan_rotation.DEFAULT_RESCAN_DAYS == scan_rotation.HOT_RESCAN_DAYS == 1 and scan_rotation.EMPTY_RESCAN_DAYS == 7
+    assert watched <= scan_rotation.DEFAULT_PER_DAY <= scan_rotation.DEFAULT_PER_RUN * (86400 // tick_s)
+    assert scan_rotation.DEFAULT_MAX_QUEUED >= threads * tick_s // avg_s                   # the threads never wait for the next tick
+    assert scan_rotation.DEFAULT_MAX_QUEUED >= 3 * threads
+    sweep_hours = watched * avg_s / threads / 3600
+    assert sweep_hours < 2                                                                # the full daily sweep: about 70 minutes
     assert scan_rotation.SPRINT_PER_RUN * 24 >= scan_rotation.SPRINT_PER_DAY
-    assert scan_rotation.DEFAULT_MAX_QUEUED >= scan_rotation.DEFAULT_PER_RUN          # one slow hour of the worker does not hold the next run
 
 
 def test_a_sprint_day_queues_up_to_150_over_the_hourly_runs_and_the_ai_reserve_still_stops_it(conn):

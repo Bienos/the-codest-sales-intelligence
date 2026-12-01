@@ -1406,6 +1406,15 @@ const ITEM_KIND: Record<string, string> = { careers: "New role", job_board: "New
 
 function SourcesView({ d, eps, watch, accountId, canScan, scanBusy, runScan }: { d: any; eps: any[]; watch: any; accountId: string; canScan: boolean; scanBusy: boolean; runScan: () => void }) {
   const [links, setLinks] = useState(false);
+  const [check, setCheck] = useState<{ busy: boolean; msg: string; err: unknown }>({ busy: false, msg: "", err: null });
+  /** Read this company's watched pages now (free: no web search). The daily check reads them anyway; this is for "right now". */
+  const checkPages = async () => {
+    setCheck({ busy: true, msg: "", err: null });
+    try {
+      await post(`/api/accounts/${accountId}/scan?with_search=false`);
+      setCheck({ busy: false, msg: tr("Checking its pages now. New roles and posts appear here within a few minutes."), err: null });
+    } catch (e) { setCheck({ busy: false, msg: "", err: e }); }
+  };
   const sum = watch?.summary;
   const recent: any[] = watch?.recent ?? [];
   const week = [sum?.roles_7d ? tr("New roles this week: {}", number(sum.roles_7d)) : "", sum?.posts_7d ? tr("New posts and announcements this week: {}", number(sum.posts_7d)) : ""].filter(Boolean);
@@ -1419,8 +1428,10 @@ function SourcesView({ d, eps, watch, accountId, canScan, scanBusy, runScan }: {
       <p>{tr("Check for news looks for its careers page, job boards, newsroom, blog, investor page and feeds.")}</p>
       {canScan && <button type="button" disabled={scanBusy} onClick={runScan}>{tr("Check for news")}</button>}
     </div> : <>
-    {eps.length > 0 && <><h3 className="ac-sub-h">{tr("Watched pages")}</h3>
-      <p className="ac-note">{week.length ? week.join(" · ") + "." : tr("No new roles or posts this week.")} {tr("Only new items are read; the first check of a page counts only items dated in the last 30 days.")}</p>
+    {eps.length > 0 && <><div className="ac-sub-row"><h3 className="ac-sub-h">{tr("Watched pages")}</h3>
+      {canScan && <button type="button" className="ac-sub-act" disabled={check.busy} onClick={checkPages}>{check.busy ? tr("Starting") : tr("Check pages now")}</button>}</div>
+      <p className="ac-note">{week.length ? week.join(" · ") + "." : tr("No new roles or posts this week.")} {tr("Every watched page is checked each day. Only new items are read; the first check of a page counts only items dated in the last 30 days.")}</p>
+      {check.msg && <p className="okmsg" role="status">{check.msg}</p>}<Err e={check.err} />
       <ul className="ac-rows">{eps.map((e: any, i: number) => <li key={e.id ?? i}>
         <div className="ac-rows-main"><b>{tr(PAGE_KIND[e.kind] ?? humanize(e.kind))}{e.provider ? ` (${e.provider})` : ""}</b>
           <a className="break-all" href={safeHref(e.url)} target="_blank" rel="noreferrer noopener">{e.url} ↗</a></div>

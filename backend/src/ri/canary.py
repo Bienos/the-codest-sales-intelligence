@@ -19,6 +19,9 @@ def run_checks(conn: Conn) -> list[dict[str, str]]:
 
     hb = q1(conn, "SELECT extract(epoch FROM now()-at)/60 AS mins FROM system_heartbeats WHERE component='worker'")
     check("worker_silent", bool(hb) and float(hb["mins"]) < 20, "The background worker has not reported for over 20 minutes.")
+    pw = q1(conn, "SELECT extract(epoch FROM now()-at)/60 AS mins FROM system_heartbeats WHERE component='worker-page-watch'")
+    check("page_watch_silent", not pw or float(pw["mins"]) < 20,          # judged once the worker has a page-watch lane (it reports every minute)
+          "The worker's page-watch lane (the daily check of companies' own pages) has not reported for over 20 minutes.")
     sched = q1(conn, "SELECT extract(epoch FROM now()-at)/60 AS mins, detail FROM system_heartbeats WHERE component='scheduler'")
     check("scheduler_silent", bool(sched) and float(sched["mins"]) < 20, "The scheduler has not reported for over 20 minutes.")
     errs = [k for k in ((sched or {}).get("detail") or {}) if str(k).endswith("_error")]

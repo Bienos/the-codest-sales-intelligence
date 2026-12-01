@@ -316,7 +316,8 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
         ex = extractor_factory(conn) if extractor_factory else None
         if ex is not None and hasattr(ex, "reserve_fraction"):
             ex.reserve_fraction = 0.3
-        # the background check (rotation, a new company's first look) reads only ICP companies, at most one request a second per host
+        # the page-watch lane (rotation, a new company's first look) reads only ICP companies; every scan at most one request a second per host,
+        # across all the lane's threads (account_scan.SHARED_PACER)
         return run_scan(conn, job["payload"]["organization_id"], client=PoliteClient(SafeClient(timeout=30)), extractor=ex, resolver=resolver,
                         force_discover=bool(job["payload"].get("rediscover")), require_icp=bool(job["payload"].get("rotation")),
                         fetch_article=article_factory() if article_factory and ex is not None else None)
@@ -414,7 +415,7 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
     exa_followup.own_transactions = True  # type: ignore[attr-defined]
     sheet_sync.own_transactions = True  # type: ignore[attr-defined]
     sheet_import_xlsx.own_transactions = True  # type: ignore[attr-defined]
-    return {"competitor_watch": competitor_watch, "competitor_refresh": competitor_refresh, "competitor_cases": competitor_cases, "ted_probe": ted_probe, "ted_awards_window": ted_awards_window, "source_run": source_run, "evaluate_event": evaluate, "approval_gate": approval_gate, "sheet_import_xlsx": sheet_import_xlsx, "verify_url": verify_url, "confirm_event": confirm_event, "discovery_run": discovery_run, "exa_followup": exa_followup, "sources_validate_all": sources_validate_all, "account_scan": account_scan, "account_scan_background": account_scan, "sheet_sync": sheet_sync, "account_brief": account_brief, "campaign_draft": campaign_draft, "assess_fit": assess_fit,
+    return {"competitor_watch": competitor_watch, "competitor_refresh": competitor_refresh, "competitor_cases": competitor_cases, "ted_probe": ted_probe, "ted_awards_window": ted_awards_window, "source_run": source_run, "evaluate_event": evaluate, "approval_gate": approval_gate, "sheet_import_xlsx": sheet_import_xlsx, "verify_url": verify_url, "confirm_event": confirm_event, "discovery_run": discovery_run, "exa_followup": exa_followup, "sources_validate_all": sources_validate_all, "account_scan": account_scan, "account_scan_background": account_scan, "account_scan_now": account_scan, "sheet_sync": sheet_sync, "account_brief": account_brief, "campaign_draft": campaign_draft, "assess_fit": assess_fit,
             "crm_sync": crm_sync, "lemlist_sync": lemlist_sync, "tender_summaries": tender_summaries, **_exa_research_jobs(), **_admin_ops_jobs()}
 
 

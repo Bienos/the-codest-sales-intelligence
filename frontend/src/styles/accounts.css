@@ -117,6 +117,22 @@
 .acc-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .acc-tools button { min-block-size: 40px; padding-block: 8px; }
 .acc-selected { display: inline-flex; align-items: center; gap: 10px; font-size: var(--fs-sm); color: var(--navy); }
+.acc-checkbtn { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.acc-checkbtn svg { inline-size: 16px; block-size: 16px; flex: none; }
+
+/* "Check pages now" on the whole list: the same box as the Buying signals freshness box (a line, a bar, the small print) */
+.acc-check { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 14px; margin: 0 0 12px; padding: 12px 16px;
+  background: var(--white); border: 1px solid var(--line); font-size: var(--fs-sm); color: var(--body); }
+.acc-check-line { display: flex; align-items: baseline; gap: 9px; margin: 0; line-height: 1.45; }
+.acc-check-line b { color: var(--navy); font-weight: 600; }
+.acc-check-dot { flex: none; inline-size: 9px; block-size: 9px; transform: translateY(-1px); background: var(--dot-ok, #2f9e6b); }
+.acc-check.is-run .acc-check-dot { background: var(--purple); animation: acc-check-blink 1.2s steps(2, jump-none) infinite; }
+@keyframes acc-check-blink { 50% { opacity: .25; } }
+.acc-check-bar { grid-column: 1 / -1; display: block; block-size: 4px; background: var(--line); }
+.acc-check-bar i { display: block; block-size: 100%; background: var(--purple); transition: inline-size .4s; }
+.acc-check-sub { grid-column: 1 / -1; margin: 0; font-size: var(--fs-xs); line-height: 1.45; color: var(--muted); }
+.acc-check-x { min-block-size: 36px; padding: 6px 12px; }
+@media (prefers-reduced-motion: reduce) { .acc-check.is-run .acc-check-dot { animation: none; } .acc-check-bar i { transition: none; } }
 
 /* the table: one grid shared by the column header and every row, so every column lines up */
 .acc-head, .acc-row { display: grid; column-gap: 16px;
@@ -292,8 +308,12 @@
 
   /* count and buttons */
   .acc-resultbar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 14px 0 12px; }
-  .acc-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; }
+  .acc-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .acc-tools button { min-block-size: 44px; padding-inline: 10px; }
+  .acc-tools .acc-checkbtn { grid-column: 1 / -1; justify-content: center; }      /* the longest label gets a row of its own */
+  .acc-checkbtn { justify-content: center; }
+  .acc-check { padding: 10px 14px 12px; gap: 6px 10px; }
+  .acc-check-x { min-block-size: 44px; }
   .acc-selmode { display: inline-flex; }
   .acc-selmode[aria-pressed="true"] { background: var(--navy); color: var(--white); }
   .acc-selbar { position: fixed; z-index: 55; left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; margin: 0; padding: 10px 12px 12px; box-shadow: 0 6px 18px rgba(13, 18, 76, .4); }

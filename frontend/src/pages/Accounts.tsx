@@ -182,6 +182,64 @@ function FillInNote({ compact = false }: { compact?: boolean }) {
   </div>;
 }
 
+type PageCheck = { at: string; total: number; done: number; failed: number; reading: number; waiting: number; new_items: number; running: boolean;
+  already_queued: number; over_limit: number; poll_seconds: number };
+type PageCheckState = { check: PageCheck | null; left_today: number; daily_limit: number; list_cap: number };
+
+const IconPages = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" /></svg>;
+
+/** "Check pages now" for every company the list shows: their careers pages, job boards, newsrooms, blogs, investor pages and feeds, read
+ * on the worker's page-watch lane before the daily rotation. Free: only new items go on to the AI reading. Shows how far the check has got. */
+function usePageCheck(onFinished: () => void) {
+  const [state, setState] = useState<PageCheckState | null>(null);
+  const [kick, setKick] = useState(0);
+  const finished = useRef(onFinished);
+  finished.current = onFinished;
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    let live = true;
+    let timer: number | undefined;
+    const load = () => {
+      if (document.hidden) { timer = window.setTimeout(load, 15_000); return; }
+      api<PageCheckState>("/api/leads/check-pages").then((s) => {
+        if (!live) return;
+        setState(s);
+        const running = Boolean(s.check?.running);
+        if (wasRunning.current && !running) finished.current();
+        wasRunning.current = running;
+        if (running) timer = window.setTimeout(load, Math.max(5, s.check!.poll_seconds) * 1000);
+      }).catch(() => { /* the box is optional */ });
+    };
+    load();
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [kick]);
+  return { state, set: (s: PageCheckState) => { wasRunning.current = Boolean(s.check?.running); setState(s); }, restart: () => setKick((k) => k + 1) };
+}
+
+function PageCheckBox({ state, note, onClose }: { state: PageCheckState; note: string; onClose: () => void }) {
+  const c = state.check;
+  if (!c) return null;
+  const finished = c.done + c.failed;
+  const pct = c.total ? Math.max(4, (finished / c.total) * 100) : 0;
+  const line = c.running
+    ? <>{tr("Checking {} companies", number(c.total))} · <b>{tr("{} done", number(finished))}</b></>
+    : <>{tr("Pages checked at {} companies", number(c.total))} · <b>{counted(c.new_items, ["new item", "new items"], ["nowy wpis", "nowe wpisy", "nowych wpisów"])}</b></>;
+  const small = [
+    c.running && c.reading ? tr("{} being read now.", number(c.reading)) : "",
+    c.failed ? tr("{} could not be read: their pages are tried again in the daily check.", number(c.failed)) : "",
+    c.already_queued ? tr("{} were already waiting for a check and were not added twice.", number(c.already_queued)) : "",
+    c.over_limit ? tr("{} were left out: the daily limit of {} page checks per person is reached.", number(c.over_limit), number(state.daily_limit)) : "",
+  ].filter(Boolean).join(" ");
+  return <aside className={`acc-check${c.running ? " is-run" : ""}`} aria-label={tr("Page check of this list")}>
+    <p className="acc-check-line" role="status" aria-live="polite"><i className="acc-check-dot" aria-hidden="true" /><span>{line}</span></p>
+    {!c.running && <button type="button" className="ghost acc-check-x" onClick={onClose}>{tr("Hide")}</button>}
+    <span className="acc-check-bar" role="progressbar" aria-label={tr("Companies checked")} aria-valuemin={0} aria-valuemax={c.total} aria-valuenow={finished}>
+      <i style={{ inlineSize: `${pct}%` }} /></span>
+    {(note || small) && <p className="acc-check-sub">{[note, small].filter(Boolean).join(" ")}</p>}
+    <p className="acc-check-sub">{tr("Free: only new job adverts and posts are read by the AI. Every watched company is also checked automatically each day. {} page checks left for you today.", number(state.left_today))}</p>
+  </aside>;
+}
+
 function CompanyDirectory({ view, research, params, update, counts, setCounts }: {
   view: View; research: boolean; params: URLSearchParams; update: (values: Record<string, string>) => void;
   counts: Record<string, number> | null; setCounts: (counts: Record<string, number> | null) => void;
@@ -262,10 +320,27 @@ function CompanyDirectory({ view, research, params, update, counts, setCounts }:
     setMsg("");
     try {
       const r = await post("/api/leads/scan", { ids: selected, with_search: false });
-      setMsg(tr("Checking {} {} for news. Findings will appear in All findings.", r.queued, r.queued === 1 ? tr("company") : tr("companies")));
+      setMsg(tr("Checking the pages of {}. New items appear under each company's Watched pages and in All findings.", counted(r.queued, ["company", "companies"], ["firmy", "firm", "firm"])));
       setSelection({ query: filterQuery, ids: [] });
     } catch (e) { setErr(e); }
   };
+  const pageCheck = usePageCheck(() => setRetry((n) => n + 1));
+  const [checkBusy, setCheckBusy] = useState(false);
+  const [checkNote, setCheckNote] = useState("");
+  const [checkHidden, setCheckHidden] = useState<string | null>(null);
+  const checkPages = async () => {
+    setErr(null); setMsg(""); setCheckBusy(true); setCheckNote(""); setCheckHidden(null);
+    try {
+      const r = await post<PageCheckState & { queued: number; matching: number; no_website: number; capped: number }>(`/api/leads/check-pages?${filterQuery}`);
+      pageCheck.set(r);
+      pageCheck.restart();
+      setCheckNote([
+        r.no_website ? tr("{} have no website on record, so there is nothing to read.", number(r.no_website)) : "",
+        r.capped ? tr("At most {} companies are checked at once; {} more were left for the daily check.", number(r.list_cap), number(r.capped)) : "",
+      ].filter(Boolean).join(" "));
+    } catch (e) { setErr(e); } finally { setCheckBusy(false); }
+  };
+  const checkRunning = Boolean(pageCheck.state?.check?.running);
   const goTo = (next: number) => { update({ page: next > 1 ? String(next) : "" }); top.current?.scrollIntoView({ block: "start" }); };
   const clear = () => update({ q: "", region: "", segment: "", priority: "", icp: "", ...Object.fromEntries(TOGGLES.map(([key]) => [key, ""])) });
   const filtered = Boolean(q || region || segment || priority || icp || TOGGLES.some(([key]) => on[key]));
@@ -355,13 +430,18 @@ function CompanyDirectory({ view, research, params, update, counts, setCounts }:
           {filtered && <button type="button" className="linkish" onClick={clear}>{tr("Clear filters")}</button>}</p>
         <div className="acc-tools">
           {selectable && <button type="button" className="acc-selmode" aria-pressed={picking} onClick={() => setPicking(!picking)}>{picking ? tr("Done selecting") : tr("Select")}</button>}
+          {research && <button type="button" className="acc-checkbtn" disabled={!d?.total || checkBusy || checkRunning} onClick={checkPages}
+            title={d?.total ? tr("Read the careers pages, job boards, newsrooms, blogs, investor pages and feeds of the {} companies in this list now", number(Math.min(d.total, pageCheck.state?.list_cap ?? 2000))) : undefined}>
+            {IconPages}{checkBusy ? tr("Starting") : checkRunning ? tr("Checking pages") : tr("Check pages now")}</button>}
           <button disabled={!d?.total} onClick={exportCsv}>{tr("Export CSV")}</button>
         </div>
       </div>
+      {pageCheck.state?.check && checkHidden !== pageCheck.state.check.at && <PageCheckBox state={pageCheck.state} note={checkNote}
+        onClose={() => setCheckHidden(pageCheck.state!.check!.at)} />}
       {selected.length > 0 && <div className="acc-selbar" role="region" aria-label={tr("Selected companies")}>
         <span className="acc-selected">{tr("{} selected", number(selected.length))}</span>
         <button type="button" className="acc-selbar-clear" onClick={() => setSelection({ query: filterQuery, ids: [] })}>{tr("Clear selection")}</button>
-        <button type="button" className="primary" onClick={scanSelected}>{tr("Check news for {} companies", number(selected.length))}</button>
+        <button type="button" className="primary" onClick={scanSelected}>{tr("Check pages of {} companies", number(selected.length))}</button>
       </div>}
       {msg && <p className="okmsg" role="status">{msg}</p>}
       <Err e={err} onRetry={() => setRetry((n) => n + 1)} />
