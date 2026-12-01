@@ -86,6 +86,9 @@ LANES: tuple[Lane, ...] = (
     Lane("contact_moves", "Known contacts at new companies",
          "Every hour, finds people we know from Pipedrive or past conversations who now work at a target account and turns each move into a REL-03 signal.",
          HOUR, can_pause=True, main=True),
+    Lane("heat_snapshot", "Daily heat of each company",
+         "Once a day, stores each target company's heat (0 to 100) as Who is lighting up works it out, so the page can show the change over "
+         "14 days, who is rising and who is going cold. Keeps 180 days.", HOUR, can_pause=True),
     Lane("degraded_sources", "Late sources", "Marks a source that missed its scheduled reads as late."),
     Lane("expiry", "Signal expiry", "Ends buying signals whose time window has passed."),
     Lane("new_rules_backfilled", "New rules on stored findings",
@@ -157,7 +160,8 @@ def _figures(r: Any) -> dict[str, Any]:
     return {}
 
 
-PREFIXED_LANES = ("scan_rotation", "freshness", "dead_letters_replayed", "new_rules_backfilled", "competitor_trouble", "people_autosearch", "date_windows")         # lanes whose result figures are named for the lane in the scheduler's output ("scan_rotation_queued"), so they cannot clash with another step's
+PREFIXED_LANES = ("scan_rotation", "freshness", "dead_letters_replayed", "new_rules_backfilled", "competitor_trouble", "people_autosearch", "date_windows",
+                  "heat_snapshot")         # lanes whose result figures are named for the lane in the scheduler's output ("scan_rotation_queued"), so they cannot clash with another step's
 MORE_WORK = "system:more-work"      # a slow lane that stopped at its batch limit runs again at the next tick, not an hour later
 
 
@@ -471,6 +475,8 @@ def run_maintenance(conn: Conn, now: datetime | None = None) -> dict:
     step("crm_relationships", lambda: fill_from_pipedrive(conn, now))
     from .signals.moves import emit_contact_moves
     step("contact_moves", lambda: emit_contact_moves(conn, now))
+    from .heat_history import snapshot as heat_snapshot
+    step("heat_snapshot", lambda: heat_snapshot(conn, now))      # hourly look, once a day: a second run the same day does nothing
     step("degraded_sources", lambda: evaluate_staleness(conn, now_fn=lambda: now))
     step("expiry", lambda: sweep_expiry(conn, now))
     from .signals.persist import backfill_new_rules
