@@ -27,7 +27,18 @@ type Action = {
   rule_id?: string | null; more?: number; person?: Person | null; engagement?: { opens: number; clicks: number } | null;
   contacts: Contact[]; fit: Fit | null; regulation?: boolean;
   reply?: ReplyInfo | null;           // a reply item: what they wrote and whether it can be answered from here
+  via?: Channel;                      // a reply item: where it came in (a Lemlist campaign, or straight to your Gmail)
+  channels?: Channel[];               // ... and every channel the person answered in (one item per person)
+  gmail?: GmailReply | null;          // a reply to your Gmail: its subject, Gmail's short preview and the thread to open
 };
+type Channel = "gmail" | "lemlist";
+type GmailReply = { subject: string | null; snippet: string | null; url: string | null };
+/** "Recent conversations": the last week of email with one person, newest first. */
+type ConvEvent = { at: string; way: "in" | "out" | "both" | "step"; via: Channel; channels: Channel[]; subject: string | null; campaign: string | null;
+  step: number | null; by: string | null };
+type Conversation = { person: Person; organization: { id: string; name: string; logo_url: string | null } | null;
+  status: "waiting_you" | "answered" | "waiting_them" | null; answer: Omit<Answer, "person"> | null; last_at: string; emails: number; events: ConvEvent[] };
+type Conversations = { days: number; items: Conversation[]; total: number; more: number };
 /** How a reply was answered when nobody pressed Done: from a connected Gmail, from this app, or from Lemlist's inbox. */
 type Answer = { via: "gmail" | "app" | "lemlist"; at: string; by_you: boolean; by: string | null; person: string | null };
 type Done = { key: string; outcome: Mark | "answered"; kind: Kind; slot: Slot; organization_id: string | null; label: string | null; at: string;
@@ -39,6 +50,7 @@ type NewKind = "signal" | "tender" | "reply" | "campaign";
 type NewItem = {
   key: string; kind: NewKind; at: string; organization?: Org | null; buyer?: string | null; text?: string | null; url?: string | null;
   deadline?: string | null; person?: Person | null; campaign?: { id: string; name: string; people: number } | null; in_list?: Slot | null;
+  via?: Channel | null;
 };
 type Deadline = { key: string; name: string | null; organization_id: string | null; date: string; days_left: number; title: string | null;
   url: string | null; in_list: Slot | null; logo_url?: string | null };
@@ -48,6 +60,7 @@ type Brief = {
   week: { start: string; days: number; deadlines: Deadline[]; new: Record<NewKind, number> };
   next_up: { organization: Org; next_step: string | null; signal: string | null }[];
   sync?: SyncStatus | null;
+  conversations?: Conversations | null;
 };
 type Mark = "done" | "later";
 type Slot = "today" | "next";
@@ -162,7 +175,8 @@ function whyLong(a: Action): string {
 function whyReason(a: Action): string {
   if (a.regulation) return tr("A law gives them a fixed date for this work. Ask whether it is covered.");
   switch (whyOf(a)) {
-    case "reply": return tr("They answered our email. Replies go cold fast, so they come first.");
+    case "reply": return a.via === "gmail" ? tr("They wrote to your Gmail. Replies go cold fast, so they come first.")
+      : tr("They answered our email. Replies go cold fast, so they come first.");
     case "deadline": return tr("The deadline is close and a bid takes time to prepare.");
     case "follow_up": return a.engagement?.clicks ? tr("They clicked a link in our email but have not answered yet. A short personal note often gets a reply.")
       : tr("They keep opening our email but have not answered yet. A short personal note often gets a reply.");
@@ -179,8 +193,11 @@ function repeats(why: string, shown: string): boolean {
 const cue = (a: Action) => ((a.kind === "tender" || a.regulation) && a.days_left != null ? inDays(a.days_left) : ago(a.happened));
 /** One line on a list row: what happened, in plain words (the full text is in the brief). */
 function rowLine(a: Action): string {
-  if (a.kind === "reply" && a.person) return a.reply?.text ? tr("{} wrote: “{}”", firstName(a.person.name), firstWords(a.reply.text, 80))
-    : tr("{} answered our email.", a.person.name);
+  if (a.kind === "reply" && a.person) {
+    const words = a.via === "gmail" ? a.gmail?.snippet ?? a.gmail?.subject : a.reply?.text;
+    return words ? tr("{} wrote: “{}”", firstName(a.person.name), firstWords(words, 80))
+      : a.via === "gmail" ? tr("{} wrote to your Gmail.", a.person.name) : tr("{} answered our email.", a.person.name);
+  }
   if (a.kind === "follow_up" && a.person) return tr("{} opened our email but has not answered.", a.person.name);
   return (a.kind === "tender" ? a.title : a.text ?? a.title ?? "")?.replace(/[.\s]+$/, "") ?? "";
 }
@@ -432,7 +449,9 @@ function NewList({ d, kind, onPick, onClose }: { d: Brief; kind: NewKind; onPick
         let text = n.text ?? "";
         if (n.kind === "reply" && n.person) {
           who = <Link to={`/people/${n.person.id}`}>{n.person.name}</Link>;
-          text = n.organization ? tr("{} replied to “{}”.", n.organization.name, n.text ?? "") : tr("Replied to “{}”.", n.text ?? "");
+          text = n.via === "gmail"
+            ? (n.organization ? tr("{} wrote to your Gmail: “{}”.", n.organization.name, n.text ?? "") : tr("Wrote to your Gmail: “{}”.", n.text ?? ""))
+            : n.organization ? tr("{} replied to “{}”.", n.organization.name, n.text ?? "") : tr("Replied to “{}”.", n.text ?? "");
         } else if (n.kind === "campaign" && n.campaign) {
           who = <Link to={`/campaigns/${n.campaign.id}`}>{n.campaign.name}</Link>;
           text = tr("Started sending to {}.", counted(n.campaign.people, ["person", "people"], ["osoby", "osób", "osób"]));
@@ -468,6 +487,7 @@ function Row({ a, rank, selected, onSelect }: { a: Action; rank: number; selecte
         <span className="td-row-name">{nameOf(a)} <AccountTier t={a.organization?.tier} /></span>
         <span className="td-row-why">
           <Chip w={w}>{a.regulation ? tr("Legal deadline") : tr(WHY_SHORT[w])}</Chip>
+          {a.kind === "reply" && a.via === "gmail" && <span className="td-via">{tr("Gmail")}</span>}
           <span className={`td-row-cue${soon ? " is-soon" : ""}`}>{cue(a)}</span>
         </span>
         {line && <span className="td-row-line">{line}</span>}
@@ -537,13 +557,23 @@ function BriefPanel({ a, rank, total, slot, canCampaign, onMark, onBack }: { a: 
       : a.text;
   const headline = a.title && a.kind !== "reply" && a.kind !== "follow_up" ? a.title.replace(/[.\s]+$/, "") : null;
   // a reply we hold in Lemlist: answer it right here (the composer sits under their words), or open the whole conversation on the person page
-  const said = a.kind === "reply" && a.person ? a.reply ?? null : null;
+  const said = a.kind === "reply" && a.person && a.via !== "gmail" ? a.reply ?? null : null;
+  // an email to your own Gmail: what they wrote is Gmail's short preview, and the answer is written in Gmail (the composer here sends through Lemlist)
+  const gm = a.kind === "reply" && a.person && a.via === "gmail" ? a.gmail ?? null : null;
+  const gmailHref = safeHref(gm?.url);
+  const alsoIn = a.kind === "reply" && (a.channels?.length ?? 0) > 1
+    ? (a.via === "gmail" ? tr("They also answered your campaign in Lemlist.") : tr("Their reply is in your Gmail too.")) : null;
   const [compose, setCompose] = useState(0);                  // "Reply to Klaus" in the action bar opens the composer and puts the cursor in it
   const replyConfig = useReplyConfig(Boolean(said));
 
   const actionBar = <div className="td-b-acts">
     <span className="td-b-main">
-      {said && a.person
+      {gm && a.person
+        ? <>{gmailHref
+            ? <a className="btn primary" href={gmailHref} target="_blank" rel="noopener noreferrer" onClick={opened}>{tr("Open in Gmail")} ↗</a>
+            : <Link className="btn primary" to={`/people/${a.person.id}`} onClick={opened}>{tr("Answer {}", firstName(a.person.name))}</Link>}
+          {gmailHref && <Link className="btn rp-open" to={`/people/${a.person.id}`}>{tr("Open person")}</Link>}</>
+        : said && a.person
         ? <><button type="button" className="btn primary" aria-controls="td-reply" onClick={() => { setCompose((n) => n + 1); opened(); }}>{tr("Reply to {}", firstName(a.person.name))}</button>
           <Link className="btn rp-open" to={`/people/${a.person.id}`}>{tr("Open person")}</Link></>
         : go.href
@@ -586,14 +616,30 @@ function BriefPanel({ a, rank, total, slot, canCampaign, onMark, onBack }: { a: 
         </div>}
 
         <section className="td-b-sec">
-          <h3>{said && a.person ? tr("What {} wrote", firstName(a.person.name)) : tr("What happened")}</h3>
-          {!said && (headline || text) && <p className="td-b-text">{headline && <b>{headline}. </b>}{text}</p>}
-          {!said && (a.happened || src) && <p className="td-b-src">
+          <h3>{(said || gm) && a.person ? tr("What {} wrote", firstName(a.person.name)) : tr("What happened")}</h3>
+          {!said && !gm && (headline || text) && <p className="td-b-text">{headline && <b>{headline}. </b>}{text}</p>}
+          {gm && a.person && <div className="td-b-reply td-gm" id="td-reply">
+            <p className="td-gm-meta">
+              <span className="td-gm-src">{ICON.mail}{tr("In your Gmail")}</span>
+              {a.happened && <time dateTime={a.happened}>{day(a.happened, { weekday: "short", day: "numeric", month: "long" })}, {clock(a.happened)}</time>}
+            </p>
+            {gm.subject && <p className="td-gm-subj">{gm.subject}</p>}
+            {gm.snippet
+              ? <blockquote className="td-gm-snip"><p>{gm.snippet}</p></blockquote>
+              : <p className="td-gm-none">{tr("Gmail kept no preview of this email.")}</p>}
+            <p className="td-gm-note">{tr("Gmail's short preview. The whole email and your answer are in Gmail.")}</p>
+            <div className="td-b-reply-foot">
+              {gmailHref ? <a className="rp-alt" href={gmailHref} target="_blank" rel="noopener noreferrer" onClick={opened}>{tr("Open in Gmail")} ↗</a> : <span />}
+              <Link className="rp-alt" to={`/people/${a.person.id}#emails`}>{tr("Open conversation")} →</Link>
+            </div>
+          </div>}
+          {alsoIn && <p className="td-b-src td-also">{alsoIn}</p>}
+          {!said && !gm && (a.happened || src) && <p className="td-b-src">
             {a.happened && <span>{day(a.happened, { weekday: "short", day: "numeric", month: "long" })}</span>}
             {src && <a href={src} target="_blank" rel="noopener noreferrer" onClick={opened}>{a.source?.name || tr("Original page")} ↗</a>}
             {(a.more ?? 0) > 0 && org && <Link to={`/accounts/${org.id}`}>{a.regulation ? tr("{} more deadlines", a.more) : tr("{} more news items", a.more)}</Link>}
           </p>}
-          {!said && (a.kind === "signal" || a.kind === "tender") && canRate(a.key) && <Feedback itemKey={a.key} shownOn="today" />}
+          {!said && !gm && (a.kind === "signal" || a.kind === "tender") && canRate(a.key) && <Feedback itemKey={a.key} shownOn="today" />}
           {said && a.person && <div className="td-b-reply" id="td-reply">
             <ReplyCard reply={said} name={a.person.name} title={person?.title ?? a.person.title} company={org?.name} photo={person?.photo_url} />
             <div className="td-b-reply-foot">
@@ -645,6 +691,57 @@ function PersonLine({ c, tag }: { c: Contact; tag?: string }) {
     </span>
     {c.has_email !== undefined && <span className={`td-mail${c.has_email ? " on" : ""}`}>{c.has_email ? tr("Email ✓") : tr("No email")}</span>}
   </li>;
+}
+
+/* ------------------------------------------------------------------ recent conversations: what moved this week, even when nothing waits */
+function wayLabel(e: ConvEvent): string {
+  if (e.way === "in") return tr("They wrote");
+  if (e.way === "both") return tr("On a shared email");
+  if (e.way === "step") return e.step ? tr("Campaign step {}", e.step) : tr("Campaign step");
+  return e.by === "you" ? tr("You wrote") : e.by ? tr("{} wrote", e.by) : tr("We wrote");
+}
+function statusLabel(c: Conversation): string {
+  if (c.status === "waiting_you") return tr("Waiting for you");
+  if (c.status === "waiting_them") return tr("Waiting for them");
+  if (c.status === "answered") return c.answer?.by_you ? tr("You answered") : c.answer?.by ? tr("{} answered", c.answer.by) : tr("Answered");
+  return "";
+}
+const CHANNEL: Record<Channel, string> = { gmail: "Gmail", lemlist: "Lemlist" };
+
+function RecentConversations({ c }: { c: Conversations }) {
+  return <section className="td-conv" aria-labelledby="td-conv-h">
+    <div className="td-conv-head">
+      <h2 id="td-conv-h">{tr("Recent conversations")}</h2>
+      <p>{tr("Email with your contacts in the last {} days, from your Gmail and Lemlist. Newest first.", c.days)}</p>
+    </div>
+    {c.items.length === 0
+      ? <p className="td-q-empty">{tr("No emails with your contacts in the last {} days.", c.days)}</p>
+      : <ol className="td-conv-list">
+          {c.items.map((x) => {
+            const more = x.emails - x.events.length;
+            return <li key={x.person.id} className={`td-conv-row${x.status ? ` is-${x.status}` : ""}`}>
+              <Mono name={x.organization?.name ?? x.person.name} size="sm" logo={x.organization?.logo_url} />
+              <div className="td-conv-who">
+                <Link to={`/people/${x.person.id}`}><b>{x.person.name}</b></Link>
+                {x.organization && <Link className="td-conv-org" to={`/accounts/${x.organization.id}`}>{x.organization.name}</Link>}
+              </div>
+              <ul className="td-conv-ev" aria-label={tr("Emails with {}", x.person.name)}>
+                {x.events.map((e, i) => <li key={`${e.at}-${i}`}>
+                  <span className={`td-conv-way is-${e.way}`}>{wayLabel(e)}</span>
+                  <span className="td-conv-subj">{e.subject ?? e.campaign ?? ""}</span>
+                  <span className="td-conv-meta">
+                    <span className="td-conv-ch">{e.channels.map((ch) => tr(CHANNEL[ch])).join(" + ")}</span>
+                    <time dateTime={e.at} title={`${day(e.at, { weekday: "long", day: "numeric", month: "long" })}, ${clock(e.at)}`}>{ago(e.at)}</time>
+                  </span>
+                </li>)}
+                {more > 0 && <li className="td-conv-more">{tr("and {} earlier", counted(more, ["email", "emails"], ["e-mail", "e-maile", "e-maili"]))}</li>}
+              </ul>
+              {x.status && <span className={`td-conv-st is-${x.status}`}>{statusLabel(x)}</span>}
+            </li>;
+          })}
+        </ol>}
+    {c.more > 0 && <p className="td-note td-conv-rest">{tr("{} more people this week.", number(c.more))}</p>}
+  </section>;
 }
 
 /* ------------------------------------------------------------------ empty and finished */
@@ -929,6 +1026,7 @@ export default function Today({ canCampaign = false }: { canReview?: boolean; ca
                   : null}
           </div>
         </div>
+        {d.conversations && <RecentConversations c={d.conversations} />}
         {phone && weekEl}
       </>}
     </div>
