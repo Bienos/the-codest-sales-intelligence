@@ -33,6 +33,7 @@ CSP = ("default-src 'self'; script-src 'self' https://accounts.google.com/gsi/cl
 
 WEBHOOK_MAX_BYTES = 1_000_000
 JSON_MAX_BYTES = 2_000_000
+SLOW_REQUEST_MS = 1500           # answers slower than this are logged with their path (timing_and_page_cache)
 ASSISTANT_MAX_BYTES = 42_000_000     # the assistant's files (api/assistant_api.py CHAT_MAX_BYTES) plus the conversation
 
 
@@ -159,6 +160,26 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
             h.setdefault("Content-Security-Policy", CSP)
         if settings.env == "production":
             h.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        return resp
+
+    @app.middleware("http")
+    async def timing_and_page_cache(request: Request, call_next):
+        """How long each answer took (``Server-Timing``, visible in the browser's network panel; a warning in the log past
+        ``SLOW_REQUEST_MS``), and: any change made through the API empties the page cache (``ri.page_cache``), so it shows at once."""
+        import logging
+        import time
+
+        from .. import page_cache
+        started = time.perf_counter()
+        resp = await call_next(request)
+        ms = (time.perf_counter() - started) * 1000
+        resp.headers["Server-Timing"] = f"app;dur={ms:.0f}"
+        path = request.url.path
+        if page_cache.is_change(request.method, path, resp.status_code):
+            page_cache.cache.clear()
+        if ms >= SLOW_REQUEST_MS and path.startswith("/api/"):
+            logging.getLogger("ri.api.timing").warning("slow request: %s %s answered %s in %.0f ms (page cache: %s)", request.method, path,
+                                                       resp.status_code, ms, resp.headers.get("X-Page-Cache", "-"))
         return resp
 
     def tx(request: Request):

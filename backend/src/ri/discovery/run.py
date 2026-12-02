@@ -142,6 +142,9 @@ def _search_plan(conn: Conn, exa: ExaClient, p: dict, plan: SearchPlan, *, est: 
         r["stop"] = "monthly Exa budget reached"
         return r
     r["attempted"] = True
+    # Commit the reservation before the web call: until then this transaction holds the month's Exa budget row, and every other job that
+    # reserves Exa money (and the sellers' own searches) would wait for Exa to answer. ri.research.exa_search does the same.
+    conn.commit()
     org_id = p.get("organization_id")
     try:
         items, meta = asyncio.run(_search(exa, plan))
@@ -154,6 +157,11 @@ def _search_plan(conn: Conn, exa: ExaClient, p: dict, plan: SearchPlan, *, est: 
         if exc.error_class in {"auth", "access_denied"}:
             r["stop"] = f"Exa refused the request ({exc.error_class}); check the API key"
         return r
+    except Exception:
+        conn.rollback()                              # the reservation is already committed: give it back rather than leave it held
+        budget.release(conn, "exa", "monthly", _period(), est, key=key)
+        conn.commit()
+        raise
     reported = meta.get("reported_cost")
     actual = float(reported) if reported is not None else est
     budget.settle(conn, "exa", "monthly", _period(), est, actual, key=key)

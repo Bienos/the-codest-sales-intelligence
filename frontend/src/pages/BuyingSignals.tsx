@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ApiError, api, fmtDate, fmtDateTime, post, trackSourceOpened } from "../api";
+import { ApiError, api, fmtDate, fmtDateTime, getToken, post, trackSourceOpened } from "../api";
 import { counted, getLanguage, number, tr } from "../locale";
 import { AccountTier, Empty, Err, Skeleton, safeHref } from "../components/ui";
 import type { AccountTierInfo } from "../components/ui";
@@ -124,6 +124,15 @@ const REASON: Record<string, string> = {
 const reasonOf = (code: string) => (REASON[code] ? tr(REASON[code]) : "");
 const REGION_SHORT: Record<string, string> = { uk: "UK", dach: "DACH", nordics: "Nordics", poland: "Poland", europe: "Europe", international: "Elsewhere" };
 const PAGE = 40;
+/** The pages shown lately in this tab, by sign-in and address: coming back to the page (or to a filter seen before) shows them at once while
+ *  the page asks the server again in the background. Memory only, a few entries, gone when the tab closes. */
+const KEPT = new Map<string, Data>();
+const KEPT_MAX = 12;
+function keep(key: string, data: Data) {
+  KEPT.delete(key);
+  KEPT.set(key, data);
+  while (KEPT.size > KEPT_MAX) KEPT.delete(KEPT.keys().next().value as string);
+}
 const FRESH_DAYS = 14;
 const VIEW_KEY = "ri.signals.view";
 /** The sectors, in the words and order of the Tenders page: banks first. */
@@ -327,10 +336,17 @@ export default function BuyingSignals({ canCampaign = false, canPeople = false }
   const [limit, setLimit] = useState(PAGE);
   const [updated, setUpdated] = useState<number | null>(null);
   const freshness = useFreshness(() => { setRevision((n) => n + 1); setUpdated(Date.now()); });
+  const seenRevision = useRef(revision);
   useEffect(() => {
     const request = new AbortController();
-    api<Data>(`/api/buying-signals?${query}`, { signal: request.signal })
-      .then((data) => { if (!request.signal.aborted) setState({ query, data }); })
+    // A finished check (or "Try again") asks the server to read again rather than reuse its copy from the last two minutes.
+    const again = seenRevision.current !== revision;
+    seenRevision.current = revision;
+    const key = `${getToken() ?? ""}|${query}`;
+    const kept = again ? undefined : KEPT.get(key);
+    if (kept) setState({ query, data: kept });
+    api<Data>(`/api/buying-signals?${[query, again ? "fresh=true" : ""].filter(Boolean).join("&")}`, { signal: request.signal })
+      .then((data) => { if (!request.signal.aborted) { keep(key, data); setState({ query, data }); } })
       .catch((error) => { if (!request.signal.aborted) setState((s) => ({ query, data: s?.data, error })); });
     return () => request.abort();
   }, [query, revision]);
