@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from typing import Any
+from urllib.parse import quote
 
 import hashlib
 
@@ -15,6 +16,13 @@ from ..access import Principal, org_scope_sql
 from ..db import qa
 from ..target_market import target_sql
 from .auth import principal_dep, require
+
+
+# The searched text of a company, a fetched page and a claim. Each is EXACTLY the expression a trigram index in migration 0094 covers
+# (inside ri_fold); the database only uses the index when the query repeats it, so change the migration and these together.
+ORG_SEARCH_TEXT = "(coalesce(o.display_name, '') || ' ' || coalesce(o.canonical_domain, '') || ' ' || coalesce(o.segment, ''))"
+DOC_SEARCH_TEXT = "(coalesce(d.title, '') || ' ' || coalesce(d.canonical_url, ''))"
+CLAIM_SEARCH_TEXT = "(coalesce(v.claimed_text, '') || ' ' || v.url)"
 
 
 def tokens(q: str) -> list[str]:
@@ -70,14 +78,23 @@ def register(app: FastAPI) -> None:
         with tx(request) as conn:
             if p.can("accounts.read"):
                 where, params = org_scope_sql(p, "o.id")
-                nm, nmp = all_like("concat_ws(' ', o.display_name, o.canonical_domain, o.segment)", toks)
+                # ORG_SEARCH_TEXT is the exact expression organizations_search_fold_trgm indexes (migration 0094); the two branches are
+                # looked up separately (each through its own index) and joined, because "a workbook hit OR a name hit" read every company.
+                nm, nmp = all_like(ORG_SEARCH_TEXT, toks)
                 tx_, txp = all_like("r.original::text", toks)
+                whole = fold(" ".join(toks))
                 rows = qa(conn,
                     f"WITH hits AS (SELECT DISTINCT ON (r.organization_id) r.organization_id, r.original FROM legacy_account_research r WHERE {tx_} "     # noqa: S608
-                    f"ORDER BY r.organization_id, (r.kind='priority_outreach') DESC) "
-                    f"SELECT o.id, o.display_name, o.country_code, o.segment, o.logo_url, h.original AS hit FROM organizations o LEFT JOIN hits h ON h.organization_id=o.id "
-                    f"WHERE ({where}) AND {focus} AND (h.organization_id IS NOT NULL OR ({nm})) ORDER BY (({nm})) DESC, o.in_master_list DESC, o.display_name LIMIT 25",
-                    [*txp, *params, *nmp, *nmp])
+                    f"ORDER BY r.organization_id, (r.kind='priority_outreach') DESC), "
+                    f"named AS (SELECT o.id FROM organizations o WHERE {nm}), "
+                    f"found AS (SELECT organization_id AS id FROM hits UNION SELECT id FROM named) "
+                    f"SELECT o.id, o.display_name, o.country_code, o.segment, o.logo_url, h.original AS hit FROM found f JOIN organizations o ON o.id=f.id "
+                    f"LEFT JOIN hits h ON h.organization_id=o.id "
+                    f"WHERE ({where}) AND {focus} "
+                    # the company whose name IS the search first, then names that start with it, then any name hit, then workbook-only hits
+                    f"ORDER BY (ri_fold(o.display_name) = %s) DESC, (ri_fold(o.display_name) LIKE %s ESCAPE '\\') DESC, (o.id IN (SELECT id FROM named)) DESC, "
+                    f"o.in_master_list DESC, o.display_name LIMIT 25",
+                    [*txp, *nmp, *params, whole, like(whole)[1:]])
                 items = []
                 for r in rows:
                     o = r["hit"] or {}
@@ -89,13 +106,13 @@ def register(app: FastAPI) -> None:
                 ew, ep = org_scope_sql(p, "e.subject_org_id")
                 evs = qa(conn, f"SELECT e.id, e.summary, e.event_type, coalesce(e.event_at, e.pub_at) AS at, o.display_name FROM events e LEFT JOIN organizations o ON o.id=e.subject_org_id "    # noqa: S608
                               f"WHERE {ev_w} AND {focus} AND (e.subject_org_id IS NULL OR ({ew})) AND (NOT %s OR (e.lane <> 'public' AND e.verification_status = 'verified')) ORDER BY at DESC NULLS LAST LIMIT 10", [*ev_p, *ep, target])
-                groups.append({"key": "events", "label": "Verified events", "items": [{"title": e["summary"], "meta": f"{e['event_type']} · {e['display_name'] or 'unmatched'}", "snippet": "", "link": "/explorer?q=" + toks[0]} for e in evs]})
+                groups.append({"key": "events", "label": "Verified events", "items": [{"title": e["summary"], "meta": f"{e['event_type']} · {e['display_name'] or 'unmatched'}", "snippet": "", "link": "/explorer?q=" + quote(" ".join(toks))} for e in evs]})
                 if not target:
-                    dw, dp = all_like("(coalesce(d.title,'') || ' ' || coalesce(d.canonical_url,''))", toks)
+                    dw, dp = all_like(DOC_SEARCH_TEXT, toks)
                     docs = qa(conn, f"SELECT d.title, d.canonical_url, d.fetched_at, s.display_name FROM source_documents d JOIN sources s USING (source_id) WHERE {dw} ORDER BY d.fetched_at DESC LIMIT 10", dp)   # noqa: S608
                     groups.append({"key": "documents", "label": "Pages the platform has read", "items": [{"title": d["title"] or d["canonical_url"], "meta": d["display_name"], "snippet": "", "url": d["canonical_url"]} for d in docs]})
             if not target and (p.can("sources.read") or p.can("research.request")):
-                vw, vp = all_like("(coalesce(v.claimed_text,'') || ' ' || v.url)", toks)
+                vw, vp = all_like(CLAIM_SEARCH_TEXT, toks)
                 if p.can("sources.read"):
                     vscope, vsp = "TRUE", []
                 else:      # a seller sees claims on accounts they can see, and their own reports, never another seller's accounts
@@ -105,11 +122,11 @@ def register(app: FastAPI) -> None:
                 groups.append({"key": "verifications", "label": "Claims being verified", "items": [{"title": v["claimed_text"] or v["url"], "meta": f"{v['display_name'] or 'unmatched'} · {v['status']}", "snippet": "", "url": v["url"]} for v in vs]})
             sg_w, sg_p = all_like("(id || ' ' || coalesce(grp,'') || ' ' || signal || ' ' || coalesce(how_to_spot,'') || ' ' || coalesce(who_to_contact,'') || ' ' || coalesce(check_it_is_real,'') || ' ' || coalesce(window_note,''))", toks)
             sigs = qa(conn, f"SELECT id AS rule_id, grp, signal, strength, how_to_spot, who_to_contact, check_it_is_real FROM legacy_signals WHERE {sg_w} ORDER BY id LIMIT 15", sg_p)    # noqa: S608
-            groups.append({"key": "signals", "label": "Signals (the 64 rules)", "items": [{"title": f"{s['rule_id']}  {s['signal']}", "meta": f"{s['grp']} · strength {s['strength']}", "snippet": snippet(" ".join(filter(None, [s["how_to_spot"], s["who_to_contact"], s["check_it_is_real"]])), toks), "link": "/library?tab=signals&q=" + toks[0]} for s in sigs]})
+            groups.append({"key": "signals", "label": "Signals (the 64 rules)", "items": [{"title": f"{s['rule_id']}  {s['signal']}", "meta": f"{s['grp']} · strength {s['strength']}", "snippet": snippet(" ".join(filter(None, [s["how_to_spot"], s["who_to_contact"], s["check_it_is_real"]])), toks), "link": "/library?tab=signals&q=" + quote(" ".join(toks))} for s in sigs]})
             sw, sp_ = all_like("(s.display_name || ' ' || coalesce(s.provider,'') || ' ' || coalesce(s.canonical_domain,'') || ' ' || s.source_id || ' ' || coalesce(s.config->>'url','') || ' ' || array_to_string(s.signal_rule_ids,' ') || ' ' || coalesce(s.licence_notes,''))", toks)
             srcs = qa(conn, f"SELECT s.source_id, s.display_name, s.source_tier, s.status, s.config->>'url' AS url, s.canonical_domain FROM sources s WHERE {sw} ORDER BY s.source_tier, s.display_name LIMIT 15", sp_)    # noqa: S608
             kbh = kb.search(toks, conn=conn)
-            groups.append({"key": "sources", "label": "Sources, URLs and feeds", "items": [{"title": s["display_name"], "meta": f"{s['source_tier']} · {s['status']}", "snippet": s["url"] or s["canonical_domain"] or "", "link": "/library?tab=sources&q=" + toks[0]} for s in srcs]})
+            groups.append({"key": "sources", "label": "Sources, URLs and feeds", "items": [{"title": s["display_name"], "meta": f"{s['source_tier']} · {s['status']}", "snippet": s["url"] or s["canonical_domain"] or "", "link": "/library?tab=sources&q=" + quote(" ".join(toks))} for s in srcs]})
         groups.append({"key": "kb", "label": "Knowledge base", "items": [{"title": h["doc_title"], "meta": "", "snippet": snippet(h["text"], toks, 260), "link": f"/knowledge/{h['doc']}"} for h in kbh]})
         groups = [g for g in groups if g["items"]]
         return {"query": q, "groups": groups, "total": sum(len(g["items"]) for g in groups)}

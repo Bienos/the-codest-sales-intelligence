@@ -6,6 +6,6 @@
 - **RB-05 identity false merge**: split orgs in SQL under audit; re-run `engine.evaluate_stale`; hypotheses re-derive from revision bump.
 - **RB-06 prompt injection**: `audit_events.operation='prompt_injection_flag'`; quarantine the document, add a fixture.
 - **RB-07 cost spike**: caps are hard; set `provider_budgets.cap=0` to stop; inspect `budget_ledger`.
-- **Backup/restore**: `deploy/backup.sh`; `deploy/restore_drill.sh <dump> <admin-url> <source-url>` (verifies checksum, row parity, migrations, audit immutability).
+- **Backup/restore**: nightly, automatic and checked: `.github/workflows/backup.yml`; set-up and restoring: [RB-backup.md](RB-backup.md). By hand: `deploy/backup.sh`; `deploy/restore_drill.sh <dump> <admin-url> <source-url>` (verifies checksum, row parity, migrations, audit immutability).
 - **Migrations**: forward-only; a modified applied file aborts. Fix forward with a new numbered file.
 - **Dead letters**: `/admin/jobs` → Replay (once-only, audited).

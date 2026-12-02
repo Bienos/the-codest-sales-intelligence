@@ -110,7 +110,8 @@ def test_v2_import_is_idempotent(conn):
     res = _import(conn, data)
     assert res.tabs["MASTER CONTACTS"]["unchanged"] == len(CONTACTS)
     n = lambda t: conn.execute(f"select count(*) c from {t}").fetchone()["c"]  # noqa: E731,S608
-    assert n("organizations") == 3 and n("people") == 3 and n("employment") == 4
+    # Ada is listed twice at the same bank ("CTO", "Chief Technology Officer"): one person with one current job there (migration 0095)
+    assert n("organizations") == 3 and n("people") == 3 and n("employment") == 3
 
 
 def test_list_eligibility_decides_target_accounts(conn):

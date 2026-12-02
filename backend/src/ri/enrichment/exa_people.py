@@ -461,13 +461,15 @@ def add_candidate(conn: Conn, cid: str, *, by: str) -> dict[str, Any]:
     org_id = str(c["organization_id"])
     by_url, by_name = known_people(conn, org_id)
     pid = (by_url.get(c["linkedin_url"]) if c["linkedin_url"] else None) or by_name.get(re.sub(r"\s+", " ", c["name"]).strip().casefold())
-    created = not pid
     evidence = c["linkedin_url"] or c.get("evidence_url")
-    if not pid:
-        pid = str(conn.execute("INSERT INTO people(full_name, linkedin_url) VALUES (%s,%s) RETURNING id", (c["name"], c["linkedin_url"])).fetchone()["id"])     # type: ignore[index]
-        conn.execute("INSERT INTO employment(person_id, organization_id, title, verification_status, evidence_url) VALUES (%s,%s,%s,'unverified',%s)",
-                     (pid, org_id, c["title"], evidence))
-    elif c["linkedin_url"]:
+    if not pid:      # a profile already on file at another company is the same human: they get this job too, not a second record
+        from ..people import new_person
+        pid, created = new_person(conn, full_name=c["name"], linkedin_url=c["linkedin_url"])
+        conn.execute("INSERT INTO employment(person_id, organization_id, title, verification_status, evidence_url) VALUES (%s,%s,%s,'unverified',%s) "
+                     "ON CONFLICT DO NOTHING", (pid, org_id, c["title"], evidence))
+    else:
+        created = False
+    if c["linkedin_url"] and not created:
         conn.execute("UPDATE people SET linkedin_url=%s WHERE id=%s AND linkedin_url IS NULL", (c["linkedin_url"], pid))
     set_photo(conn, pid, c["linkedin_url"], c.get("photo_url"))
     # the system that found them (exa, or apollo_search for the automatic free search), so the person page says where they came from
