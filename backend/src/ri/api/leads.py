@@ -69,8 +69,10 @@ def _origin(r: dict[str, Any]) -> str:
 # The strongest signal the lead list gives for a company: the outreach shortlist's row first, then the master list's row.
 _LIST_ROWS = "r.kind IN ('priority_outreach','master_account')"
 _LIST_ORDER = "(r.kind='priority_outreach') DESC, r.observed_at DESC"
-_SIGNAL_TEXT = "nullif(coalesce(r.original->>'Strongest buying signal', r.original->>'Strongest Buying Signal', r.original->>'Verified Buying Signal'), '')"
-# one pass over the workbook rows (a per-company subquery scanned the table once per company)
+# The row's "Strongest buying signal" (or its older spellings), kept by the database in its own column (migration 0094): reading it out of
+# the JSON decompressed every workbook row and was most of the Accounts list's time.
+_SIGNAL_TEXT = "r.list_signal"
+# one pass over the workbook rows (a per-company subquery scanned the table once per company); legacy_research_list_signal_idx covers it
 _LIST_SIGNALS_CTE = (f"WITH ls AS (SELECT DISTINCT ON (r.organization_id) r.organization_id, {_SIGNAL_TEXT} AS signal FROM legacy_account_research r "
                      f"WHERE {_LIST_ROWS} AND {_SIGNAL_TEXT} IS NOT NULL ORDER BY r.organization_id, {_LIST_ORDER}) ")
 STATES = ("target", "review", "other")

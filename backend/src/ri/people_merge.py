@@ -34,9 +34,13 @@ _FOLLOW = ("lemlist_activities", "lemlist_replies", "lemlist_campaign_leads", "c
 HANDLED = frozenset(_FOLLOW) | {"employment", "person_sources", "person_emails", "buyer_roles", "signal_campaign_members", "person_profiles"}
 
 
-def merge_person(conn: Conn, keep_id: str, drop_id: str, *, reason: str = "same Lemlist contact") -> dict[str, int]:
+def merge_person(conn: Conn, keep_id: str, drop_id: str, *, reason: str = "same Lemlist contact", keep_other_jobs: bool = False) -> dict[str, int]:
     """Fold person `drop_id` into `keep_id`: every row that pointed at the first points at the second, the first one's address is kept as an alias
-    of the second, and the first record is deleted. Does not commit. Returns how many rows moved per table."""
+    of the second, and the first record is deleted. Does not commit. Returns how many rows moved per table.
+
+    A do-not-contact mark always survives the fold (whichever record carried it), as does email consent, and every field the kept record
+    lacks is filled from the other. With `keep_other_jobs` (two real records of one human, e.g. the same LinkedIn profile), the folded
+    record's jobs at other companies move to the person instead of being dropped with it (a ghost's other-company job was a guess)."""
     if keep_id == drop_id:
         raise ValueError("cannot merge a person into themselves")
     keep = q1(conn, "SELECT id, work_email FROM people WHERE id=%s AND erased_at IS NULL", (keep_id,))
@@ -44,6 +48,21 @@ def merge_person(conn: Conn, keep_id: str, drop_id: str, *, reason: str = "same 
     if not keep or not drop:
         raise ValueError("both people must exist and not be erased")
     moved: dict[str, int] = {}
+    # never lose a do-not-contact mark or a recorded consent, and fill what the kept record lacks
+    # (the folded record lets go of its LinkedIn address first: one profile, one record, also for the moment in between)
+    d = q1(conn, "SELECT * FROM people WHERE id=%s", (drop_id,))
+    conn.execute("UPDATE people SET linkedin_url=NULL WHERE id=%s", (drop_id,))
+    conn.execute("UPDATE people SET suppressed = suppressed OR %s, "
+                 "suppression_reason = CASE WHEN suppressed THEN suppression_reason ELSE coalesce(%s, suppression_reason) END, "
+                 "linkedin_url = coalesce(linkedin_url, %s), photo_url = coalesce(photo_url, %s), photo_checked_at = coalesce(photo_checked_at, %s), "
+                 "email_consent_at = coalesce(email_consent_at, %s), email_consent_by = coalesce(email_consent_by, %s), "
+                 "email_consent_note = coalesce(email_consent_note, %s), created_at = least(created_at, %s) WHERE id=%s",
+                 (bool(d["suppressed"]), d["suppression_reason"], d["linkedin_url"], d["photo_url"], d["photo_checked_at"], d["email_consent_at"],
+                  d["email_consent_by"], d["email_consent_note"], d["created_at"], keep_id))
+    # two real records of one human: the folded record's research profile is kept when the person has none (a ghost's searched the wrong
+    # name and goes with it, as does a second profile of the same human)
+    if keep_other_jobs and not q1(conn, "SELECT 1 FROM person_profiles WHERE person_id=%s", (keep_id,)):
+        moved["person_profiles"] = conn.execute("UPDATE person_profiles SET person_id=%s WHERE person_id=%s", (keep_id, drop_id)).rowcount
     # the address first, while the ghost still holds it: it moves to the person (as their address when they had none, else as an alias)
     old_email = (drop["work_email"] or "").strip().lower()
     conn.execute("UPDATE people SET work_email=NULL WHERE id=%s", (drop_id,))
@@ -68,9 +87,14 @@ def merge_person(conn: Conn, keep_id: str, drop_id: str, *, reason: str = "same 
     # where they work: never two rows at the same company; what the ghost knew (a title) fills a gap, else the person's own rows stand
     conn.execute("UPDATE employment k SET title=coalesce(nullif(btrim(k.title), ''), d.title), buyer_lane=coalesce(k.buyer_lane, d.buyer_lane) "
                  "FROM employment d WHERE d.person_id=%s AND k.person_id=%s AND d.organization_id=k.organization_id", (drop_id, keep_id))
+    _archive_jobs(conn, "d.person_id=%s AND EXISTS (SELECT 1 FROM employment k WHERE k.person_id=%s AND k.organization_id=d.organization_id)",
+                  (drop_id, keep_id), keep_id, reason)
     conn.execute("DELETE FROM employment d WHERE d.person_id=%s AND EXISTS (SELECT 1 FROM employment k WHERE k.person_id=%s AND k.organization_id=d.organization_id)",
                  (drop_id, keep_id))
-    if q1(conn, "SELECT 1 FROM employment WHERE person_id=%s", (keep_id,)):
+    if keep_other_jobs:
+        moved["employment"] = conn.execute("UPDATE employment SET person_id=%s WHERE person_id=%s", (keep_id, drop_id)).rowcount
+    elif q1(conn, "SELECT 1 FROM employment WHERE person_id=%s", (keep_id,)):
+        _archive_jobs(conn, "d.person_id=%s", (drop_id,), keep_id, reason)
         conn.execute("DELETE FROM employment WHERE person_id=%s", (drop_id,))
     else:
         moved["employment"] = conn.execute("UPDATE employment SET person_id=%s WHERE person_id=%s", (keep_id, drop_id)).rowcount
@@ -84,6 +108,17 @@ def merge_person(conn: Conn, keep_id: str, drop_id: str, *, reason: str = "same 
     audit(conn, actor=ACTOR, operation="person_merge", record_type="person", record_id=keep_id,
           detail={"merged_person_id": drop_id, "reason": reason, "moved": {k: v for k, v in moved.items() if v}})
     return {k: v for k, v in moved.items() if v}
+
+
+def _archive_jobs(conn: Conn, where: str, args: tuple[Any, ...], keep_person: str, reason: str) -> None:
+    """Keep the jobs a fold removes in employment_merged (migration 0095), as they were, so nothing a source told us is lost. `kept_id` is the
+    person's job at the same company when there is one, else NULL (the job went with the folded record)."""
+    conn.execute("INSERT INTO employment_merged (id, kept_id, person_id, organization_id, title, buyer_lane, valid_from, valid_to, verification_status, "
+                 "evidence_url, source_link_id, observed_at, reason) "
+                 "SELECT d.id, (SELECT k.id FROM employment k WHERE k.person_id=%s AND k.organization_id=d.organization_id ORDER BY k.valid_to IS NULL DESC LIMIT 1), "
+                 "d.person_id, d.organization_id, d.title, d.buyer_lane, d.valid_from, d.valid_to, d.verification_status, d.evidence_url, d.source_link_id, "
+                 f"d.observed_at, %s FROM employment d WHERE {where} ON CONFLICT (id) DO NOTHING",                                         # noqa: S608
+                 (keep_person, "person merge: " + reason, *args))
 
 
 def _orgs(conn: Conn, person_id: str) -> set[str]:
@@ -194,4 +229,47 @@ def repair_lemlist_people(conn: Conn, *, dry_run: bool = False) -> dict[str, Any
             from .outbound.email_timeline import record_timeline
             res = record_timeline(conn, person_ids=sorted({p["kept"] for p in pairs}))
             out["timeline"] = res.get("new", 0) + res.get("updated", 0)
+    return out
+
+
+# ------------------------------------------------------------------ one record per LinkedIn profile
+_PROFILE_INDEX = ("CREATE UNIQUE INDEX IF NOT EXISTS people_linkedin_key_uq ON people (ri_linkedin_key(linkedin_url)) "
+                  "WHERE erased_at IS NULL AND ri_linkedin_key(linkedin_url) IS NOT NULL")
+
+
+def one_record_per_profile(conn: Conn, *, dry_run: bool = False) -> dict[str, Any]:
+    """Fold person records that share a LinkedIn profile (one profile is one human), then make the database refuse a second one
+    (people_linkedin_key_uq, migration 0095). The record kept is the one with most information (see PRIMARY_ORDER); the others' jobs at other
+    companies, sources, outreach, CRM links, addresses (as aliases), consent and any do-not-contact mark move to it, and the jobs that
+    could not move are kept in employment_merged. Commits after each fold; a fold that fails is rolled back and counted, and the index is
+    then left for the next run. Idempotent: run by `python -m ri.cli migrate` on every deploy; does nothing once the index exists."""
+    out: dict[str, Any] = {"profiles": 0, "folded": 0, "errors": 0, "index": False}
+    if not q1(conn, "SELECT 1 FROM pg_proc WHERE proname='ri_linkedin_key'"):
+        return out                                                         # migration 0095 not applied yet
+    if q1(conn, "SELECT 1 FROM pg_indexes WHERE indexname='people_linkedin_key_uq'"):
+        out["index"] = True
+        return out
+    groups = qa(conn, "SELECT ri_linkedin_key(linkedin_url) AS key, array_agg(id) AS ids FROM people WHERE erased_at IS NULL AND ri_linkedin_key(linkedin_url) IS NOT NULL "
+                      "GROUP BY 1 HAVING count(*) > 1 ORDER BY 1")
+    for g in groups:
+        out["profiles"] += 1
+        rows = qa(conn, f"SELECT p.id FROM people p WHERE p.id = ANY(%s::uuid[]) AND p.erased_at IS NULL ORDER BY {PRIMARY_ORDER}",       # noqa: S608
+                  ([str(x) for x in g["ids"]],))
+        keep, others = str(rows[0]["id"]), [str(r["id"]) for r in rows[1:]]
+        if dry_run:
+            out["folded"] += len(others)
+            continue
+        try:
+            for drop in others:
+                merge_person(conn, keep, drop, reason="same LinkedIn profile", keep_other_jobs=True)
+            conn.commit()
+            out["folded"] += len(others)
+        except Exception as exc:  # noqa: BLE001 - one bad fold must not stop the rest; the next deploy tries again
+            conn.rollback()
+            out["errors"] += 1
+            log.warning("LinkedIn profile fold failed: %s: %s", type(exc).__name__, exc)
+    if not dry_run and not out["errors"]:
+        conn.execute(_PROFILE_INDEX)
+        conn.commit()
+        out["index"] = True
     return out

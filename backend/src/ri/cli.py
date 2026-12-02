@@ -1,5 +1,5 @@
 """Operational CLI:  python -m ri.cli <command>
-(migrate | seed | import-sheets A|B|C|D | import-dry-run <file.xlsx>|A|B|C|D | sync-crm | repair-lemlist-people [dry-run] | schedule | worker | digest | serve)"""
+(migrate | seed | import-sheets A|B|C|D | import-dry-run <file.xlsx>|A|B|C|D | sync-crm | repair-lemlist-people [dry-run] | fold-linkedin-duplicates [dry-run] | schedule | worker | digest | serve)"""
 from __future__ import annotations
 
 import argparse
@@ -19,13 +19,23 @@ def _seed_competitors(conn) -> dict[str, int]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="ri")
-    ap.add_argument("cmd", choices=["migrate", "seed", "import-sheets", "import-dry-run", "sync-crm", "backfill-deal-history", "repair-lemlist-people", "schedule", "worker", "digest", "serve"])
+    ap.add_argument("cmd", choices=["migrate", "seed", "import-sheets", "import-dry-run", "sync-crm", "backfill-deal-history", "repair-lemlist-people", "fold-linkedin-duplicates", "schedule", "worker", "digest", "serve"])
     ap.add_argument("arg", nargs="?")
     a = ap.parse_args(argv)
     s = Settings.from_env(require_auth=(a.cmd == "serve"))      # only the web app handles logins; worker/scheduler/migrate must not need them
     if a.cmd == "migrate":
         from .migrate import migrate
         print("applied:", migrate(s.database_url) or "nothing to do")
+        # data the database can only start enforcing once it is clean (migration 0095): one person record per LinkedIn profile
+        from .people_merge import one_record_per_profile
+        conn = connect(s.database_url)
+        try:
+            print("one record per LinkedIn profile:", one_record_per_profile(conn))
+        except Exception as exc:  # noqa: BLE001 - never blocks a deploy; the next deploy tries again
+            conn.rollback()
+            print(f"one record per LinkedIn profile: not done ({type(exc).__name__}: {exc})"[:300], file=sys.stderr)
+        finally:
+            conn.close()
         return 0
     if a.cmd == "serve":
         import uvicorn
@@ -117,6 +127,11 @@ def main(argv: list[str] | None = None) -> int:
 
             from .people_merge import repair_lemlist_people
             print(json.dumps(repair_lemlist_people(conn, dry_run=(a.arg or "") == "dry-run"), indent=2, default=str))
+        elif a.cmd == "fold-linkedin-duplicates":   # what `migrate` does after the migrations; "dry-run" only counts
+            import json
+
+            from .people_merge import one_record_per_profile
+            print(json.dumps(one_record_per_profile(conn, dry_run=(a.arg or "") == "dry-run"), indent=2, default=str))
         elif a.cmd == "schedule":
             from .scheduler import crm_sync_step, exa_budget_set, lemlist_sync_step, run_maintenance, schedule_due
             from .heartbeat import beat

@@ -1,0 +1,105 @@
+name: backup
+# Nightly backup of the production database (Supabase, schema "public": every table the app owns), restored into a throw-away
+# PostgreSQL 17 and checked before it is kept, then encrypted with the team's public GPG key and kept as a workflow artifact.
+#
+# Set up once (Settings > Secrets and variables > Actions):
+#   secret   BACKUP_DATABASE_URL     the same Supabase session-pooler connection string as DATABASE_URL on Render. pg_dump has to read every
+#                                    row, and every table has row-level security, so a role without BYPASSRLS would dump empty tables.
+#   secret   BACKUP_GPG_PUBLIC_KEY   an ASCII-armoured PUBLIC key (gpg --armor --export <id>). Only its private key opens a backup; keep that
+#                                    key, and RI_VAULT_KEY, somewhere other than GitHub and Render (see docs/runbooks/RB-backup.md).
+#   variable BACKUP_RETENTION_DAYS   optional, default 7 (each backup is about 100 MB; artifacts count against the account's storage).
+#
+# Restoring: docs/runbooks/RB-backup.md. A failed run (missing secret, dump error, restore error, missing tables or rows) shows as a red run
+# and GitHub emails whoever is set to receive Actions notifications.
+on:
+  schedule:
+    - cron: "23 2 * * *"        # 02:23 UTC every day
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: backup
+  cancel-in-progress: false
+jobs:
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      drill:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      SOURCE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      GPG_PUBLIC_KEY: ${{ secrets.BACKUP_GPG_PUBLIC_KEY }}
+      DRILL_ADMIN: postgresql://postgres@localhost:5432/postgres
+      DRILL_URL: postgresql://postgres@localhost:5432/drill
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Secrets are set
+        run: |
+          [ -n "$SOURCE_URL" ] || { echo "::error::Add the BACKUP_DATABASE_URL secret (see the top of .github/workflows/backup.yml)"; exit 1; }
+          [ -n "$GPG_PUBLIC_KEY" ] || { echo "::error::Add the BACKUP_GPG_PUBLIC_KEY secret (see the top of .github/workflows/backup.yml)"; exit 1; }
+
+      - name: PostgreSQL 17 client (the server is 17; pg_dump must not be older)
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-17
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
+
+      - name: Dump
+        run: |
+          mkdir -p out
+          echo "STAMP=$(date -u +%Y%m%dT%H%M%SZ)" >> "$GITHUB_ENV"
+          pg_dump --format=custom --no-owner --no-privileges --schema=public "$SOURCE_URL" -f out/ri.dump
+          ls -lh out/ri.dump
+
+      - name: Restore into a throw-away database and check it
+        run: |
+          psql "$DRILL_ADMIN" -v ON_ERROR_STOP=1 -qc "CREATE DATABASE drill"
+          # as on Supabase: no default public schema (the dump creates it), extensions in their own schema and on the search path
+          psql "$DRILL_URL" -v ON_ERROR_STOP=1 -qc 'DROP SCHEMA public; CREATE SCHEMA extensions; CREATE EXTENSION pg_trgm SCHEMA extensions;
+            CREATE EXTENSION pgcrypto SCHEMA extensions; ALTER DATABASE drill SET search_path = "$user", public, extensions;'
+          pg_restore --no-owner --no-privileges --exit-on-error -d "$DRILL_URL" out/ri.dump
+          src_tables=$(psql "$SOURCE_URL" -Atc "SELECT count(*) FROM pg_tables WHERE schemaname='public'")
+          got_tables=$(psql "$DRILL_URL" -Atc "SELECT count(*) FROM pg_tables WHERE schemaname='public'")
+          echo "tables: production $src_tables, restored $got_tables"
+          [ "$src_tables" = "$got_tables" ] || { echo "::error::restored $got_tables tables, production has $src_tables"; exit 1; }
+          # row counts: the dump is a snapshot from a few minutes ago, so allow 5 % (at least 50 rows) of drift, no more
+          for t in organizations people employment events signals source_documents legacy_account_research crm_deals crm_persons audit_events \
+                   oauth_grants person_sources lemlist_activities account_source_links; do
+            a=$(psql "$SOURCE_URL" -Atc "SELECT count(*) FROM public.$t"); b=$(psql "$DRILL_URL" -Atc "SELECT count(*) FROM public.$t")
+            d=$(( a > b ? a - b : b - a )); tol=$(( a / 20 > 50 ? a / 20 : 50 ))
+            echo "$t: production $a, restored $b"
+            [ "$d" -le "$tol" ] || { echo "::error::$t restored $b rows, production has $a"; exit 1; }
+          done
+          echo "migrations: $(psql "$DRILL_URL" -Atc "SELECT max(version) FROM schema_migrations")"
+          out=$(psql "$DRILL_URL" -qc "DELETE FROM audit_events" 2>&1 || true)
+          echo "$out" | grep -q "append-only" || { echo "::error::the audit log lost its append-only protection in the restore"; exit 1; }
+
+      - name: Encrypt (only the encrypted file leaves this machine)
+        run: |
+          export GNUPGHOME="$(mktemp -d)"
+          printf '%s\n' "$GPG_PUBLIC_KEY" | gpg --batch --quiet --import
+          fpr=$(gpg --batch --with-colons --list-keys | awk -F: '/^fpr/ {print $10; exit}')
+          gpg --batch --yes --trust-model always --recipient "$fpr" --output "out/ri-$STAMP.dump.gpg" --encrypt out/ri.dump
+          shred -u out/ri.dump
+          (cd out && sha256sum "ri-$STAMP.dump.gpg" > "ri-$STAMP.dump.gpg.sha256")
+          ls -lh out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: db-backup-${{ env.STAMP }}
+          path: |
+            out/*.gpg
+            out/*.gpg.sha256
+          if-no-files-found: error
+          retention-days: ${{ vars.BACKUP_RETENTION_DAYS || 7 }}
+          compression-level: 0

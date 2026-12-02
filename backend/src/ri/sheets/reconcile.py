@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..audit import audit
+from ..people import new_person
 from ..db import Conn, jb, q1, qa
 from ..identity.resolver import Decision, resolve
 from . import contracts as C
@@ -310,6 +311,18 @@ def _has_open_review(conn: Conn, link_id: str) -> bool:
     return bool(q1(conn, "SELECT 1 FROM identity_reviews WHERE source_link_id=%s AND status='open'", (link_id,)))
 
 
+def _ensure_job(conn: Conn, pid: str, oid: str, title: str | None, lane: str | None, evidence: str | None, link_id: str) -> None:
+    """The person's current job at the company: one row, whatever title each workbook row gives (a second row with another title used to
+    become a second job; employment_one_current_job_uq now forbids it). A missing title, lane or evidence is filled; nothing is replaced."""
+    job = q1(conn, "SELECT id FROM employment WHERE person_id=%s AND organization_id=%s AND valid_to IS NULL LIMIT 1", (pid, oid))
+    if job:
+        conn.execute("UPDATE employment SET title=coalesce(nullif(btrim(title), ''), %s), buyer_lane=coalesce(buyer_lane, %s), "
+                     "evidence_url=coalesce(evidence_url, %s) WHERE id=%s", (title, lane, evidence, job["id"]))
+        return
+    conn.execute("INSERT INTO employment(person_id, organization_id, title, buyer_lane, evidence_url, source_link_id) VALUES (%s,%s,%s,%s,%s,%s) "
+                 "ON CONFLICT DO NOTHING", (pid, oid, title, lane, evidence, link_id))
+
+
 def _upsert_contact(conn: Conn, ct: C.SheetContract, row: dict[str, str], oid: str, link_id: str, c: Counters) -> None:
     name = row.get(ct.person or "", "").strip()
     if not name:
@@ -335,13 +348,12 @@ def _upsert_contact(conn: Conn, ct: C.SheetContract, row: dict[str, str], oid: s
             conn.execute("UPDATE people SET work_email=COALESCE(work_email,%s), email_verification_status=CASE WHEN email_verification_status='unknown' THEN %s ELSE email_verification_status END WHERE id=%s",
                          (email or None, status, pid))
     else:
-        pid = str(conn.execute("INSERT INTO people(full_name, work_email, email_verification_status, linkedin_url) VALUES (%s,%s,%s,%s) RETURNING id",
-                               (name, email or None, status, (linkedin or None) if (linkedin or "").startswith("http") else None)).fetchone()["id"])  # type: ignore[index]
-        c.contacts += 1
-    exists = q1(conn, "SELECT 1 FROM employment WHERE person_id=%s AND organization_id=%s AND coalesce(title,'')=coalesce(%s,'')", (pid, oid, title or None))
-    if not exists:
-        conn.execute("INSERT INTO employment(person_id, organization_id, title, buyer_lane, evidence_url, source_link_id) VALUES (%s,%s,%s,%s,%s,%s)",
-                     (pid, oid, title or None, lane or None, evidence if (evidence or "").startswith("http") else None, link_id))
+        pid, created = new_person(conn, full_name=name, work_email=email or None, email_verification_status=status,
+                                  linkedin_url=(linkedin or None) if (linkedin or "").startswith("http") else None)
+        if not created and email:
+            conn.execute("UPDATE people SET work_email=COALESCE(work_email,%s) WHERE id=%s", (email, pid))
+        c.contacts += 1 if created else 0
+    _ensure_job(conn, pid, oid, title or None, lane or None, evidence if (evidence or "").startswith("http") else None, link_id)
 
 
 def _upsert_master_contact(conn: Conn, row: dict[str, str], name: str, oid: str, link_id: str, c: Counters) -> None:
@@ -372,13 +384,11 @@ def _upsert_master_contact(conn: Conn, row: dict[str, str], name: str, oid: str,
         if linkedin:
             conn.execute("UPDATE people SET linkedin_url=%s WHERE id=%s AND linkedin_url IS NULL", (linkedin, pid))
     else:
-        pid = str(conn.execute("INSERT INTO people(full_name, work_email, email_verification_status, linkedin_url) VALUES (%s,%s,%s,%s) RETURNING id",
-                               (name, email or None, status, linkedin or None)).fetchone()["id"])  # type: ignore[index]
-        c.contacts += 1
-    exists = q1(conn, "SELECT 1 FROM employment WHERE person_id=%s AND organization_id=%s AND coalesce(title,'')=coalesce(%s,'')", (pid, oid, title))
-    if not exists:
-        conn.execute("INSERT INTO employment(person_id, organization_id, title, buyer_lane, evidence_url, source_link_id) VALUES (%s,%s,%s,%s,%s,%s)",
-                     (pid, oid, title, lane, evidence, link_id))
+        pid, created = new_person(conn, full_name=name, work_email=email or None, email_verification_status=status, linkedin_url=linkedin or None)
+        if not created and email:
+            conn.execute("UPDATE people SET work_email=COALESCE(work_email,%s) WHERE id=%s", (email, pid))
+        c.contacts += 1 if created else 0
+    _ensure_job(conn, pid, oid, title, lane, evidence, link_id)
     record_source(conn, pid, "sheets", row.get("Contact ID", "").strip(), {
         "seniority": row.get("Seniority", ""), "committee_role": row.get("Buying Committee Role", ""), "priority": row.get("Contact Priority", ""),
         "persona": row.get("Persona Category", ""), "angle": row.get("Suggested Outreach Angle", ""), "signal": row.get("Relevant Buying Signal", ""),

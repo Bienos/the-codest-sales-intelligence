@@ -46,6 +46,44 @@ def record_source(conn: Conn, person_id: str, system: str, external_id: str = ""
                  (person_id, system, external_id or "", jb(detail or {})))
 
 
+_LINKEDIN_PROFILE = re.compile(r"^\s*(https?://)?([a-z0-9-]+\.)*linkedin\.com(/in/[^/?#\s]+)", re.I)
+
+
+def linkedin_key(url: str | None) -> str | None:
+    """The identity of a LinkedIn profile ('/in/<handle>', lower case), or None when the address is not a personal profile. Python twin of
+    the SQL ri_linkedin_key() (migration 0095), which people_linkedin_key_uq indexes: one person record per profile."""
+    m = _LINKEDIN_PROFILE.match(url or "")
+    return m.group(3).lower() if m else None
+
+
+def person_by_linkedin(conn: Conn, url: str | None) -> str | None:
+    """The person (not erased) whose LinkedIn profile this is, or None."""
+    key = linkedin_key(url)
+    if not key:
+        return None
+    row = q1(conn, "SELECT id FROM people WHERE erased_at IS NULL AND ri_linkedin_key(linkedin_url) = %s ORDER BY created_at LIMIT 1", (key,))
+    return str(row["id"]) if row else None
+
+
+def new_person(conn: Conn, *, full_name: str, linkedin_url: str | None = None, work_email: str | None = None,
+               email_verification_status: str | None = None, suppressed: bool = False, suppression_reason: str | None = None) -> tuple[str, bool]:
+    """Create a person, unless one with the same LinkedIn profile is already on file: then that person is returned instead (a profile is
+    one human). Returns (person id, created). The unique index people_linkedin_key_uq makes this hold under concurrent writers too: a
+    second writer's insert does nothing and it reads back the first writer's person."""
+    existing = person_by_linkedin(conn, linkedin_url)
+    if existing:
+        return existing, False
+    row = q1(conn, "INSERT INTO people(full_name, linkedin_url, work_email, email_verification_status, suppressed, suppression_reason) "
+                   "VALUES (%s,%s,%s,coalesce(%s,'unknown'),%s,%s) ON CONFLICT DO NOTHING RETURNING id",
+             (full_name, linkedin_url, work_email, email_verification_status, suppressed, suppression_reason))
+    if row:
+        return str(row["id"]), True
+    raced = person_by_linkedin(conn, linkedin_url)
+    if not raced:
+        raise RuntimeError("person insert was skipped but no person with that LinkedIn profile exists")
+    return raced, False
+
+
 def email_domain(email: str | None) -> str | None:
     e = (email or "").strip().lower()
     if "@" not in e:
@@ -191,7 +229,8 @@ def ensure_person(conn: Conn, *, name: str, email: str | None, org_id: str | Non
     elif email:
         conn.execute("UPDATE people SET work_email=%s, email_verification_status=%s WHERE id=%s AND work_email IS NULL", (email, email_status, pid))
     if org_id and not q1(conn, "SELECT 1 FROM employment WHERE person_id=%s AND organization_id=%s", (pid, org_id)):
-        conn.execute("INSERT INTO employment(person_id, organization_id, title, verification_status) VALUES (%s,%s,%s,'unverified')", (pid, org_id, title))
+        conn.execute("INSERT INTO employment(person_id, organization_id, title, verification_status) VALUES (%s,%s,%s,'unverified') ON CONFLICT DO NOTHING",
+                     (pid, org_id, title))
     record_source(conn, pid, system, external_id, detail)
     return pid
 

@@ -36,8 +36,10 @@ def find_candidates(conn: Conn, provider: Any, org_id: str, *, by: str, titles: 
         pid = q1(conn, "SELECT person_id FROM contact_candidates WHERE organization_id=%s AND provider=%s AND external_id=%s", (org_id, provider.provider_id, c.external_id))
         if pid:
             continue
-        person = str(conn.execute("INSERT INTO people(full_name, linkedin_url) VALUES (%s,%s) RETURNING id", (c.name or "Unnamed", c.linkedin_url)).fetchone()["id"])  # type: ignore[index]
-        conn.execute("INSERT INTO employment(person_id, organization_id, title, verification_status) VALUES (%s,%s,%s,'unverified')", (person, org_id, c.title))
+        from ..people import new_person     # someone already on file (from the sheets, Exa, ...) with the same LinkedIn profile is reused
+        person, _ = new_person(conn, full_name=c.name or "Unnamed", linkedin_url=c.linkedin_url)
+        conn.execute("INSERT INTO employment(person_id, organization_id, title, verification_status) VALUES (%s,%s,%s,'unverified') ON CONFLICT DO NOTHING",
+                     (person, org_id, c.title))
         conn.execute("INSERT INTO contact_candidates(organization_id, provider, external_id, name, title, linkedin_url, person_id, found_by) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
                      (org_id, provider.provider_id, c.external_id, c.name or "Unnamed", c.title, c.linkedin_url, person, by))
         from ..people import record_source

@@ -385,15 +385,21 @@ def upsert_person(conn: Conn, c: Counters, *, oid: str, link_id: str, name: str,
             c.contacts_suppressed += 1
             changed = True
     else:
-        pid = str(conn.execute("INSERT INTO people(full_name, work_email, email_verification_status, linkedin_url, suppressed, suppression_reason) "
-                               "VALUES (%s,%s,%s,%s,%s,%s) RETURNING id", (name, email or None, status, li, bool(reason), reason)).fetchone()["id"])  # type: ignore[index]
-        c.contacts += 1
+        from ..people import new_person
+        pid, created = new_person(conn, full_name=name, work_email=email or None, email_verification_status=status, linkedin_url=li,
+                                  suppressed=bool(reason), suppression_reason=reason)
+        if not created:      # the profile was on file under another address or name: fill what it lacks, never replace
+            conn.execute("UPDATE people SET work_email=coalesce(work_email, %s), email_verification_status=CASE WHEN work_email IS NULL AND %s::text IS NOT NULL "
+                         "THEN %s ELSE email_verification_status END WHERE id=%s", (email or None, email or None, status, pid))
+            if reason:
+                conn.execute("UPDATE people SET suppressed=true, suppression_reason=coalesce(suppression_reason, %s) WHERE id=%s AND NOT suppressed", (reason, pid))
+        c.contacts += 1 if created else 0
         if reason:
             c.contacts_suppressed += 1
     job = q1(conn, "SELECT id, title FROM employment WHERE person_id=%s AND organization_id=%s ORDER BY (title IS NULL) LIMIT 1", (pid, oid))
     if not job:
-        conn.execute("INSERT INTO employment(person_id, organization_id, title, buyer_lane, evidence_url, source_link_id) VALUES (%s,%s,%s,%s,%s,%s)",
-                     (pid, oid, title or None, lane or None, first_url(evidence), link_id))
+        conn.execute("INSERT INTO employment(person_id, organization_id, title, buyer_lane, evidence_url, source_link_id) VALUES (%s,%s,%s,%s,%s,%s) "
+                     "ON CONFLICT DO NOTHING", (pid, oid, title or None, lane or None, first_url(evidence), link_id))
         changed = True
     elif title and not job["title"]:
         conn.execute("UPDATE employment SET title=%s, buyer_lane=coalesce(buyer_lane, %s) WHERE id=%s", (title, lane or None, job["id"]))

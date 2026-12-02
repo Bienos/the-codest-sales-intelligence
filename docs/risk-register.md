@@ -12,4 +12,4 @@
 | R9 | Stale owner data | Med | Med | Ownership unverified ⇒ outreach/CRM proposals disabled; webhook+reconcile | Reconcile job schedule to be wired in prod |
 | R10 | Weights are guesses | High | Med | Labelled provisional; confidence separate; no probabilities | Outcome study (needs ≥30/cohort) |
 | R11 | Row scope gaps in new queries | Med | High | Central `org_scope_sql`; 404 on out-of-scope; tests for 2nd seller/manager/analyst | Add a scope lint/test per new endpoint |
-| R12 | Single Postgres is SPOF | Med | Med | Backups + restore drill script (passed locally) | Managed PITR, RPO/RTO to be agreed |
+| R12 | Single Postgres is SPOF | Med | Med | Nightly encrypted backup, restored and checked before it is kept (.github/workflows/backup.yml, docs/runbooks/RB-backup.md); Supabase backups as a second copy | Secrets to be added once; confirm the Supabase plan's backup/PITR window; RPO 24 h, RTO to be agreed |
