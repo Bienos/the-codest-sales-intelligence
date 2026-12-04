@@ -1,5 +1,7 @@
 # From buying signal to a ready sequence: research and action plan
 
+> **Update, 4 Dec 2026:** `docs/signal-to-sequence-plan-v2-2026-12-04.md` extends this plan. It adds more independent evidence, relationship checks and tracking, automation, what to add, optimise or remove to win more deals, and how the three new decks apply. Where the two differ, v2 applies.
+
 Written 4 Dec 2026, **for approval. Nothing in the app was changed.** It builds on `docs/buying-signals-expansion.md`, `docs/buying-signals-research-2026-11-29.md` and `docs/buying-signal-map-2026-11-30.md`, which cover *which* signals to detect. This document covers what happens *after* a signal fires: matching it to the ICP and the right person, writing the sequence, choosing the channel, getting it approved and learning from the result.
 
 "Judgement" marks a claim with no source behind it. "V" marks a source from a vendor that sells into this market. The evidence base for signal-based outbound is much weaker than its marketing (section 3), so the plan measures lift instead of assuming it.
