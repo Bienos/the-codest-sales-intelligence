@@ -15,7 +15,7 @@ from typing import Any
 import httpx
 
 from ..events.classify import engineering_relevant
-from .ats import classify_employment, tech_keywords
+from .ats import classify_employment, tech_keywords, vendor_mention_in
 from .base import FetchBatch, HealthCheck, PolicyBlocked, RawItem, SchemaDrift, SourceDescriptor, SourceDocumentDraft
 from .http import request_json, request_json_patient
 from .util import excerpt, parse_dt, sha, utcnow
@@ -31,6 +31,15 @@ DEFAULT_QUERIES = ["bank", "betalningar", "fintech", "försäkring", "finans", "
 BODY_FINANCE = re.compile(r"\b(bank\w*|betal\w*|fintech|finansiell\w*|finanssektor\w*|kredit\w*|värdepapper\w*|clearing|payments?|lending|swish)\b", re.I)
 PAGE = 100
 MAX_PER_QUERY = 300
+
+
+def wanted_title(title: str, text: str) -> bool:
+    """Engineering roles, as before, and since 4 Dec 2026 also roles that manage delivery (product owner, delivery manager...) when the ad says
+    the team works with an outside engineering partner: rule SRC-10 (signals.vendor_mention)."""
+    if engineering_relevant(title):
+        return True
+    from ..signals.vendor_mention import DELIVERY_ROLE
+    return bool(DELIVERY_ROLE.search(title)) and vendor_mention_in(text) is not None
 
 
 def employment_from_label(label: str | None, title: str) -> str:
@@ -110,7 +119,7 @@ class JobTechConnector:
         loc = ", ".join(x for x in (addr.get("municipality"), addr.get("region")) if x) or None
         rec = {"provider": "jobtech", "board": "se", "job_id": item.external_id, "employer_name": (h.get("employer") or {}).get("name"), "title": title,
                "team": (h.get("occupation_group") or {}).get("label"), "location": loc, "employment_type": emp, "posted_at": parse_dt(h.get("publication_date")),
-               "updated_at_source": from_epoch_ms(h.get("timestamp")), "url": h.get("webpage_url"), "tech_keywords": tech_keywords(f"{title} {text}"), "open_status": "open",
+               "updated_at_source": from_epoch_ms(h.get("timestamp")), "url": h.get("webpage_url"), "tech_keywords": tech_keywords(f"{title} {text}"), "open_status": "open", "vendor_mention": vendor_mention_in(text),
                "country": "SE", "application_deadline": h.get("application_deadline")}
         return SourceDocumentDraft(item.external_id, sha(item.external_id, h.get("timestamp"), title), h.get("webpage_url"), title, parse_dt(h.get("publication_date")), None,
                                    excerpt(text), structured=rec, kind="job_posting")
@@ -244,10 +253,10 @@ class ArbeitnowConnector:
             employer, title = (j.get("company_name") or "").strip(), (j.get("title") or "").strip()
             if not j.get("slug") or not title:
                 continue
-            if not engineering_relevant(title):
+            text = plain_text(j.get("description"))
+            if not wanted_title(title, text):
                 n["dropped_not_engineering"] += 1
                 continue
-            text = plain_text(j.get("description"))
             if AGENCY.search(employer) or DACH_AGENCY.search(employer) or CLIENT_ADVERT.search(text[:INTRO_CHARS]):
                 n["dropped_agency"] += 1
                 continue
@@ -279,7 +288,7 @@ class ArbeitnowConnector:
         rec = {"provider": "arbeitnow", "board": "de", "job_id": item.external_id, "employer_name": (j.get("company_name") or "").strip() or None, "title": title,
                "team": tags[0] if tags else None, "location": (j.get("location") or "").strip() or None,
                "employment_type": employment_from_types(j.get("job_types"), title), "posted_at": posted, "updated_at_source": posted, "url": j.get("url"),
-               "tech_keywords": tech_keywords(f"{title} {text}"), "open_status": "open", "country": country if country in MARKETS else None, "application_deadline": None}
+               "tech_keywords": tech_keywords(f"{title} {text}"), "open_status": "open", "vendor_mention": vendor_mention_in(text), "country": country if country in MARKETS else None, "application_deadline": None}
         return SourceDocumentDraft(item.external_id, sha(item.external_id, item.version, title), j.get("url"), title, posted, None, excerpt(text),
                                    raw_meta={"remote": bool(j.get("remote")), "tags": tags[:10], "job_types": list(j.get("job_types") or [])[:10]},
                                    structured=rec, kind="job_posting")
@@ -313,7 +322,7 @@ def remote_scope(location: str | None) -> str:
 
 def screen_remote_job(employer: str, title: str, text: str, location: str | None, n: dict[str, int]) -> bool:
     """True when a remote advert is an engineering role at a financial employer, open to our markets. Counts every drop by reason in `n`."""
-    if not engineering_relevant(title):
+    if not wanted_title(title, text):
         n["dropped_not_engineering"] += 1
         return False
     if AGENCY.search(employer) or DACH_AGENCY.search(employer) or CLIENT_ADVERT.search(text[:INTRO_CHARS]):
@@ -434,7 +443,7 @@ class JobicyConnector:
         posted = parse_dt(j.get("pubDate"))
         rec = {"provider": "jobicy", "board": "remote", "job_id": item.external_id, "employer_name": clean(j.get("companyName")) or None, "title": title,
                "team": industries[0] if industries else None, "location": geo or None, "employment_type": employment_from_types(types, title), "posted_at": posted,
-               "updated_at_source": posted, "url": j.get("url"), "tech_keywords": tech_keywords(f"{title} {text}"), "open_status": "open",
+               "updated_at_source": posted, "url": j.get("url"), "tech_keywords": tech_keywords(f"{title} {text}"), "open_status": "open", "vendor_mention": vendor_mention_in(text),
                "country": markets[0] if len(markets) == 1 else None, "application_deadline": None}
         return SourceDocumentDraft(item.external_id, sha(item.external_id, item.version, title), j.get("url"), title, posted, None, excerpt(text),
                                    raw_meta={"remote": True, "level": j.get("jobLevel"), "job_types": types[:10]}, structured=rec, kind="job_posting")
@@ -509,7 +518,7 @@ class RemoteOkConnector:
         url = j.get("url")          # the Remote OK page, never the apply link
         rec = {"provider": "remoteok", "board": "remote", "job_id": item.external_id, "employer_name": clean(j.get("company")) or None, "title": title,
                "team": tags[0] if tags else None, "location": loc or None, "employment_type": employment_from_types(tags, title), "posted_at": posted,
-               "updated_at_source": posted, "url": url, "tech_keywords": tech_keywords(f"{title} {' '.join(tags)} {text}"), "open_status": "open",
+               "updated_at_source": posted, "url": url, "tech_keywords": tech_keywords(f"{title} {' '.join(tags)} {text}"), "open_status": "open", "vendor_mention": vendor_mention_in(text),
                "country": markets[0] if len(markets) == 1 else None, "application_deadline": None}
         return SourceDocumentDraft(item.external_id, sha(item.external_id, item.version, title), url, title, posted, None, excerpt(text),
                                    raw_meta={"remote": True, "tags": tags[:10]}, structured=rec, kind="job_posting")

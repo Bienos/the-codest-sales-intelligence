@@ -252,8 +252,12 @@ def run_discovery(conn: Conn, exa: ExaClient, *, max_searches: int, max_new_requ
                          (now, "No eligible buyer websites for this region", p["plan_id"]))
             conn.commit()
             continue
+        include = tuple(domains)
+        if p["theme"] == "vendor-job-ads":           # job ads naming an outside engineering partner (SRC-10): only on boards that allow reading their ads
+            from ..signals.vendor_mention import JOB_BOARDS
+            include = JOB_BOARDS.get(p["geography"], ())
         plan = SearchPlan(p["signal_rule_id"], p["theme"], p["geography"], p["language"], "news_and_press", p["recency_days"],
-                          p["query"], include_domains=tuple(domains))
+                          p["query"], include_domains=include)
         res = _search_plan(conn, exa, p, plan, est=est, now=now, room=max_new_requests - out["requests_created"], domains=domains, share=share, requested_by=requested_by)
         attempted += int(res["attempted"])
         add(res)

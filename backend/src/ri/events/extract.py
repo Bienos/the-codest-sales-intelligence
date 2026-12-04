@@ -27,7 +27,8 @@ EVENT_TYPES = ["procurement_published", "procurement_amended", "procurement_awar
                "programme_announced", "programme_completed", "integration_release", "product_launch", "engineering_job_opened",
                "contractor_job_opened", "job_closed", "technology_leader_appointed", "acquisition_announced", "funding_announced",
                "supplier_panel_opened", "supplier_panel_closed", "regulatory_change", "deadline_approaching", "crm_buyer_response",
-               "relationship_changed", "negative_cancellation", "programme_delayed", "supplier_exit", "market_launch", "licence_granted", "cost_programme"]
+               "relationship_changed", "negative_cancellation", "programme_delayed", "supplier_exit", "market_launch", "licence_granted", "cost_programme",
+               "job_mentions_external_vendor"]
 INJECTION = re.compile(r"(ignore (all |any |the )?(previous|prior|above) (instructions|prompts)|disregard (the )?(system|previous)|"
                        r"you are now|system prompt|api[ _-]?key|exfiltrat|send (this|the|your) (token|key|secret)|reveal (your|the) (prompt|instructions))", re.I)
 
@@ -252,6 +253,16 @@ def process_document(conn: Conn, doc_id: str, extractor: EventExtractor, *, reso
         attrs = {**ev.attrs, "source_tier": d["source_tier"], "flags": flags, **clean_fit(ev.fit, ev.language)}
         if ev.summary_pl and ev.summary_pl.strip():
             attrs["summary_pl"] = ev.summary_pl.strip()
+        if ev.event_type == "job_mentions_external_vendor":
+            # SRC-10 from a job page (found by the weekly search, or a careers page): the sentence must be on the page word for word and pass the
+            # same word check as the job readers (signals.vendor_mention), and the advertiser must not be a supplier itself
+            from ..signals.vendor_mention import find as find_vendor, relevant_title, supplier_employer
+            quote = str(attrs.get("vendor_quote") or "")
+            hit = find_vendor(quote) if quote and anchor_in_text(quote, text) else None
+            if not hit or not relevant_title(str(attrs.get("title") or "")) or supplier_employer(ev.subject_name):
+                dropped_events += 1
+                continue
+            attrs.update({"vendor_quote": quote[:600], "vendor_phrase": hit["phrase"], "vendor_lang": hit["lang"], "vendor_strength": hit["strength"]})
         if ev.event_type == "supplier_panel_opened":
             # SRC-02 and SRC-06 need the panel's official address: the one the page states (on the buyer's site or an official site), else this
             # page itself when it is the buyer's own site or an official portal. A press article's own address never counts.

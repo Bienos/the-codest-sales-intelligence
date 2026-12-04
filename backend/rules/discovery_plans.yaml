@@ -78,3 +78,11 @@ themes:
     extra_geographies:
       Rest of Europe: "France Netherlands Belgium Ireland Spain Italy"
       International: "large private banks and insurers outside Europe"
+  - id: vendor-job-ads
+    rule: SRC-10
+    recency_days: 14
+    only_geographies: [UK, DACH, Poland]
+    # Job ads whose hiring company says the team works with an outside engineering partner. Searched only on job boards that allow reading
+    # their ads (signals.vendor_mention.JOB_BOARDS; the Nordics are covered by JobTech and the remote boards, so none there).
+    query: "job advert product owner OR delivery manager OR engineering manager who will manage an external software development partner or vendor {geo}"
+    local: {DACH: "Stellenanzeige Product Owner Projektleiter Steuerung externer Dienstleister Entwicklungspartner Softwareentwicklung", Poland: "oferta pracy product owner kierownik projektu IT współpraca z zewnętrznym dostawcą software house zespół developerski"}

@@ -15,7 +15,8 @@ GROUPS = {"SRC": "buying route", "CAP": "capacity", "MAN": "new leader", "PRG": 
 # outsourced engineering; "VEN-01" in docs/buying-signals-research-2026-11-29.md) and SRC-09 (that competitor is in trouble; "VEN-02") are a
 # fit and route story of their own, not a buying route like a tender: on its own the account stays in "watch" (strength 1), and with a
 # real trigger from another family (hiring, a programme, a new leader) it adds a family, so the score gets the convergence bonus.
-GROUP_OF = {"SRC-08": "VEN", "SRC-09": "VEN"}
+# SRC-10 (their own job ad names an outside engineering partner, 4 Dec 2026) says the same thing in the company's own words: the same family.
+GROUP_OF = {"SRC-08": "VEN", "SRC-09": "VEN", "SRC-10": "VEN"}
 
 
 def group_of(rule_id: str) -> str:

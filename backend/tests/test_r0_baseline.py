@@ -42,10 +42,10 @@ def test_extension_rules_sit_next_to_the_untouched_baseline(conn, tmp_path):
     """Rules the original tracker did not have (rules/signal_extensions.csv) go into the same table, after the 64, marked as extensions;
     the original file and rows are never touched, an extension may not reuse an original ID, and a stored extension is immutable."""
     rows, _ = load_extensions()
-    assert [r["ID"] for r in rows] == ["SRC-07", "SRC-08", "SRC-09"]
-    assert import_baseline(conn) == 64 and import_extensions(conn) == 3 and import_extensions(conn) == 0
+    assert [r["ID"] for r in rows] == ["SRC-07", "SRC-08", "SRC-09", "SRC-10"]
+    assert import_baseline(conn) == 64 and import_extensions(conn) == 4 and import_extensions(conn) == 0
     ext = conn.execute("select id, ordinal, source_sha256 from legacy_signals where ordinal > %s order by ordinal", (EXTENSION_ORDINAL,)).fetchall()
-    assert [r["id"] for r in ext] == ["SRC-07", "SRC-08", "SRC-09"] and all(r["source_sha256"].startswith("extension:") for r in ext)
+    assert [r["id"] for r in ext] == ["SRC-07", "SRC-08", "SRC-09", "SRC-10"] and all(r["source_sha256"].startswith("extension:") for r in ext)
     assert conn.execute("select count(*) c from legacy_signals where source_sha256 not like 'extension:%%'").fetchone()["c"] == 64
     clash = tmp_path / "ext.csv"
     clash.write_text(open(BASELINE_CSV, encoding="utf-8-sig").read().splitlines()[0] + "\nSRC-01,x,y,1,1,,,,,,\n", encoding="utf-8")

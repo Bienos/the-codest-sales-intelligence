@@ -486,3 +486,16 @@
     - {kind: ambiguous, name: social_post_only, top: {source_tier: S5}, expect: none, trace: source_tier_not_allowed}
     - {kind: expiry, name: move_older_than_120_days, set: {move_date: "2026-07-01"}, expect: none, trace: positive_pattern_not_matched}
     - {kind: expiry, name: window_ends_120_days_after_the_move, set: {move_date: "2026-07-23"}, expect: none, trace: expired}
+- rule: SRC-10
+  base: {event_type: job_mentions_external_vendor, source_tier: S2, days_ago: 4, attrs: {title: Senior Product Owner (k/m), open_status: open, vendor_phrase: "zewnętrznym dostawcą", vendor_quote: "Doświadczenie w zarządzaniu zespołem developerskim, także z zewnętrznym dostawcą.", vendor_lang: pl, vendor_strength: explicit}}
+  cases:
+    - {kind: positive, name: product_owner_managing_an_outside_vendor, expect: match, tier: D3}
+    - {kind: positive, name: engineering_role_with_nearshore_team, set: {title: Backend Engineer, vendor_phrase: nearshore team, vendor_quote: "You will work with our nearshore team in Kraków.", vendor_lang: en}, expect: match}
+    - {kind: positive, name: found_by_search_without_open_status, drop: [open_status], expect: match}
+    - {kind: negative, name: no_quote, drop: [vendor_quote], expect: none, trace: "missing_required_field:vendor_quote"}
+    - {kind: negative, name: ad_closed, set: {open_status: closed}, expect: none, trace: positive_pattern_not_matched}
+    - {kind: negative, name: internship, set: {title: Product Owner Intern}, expect: none, trace: excluded}
+    - {kind: negative, name: other_event_type, top: {event_type: engineering_job_opened}, expect: none, trace: event_type_not_applicable}
+    - {kind: ambiguous, name: unverified, top: {verified: false}, expect: none, trace: event_unverified}
+    - {kind: ambiguous, name: copied_on_an_aggregator, top: {source_tier: S4}, expect: none, trace: source_tier_not_allowed}
+    - {kind: expiry, name: older_than_90_days, top: {days_ago: 95}, expect: none, trace: expired}

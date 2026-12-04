@@ -71,8 +71,8 @@ def test_activation_requires_complete_certification(conn, env):
 def test_rule_catalogue_sync_all_64_with_17_active(conn, env):
     r = conn.execute("select status, count(*) c from signal_rule_versions group by status").fetchall()
     d = {x["status"]: x["c"] for x in r}
-    assert d == {"active": 39, "defined_not_activated": 28}        # SRC-03, PRG-03, PRG-04, PRG-08, PRG-10, PRG-11, PRG-16 and NEG-07 switched on in round 14;
-    #                                                                  extension rules SRC-07, SRC-08, SRC-09 (rules/signal_extensions.csv) on 30 Nov 2026
+    assert d == {"active": 40, "defined_not_activated": 28}        # SRC-03, PRG-03, PRG-04, PRG-08, PRG-10, PRG-11, PRG-16 and NEG-07 switched on in round 14;
+    #                                                                  extension rules SRC-07, SRC-08, SRC-09 (rules/signal_extensions.csv) on 30 Nov 2026, SRC-10 on 4 Dec 2026
 
 
 # ------------------------------------------------------------------- TED lifecycle
