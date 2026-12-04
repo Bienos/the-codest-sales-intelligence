@@ -1,6 +1,7 @@
 """From an approved draft to a Lemlist campaign, under a two-person approval. The campaign is created in Lemlist with its leads but NOT launched:
 launching stays a human click in Lemlist. No email address is ever guessed; any address we hold (verified ones first; unverified ones are sent too,
-by the owner's decision of 25 Nov 2026, and a bounce suppresses the address everywhere), minus anyone suppressed, unsubscribed or bounced."""
+by the owner's decision of 25 Nov 2026, and a bounce suppresses the address everywhere), minus anyone suppressed, unsubscribed or bounced,
+and minus any address marked Invalid (by the lead database or Clay's "do not send")."""
 from __future__ import annotations
 
 import hashlib
@@ -14,23 +15,25 @@ from .. import approvals as appr
 from ..audit import audit
 from ..config import Settings
 from ..db import Conn, jb, q1, qa
-from . import email_rules
+from . import crm_hold, email_rules
 from .lemlist import LemlistClient, LemlistError
 
 KIND, SYSTEM, OP = "sequence_enrolment", "lemlist", "enrol"
 NO_EMAIL_STATUSES = ("Not Found", "unknown", "Missing")
+INVALID_EMAIL_STATUSES = ("Invalid",)   # an address we hold but must not write to
 # SQL twin of plan_contacts' rule, for counts: someone we could write to (any address we hold that isn't marked missing or for review)
 USABLE_EMAIL_SQL = ("({p}.work_email LIKE '%%@%%' AND {p}.erased_at IS NULL AND NOT {p}.suppressed "
-                    "AND coalesce({p}.email_verification_status, '') NOT IN ('Not Found', 'unknown', 'Missing', 'Needs Manual Review'))")
+                    "AND coalesce({p}.email_verification_status, '') NOT IN ('Not Found', 'unknown', 'Missing', 'Needs Manual Review', 'Invalid'))")
 STATUS_FROM_EVENT = {"emailsReplied": "replied", "emailsBounced": "bounced", "emailsUnsubscribed": "unsubscribed", "interested": "interested", "notInterested": "not_interested",
                      "emailsInterested": "interested", "emailsNotInterested": "not_interested"}
 TRACKED = set(STATUS_FROM_EVENT) | {"emailsSendFailed"}
 RANK = {"pushed": 0, "replied": 1, "not_interested": 2, "interested": 3, "bounced": 4, "unsubscribed": 5, "failed": 0}
 
 
-def plan_contacts(conn: Conn, org_id: str, *, resume_draft: str | None = None) -> dict[str, Any]:
+def plan_contacts(conn: Conn, org_id: str, *, resume_draft: str | None = None, requester_crm_user: int | None = None) -> dict[str, Any]:
     """Who at this company can be emailed, and why not for the rest. The country rule (rules/email_rules.yaml) is applied last: someone with a
-    usable address in a country where cold email needs consent, and no consent recorded, is listed under `consent_needed`, never `eligible`."""
+    usable address in a country where cold email needs consent, and no consent recorded, is listed under `consent_needed`, never `eligible`.
+    Someone the lead database hands to Pipedrive is listed under `crm_held` unless the requester is their Pipedrive owner (crm_hold)."""
     # one row per person: someone with two roles at the company (a promotion, a second record) is one contact, with the current role
     rows = qa(conn, """SELECT * FROM (
                          SELECT DISTINCT ON (p.id) p.id, p.full_name, p.work_email, p.email_verification_status AS st, p.suppressed, p.erased_at,
@@ -44,8 +47,9 @@ def plan_contacts(conn: Conn, org_id: str, *, resume_draft: str | None = None) -
     org = q1(conn, "SELECT country_code FROM organizations WHERE id=%s", (org_id,)) or {}
     rules = email_rules.load()
     rule = email_rules.rule_for(org.get("country_code"), rules)
-    out: dict[str, Any] = {"eligible": [], "needs_verification": [], "no_email": 0, "suppressed": 0, "manual_review": 0, "already_enrolled": 0,
-                           "consent_needed": [], "email_rule": rule, "total": len(rows)}
+    held = crm_hold.holds(conn, org_id, [str(r["id"]) for r in rows])
+    out: dict[str, Any] = {"eligible": [], "needs_verification": [], "no_email": 0, "invalid_email": 0, "suppressed": 0, "manual_review": 0, "already_enrolled": 0,
+                           "consent_needed": [], "crm_held": [], "email_rule": rule, "total": len(rows)}
     for r in rows:
         card = {"id": str(r["id"]), "name": r["full_name"], "title": r["title"], "lane": r["buyer_lane"], "email_status": r["st"]}
         email = (r["work_email"] or "").strip()
@@ -55,8 +59,12 @@ def plan_contacts(conn: Conn, org_id: str, *, resume_draft: str | None = None) -
             out["already_enrolled"] += 1
         elif not email or "@" not in email or r["st"] in NO_EMAIL_STATUSES:
             out["no_email"] += 1
+        elif r["st"] in INVALID_EMAIL_STATUSES:
+            out["invalid_email"] += 1
         elif r["st"] == "Needs Manual Review":
             out["manual_review"] += 1
+        elif str(r["id"]) in held and (why := crm_hold.held_reason(held[str(r["id"])], requester_crm_user)):
+            out["crm_held"].append({**card, "reason": why, **{k: held[str(r["id"])][k] for k in ("owner_unmatched", "owner_inactive")}, "owner": held[str(r["id"])]["owner_name"]})
         elif not (ok := email_rules.check(org.get("country_code"), email, r["email_consent_at"], rules))[0]:
             out["consent_needed"].append({**card, "reason": ok[1]})
         else:
@@ -79,7 +87,9 @@ def ownership_check(conn: Conn, org_id: str, requester_crm_user: int | None) -> 
     if crm["owner_id"] and requester_crm_user != crm["owner_id"]:
         return {"code": "ownership_conflict", "detail": "This account is owned by another seller in Pipedrive: route to the owner."}
     if crm["has_open_deal"] or (crm["open_deals_count"] or 0) > 0:
-        return {"code": "open_deal", "detail": "This account already has an open deal in Pipedrive: do not run a cold sequence."}
+        if crm_hold.released_for(conn, org_id, crm["owner_id"]):
+            return None      # its Pipedrive owner released the account for a cold sequence (owner's decision of 4 Dec 2026)
+        return {"code": "open_deal", "detail": "This account already has an open deal in Pipedrive: do not run a cold sequence. Its owner can release it on the account page."}
     return None
 
 
@@ -92,12 +102,16 @@ def request_enrolment(conn: Conn, draft_id: str, person_ids: list[str], *, by: s
     blocker = ownership_check(conn, str(d["organization_id"]), requester_crm_user)
     if blocker:
         raise appr.ApprovalError(blocker["detail"])
-    plan = plan_contacts(conn, str(d["organization_id"]))
+    plan = plan_contacts(conn, str(d["organization_id"]), requester_crm_user=requester_crm_user)
     chosen = [c for c in plan["eligible"] if c["id"] in set(person_ids)]
     if not chosen:
         held = [c for c in plan["consent_needed"] if c["id"] in set(person_ids)]
         if held:
             raise appr.ApprovalError(email_rules.blocked_reason(plan["email_rule"], len(held)))
+        crm_held = [c for c in plan["crm_held"] if c["id"] in set(person_ids)]
+        if crm_held:
+            raise appr.ApprovalError(crm_held[0]["reason"] if len(crm_held) == 1 else
+                                     f"All {len(crm_held)} selected contacts belong to a seller in Pipedrive: only their owner can add them to a sequence.")
         raise appr.ApprovalError("none of the selected contacts has an email address that can be used")
     steps, prev = [], 0
     for s in d["steps"]:
@@ -132,7 +146,8 @@ def execute_enrolment(conn: Conn, approval_id: str, client: LemlistClient | None
     if blocker:
         raise appr.ApprovalError(blocker["detail"])
     # Approval covers the exact address, even if the contact record changes afterwards.
-    eligible = {(c["id"], c["email"].casefold()) for c in plan_contacts(conn, org_id, resume_draft=p["draft_id"])["eligible"]}
+    eligible = {(c["id"], c["email"].casefold()) for c in plan_contacts(conn, org_id, resume_draft=p["draft_id"],
+                                                                      requester_crm_user=requester["pipedrive_user_id"] if requester else None)["eligible"]}
     contacts = [c for c in p["contacts"] if (c["person_id"], c["email"].casefold()) in eligible]
     if not contacts:
         raise appr.ApprovalError("no approved contact is still eligible")

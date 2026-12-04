@@ -408,15 +408,34 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
         res["timeline"] = record_timeline(conn)
         return res
 
+    def sheet_writeback(conn: Conn, job: dict[str, Any]) -> dict[str, Any]:
+        """Lemlist outcomes back into the Global lead database's LEADS tab (sheets/writeback.py). Writes only with RI_SHEET_WRITES_ENABLED=true
+        (and never for a job asked as a dry run); otherwise it reports what it would write. Needs the workbook shared with the service
+        account as an Editor."""
+        from ..config import Settings
+        from ..sheets.client import ConnectorBlocked
+        from ..sheets.writeback import GoogleSheetsWriter, run
+        st = Settings.from_env(require_auth=False)
+        try:
+            client = GoogleSheetsWriter(st.google_credentials_file, credentials_json=st.google_service_account_json)
+            res = run(conn, client, write=st.sheet_writes_enabled and not job["payload"].get("dry_run"),
+                      actor=f"sheet-writeback:{job['payload'].get('by', 'system')}")
+        except ConnectorBlocked as exc:
+            conn.rollback()
+            raise JobError(str(exc)[:300], "access_denied") from exc
+        conn.commit()
+        return res
+
     crm_sync.own_transactions = True  # type: ignore[attr-defined]
     lemlist_sync.own_transactions = True  # type: ignore[attr-defined]
+    sheet_writeback.own_transactions = True  # type: ignore[attr-defined]
     account_scan.own_transactions = True  # type: ignore[attr-defined]
     discovery_run.own_transactions = True  # type: ignore[attr-defined]
     exa_followup.own_transactions = True  # type: ignore[attr-defined]
     sheet_sync.own_transactions = True  # type: ignore[attr-defined]
     sheet_import_xlsx.own_transactions = True  # type: ignore[attr-defined]
     return {"competitor_watch": competitor_watch, "competitor_refresh": competitor_refresh, "competitor_cases": competitor_cases, "ted_probe": ted_probe, "ted_awards_window": ted_awards_window, "source_run": source_run, "evaluate_event": evaluate, "approval_gate": approval_gate, "sheet_import_xlsx": sheet_import_xlsx, "verify_url": verify_url, "confirm_event": confirm_event, "discovery_run": discovery_run, "exa_followup": exa_followup, "sources_validate_all": sources_validate_all, "account_scan": account_scan, "account_scan_background": account_scan, "account_scan_now": account_scan, "sheet_sync": sheet_sync, "account_brief": account_brief, "campaign_draft": campaign_draft, "assess_fit": assess_fit,
-            "crm_sync": crm_sync, "lemlist_sync": lemlist_sync, "tender_summaries": tender_summaries, **_exa_research_jobs(), **_admin_ops_jobs()}
+            "crm_sync": crm_sync, "lemlist_sync": lemlist_sync, "sheet_writeback": sheet_writeback, "tender_summaries": tender_summaries, **_exa_research_jobs(), **_admin_ops_jobs()}
 
 
 def _relink_lemlist_after_import(conn: Conn) -> None:

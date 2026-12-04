@@ -14,13 +14,17 @@ from ..audit import audit
 from ..config import Settings
 from ..db import q1, qa
 from ..enrichment import contacts as contacts_mod
-from ..outbound import enrol
+from ..outbound import crm_hold, enrol
 from ..outbound.lemlist import LemlistClient, LemlistError
 from .auth import require
 
 
 class EnrolIn(BaseModel):
     person_ids: list[str] = Field(min_length=1, max_length=25)
+
+
+class ReleaseIn(BaseModel):
+    reason: str = Field(default="", max_length=500)
 
 
 class CapIn(BaseModel):
@@ -56,8 +60,10 @@ def integration_status(s: Settings) -> list[dict[str, Any]]:
              "Set APOLLO_API_KEY. Paid reveals stay off until RI_PAID_ENRICHMENT_ENABLED is true and a monthly cap is set.", "RI_PAID_ENRICHMENT_ENABLED",
              switch_on=s.paid_enrichment_enabled, testable=True),
         item("anthropic", "Anthropic", bool(s.anthropic_api_key), "Reads pages, writes research briefs and outreach drafts under a token cap.", "ANTHROPIC_API_KEY is set on the API and worker."),
-        item("google", "Google Sheets", bool(s.google_service_account_json or s.google_credentials_file), "Live sync of the two workbooks.",
-             "Share both sheets with the service account and set GOOGLE_SERVICE_ACCOUNT_JSON. Or upload the xlsx files under Imports."),
+        item("google", "Google Sheets", bool(s.google_service_account_json or s.google_credentials_file),
+             "Live sync of the workbooks. With the switch on, Lemlist outcomes are written back to the Global lead database every hour.",
+             "Share the sheets with the service account and set GOOGLE_SERVICE_ACCOUNT_JSON (the Global lead database as an Editor, for the "
+             "write-back). Or upload the xlsx files under Imports.", "RI_SHEET_WRITES_ENABLED", switch_on=s.sheet_writes_enabled),
         item("slack", "Slack alerts", bool(getattr(s, "slack_webhook_url", None)), "Alerts when a source fails or the cap is close.", "api.slack.com/apps, Incoming Webhooks, then set SLACK_WEBHOOK_URL."),
     ]
 
@@ -95,7 +101,30 @@ def register_outreach(app: FastAPI, settings: Settings) -> None:
     def contacts_plan(oid: str, request: Request, p: Principal = Depends(require("accounts.read"))):
         with tx(request) as conn:
             _visible(conn, p, oid)
-            return enrol.plan_contacts(conn, oid)
+            return {**enrol.plan_contacts(conn, oid, requester_crm_user=p.pipedrive_user_id),
+                    "crm": crm_hold.account_status(conn, oid, p.pipedrive_user_id, is_admin=p.role == "admin")}
+
+    @app.post("/api/accounts/{oid}/cold-email-release")
+    def cold_email_release(oid: str, body: ReleaseIn, request: Request, p: Principal = Depends(require("draft.create"))):
+        """The account's Pipedrive owner lifts the open-deal block for this account (owner's decision of 4 Dec 2026). Logged."""
+        with tx(request) as conn:
+            _visible(conn, p, oid)
+            try:
+                rel = crm_hold.release(conn, oid, by=p.email, requester_crm_user=p.pipedrive_user_id, reason=body.reason)
+            except crm_hold.ReleaseError as exc:
+                raise HTTPException(409, str(exc)) from exc
+            return {"release": {k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in rel.items()},
+                    "crm": crm_hold.account_status(conn, oid, p.pipedrive_user_id, is_admin=p.role == "admin")}
+
+    @app.delete("/api/accounts/{oid}/cold-email-release")
+    def cold_email_release_revoke(oid: str, request: Request, p: Principal = Depends(require("draft.create"))):
+        with tx(request) as conn:
+            _visible(conn, p, oid)
+            try:
+                done = crm_hold.revoke(conn, oid, by=p.email, requester_crm_user=p.pipedrive_user_id, is_admin=p.role == "admin")
+            except crm_hold.ReleaseError as exc:
+                raise HTTPException(409, str(exc)) from exc
+            return {"revoked": done, "crm": crm_hold.account_status(conn, oid, p.pipedrive_user_id, is_admin=p.role == "admin")}
 
     @app.post("/api/campaigns/{did}/enrol")
     def enrol_request(did: str, body: EnrolIn, request: Request, p: Principal = Depends(require("draft.create"))):

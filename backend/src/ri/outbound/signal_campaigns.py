@@ -218,7 +218,9 @@ def no_people_reason(plan: dict[str, Any]) -> str:
     if held:
         return email_rules.blocked_reason(plan["email_rule"], len(held))
     bits = [f"{plan['manual_review']} need a manual check" if plan["manual_review"] else "",
-            f"{plan['suppressed']} opted out" if plan["suppressed"] else "", f"{plan['already_enrolled']} already in a sequence" if plan["already_enrolled"] else ""]
+            f"{plan['suppressed']} opted out" if plan["suppressed"] else "", f"{plan['already_enrolled']} already in a sequence" if plan["already_enrolled"] else "",
+            f"{plan['invalid_email']} with an invalid address" if plan.get("invalid_email") else "",
+            f"{len(plan['crm_held'])} held for their owner in Pipedrive" if plan.get("crm_held") else ""]      # campaign pages drop " in Pipedrive"
     return "No contact with an email address" + (f" ({', '.join(b for b in bits if b)})" if any(bits) else "") + ". Find decision makers on the account first."
 
 
@@ -252,7 +254,7 @@ def build_audience(conn: Conn, campaign_id: str, p: Principal) -> dict[str, int]
         else:
             blocker = ownership_check(conn, org, p.pipedrive_user_id)
             reason = blocker["detail"] if blocker else None
-        plan = plan_contacts(conn, org)
+        plan = plan_contacts(conn, org, requester_crm_user=p.pipedrive_user_id)
         people = sorted(plan["eligible"], key=lambda x: (_rank(x["title"], a["rule_id"]), not x.get("verified"), x["name"]))[:per_account] if not reason else []
         if not people:
             if not reason:
@@ -369,7 +371,8 @@ def execute_push(conn: Conn, approval_id: str, client: LemlistClient | None, set
         org = m["organization_id"]
         if org not in eligible_by_org:
             blocked = ownership_check(conn, org, crm_user)
-            eligible_by_org[org] = set() if blocked else {(c["id"], c["email"].casefold()) for c in plan_contacts(conn, org)["eligible"]}
+            eligible_by_org[org] = set() if blocked else {(c["id"], c["email"].casefold())
+                                                          for c in plan_contacts(conn, org, requester_crm_user=crm_user)["eligible"]}
         if (m["person_id"], m["email"].casefold()) in eligible_by_org[org] or q1(conn, "SELECT 1 FROM outbound_enrolments WHERE signal_campaign_id=%s AND lower(email)=%s", (p["campaign_id"], m["email"].lower())):
             ok_members.append(m)
         else:

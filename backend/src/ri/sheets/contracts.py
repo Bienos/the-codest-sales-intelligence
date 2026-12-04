@@ -179,12 +179,14 @@ CONTRACTS += [
 # Workbook C, THE CODEST / GLOBAL LEAD DATABASE (seen 1 Dec 2026): ACCOUNTS, LEADS and BUYING SIGNALS joined by the workbook's own
 # Account ID. Its Account IDs are read only inside workbook C (they look like workbook A's, so they never go into list_account_id).
 # START & COVERAGE, LEAD FINDER, ACCOUNT FINDER, ENRICHMENT QUEUE, TAXONOMY and MARKET COVERAGE are working tabs: reported, not imported.
+# Added by 4 Dec 2026 (last columns): "Email domain" on ACCOUNTS; the Clay email workflow ("Send to Clay", "Clay status", "Sent to Clay at",
+# "Email confidence") and "Pipedrive owner" on LEADS. The lead database is the master list (owner's decision of 4 Dec 2026).
 CONTRACTS += [
     _c("C", "ACCOUNTS", "lead_db_account", tuple([
         "Account ID", "Company", "Website / domain", "Country", "Region (auto)", "Sector", "Full research notes (archive)", "Employees",
         "Size band (auto)", "Parent / group", "Buying autonomy", "Account owner", "Priority", "Eligibility (auto)", "Headcount source",
         "Account source URL", "Last researched", "Next action", "Duplicate check (auto)", "Contacts (auto)", "Minimum employees (auto)",
-        "Manual eligibility hold", "Research notes"]),
+        "Manual eligibility hold", "Research notes", "Email domain"]),
        company="Company", identity=("Account ID",), identity_fallback=("Company", "Country"), country="Country",
        website="Website / domain", segment="Sector", employees="Employees", creates_orgs=True, order=10),
     _c("C", "LEADS", "lead_db_contact", tuple([
@@ -192,7 +194,8 @@ CONTRACTS += [
         "Account region (auto)", "Account country (auto)", "Sector (auto)", "Contact country", "Primary responsibility region",
         "LinkedIn URL", "Work email", "Email status", "Business phone", "Source URL", "Last verified", "Research status",
         "Outreach permission", "Outreach status", "Campaign", "Owner", "Last contacted", "CRM person ID", "Account eligibility (auto)",
-        "Duplicate / link check (auto)", "Readiness (auto)", "Research notes"]),
+        "Duplicate / link check (auto)", "Readiness (auto)", "Research notes", "Send to Clay", "Clay status", "Sent to Clay at",
+        "Email confidence", "Pipedrive owner"]),
        company="Company (auto)", identity=("Contact ID",), identity_fallback=("Account ID", "First name", "Last name", "Work email"),
        country="Account country (auto)", person="Last name", order=40),
     _c("C", "BUYING SIGNALS", "lead_db_signal", tuple([
