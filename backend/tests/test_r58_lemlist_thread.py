@@ -233,7 +233,7 @@ def test_an_answer_from_here_is_on_the_timeline_once_and_not_again_when_read_bac
 # ------------------------------------------------------------------------------------------------ cleaning the stored replies again
 def _as_stored_in_round_9(conn):
     """A reply stored before this round: words with our campaign email under an Outlook header, no original kept."""
-    _act(conn, REPLY_ID, "emailsReplied", T0 + timedelta(days=5), subject="RE: Claims platform", **SENDER)
+    _act(conn, REPLY_ID, "emailsReplied", datetime.now(timezone.utc) - timedelta(days=1), subject="RE: Claims platform", **SENDER)
     conn.execute("update lemlist_activities set body_text=%s, body_source='activity', body_raw=NULL, body_raw_format=NULL, body_clean_version=NULL, "
                  "body_text_original=NULL, timeline_at=NULL where id=%s", (OUTLOOK_EN, REPLY_ID))
     conn.commit()
