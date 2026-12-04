@@ -379,6 +379,18 @@ def lemlist_sync_step(conn: Conn, settings, now: datetime | None = None) -> dict
     return {"lemlist_sync_job": jid} if created else {}
 
 
+def sheet_writeback_step(conn: Conn, settings, now: datetime | None = None) -> dict:
+    """Hourly at half past (after the Lemlist read-back has had its time): Lemlist outcomes into the Global lead database, only when
+    RI_SHEET_WRITES_ENABLED=true (sheets/writeback.py). Queued as a job so the scheduler tick stays short."""
+    now = now or datetime.now(timezone.utc)
+    if not getattr(settings, "sheet_writes_enabled", False) or not 30 <= now.minute < 35:
+        return {}
+    if not (settings.google_service_account_json or settings.google_credentials_file):
+        return {"sheet_writeback_skipped": "not set: GOOGLE_SERVICE_ACCOUNT_JSON"}
+    jid, created = enqueue(conn, "sheet_writeback", {"by": "system:scheduler"}, idempotency_key=f"sheet_writeback:{now:%Y%m%d%H}", max_attempts=2)
+    return {"sheet_writeback_job": jid} if created else {}
+
+
 def requeue_billing_failures(conn: Conn, limit: int = 10) -> int:
     """Recover legacy terminal jobs only after the worker has successfully extracted again."""
     rows = qa(conn, """

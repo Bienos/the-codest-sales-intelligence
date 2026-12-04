@@ -174,7 +174,7 @@ def plan_audience(conn, p: Principal, rule_ids: list[str], *, days: int, region:
         else:
             blocker = sc.ownership_check(conn, org, p.pipedrive_user_id)
             reason = blocker["detail"] if blocker else None
-        plan = sc.plan_contacts(conn, org)
+        plan = sc.plan_contacts(conn, org, requester_crm_user=p.pipedrive_user_id)
         totals["on_file"] += int(plan.get("total") or 0)
         totals["with_email"] += len(plan["eligible"])
         totals["in_campaign"] += int(plan["already_enrolled"] or 0)

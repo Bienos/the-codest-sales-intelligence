@@ -231,16 +231,17 @@ def test_an_answer_from_here_is_on_the_timeline_once_and_not_again_when_read_bac
 
 
 # ------------------------------------------------------------------------------------------------ cleaning the stored replies again
-def _as_stored_in_round_9(conn):
-    """A reply stored before this round: words with our campaign email under an Outlook header, no original kept."""
-    _act(conn, REPLY_ID, "emailsReplied", datetime.now(timezone.utc) - timedelta(days=1), subject="RE: Claims platform", **SENDER)
+def _as_stored_in_round_9(conn, at: datetime | None = None):
+    """A reply stored before this round: words with our campaign email under an Outlook header, no original kept. Today's brief lists only
+    the last week's replies (api/today.py REPLY_DAYS), so the tests that read it store the reply an hour ago, not on a fixed date."""
+    _act(conn, REPLY_ID, "emailsReplied", at or T0 + timedelta(days=5), subject="RE: Claims platform", **SENDER)
     conn.execute("update lemlist_activities set body_text=%s, body_source='activity', body_raw=NULL, body_raw_format=NULL, body_clean_version=NULL, "
                  "body_text_original=NULL, timeline_at=NULL where id=%s", (OUTLOOK_EN, REPLY_ID))
     conn.commit()
 
 
 def test_the_backfill_cleans_again_is_idempotent_and_never_deletes(world, conn):
-    _as_stored_in_round_9(conn)
+    _as_stored_in_round_9(conn, at=datetime.now(timezone.utc) - timedelta(hours=1))
     before = conn.execute("select count(*) n from lemlist_activities").fetchone()["n"]
     out = rp.reclean(conn)                                                       # local: no Lemlist call
     assert (out["checked"], out["changed"]) == (1, 1)
@@ -303,7 +304,7 @@ def test_erased_or_suppressed_people_get_no_timeline_row(world, conn):
 
 
 def test_today_shows_only_their_own_words_even_before_the_hourly_run(world, conn):
-    _as_stored_in_round_9(conn)
+    _as_stored_in_round_9(conn, at=datetime.now(timezone.utc) - timedelta(hours=1))
     rep = next(a for a in world["on"].get("/api/today/brief", headers=world["h"]("bdm")).json()["actions"] if a["kind"] == "reply")["reply"]
     assert rep["text"].startswith("Hi Tom,") and rep["text"].endswith("Ola Nordmann") and "From:" not in rep["text"]
     # shown clean, stored as it was until the hourly run (or opening the page) cleans it for good

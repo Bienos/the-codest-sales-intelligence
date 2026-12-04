@@ -1,4 +1,5 @@
-"""Google Sheets access. READ-ONLY scope only (spec 09 §3, 11 §4). No write method exists on this interface.
+"""Google Sheets access. READ-ONLY scope only (spec 09 §3, 11 §4). No write method exists on this interface: the importers read with it.
+The one writer, for the lead database write-back (owner's decision of 4 Dec 2026), is apart from it in sheets/writeback.py.
 
 If credentials are missing the client raises ConnectorBlocked - we never fabricate a successful sync.
 """
@@ -56,6 +57,8 @@ _HYPERLINK = re.compile(r'=HYPERLINK\(\s*"([^"]+)"', re.I)
 class GoogleSheetsClient:
     """Service-account (JWT bearer) client. Rate-limit aware: honours 429 Retry-After with bounded retries."""
 
+    scope = SCOPE      # read-only; only sheets/writeback.py's writer asks for more, for the lead database write-back
+
     def __init__(self, credentials_file: str | None, *, http: httpx.Client | None = None, max_retries: int = 4, credentials_json: str | None = None):
         if credentials_json:
             try:
@@ -80,7 +83,7 @@ class GoogleSheetsClient:
         if self._token and self._token[1] - 60 > now:
             return self._token[0]
         claims = {
-            "iss": self._sa["client_email"], "scope": SCOPE, "aud": self._sa["token_uri"],
+            "iss": self._sa["client_email"], "scope": self.scope, "aud": self._sa["token_uri"],
             "iat": int(now), "exp": int(now) + 3300,
         }
         assertion = jwt.encode(claims, self._sa["private_key"], algorithm="RS256")
