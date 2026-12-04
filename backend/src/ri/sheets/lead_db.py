@@ -67,6 +67,10 @@ _DNC = re.compile(
     r"\bnot\s+allowed\b|\bpermission\s+(?:denied|refused|withdrawn)\b|\bwithdrawn\b|\bexclude[ds]?\b|"
     r"^\s*(?:no|none|denied|refused|blocked)\s*$|^\s*no\b\s*[-–—:,(]", re.I)
 _OPT_OUT = re.compile(r"\bdo\s*n[o']?t\s+contact\b|\bopt(?:ed)?[\s-]*out\b|\bunsubscrib|\bsuppress|\bblack-?list|\bobject(?:ed|ion)\b", re.I)
+# person_sources keys written even when the cell is empty, so clearing a cell in the sheet lifts what it said (outbound/crm_hold.py reads them)
+ALWAYS_KEPT = ("email_confidence", "clay_status", "pipedrive_owner")
+# Clay's verdict on an address in the lead database ("Email confidence: Do not send", "Clay status: Done: do not send"): never email it
+_CLAY_DO_NOT_SEND = re.compile(r"\bdo\s+not\s+send\b", re.I)
 _NO = re.compile(r"\s*(no|false|0|-|–|n/?a|none)?\s*", re.I)
 
 
@@ -82,6 +86,13 @@ def do_not_contact(permission: str | None, status: str | None = None) -> str | N
     if s and _OPT_OUT.search(s):
         return s
     return None
+
+
+def lead_email_status(row: dict[str, str]) -> str:
+    """A LEADS row's email status: the sheet's own "Email status", made "Invalid" when Clay said not to send to the address."""
+    if any(_CLAY_DO_NOT_SEND.search(_clean(row.get(col))) for col in ("Email confidence", "Clay status")):
+        return "Invalid"
+    return _clean(row.get("Email status"))
 
 
 def _url_key(u: str | None) -> str:
@@ -353,7 +364,8 @@ def upsert_person(conn: Conn, c: Counters, *, oid: str, link_id: str, name: str,
                   linkedin: str | None, title: str | None, lane: str | None, evidence: str | None, dnc: str | None, source_id: str,
                   detail: dict[str, Any]) -> str | None:
     """Add or update one contact at the company. Matched by work email, then LinkedIn profile, then name at the company. An address or
-    profile already on file is never replaced; a do-not-contact note marks the person suppressed (never lifted here)."""
+    profile already on file is never replaced, but the sheet may mark that same address Verified or Invalid; a do-not-contact note marks
+    the person suppressed (never lifted here)."""
     from ..people import record_source
 
     name = _clean(name)
@@ -376,6 +388,10 @@ def upsert_person(conn: Conn, c: Counters, *, oid: str, link_id: str, name: str,
             changed = True
         elif email and current == email.lower() and status.casefold() == "verified" and person["email_verification_status"] != "Verified":
             conn.execute("UPDATE people SET email_verification_status='Verified' WHERE id=%s", (pid,))
+            changed = True
+        elif email and current == email.lower() and status.casefold() == "invalid" and person["email_verification_status"] != "Invalid":
+            # the master list says this address is bad (bounced, or Clay said do not send): it stops being usable, whatever we held
+            conn.execute("UPDATE people SET email_verification_status='Invalid' WHERE id=%s", (pid,))
             changed = True
         if li and not person["linkedin_url"]:
             conn.execute("UPDATE people SET linkedin_url=%s WHERE id=%s", (li, pid))
@@ -406,7 +422,7 @@ def upsert_person(conn: Conn, c: Counters, *, oid: str, link_id: str, name: str,
         changed = True
     if person and changed:
         c.contacts_updated += 1
-    record_source(conn, pid, "sheets", source_id[:200], {k: v for k, v in detail.items() if _clean(v)})
+    record_source(conn, pid, "sheets", source_id[:200], {k: _clean(v) if k in ALWAYS_KEPT else v for k, v in detail.items() if _clean(v) or k in ALWAYS_KEPT})
     return pid
 
 
@@ -433,7 +449,7 @@ def _c_account(conn: Conn, ct: C.SheetContract, row: dict[str, str], oid: str, l
 def _c_lead(conn: Conn, ct: C.SheetContract, row: dict[str, str], oid: str, link_id: str, st: dict[str, Any], c: Counters) -> None:
     name = " ".join(x for x in (_clean(row.get("First name")), _clean(row.get("Last name"))) if x)
     contact_id = _clean(row.get("Contact ID")) or st["row_identity"]
-    upsert_person(conn, c, oid=oid, link_id=link_id, name=name, email=row.get("Work email"), email_status=row.get("Email status"),
+    upsert_person(conn, c, oid=oid, link_id=link_id, name=name, email=row.get("Work email"), email_status=lead_email_status(row),
                   linkedin=row.get("LinkedIn URL"), title=_clean(row.get("Job title")) or None, lane=_clean(row.get("Persona")) or None,
                   evidence=row.get("Source URL"), dnc=do_not_contact(row.get("Outreach permission"), row.get("Outreach status")),
                   source_id=f"C:{contact_id}", detail={
@@ -443,7 +459,8 @@ def _c_lead(conn: Conn, ct: C.SheetContract, row: dict[str, str], oid: str, link
                       "campaign": row.get("Campaign"), "owner": row.get("Owner"), "last_contacted": row.get("Last contacted"),
                       "last_verified": row.get("Last verified"), "crm_person_id": row.get("CRM person ID"), "contact_country": row.get("Contact country"),
                       "responsibility_region": row.get("Primary responsibility region"), "readiness": row.get("Readiness (auto)"),
-                      "notes": row.get("Research notes")})
+                      "notes": row.get("Research notes"), "email_confidence": row.get("Email confidence"), "clay_status": row.get("Clay status"),
+                      "sent_to_clay_at": row.get("Sent to Clay at"), "pipedrive_owner": row.get("Pipedrive owner")})
 
 
 def _c_signal(conn: Conn, ct: C.SheetContract, row: dict[str, str], oid: str, link_id: str, st: dict[str, Any], c: Counters) -> None:

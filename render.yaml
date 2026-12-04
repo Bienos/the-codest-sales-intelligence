@@ -30,6 +30,7 @@ services:
       - {key: RI_ENV, value: production}
       - {key: RI_CRM_WRITES_ENABLED, value: "false"}
       - {key: RI_OUTBOUND_ENABLED, value: "false"}
+      - {key: RI_SHEET_WRITES_ENABLED, value: "false"}
       - {key: RI_PAID_ENRICHMENT_ENABLED, value: "false"}
       - {key: RI_AUTH_MODE, value: oidc}
       - {key: RI_ALLOWED_EMAIL_DOMAIN, value: thecodest.co}
