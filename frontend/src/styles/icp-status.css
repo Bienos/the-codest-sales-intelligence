@@ -1,0 +1,21 @@
+/* ICP status and the 60/40 split (pages/IcpStatus.tsx; build 16). Square edges, navy text. */
+.icp-note { margin: 0 0 12px; padding: 10px 14px; background: var(--tint-1); border: 1px solid var(--line); color: var(--navy); }
+.icp-list { list-style: none; margin: 16px 0; padding: 0; display: grid; gap: 12px; }
+.icp-card { display: grid; gap: 6px; padding: 14px 18px; background: var(--white); border: 1px solid var(--line); color: var(--navy); }
+.icp-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.icp-head a { margin-left: auto; }
+.icp-why { font-style: italic; }
+.icp-set { display: inline-flex; align-items: center; gap: 8px; }
+.icp-badge { display: inline-block; padding: 1px 7px; font: 700 var(--fs-xs)/1.5 var(--font-body); border: 1px solid currentColor; white-space: nowrap; }
+.icp-badge.is-focus_now { background: var(--navy); border-color: var(--navy); color: var(--white); }
+.icp-badge.is-build_next { color: var(--navy); }
+.icp-badge.is-research_only, .icp-badge.is-strategic { color: var(--muted); border-style: dashed; }
+.icp-badge.is-none { color: var(--muted); border-color: var(--line); }
+.acc-icp-row button .icp-badge { font-size: 10px; padding: 0 5px; }
+.acc-icp-row button[aria-pressed="true"] .icp-badge { color: var(--white); border-color: var(--white); background: transparent; }
+.icp-split { display: grid; gap: 10px; padding: 16px 20px; background: var(--white); border: 1px solid var(--line); color: var(--navy); }
+.icp-split h2 { margin: 0; font: 700 var(--fs-label)/1.4 var(--font-head); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.icp-bar { position: relative; height: 14px; background: var(--tint-1); max-width: 560px; }
+.icp-bar i { display: block; height: 100%; background: var(--navy); }
+.icp-target { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--pink); }
+@media (max-width: 700px) { .icp-card { padding: 12px 14px; } }

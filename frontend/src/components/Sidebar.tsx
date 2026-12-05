@@ -62,6 +62,7 @@ export function sections(can: (p: string) => boolean, n: Counts | null = null): 
       { to: "/people", label: "People", show: can("contacts.read"), on: starts("/people") },
       { to: "/champions", label: "Champions", show: can("contacts.read"), on: starts("/champions") },
       { to: "/signals", label: "Buying signals", show: can("accounts.read"), on: starts("/signals"), count: n?.signals },
+      { to: "/icp-status", label: "ICP status", show: can("accounts.read"), on: starts("/icp-status") },
       { to: "/research", label: "Research", show: can("draft.create"), on: starts("/research") },
       { to: "/feed", label: "All news", show: can("explorer.read"), on: starts("/feed") }] },
     { key: "outreach", label: "Outreach", icon: "campaigns", tabs: [
