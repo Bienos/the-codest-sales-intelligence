@@ -229,3 +229,25 @@ def test_release_endpoints_and_the_account_page_plan(conn, db_url):
         assert c.get(f"/api/accounts/{org}/contacts-plan", headers=h["bdm"]).json()["crm"]["blocker"]["code"] == "open_deal"
     finally:
         db.close()
+
+
+# ------------------------------------------------------------------------------------------------ one profile, one human
+def test_a_row_whose_address_and_profile_sit_on_two_records_folds_them_instead_of_failing(conn, existing):
+    """A list row names an address that one record holds and the LinkedIn profile that another record holds: the same human. The profile
+    index refused the write and the row was lost (9 rows of the 5 Dec 2026 import). Now the two are folded and the row imports."""
+    prof = "https://linkedin.com/in/andr%C3%A9-notter-0612a943"
+    by_profile = conn.execute("insert into people(full_name, linkedin_url) values ('André Notter', %s) returning id::text", (prof,)).fetchone()["id"]
+    by_email = conn.execute("insert into people(full_name, work_email, email_verification_status) values ('A. Notter', 'andre@aviva-synth.example.invalid', 'Verified') "
+                            "returning id::text").fetchone()["id"]
+    conn.commit()
+    run = _import(conn, "C", make_c(accounts=[ACCOUNTS[0]], signals=[], leads=[
+        lead("L00900", "André", "andre@aviva-synth.example.invalid", **{"LinkedIn URL": prof, "Last name": "Notter"})]))
+    assert run.status == "completed" and not run.tabs["LEADS"].get("errors"), run.tabs
+    rows = conn.execute("select id::text, work_email, linkedin_url from people where full_name in ('André Notter', 'A. Notter')").fetchall()
+    assert len(rows) == 1 and rows[0]["id"] in (by_profile, by_email)               # one human, one record
+    assert rows[0]["work_email"] == "andre@aviva-synth.example.invalid" and rows[0]["linkedin_url"] == prof
+    src = conn.execute("select 1 from person_sources where person_id=%s and system='sheets' and external_id like %s", (rows[0]["id"], "%L00900")).fetchone()
+    assert src, "the row's own source is on the surviving record"
+    again = _import(conn, "C", make_c(accounts=[ACCOUNTS[0]], signals=[], leads=[
+        lead("L00900", "André", "andre@aviva-synth.example.invalid", **{"LinkedIn URL": prof, "Last name": "Notter"})]))
+    assert again.status == "completed" and conn.execute("select count(*) n from people where full_name in ('André Notter', 'A. Notter')").fetchone()["n"] == 1

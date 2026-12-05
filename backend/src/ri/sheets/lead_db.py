@@ -394,7 +394,8 @@ def upsert_person(conn: Conn, c: Counters, *, oid: str, link_id: str, name: str,
             conn.execute("UPDATE people SET email_verification_status='Invalid' WHERE id=%s", (pid,))
             changed = True
         if li and not person["linkedin_url"]:
-            conn.execute("UPDATE people SET linkedin_url=%s WHERE id=%s", (li, pid))
+            from ..people_merge import attach_linkedin
+            pid = attach_linkedin(conn, pid, li)            # the profile may sit on another record of the same human: they are folded
             changed = True
         if reason and not person["suppressed"]:
             conn.execute("UPDATE people SET suppressed=true, suppression_reason=%s WHERE id=%s", (reason, pid))
