@@ -132,7 +132,7 @@ rules:
     related_play: SP-01
     buyer_roles: [engineering_director, delivery_director]
   - id: CAP-03
-    version: 1.1.0
+    version: 1.2.0
     status: active
     kind: signal
     required_event_types: [job_hard_to_fill]
@@ -140,7 +140,14 @@ rules:
     required_fields: [title]
     # made by the daily lane hard_to_fill_roles (src/ri/signals/hiring.py) from stored job ads: still listed after 30+ days, or posted again after an earlier ad closed
     match: {all: [{attr: open_status, eq: open}, {any: [{attr: days_open, gte: 30}, {attr: reposted, is_true: true}]}]}
-    exclusions: [{attr: title, contains_any: [intern, internship, working student, werkstudent, trainee, praktikum, talent pool, talent community, open application, general application, spontaneous application, initiativbewerbung]}]
+    # 1.2.0 (hand-check, 5 Dec 2026): not customer-facing, sales or finance roles with "engineer" in the title (hiring.NOT_ENGINEERING), and
+    # not roles based only outside the UK, DACH, the Nordics, Poland, the rest of Europe and the US (job_market, from jobs_market.location_tier)
+    exclusions:
+      - {attr: title, contains_any: [intern, internship, working student, werkstudent, trainee, praktikum, talent pool, talent community, open application, general application, spontaneous application, initiativbewerbung]}
+      - {attr: title, contains_any: [value engineer, value engineering, sales engineer, solutions engineer, solution engineer, pre-sales, presales, implementation engineer, professional services, customer engineer, customer success, technical account manager, business partner, account executive, gtm engineer, go-to-market]}
+      - {attr: job_market, eq: other}
+    # signals of an earlier version are judged again by this one (ri.signals.persist.recheck_active): those it would not make are superseded
+    recheck_older_versions: true
     demand_tier: D3
     strength: 1
     min_verification: verified
@@ -171,14 +178,19 @@ rules:
     buyer_roles: [engineering_director, discipline_lead]
     negative_rules: [NEG-02]
   - id: CAP-05
-    version: 1.0.0
+    version: 1.1.0
     status: active
     kind: signal
     required_event_types: [engineering_job_opened, contractor_job_opened]
     source_tiers: [S2]
     required_fields: [title]
-    match: {all: [{any: [{attr: title, contains_any: [llm, rag, mlops, ml ops, ai agent, agentic, machine learning engineer, genai]}, {attr: tech_keywords, contains_any: [llm, rag, mlops, langchain]}]}, {attr: open_status, eq: open}]}
-    exclusions: [{attr: title, contains_any: [intern, working student, trainee]}]
+    # 1.1.0 (hand-check, 5 Dec 2026): the title must name the AI or machine-learning work. An ad's tech keywords are read from its whole text,
+    # where "LLM" or "MLOps" is often a passing mention (QA, test, data-science, data-engineering and go-to-market roles fired on them).
+    match: {all: [{attr: title, contains_any: [ai, ki, ml, llm, llms, rag, mlops, ml ops, genai, gen ai, generative ai, ai agent, ai agents, agentic, machine learning, artificial intelligence, künstliche intelligenz, sztucznej inteligencji]}, {attr: open_status, eq: open}]}
+    exclusions:
+      - {attr: title, contains_any: [intern, internship, working student, werkstudent, trainee, traineeship, praktikum]}
+      - {attr: title, contains_any: [value engineer, value engineering, sales engineer, solutions engineer, solution engineer, pre-sales, presales, implementation engineer, professional services, customer engineer, customer success, technical account manager, business partner, account executive, gtm engineer, go-to-market]}
+    recheck_older_versions: true
     demand_tier: D3
     strength: 2
     min_verification: verified

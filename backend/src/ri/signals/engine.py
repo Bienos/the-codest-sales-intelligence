@@ -1,7 +1,8 @@
 """Deterministic signal rule evaluation (spec 03 §6). Pure functions: no DB, no AI, replayable.
 
-Order: event type -> source tier -> verification -> required fields -> positive predicate -> exclusions -> freshness/expiry
--> demand tier. Model confidence is never an input. Output is a Match or None (+ a trace explaining why).
+Order: event type -> source tier -> verification -> date and fit gate (buying signals only) -> required fields -> positive predicate
+-> exclusions -> freshness/expiry -> demand tier. Model confidence is never an input; the fit check's stored verdict on the event is read
+only as a veto ("none": no work of ours). Output is a Match or None (+ a trace explaining why).
 """
 from __future__ import annotations
 
@@ -17,6 +18,11 @@ RULES_PATH = Path(__file__).resolve().parents[3] / "rules" / "signal_rules.yaml"
 MIN_FIXTURES = {"positive": 3, "negative": 3, "ambiguous": 2, "expiry": 1}
 VER_ORDER = {"failed": 0, "stale": 0, "unverified": 1, "verified": 2}
 TIER_ORDER = {"D1": 1, "D2": 2, "D3": 3, "D4": 4}
+# Events dated by what they list, not by an article: a job ad is live while a reader still sees it, and a tender, a deadline or a CRM record
+# carries its own dates. Everything else (news, press releases, company pages) needs a date of its own to become a buying signal.
+UNDATED_OK = frozenset({"engineering_job_opened", "contractor_job_opened", "job_hard_to_fill", "job_mentions_external_vendor", "job_closed",
+                        "deadline_approaching"})
+UNDATED_OK_PREFIXES = ("procurement_", "crm_")
 
 
 @dataclass
@@ -116,6 +122,28 @@ def eval_node(ev: EvalEvent, node: dict[str, Any], now: datetime) -> bool:
     return _leaf(ev, node, now)
 
 
+def undated_ok(event_type: str) -> bool:
+    return event_type in UNDATED_OK or event_type.startswith(UNDATED_OK_PREFIXES)
+
+
+def fit_level(ev: EvalEvent) -> str | None:
+    f = ev.attrs.get("fit")
+    return f.get("level") if isinstance(f, dict) else None
+
+
+def gate(ev: EvalEvent) -> str | None:
+    """The checks every buying signal passes whatever its rule (hand-check of 5 Dec 2026); the trace when one fails, else None.
+    * ``event_date_unknown``: news with no date of its own (neither the date of the event nor the article's) is not dated by the day we
+      found it: a newsroom or timeline page read as a whole brings back stories that are years old.
+    * ``no_fit``: the fit check (``ri.events.fit``) found no work of ours in it. The event is kept; it is never a buying signal.
+    Negative rules do not pass through this gate: a block is kept whatever its date or fit."""
+    if not ev.event_at and not ev.pub_at and not undated_ok(ev.event_type):
+        return "event_date_unknown"
+    if fit_level(ev) == "none":
+        return "no_fit"
+    return None
+
+
 def _dt(v: Any) -> datetime | None:
     if isinstance(v, datetime):
         return v if v.tzinfo else v.replace(tzinfo=timezone.utc)
@@ -159,6 +187,10 @@ def evaluate(rule: dict[str, Any], ev: EvalEvent, now: datetime, *, cluster_coun
             return None, "awaiting_first_party_confirmation"
     if VER_ORDER.get(ev.verification_status, 0) < VER_ORDER[rule.get("min_verification", "verified")]:
         return None, f"event_{ev.verification_status}"
+    if rule["kind"] != "negative":
+        refused = gate(ev)
+        if refused:
+            return None, refused
     for f in rule.get("required_fields", []):
         if ev.attrs.get(f) in (None, "", []):
             return None, f"missing_required_field:{f}"
