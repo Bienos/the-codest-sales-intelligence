@@ -96,15 +96,23 @@ rules:
     related_play: SP-01
     buyer_roles: [delivery_director, procurement_owner]
   - id: CAP-01
-    version: 1.0.0
+    version: 1.1.0
     status: active
     kind: cluster
     required_event_types: [engineering_job_opened, contractor_job_opened]
     source_tiers: [S2]
     required_fields: [title]
     match: {all: [{attr: open_status, eq: open}]}
-    exclusions: []
-    cluster: {group_by: [subject_org_id, team], min_count: 3, window_days: 45}
+    # 1.1.0 (5 Dec 2026, after the hand-check): every job rule leaves out early-career posts, titles that are not engineering we could fill
+    # (hiring.EARLY_CAREER, hiring.NOT_ENGINEERING) and roles based only outside our markets (job_market 'other', from jobs_market.location_tier)
+    # and only the ads that pass count towards the three (count_matching)
+    exclusions:
+      - {attr: title, contains_any: [intern, internship, working student, werkstudent, trainee, traineeship, praktikum, praktikant, praktikantin, stagiaire, apprentice, apprenticeship, ausbildung, azubi, dualer student, duale studentin, duales studium, dual student, dual study]}
+      - {attr: title, contains_any: [value engineer, value engineering, sales engineer, solutions engineer, solution engineer, pre-sales, presales, implementation engineer, professional services, customer engineer, customer success, technical account manager, business partner, account executive, gtm engineer, go-to-market, legal engineer, legal engineering]}
+      - {attr: job_market, eq: other}
+    cluster: {group_by: [subject_org_id, team], min_count: 3, window_days: 45, count_matching: true}
+    # signals of an earlier version are judged again by this one (ri.signals.persist.recheck_active): those it would not make are superseded
+    recheck_older_versions: true
     demand_tier: D3
     strength: 2
     min_verification: verified
@@ -115,14 +123,21 @@ rules:
     buyer_roles: [engineering_director, programme_owner]
     negative_rules: [NEG-02]
   - id: CAP-02
-    version: 1.0.0
+    version: 1.1.0
     status: active
     kind: signal
     required_event_types: [contractor_job_opened]
     source_tiers: [S2]
     required_fields: [title, employment_type, tech_keywords]
     match: {all: [{attr: employment_type, in: [contract, interim, freelance]}, {attr: tech_keywords, exists: true}, {attr: open_status, eq: open}]}
-    exclusions: []
+    # 1.1.0 (5 Dec 2026, after the hand-check): every job rule leaves out early-career posts, titles that are not engineering we could fill
+    # (hiring.EARLY_CAREER, hiring.NOT_ENGINEERING) and roles based only outside our markets (job_market 'other', from jobs_market.location_tier)
+    exclusions:
+      - {attr: title, contains_any: [intern, internship, working student, werkstudent, trainee, traineeship, praktikum, praktikant, praktikantin, stagiaire, apprentice, apprenticeship, ausbildung, azubi, dualer student, duale studentin, duales studium, dual student, dual study]}
+      - {attr: title, contains_any: [value engineer, value engineering, sales engineer, solutions engineer, solution engineer, pre-sales, presales, implementation engineer, professional services, customer engineer, customer success, technical account manager, business partner, account executive, gtm engineer, go-to-market, legal engineer, legal engineering]}
+      - {attr: job_market, eq: other}
+    # signals of an earlier version are judged again by this one (ri.signals.persist.recheck_active): those it would not make are superseded
+    recheck_older_versions: true
     demand_tier: D2
     strength: 3
     min_verification: verified
@@ -132,7 +147,7 @@ rules:
     related_play: SP-01
     buyer_roles: [engineering_director, delivery_director]
   - id: CAP-03
-    version: 1.2.0
+    version: 1.3.0
     status: active
     kind: signal
     required_event_types: [job_hard_to_fill]
@@ -142,9 +157,10 @@ rules:
     match: {all: [{attr: open_status, eq: open}, {any: [{attr: days_open, gte: 30}, {attr: reposted, is_true: true}]}]}
     # 1.2.0 (hand-check, 5 Dec 2026): not customer-facing, sales or finance roles with "engineer" in the title (hiring.NOT_ENGINEERING), and
     # not roles based only outside the UK, DACH, the Nordics, Poland, the rest of Europe and the US (job_market, from jobs_market.location_tier)
+    # 1.3.0: the shared lists of all job rules (hiring.EARLY_CAREER adds apprenticeships and dual-study places; NOT_ENGINEERING adds legal engineers)
     exclusions:
-      - {attr: title, contains_any: [intern, internship, working student, werkstudent, trainee, praktikum, talent pool, talent community, open application, general application, spontaneous application, initiativbewerbung]}
-      - {attr: title, contains_any: [value engineer, value engineering, sales engineer, solutions engineer, solution engineer, pre-sales, presales, implementation engineer, professional services, customer engineer, customer success, technical account manager, business partner, account executive, gtm engineer, go-to-market]}
+      - {attr: title, contains_any: [intern, internship, working student, werkstudent, trainee, traineeship, praktikum, praktikant, praktikantin, stagiaire, apprentice, apprenticeship, ausbildung, azubi, dualer student, duale studentin, duales studium, dual student, dual study, talent pool, talent community, open application, general application, spontaneous application, initiativbewerbung]}
+      - {attr: title, contains_any: [value engineer, value engineering, sales engineer, solutions engineer, solution engineer, pre-sales, presales, implementation engineer, professional services, customer engineer, customer success, technical account manager, business partner, account executive, gtm engineer, go-to-market, legal engineer, legal engineering]}
       - {attr: job_market, eq: other}
     # signals of an earlier version are judged again by this one (ri.signals.persist.recheck_active): those it would not make are superseded
     recheck_older_versions: true
@@ -158,7 +174,7 @@ rules:
     buyer_roles: [engineering_manager, engineering_director]
     negative_rules: [NEG-02]
   - id: CAP-04
-    version: 1.0.0
+    version: 1.1.0
     status: active
     kind: cluster
     required_event_types: [engineering_job_opened, contractor_job_opened]
@@ -166,8 +182,15 @@ rules:
     required_fields: [title]
     # the stacks where we hold proof (rules/codest_capabilities.yaml); one ad alone is weak, so it takes two at one company within 45 days
     match: {all: [{attr: open_status, eq: open}, {any: [{attr: tech_keywords, contains_any: [ruby on rails, rails, python, java, react, vue, typescript, aws]}, {attr: title, contains_any: [ruby, rails, python, java, react, vue, typescript, aws]}]}]}
-    exclusions: [{attr: title, contains_any: [intern, internship, working student, werkstudent, trainee, praktikum]}]
+    # 1.1.0 (5 Dec 2026, after the hand-check): every job rule leaves out early-career posts, titles that are not engineering we could fill
+    # (hiring.EARLY_CAREER, hiring.NOT_ENGINEERING) and roles based only outside our markets (job_market 'other', from jobs_market.location_tier)
+    exclusions:
+      - {attr: title, contains_any: [intern, internship, working student, werkstudent, trainee, traineeship, praktikum, praktikant, praktikantin, stagiaire, apprentice, apprenticeship, ausbildung, azubi, dualer student, duale studentin, duales studium, dual student, dual study]}
+      - {attr: title, contains_any: [value engineer, value engineering, sales engineer, solutions engineer, solution engineer, pre-sales, presales, implementation engineer, professional services, customer engineer, customer success, technical account manager, business partner, account executive, gtm engineer, go-to-market, legal engineer, legal engineering]}
+      - {attr: job_market, eq: other}
     cluster: {group_by: [subject_org_id], min_count: 2, window_days: 45, count_matching: true}
+    # signals of an earlier version are judged again by this one (ri.signals.persist.recheck_active): those it would not make are superseded
+    recheck_older_versions: true
     demand_tier: D3
     strength: 2
     min_verification: verified
@@ -178,7 +201,7 @@ rules:
     buyer_roles: [engineering_director, discipline_lead]
     negative_rules: [NEG-02]
   - id: CAP-05
-    version: 1.1.0
+    version: 1.2.0
     status: active
     kind: signal
     required_event_types: [engineering_job_opened, contractor_job_opened]
@@ -187,9 +210,12 @@ rules:
     # 1.1.0 (hand-check, 5 Dec 2026): the title must name the AI or machine-learning work. An ad's tech keywords are read from its whole text,
     # where "LLM" or "MLOps" is often a passing mention (QA, test, data-science, data-engineering and go-to-market roles fired on them).
     match: {all: [{attr: title, contains_any: [ai, ki, ml, llm, llms, rag, mlops, ml ops, genai, gen ai, generative ai, ai agent, ai agents, agentic, machine learning, artificial intelligence, künstliche intelligenz, sztucznej inteligencji]}, {attr: open_status, eq: open}]}
+    # 1.2.0 (5 Dec 2026, after the hand-check): every job rule leaves out early-career posts, titles that are not engineering we could fill
+    # (hiring.EARLY_CAREER, hiring.NOT_ENGINEERING) and roles based only outside our markets (job_market 'other', from jobs_market.location_tier)
     exclusions:
-      - {attr: title, contains_any: [intern, internship, working student, werkstudent, trainee, traineeship, praktikum]}
-      - {attr: title, contains_any: [value engineer, value engineering, sales engineer, solutions engineer, solution engineer, pre-sales, presales, implementation engineer, professional services, customer engineer, customer success, technical account manager, business partner, account executive, gtm engineer, go-to-market]}
+      - {attr: title, contains_any: [intern, internship, working student, werkstudent, trainee, traineeship, praktikum, praktikant, praktikantin, stagiaire, apprentice, apprenticeship, ausbildung, azubi, dualer student, duale studentin, duales studium, dual student, dual study]}
+      - {attr: title, contains_any: [value engineer, value engineering, sales engineer, solutions engineer, solution engineer, pre-sales, presales, implementation engineer, professional services, customer engineer, customer success, technical account manager, business partner, account executive, gtm engineer, go-to-market, legal engineer, legal engineering]}
+      - {attr: job_market, eq: other}
     recheck_older_versions: true
     demand_tier: D3
     strength: 2
@@ -201,14 +227,24 @@ rules:
     buyer_roles: [ai_owner, engineering_director]
     negative_rules: [NEG-02]
   - id: CAP-06
-    version: 1.0.0
+    version: 1.1.0
     status: active
     kind: signal
     required_event_types: [engineering_job_opened, contractor_job_opened]
     source_tiers: [S2]
     required_fields: [title]
-    match: {all: [{any: [{attr: title, contains_any: [test automation, qa automation, automation tester, sdet, qa engineer, quality engineer, quality assurance engineer, test engineer, software tester, site reliability, sre, performance engineer, release engineer, release manager, testautomatisierung, tester]}, {attr: tech_keywords, contains_any: [sre, test automation, playwright, selenium]}]}, {attr: open_status, eq: open}]}
-    exclusions: [{attr: title, contains_any: [intern, internship, working student, werkstudent, trainee, praktikum, manual tester, penetration tester]}]
+    # 1.1.0 (5 Dec 2026): the title must name the quality, test or reliability work, as CAP-05 1.1.0 does for AI. An ad's tech keywords are read
+    # from its whole text, where "SRE", "Playwright" or "Selenium" is often a passing mention (Java, .NET, React and platform engineers fired on them)
+    match: {all: [{attr: title, contains_any: [test automation, qa automation, automation tester, sdet, engineer in test, qa engineer, quality engineer, quality assurance engineer, quality assurance, qualitätssicherung, test engineer, test analyst, test lead, test manager, testmanager, test architect, qa lead, qa analyst, software tester, softwaretester, tester, testautomatisierung, testów, garantia de qualidade, site reliability, sre, reliability engineer, reliability engineering, performance engineer, release engineer, release manager]}, {attr: open_status, eq: open}]}
+    # 1.1.0 (5 Dec 2026, after the hand-check): every job rule leaves out early-career posts, titles that are not engineering we could fill
+    # (hiring.EARLY_CAREER, hiring.NOT_ENGINEERING) and roles based only outside our markets (job_market 'other', from jobs_market.location_tier)
+    exclusions:
+      - {attr: title, contains_any: [intern, internship, working student, werkstudent, trainee, traineeship, praktikum, praktikant, praktikantin, stagiaire, apprentice, apprenticeship, ausbildung, azubi, dualer student, duale studentin, duales studium, dual student, dual study]}
+      - {attr: title, contains_any: [manual tester, penetration tester]}
+      - {attr: title, contains_any: [value engineer, value engineering, sales engineer, solutions engineer, solution engineer, pre-sales, presales, implementation engineer, professional services, customer engineer, customer success, technical account manager, business partner, account executive, gtm engineer, go-to-market, legal engineer, legal engineering]}
+      - {attr: job_market, eq: other}
+    # signals of an earlier version are judged again by this one (ri.signals.persist.recheck_active): those it would not make are superseded
+    recheck_older_versions: true
     demand_tier: D3
     strength: 1
     min_verification: verified

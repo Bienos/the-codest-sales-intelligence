@@ -11,8 +11,12 @@ Each ad gives at most one ``job_hard_to_fill`` event (keyed on the ad), and the 
 talent-pool and internship ads are left out by the rule's own exclusions. The daily lane ``hard_to_fill_roles`` runs this.
 
 Two more kinds of ad are left out (hand-check of 5 Dec 2026), here and by the rule: roles that are not engineering we could fill although
-their titles say "engineer" (value, sales, solutions, implementation and professional-services engineers; finance business partners), and
-roles based only outside our markets (``location_tier`` 'other': not the UK, DACH, the Nordics or Poland, nor the rest of Europe or the US).
+their titles say "engineer" (value, sales, solutions, implementation, professional-services and legal engineers; finance business partners),
+and roles based only outside our markets (``location_tier`` 'other': not the UK, DACH, the Nordics or Poland, nor the rest of Europe or the US).
+Early-career posts (internships, working students, apprenticeships, dual-study places) are never a hire we could fill either.
+
+The lists below are the single source of the words: every job rule (CAP-01 to CAP-06 in rules/signal_rules.yaml) excludes ``EARLY_CAREER`` and
+``NOT_ENGINEERING`` and roles whose ``job_market`` is 'other', and tests/test_r62_hiring_signals.py keeps the rules and the lists equal.
 """
 from __future__ import annotations
 
@@ -30,15 +34,27 @@ EVERGREEN_DAYS = 365
 SEEN_WITHIN_DAYS = 3
 REPOST_DAYS = 180
 EVENT_TYPE = "job_hard_to_fill"
-# Ads that are always open by design, or are not a hire we could fill: never "hard to fill" (the CAP-03 rule excludes the same words)
-_EVERGREEN = re.compile(r"\b(talent pool|talent community|open application|general application|spontaneous application|initiativbewerbung|"
-                        r"intern|internship|working student|werkstudent|trainee|praktikum)\b", re.I)
-# Titles with "engineer" in them that are customer-facing, sales or finance work, not a hire an engineer of ours could fill. The CAP-03 rule
-# excludes the same words (tests/test_r62_hiring_signals.py keeps the two lists equal).
+# Early-career posts: never a hire an engineer of ours could fill. Every job rule excludes these words.
+EARLY_CAREER = ["intern", "internship", "working student", "werkstudent", "trainee", "traineeship", "praktikum", "praktikant", "praktikantin",
+                "stagiaire", "apprentice", "apprenticeship", "ausbildung", "azubi", "dualer student", "duale studentin", "duales studium",
+                "dual student", "dual study"]
+# Ads that are always open by design: never "hard to fill" (CAP-03 excludes these words as well)
+TALENT_POOL = ["talent pool", "talent community", "open application", "general application", "spontaneous application", "initiativbewerbung"]
+# Titles with "engineer" in them that are customer-facing, sales, legal or finance work, not a hire an engineer of ours could fill.
+# Every job rule excludes these words.
 NOT_ENGINEERING = ["value engineer", "value engineering", "sales engineer", "solutions engineer", "solution engineer", "pre-sales", "presales",
                    "implementation engineer", "professional services", "customer engineer", "customer success", "technical account manager",
-                   "business partner", "account executive", "gtm engineer", "go-to-market"]
-_NOT_ENGINEERING = re.compile(r"(?<![a-z0-9])(" + "|".join(re.escape(t) for t in NOT_ENGINEERING) + r")(?![a-z0-9])", re.I)
+                   "business partner", "account executive", "gtm engineer", "go-to-market", "legal engineer", "legal engineering"]
+
+
+def _words(words: list[str]) -> re.Pattern[str]:
+    """The words as the rule engine reads ``contains_any``: case-insensitive, not inside a longer word."""
+    return re.compile(r"(?<![a-z0-9])(" + "|".join(re.escape(t) for t in words) + r")(?![a-z0-9])", re.I)
+
+
+_EVERGREEN = _words(TALENT_POOL + EARLY_CAREER)
+_NOT_ENGINEERING = _words(NOT_ENGINEERING)
+JOB_EVENT_TYPES = ("engineering_job_opened", "contractor_job_opened", EVENT_TYPE)
 _GENDER = re.compile(r"\((?:[mwfdx]|div|all genders?)(?:\s*[/|,]\s*(?:[mwfdx]|div))*\)|\b(?:m/w/d|f/m/x|m/f/d|w/m/d|all genders)\b", re.I)
 
 
@@ -123,12 +139,13 @@ def emit_hard_to_fill(conn: Conn, now: datetime | None = None, limit: int = 200)
     return {"hard_to_fill_events": events, "hard_to_fill_signals": signals, "hard_to_fill_more": int(len(found) >= limit)}
 
 
-def stamp_job_market(conn: Conn, limit: int = 2000) -> int:
-    """Hard-to-fill events made before ``job_market`` was stored get it from their location, so CAP-03 can judge them again
-    (``ri.signals.persist.recheck_active``). Only events that lack it are read, so after the first run this reads nothing."""
+def stamp_job_market(conn: Conn, limit: int = 5000) -> int:
+    """Job events made before ``job_market`` was stored (new ads and hard-to-fill roles) get it from their location, so the job rules can
+    judge them again (``ri.signals.persist.recheck_active``) and count them in clusters. Only events that lack it are read, so after the
+    first run this reads nothing. Events from news articles carry no location and read 'unknown', which no rule leaves out."""
     n = 0
-    for e in qa(conn, f"SELECT id, attrs->>'location' AS location FROM events WHERE event_type='{EVENT_TYPE}' AND NOT attrs ? 'job_market' "    # noqa: S608
-                      "ORDER BY first_observed_at DESC LIMIT %s", (limit,)):
+    for e in qa(conn, "SELECT id, attrs->>'location' AS location FROM events WHERE event_type = ANY(%s) AND NOT attrs ? 'job_market' "
+                      "ORDER BY first_observed_at DESC LIMIT %s", (list(JOB_EVENT_TYPES), limit)):
         conn.execute("UPDATE events SET attrs = attrs || jsonb_build_object('job_market', %s::text) WHERE id=%s", (location_tier(e["location"]), e["id"]))
         n += 1
     return n

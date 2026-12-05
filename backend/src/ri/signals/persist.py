@@ -238,7 +238,9 @@ def recheck_active(conn: Conn, now: datetime | None = None, limit: int = 500) ->
         The fit check often answers after the signal was made, so this also catches a "none" that arrives later;
       * rules marked ``recheck_older_versions``: a signal of an earlier version is judged by the active version, and superseded when that
         version would not match the event (a signal it still matches is left as it is). The event is then marked in attrs.rules_judged
-        with the rule and version (as ``backfill_new_rules`` does), so it is judged once per version.
+        with the rule and version (as ``backfill_new_rules`` does), so it is judged once per version. A cluster signal (CAP-01, CAP-04) is
+        judged on the ad that completed its cluster, as if the cluster were still complete: it is superseded only when that ad itself no
+        longer counts (outside our markets, not engineering we could fill). Its other ads are not counted again, since some have closed since.
     Only candidates are read (by SQL), so a run with nothing to do is a few small queries. The scheduler lane ``signals_rechecked`` runs it
     daily, again at once while work is left (``more``)."""
     from .hiring import stamp_job_market
@@ -261,14 +263,15 @@ def recheck_active(conn: Conn, now: datetime | None = None, limit: int = 500) ->
     for v in qa(conn, "SELECT rule_id, version, definition FROM signal_rule_versions WHERE status='active' AND definition ? 'recheck_older_versions' "
                       "AND (definition->>'recheck_older_versions')::boolean ORDER BY rule_id"):
         rule = v["definition"]
-        if rule["kind"] != "signal":            # a cluster is judged on the event that completed it, with a count this pass does not have
+        if rule["kind"] not in ("signal", "cluster"):
             continue
+        complete = rule["cluster"]["min_count"] if rule["kind"] == "cluster" else None
         mark = f"{v['rule_id']}@{v['version']}"
         rows = qa(conn, f"SELECT {cols} FROM signals s JOIN events e ON e.id=s.event_id WHERE s.status='active' AND s.rule_id=%s "   # noqa: S608
                         "AND s.rule_version<>%s AND NOT coalesce(e.attrs->'rules_judged', '[]'::jsonb) ? %s ORDER BY s.created_at LIMIT %s",
                   (v["rule_id"], v["version"], mark, limit - judged))
         for r in rows:
-            m, trace = evaluate(rule, _row_event(r), now)
+            m, trace = evaluate(rule, _row_event(r), now, cluster_count=complete)
             if m is None and trace in _REJUDGE_TRACES:
                 _supersede(conn, r, trace, mark)
                 rejudged += 1
