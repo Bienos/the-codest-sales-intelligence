@@ -86,7 +86,6 @@ const GATES = [
 
 export default function Landing({ onDone, notice }: { onDone: () => void; notice: Notice }) {
   const lang = useLanguage();
-  const shot = lang === "pl" ? "-pl" : "";            // the real-screen card shows the app in the page's language
   const [cfg, setCfg] = useState<Cfg>(null);
   const [err, setErr] = useState("");
   const [signing, setSigning] = useState(false);
@@ -198,11 +197,6 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
               <div className="lp-us" style={{ ["--w" as any]: "64%" }} data-v="64 91"><span>The Codest</span><i /><b data-n="64">64</b></div>
               <div style={{ ["--w" as any]: "41%" }} data-v="41 38"><span>Example Rival B</span><i /><b data-n="41">41</b></div></div>
             <div className="lp-b-txt"><h3 className="lp-serif">{tr("Where we")} <em>{tr("win")}</em>{tr(", and where we don't")}</h3><p>{tr("Who else shows up at our clients, how often, and where we are ahead.")}</p></div></article>
-          <article className="lp-b lp-w6 lp-shot lp-rv" style={{ ["--i" as any]: 0 }}><span className="lp-mono">{tr("07 · The real screen")}</span>
-            <div className="lp-b-txt"><h3 className="lp-serif">{tr("This is")} <em>{tr("Today")}</em></h3><p>{tr("The screen everyone opens in the morning, shown here with example companies.")}</p></div>
-            <figure className="lp-frame"><div className="lp-frame-bar" aria-hidden="true"><i /><i /><i /><span>{tr("Revenue Intelligence")} · {tr("Today")}</span></div>
-              <img src={`/landing/today${shot}-1200.webp`} srcSet={`/landing/today${shot}-1200.webp 1200w, /landing/today${shot}-2400.webp 2400w`} sizes="(max-width: 1260px) 92vw, 1180px" width={1200} height={750} loading="lazy" decoding="async"
-                alt={tr("The Today screen with example data: tender deadlines for the next two weeks, what is new, and today's list of who to contact.")} /></figure></article>
         </div>
       </section>
 
