@@ -86,6 +86,11 @@ class CommitteeRoleIn(BaseModel):
     role: Literal["C", "E", "G", "V", "I"] | None = None          # None: go back to what the records say
 
 
+class AdvocacyIn(BaseModel):
+    advocacy: Literal["reference", "intro", "case_study"] | None = None          # None: clear the mark
+    note: str | None = Field(default=None, max_length=400)
+
+
 class PursueHoldIn(BaseModel):
     hold: Literal["subsidiary_cannot_buy", "client_conflict"] | None = None      # None: lift the hold
     reason: str | None = Field(default=None, max_length=400)
@@ -583,6 +588,23 @@ def register_profiles(app: FastAPI) -> None:
             from ..committee import hold_of
             from ..tiers import tiers_for
             return {"hold": hold_of(conn, str(o["id"])), "tier": tiers_for(conn, [str(o["id"])]).get(str(o["id"]))}
+
+    @app.put("/api/accounts/{oid}/advocacy")
+    def set_advocacy(oid: str, body: AdvocacyIn, request: Request, p: Principal = Depends(require("research.request"))):
+        """Build 11: a client (or past client) that speaks for us, as a reference, an introduction or a case study. It moves the account to
+        the Advocacy stage of its journey. Only a seller's mark: no data source says it."""
+        from ..journey import journey_for
+        with tx(request) as conn:
+            o = _visible_org(conn, p, oid)
+            before = q1(conn, "SELECT advocacy FROM organizations WHERE id=%s", (o["id"],)) or {}
+            if body.advocacy and not (journey_for(conn, [str(o["id"])]).get(str(o["id"])) or {}).get("can_advocate"):
+                raise HTTPException(422, "Only a client or a past client can be marked as speaking for us.")
+            note = (body.note or "").strip() or None
+            conn.execute("UPDATE organizations SET advocacy=%s, advocacy_note=%s, advocacy_set_by=%s, advocacy_set_at=CASE WHEN %s THEN now() END WHERE id=%s",
+                         (body.advocacy, note if body.advocacy else None, p.email if body.advocacy else None, bool(body.advocacy), o["id"]))
+            audit(conn, actor=p.email, operation="account_advocacy_set" if body.advocacy else "account_advocacy_cleared", record_type="organization",
+                  record_id=str(o["id"]), detail={"from": before.get("advocacy"), "to": body.advocacy, "note": bool(note)})
+            return {"journey": journey_for(conn, [str(o["id"])]).get(str(o["id"]))}
 
     @app.put("/api/people/{pid}/committee-role")
     def set_committee_role(pid: str, body: CommitteeRoleIn, request: Request, p: Principal = Depends(require("research.request"))):

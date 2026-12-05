@@ -253,7 +253,11 @@ def register_leads(app: FastAPI) -> None:
             items = rows[(page - 1) * size: page * size]
             evidence = leading_signals(conn, [r["id"] for r in items], commercial_only=bool(scope))
             list_leads = _list_leads(conn, [r["id"] for r in items], p.can("contacts.read")) if scope else {}
+            from ..journey import journey_for
+            journeys = journey_for(conn, [r["id"] for r in items])          # the page's rows only: build 11's stage chip
         for r in items:
+            j = journeys.get(r["id"]) or {}
+            r["journey"] = {"stage": j["stage"], "label": j["label"]} if j.get("stage") else None
             r["buying_signal"] = evidence.get(r["id"])
             r["list_lead"] = list_leads.get(r["id"])
             r["last_signal_at"] = r["last_signal_at"].isoformat() if r["last_signal_at"] else None

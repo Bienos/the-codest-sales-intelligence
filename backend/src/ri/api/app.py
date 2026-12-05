@@ -391,7 +391,9 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
             parent = q1(conn, "SELECT id::text AS id, display_name AS name FROM organizations WHERE id=%s", (o["parent_id"],)) if o.get("parent_id") else None
             icp["subsidiary_of"] = parent
             icp["subsidiary"] = bool(parent) or o.get("entity_type") == "subsidiary"
+            from ..journey import journey_for
             return {"account": dict(o, id=str(o["id"])), "tier": tiers_for(conn, [str(o["id"])]).get(str(o["id"])), "icp": icp,
+                    "journey": journey_for(conn, [str(o["id"])], now).get(str(o["id"])),
                     "competitor_cases": competitor_cases_for(conn, oid) if p.can("competitors.read") else [], "list_profile": list_profile, "list_signals": list_signals, "buying_signal": lead, "score": score, "crm": crm, "ownership_verified": bool(crm and crm["owner_id"]), "source_rows": sources,
                     "opportunities": opportunities, "why_now": why, "signal_story": story, "initiatives": [dict(i, id=str(i["id"])) for i in inits], "signals": signals, "suppliers": suppliers,
                     "routes": routes, "buyers": buyers, "coverage": coverage, "source_coverage_note": "Only source families listed above are monitored; missing families mean visibility unknown, not 'no activity'."}

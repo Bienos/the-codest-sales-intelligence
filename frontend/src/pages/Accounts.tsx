@@ -6,6 +6,7 @@ import { CHECKING, ListLeadLine } from "./Prospects";
 import { REGIONS, countryName } from "./targetMarket";
 import { ICP_FIT, ICP_SECTORS, ICP_SEGMENTS } from "./icp";
 import { AccountTier, Badge, Err, Skeleton, groupName, safeHref } from "../components/ui";
+import { JourneyChip } from "./AccountJourney";
 import { CompanyAvatar, ListRank, ago } from "../components/Findings";
 import { signalName } from "../components/Signals";
 import "../styles/accounts.css";
@@ -562,7 +563,7 @@ function AccountRow({ r, view, research, selectable, selected, full, onSelect, o
         <button type="button" onClick={() => onDecide("reject")}>{tr("Remove from list")}</button></div>}
     </div>
     <div className="acc-nums">
-      <div className="acc-rank"><AccountTier t={r.tier} /><ListRank priority={r.list_priority} score={r.list_score} /></div>
+      <div className="acc-rank"><AccountTier t={r.tier} /><ListRank priority={r.list_priority} score={r.list_score} /><JourneyChip j={r.journey} /></div>
       <div className="acc-ppl">
         {view === "target" ? <ContactsCell r={r} /> : view === "filling" ? <MissingCell r={r} />
           : <span className="acc-why">{tr(WHY_NOT[r.not_fit] ?? WHY_NOT.other)}</span>}
