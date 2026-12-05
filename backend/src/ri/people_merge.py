@@ -21,7 +21,7 @@ from typing import Any
 
 from .audit import audit
 from .db import Conn, q1, qa
-from .people import PRIMARY_ORDER, email_domain, ghost_sql, looks_like_local_part, name_from_email, record_alias
+from .people import PRIMARY_ORDER, email_domain, ghost_sql, linkedin_key, looks_like_local_part, name_from_email, person_by_linkedin, record_alias
 
 log = logging.getLogger(__name__)
 ACTOR = "system:person-merge"
@@ -108,6 +108,28 @@ def merge_person(conn: Conn, keep_id: str, drop_id: str, *, reason: str = "same 
     audit(conn, actor=ACTOR, operation="person_merge", record_type="person", record_id=keep_id,
           detail={"merged_person_id": drop_id, "reason": reason, "moved": {k: v for k, v in moved.items() if v}})
     return {k: v for k, v in moved.items() if v}
+
+
+def attach_linkedin(conn: Conn, person_id: str, url: str | None) -> str:
+    """Give `person_id` the LinkedIn profile `url` and return the id of the record that stands afterwards.
+
+    A person without a profile just gets it. When another record already holds that profile (a list row names an address on one record and
+    the profile of the same human on another), one profile is one human: the two are folded with `merge_person`, the record with most
+    information kept (PRIMARY_ORDER), and its id is returned, so the caller carries on with the survivor. Without this the unique index
+    people_linkedin_key_uq refused the write and the whole row was lost. Does not commit; run it inside the row's savepoint."""
+    if not linkedin_key(url):
+        return person_id
+    holder = person_by_linkedin(conn, url)
+    if holder is None:
+        conn.execute("UPDATE people SET linkedin_url=%s WHERE id=%s AND linkedin_url IS NULL", (url, person_id))
+        return person_id
+    if holder == person_id:
+        return person_id
+    rows = qa(conn, f"SELECT p.id FROM people p WHERE p.id = ANY(%s::uuid[]) AND p.erased_at IS NULL ORDER BY {PRIMARY_ORDER}",       # noqa: S608
+              ([person_id, holder],))
+    keep, drop = str(rows[0]["id"]), person_id if str(rows[0]["id"]) == holder else holder
+    merge_person(conn, keep, drop, reason="same LinkedIn profile", keep_other_jobs=True)
+    return keep
 
 
 def _archive_jobs(conn: Conn, where: str, args: tuple[Any, ...], keep_person: str, reason: str) -> None:

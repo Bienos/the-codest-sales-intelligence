@@ -320,7 +320,7 @@ def register_people(app: FastAPI) -> None:
         ok, why = email_rules.check(r["country_code"], r["work_email"], r["email_consent_at"])
         consent = {"at": r["email_consent_at"], "by": r["email_consent_by"], "note": r["email_consent_note"]} if r["email_consent_at"] else None
         return {"rule": email_rules.rule_for(r["country_code"]), "may_email": ok, "reason": why, "consent": consent,
-                "generic_address": email_rules.is_generic(r["work_email"])}
+                "generic_address": email_rules.is_generic(r["work_email"]), "personal_address": email_rules.is_personal(r["work_email"])}
 
     @app.get("/api/people/{pid}/email-rule")
     def email_rule(pid: str, request: Request, p: Principal = Depends(require("contacts.read"))):

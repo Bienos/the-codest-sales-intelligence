@@ -2,8 +2,9 @@
 
 The country is the company's headquarters country on the lead list: people records hold no country of their own. A country the file does not
 list, and a company without a country, count as "not checked", so nobody there is emailed until a person adds the country (fail closed).
-A person's recorded consent (``people.email_consent_at``) lifts any rule. Replies to someone who wrote to us are not cold email and are
-not checked here.
+A personal mailbox (Gmail, Hotmail and the like, ``personal_domains`` in the file) is never cold emailed, in any country: it is a private
+person's address, not a company one (decision 16, 5 Dec 2026, until counsel says otherwise). A person's recorded consent
+(``people.email_consent_at``) lifts any rule, this one included. Replies to someone who wrote to us are not cold email and are not checked here.
 """
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ import yaml
 PATH = Path(__file__).resolve().parents[3] / "rules" / "email_rules.yaml"
 RULES = ("allowed", "consent", "consent_personal")
 _CODE = re.compile(r"^[A-Z]{2}$")
+_DOMAIN = re.compile(r"^[a-z0-9-]+(\.[a-z0-9-]+)+$")
 
 
 @dataclass(frozen=True)
@@ -26,6 +28,7 @@ class Rules:
     generic: frozenset[str]
     instead: str
     instead_pl: str
+    personal: frozenset[str] = frozenset()
 
 
 def parse(raw: dict[str, Any]) -> Rules:
@@ -41,7 +44,10 @@ def parse(raw: dict[str, Any]) -> Rules:
         countries[code] = {"rule": c["rule"], "name": str(c["name"]), "name_pl": str(c.get("name_pl") or c["name"]), "note": str(c["note"]),
                            "note_pl": str(c.get("note_pl") or c["note"]), "sources": [str(s) for s in c["sources"]]}
     generic = frozenset(str(g).strip().casefold() for g in raw.get("generic_local_parts") or [] if str(g).strip())
-    return Rules(countries, generic, str(raw.get("instead") or ""), str(raw.get("instead_pl") or ""))
+    personal = frozenset(str(d).strip().casefold() for d in raw.get("personal_domains") or [])
+    if bad := sorted(d for d in personal if not _DOMAIN.match(d)):
+        raise ValueError(f"email rules: {bad[0]!r} is not a mail domain")
+    return Rules(countries, generic, str(raw.get("instead") or ""), str(raw.get("instead_pl") or ""), personal)
 
 
 @lru_cache(maxsize=4)
@@ -57,6 +63,12 @@ def is_generic(email: str | None, rules: Rules | None = None) -> bool:
     """info@, sales@ and the like: a role address rather than a person's own."""
     local = (email or "").split("@", 1)[0].strip().casefold()
     return bool(local) and local in (rules or load()).generic
+
+
+def is_personal(email: str | None, rules: Rules | None = None) -> bool:
+    """gmail.com, hotmail.com and the like: a private mailbox rather than a company address."""
+    e = (email or "").strip()
+    return "@" in e and e.rsplit("@", 1)[1].casefold() in (rules or load()).personal
 
 
 def rule_for(country: str | None, rules: Rules | None = None) -> dict[str, Any]:
@@ -77,34 +89,48 @@ def rule_for(country: str | None, rules: Rules | None = None) -> dict[str, Any]:
 
 
 def check(country: str | None, email: str | None, consent_at: Any = None, rules: Rules | None = None) -> tuple[bool, str | None]:
-    """(may we cold email this address, the reason code when not). Reason codes: not_checked, needs_consent."""
+    """(may we cold email this address, the reason code when not). Reason codes: personal_mailbox, not_checked, needs_consent."""
     r = rules or load()
+    if consent_at:                                           # recorded consent is enough under every rule
+        return True, None
+    if is_personal(email, r):                                # before the country: a private mailbox is held back everywhere
+        return False, "personal_mailbox"
     rule = rule_for(country, r)["rule"]
-    if rule == "allowed" or consent_at:                      # recorded consent is enough under every rule
+    if rule == "allowed":
         return True, None
     if rule == "consent_personal" and is_generic(email, r):
         return True, None
     return False, "not_checked" if rule == "not_checked" else "needs_consent"
 
 
-def blocked_reason(rule: dict[str, Any], count: int) -> str:
-    """One plain sentence for an account where everyone with an address is held back by the country rule."""
+def blocked_reason(rule: dict[str, Any], count: int, personal: int = 0) -> str:
+    """One plain sentence for an account where everyone with an address is held back: by the country rule, or because `personal` of the
+    `count` people held back have only a personal mailbox."""
+    if personal >= count > 0:
+        who = "The one contact here has" if count == 1 else f"All {count} contacts here have"
+        return (f"{who} only a personal mailbox, such as Gmail or Hotmail, and we do not cold email those. "
+                f"Find their company address, or: {rule['instead']}")
+    count -= personal
+    also = "" if not personal else f" {personal} more {'has' if personal == 1 else 'have'} only a personal mailbox."
     who = "nobody here has" if count != 1 else "the one contact here has not"
     if rule["rule"] == "not_checked":
-        return f"{rule['note']} {rule['instead']}"
-    return f"Cold email to {rule['name']} needs the person's prior consent, and {who} given it. {rule['instead']}"
+        return f"{rule['note']}{also} {rule['instead']}"
+    return f"Cold email to {rule['name']} needs the person's prior consent, and {who} given it.{also} {rule['instead']}"
 
 
 def consent_sql(person: str = "pe", org: str = "o", rules: Rules | None = None) -> str:
-    """SQL twin of ``check`` for counts ("accounts with someone we may email"). Country codes come from the rules file and are checked to be two
-    capital letters, so they are safe to inline."""
+    """SQL twin of ``check`` for counts ("accounts with someone we may email"). Country codes and mail domains come from the rules file and are
+    checked to be two capital letters and plain domain names, so they are safe to inline."""
     r = rules or load()
     allowed = sorted(k for k, v in r.countries.items() if v["rule"] == "allowed")
     personal = sorted(k for k, v in r.countries.items() if v["rule"] == "consent_personal")
     generic = sorted(g for g in r.generic if re.match(r"^[a-z0-9._-]+$", g))
+    private = sorted(d for d in r.personal if _DOMAIN.match(d))
 
     def lst(xs: list[str]) -> str:
         return ", ".join(f"'{x}'" for x in xs) or "NULL"
 
-    return (f"(upper(coalesce({org}.country_code, '')) IN ({lst(allowed)}) OR {person}.email_consent_at IS NOT NULL "
-            f"OR (upper(coalesce({org}.country_code, '')) IN ({lst(personal)}) AND lower(split_part({person}.work_email, '@', 1)) IN ({lst(generic)})))")
+    company_address = (f"lower(coalesce(substring(btrim({person}.work_email) from '@([^@]*)$'), '')) NOT IN ({lst(private)})" if private else "TRUE")
+    return (f"({person}.email_consent_at IS NOT NULL OR ({company_address} "
+            f"AND (upper(coalesce({org}.country_code, '')) IN ({lst(allowed)}) "
+            f"OR (upper(coalesce({org}.country_code, '')) IN ({lst(personal)}) AND lower(split_part({person}.work_email, '@', 1)) IN ({lst(generic)})))))")

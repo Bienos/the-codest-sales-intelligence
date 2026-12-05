@@ -1128,6 +1128,8 @@ function SendPanel({ draft, orgId, can }: { draft: any; orgId: string; can: bool
   const ready = en.outbound_enabled === true && en.lemlist_configured === true;
   const crm = plan.crm ?? {};
   const held: any[] = plan.crm_held ?? [];
+  const personalHeld: any[] = (plan.consent_needed ?? []).filter((c: any) => c.reason === "personal_mailbox");
+  const ruleHeld: any[] = (plan.consent_needed ?? []).filter((c: any) => c.reason !== "personal_mailbox");
   const unavailable = [
     [plan.manual_review, tr("need manual review")], [plan.no_email, tr("without an email")], [plan.invalid_email ?? 0, tr("with an invalid address")],
     [plan.suppressed, tr("suppressed or opted out")],
@@ -1157,10 +1159,15 @@ function SendPanel({ draft, orgId, can }: { draft: any; orgId: string; can: bool
       {plan.eligible.map((c: any) => <label key={c.id} className="row small gap-2 mb-1 ac-pick"><input type="checkbox" checked={sel.includes(c.id)} onChange={() => toggle(c.id)} disabled={!can || !ready} /><span>{c.name}{c.title ? `, ${c.title}` : ""}</span>
         <EmailMark has /></label>)}
       {unavailable.length > 0 && <p className="small muted">{tr("Unavailable for outreach:") + " "}{unavailable.join(", ")}.</p>}
-      {(plan.consent_needed ?? []).length > 0 && <div className="callout warn small mb-2" role="note">
+      {ruleHeld.length > 0 && <div className="callout warn small mb-2" role="note">
         <p className="m-0"><b>{plan.email_rule?.rule === "not_checked" ? tr("Held back: email rules not checked for this country") : tr("Held back: cold email here needs the person's consent")}</b></p>
         <p className="mt-1 mb-1">{getLanguage() === "pl" ? plan.email_rule?.note_pl ?? plan.email_rule?.note : plan.email_rule?.note} {getLanguage() === "pl" ? plan.email_rule?.instead_pl : plan.email_rule?.instead}</p>
-        <ul className="tight m-0">{plan.consent_needed.map((c: any) => <li key={c.id}><Link to={`/people/${c.id}`}>{c.name}</Link>{c.title ? `, ${c.title}` : ""}</li>)}</ul>
+        <ul className="tight m-0">{ruleHeld.map((c: any) => <li key={c.id}><Link to={`/people/${c.id}`}>{c.name}</Link>{c.title ? `, ${c.title}` : ""}</li>)}</ul>
+      </div>}
+      {personalHeld.length > 0 && <div className="callout warn small mb-2" role="note">
+        <p className="m-0"><b>{tr("Held back: personal mailbox")}</b></p>
+        <p className="mt-1 mb-1">{tr("We have only a personal address for these people, such as Gmail or Hotmail, and we do not cold email personal mailboxes in any country. Find their company address.")} {getLanguage() === "pl" ? plan.email_rule?.instead_pl : plan.email_rule?.instead}</p>
+        <ul className="tight m-0">{personalHeld.map((c: any) => <li key={c.id}><Link to={`/people/${c.id}`}>{c.name}</Link>{c.title ? `, ${c.title}` : ""}</li>)}</ul>
       </div>}
       {held.length > 0 && <div className="callout warn small mb-2" role="note">
         <p className="m-0"><b>{tr("Held for their Pipedrive owner")}</b></p>
