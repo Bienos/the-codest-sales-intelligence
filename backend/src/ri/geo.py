@@ -37,7 +37,7 @@ COUNTRY_WORDS: dict[str, str] = {
     "united states": "US", "usa": "US", "american": "US",
     # elsewhere: known, so a company there is not taken for one of ours
     "canada": "CA", "canadian": "CA", "mexico": "MX", "brazil": "BR", "brazilian": "BR", "argentina": "AR", "chile": "CL", "colombia": "CO",
-    "australia": "AU", "australian": "AU", "new zealand": "NZ", "india": "IN", "indian": "IN", "singapore": "SG", "hong kong": "HK",
+    "australia": "AU", "australian": "AU", "new south wales": "AU", "new zealand": "NZ", "india": "IN", "indian": "IN", "singapore": "SG", "hong kong": "HK",
     "china": "CN", "chinese": "CN", "japan": "JP", "japanese": "JP", "south korea": "KR", "korea": "KR", "indonesia": "ID", "malaysia": "MY",
     "philippines": "PH", "vietnam": "VN", "thailand": "TH", "pakistan": "PK", "nigeria": "NG", "nigerian": "NG", "kenya": "KE", "kenyan": "KE",
     "south africa": "ZA", "south african": "ZA", "egypt": "EG", "israel": "IL", "israeli": "IL", "uae": "AE", "united arab emirates": "AE",

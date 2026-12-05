@@ -106,15 +106,31 @@ def test_every_job_rule_and_the_lane_leave_out_the_same_titles_and_markets():
 
 
 def test_new_job_ads_store_their_market(conn, org):
-    rows = {loc: ad(conn, org, loc, "Senior Java Engineer", posted_days=3) for loc in ("London", "Bengaluru, India", "Remote")}
+    from ri.sources.jobs_market import PLACES_VERSION
+    places = ("London", "Bengaluru, India", "Remote", "AU: New South Wales Remote Worker")
+    rows = {loc: ad(conn, org, loc, "Senior Java Engineer", posted_days=3) for loc in places}
     for loc, rid in rows.items():
         conn.execute("update job_postings set location=%s where id=%s", (loc, rid))
     conn.commit()
     markets = {}
     for loc, rid in rows.items():
         eid = emit_job_event(conn, rid, "new", now=NOW)
-        markets[loc] = q1(conn, "select attrs->>'job_market' m from events where id=%s", (eid,))["m"]
-    assert markets == {"London": "core", "Bengaluru, India": "other", "Remote": "unknown"}
+        a = q1(conn, "select attrs from events where id=%s", (eid,))["attrs"]
+        assert a["job_market_v"] == PLACES_VERSION                          # so a later correction of the place lists finds it
+        markets[loc] = a["job_market"]
+    assert markets == {"London": "core", "Bengaluru, India": "other", "Remote": "unknown", "AU: New South Wales Remote Worker": "other"}
+
+
+def test_new_south_wales_is_australia_not_wales():
+    """5 Dec 2026: an Australian ad ("AU: New South Wales Remote Worker") was read as one in the UK, because "Wales" is on the UK list."""
+    from ri.geo import places_named
+    from ri.sources.jobs_market import country_of, location_tier, markets_in
+    for loc in ("AU: New South Wales Remote Worker", "Sydney, New South Wales, Australia", "North Sydney, NSW, Australia", "New South Wales"):
+        assert location_tier(loc) == "other", loc
+    assert markets_in("Sydney, New South Wales") == [] and country_of("Sydney, New South Wales") == "other"
+    assert location_tier("Cardiff, Wales") == "core" and location_tier("Wales, United Kingdom") == "core" and markets_in("Swansea, Wales") == ["GB"]
+    assert location_tier("London or Sydney, New South Wales") == "core"           # an ad that also names a market of ours counts as that market
+    assert places_named("a bank in New South Wales") == {"AU"} and places_named("a building society in Wales") == {"GB"}
 
 
 def test_a_closed_role_ends_its_hard_to_fill_signal(conn, org):
