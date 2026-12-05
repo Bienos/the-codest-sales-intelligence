@@ -38,8 +38,8 @@ def wanted_title(title: str, text: str) -> bool:
     the team works with an outside engineering partner: rule SRC-10 (signals.vendor_mention)."""
     if engineering_relevant(title):
         return True
-    from ..signals.vendor_mention import DELIVERY_ROLE
-    return bool(DELIVERY_ROLE.search(title)) and vendor_mention_in(text) is not None
+    from ..signals.vendor_mention import DELIVERY_ROLE, buying
+    return bool(DELIVERY_ROLE.search(title)) and buying(vendor_mention_in(text))
 
 
 def employment_from_label(label: str | None, title: str) -> str:
