@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { tr } from "../locale";
 
@@ -6,15 +6,22 @@ import { tr } from "../locale";
    so the ranges, the duel and the grid always agree with each other. Missing values are shown as missing, never as zero. */
 
 type Comp = any;
-type Measure = { key: string; label: string; max: number | null; t1: { n: number; min: number | null; max: number | null; median: number | null } };
+type Measure = { key: string; label: string; max: number | null; neutral?: boolean; t1: { n: number; min: number | null; max: number | null; median: number | null } };
 
-/** Measures where more is not better or worse, just different: worded "above/below" instead of "ahead/behind". */
-const NEUTRAL = new Set(["headcount", "roles", "moves"]);
-const SHORT: Record<string, string> = { headcount: "Headcount", reviews: "Clutch reviews", rating: "Clutch rating", fs: "Finance focus", ai: "AI offer",
-  markets: "Our markets", proof: "Proof points", roles: "Open roles", moves: "Moves, 12 months" };
-const HINT: Record<string, string> = { headcount: "People, latest public figure", reviews: "Reviews on Clutch", rating: "Average on Clutch, out of 5",
+/** Measures where more is not better or worse, just different: worded "above/below" instead of "ahead/behind". The server marks them
+ *  (competitors.py: NEUTRAL); this list is the fallback for an older answer. */
+const NEUTRAL_KEYS = new Set(["headcount", "roles", "moves", "rate", "minimum", "airoles"]);
+export const isNeutral = (m: { key: string; neutral?: boolean }) => m.neutral ?? NEUTRAL_KEYS.has(m.key);
+const NEUTRAL = NEUTRAL_KEYS;
+export const SHORT: Record<string, string> = { headcount: "Headcount", reviews: "Clutch reviews", rating: "Clutch rating", fs: "Finance focus", ai: "AI offer",
+  markets: "Our markets", proof: "Proof points", regulatory: "Bank-ready certificates", cloud: "AWS tier", rate: "Hourly rate from", minimum: "Minimum project",
+  airoles: "AI share of roles", roles: "Open roles", moves: "Moves, 12 months" };
+export const HINT: Record<string, string> = { headcount: "People, latest public figure", reviews: "Reviews on Clutch", rating: "Average on Clutch, out of 5",
   fs: "0 to 3, from our rubric", ai: "0 to 3, from our rubric", markets: "UK, DACH, Nordics, Poland", proof: "Security, first step, outcomes, AI badge",
+  regulatory: "ISO 27001, SOC 2, ISO 22301, Cyber Essentials, DORA or PCI DSS, as shown on their pages", cloud: "None, Select, Advanced or Premier",
+  rate: "Lower end of the Clutch band, US$ an hour", minimum: "Smallest project on Clutch, US$", airoles: "AI or data roles among their open roles",
   roles: "Live on justjoin.it", moves: "Confirmed in the tracker" };
+const AWS = ["None shown", "Select", "Advanced", "Premier"];
 
 export function fmtV(key: string, v: number | null | undefined): string {
   if (v == null) return "–";
@@ -22,6 +29,11 @@ export function fmtV(key: string, v: number | null | undefined): string {
   if (key === "rating") return v.toFixed(1);
   if (key === "fs" || key === "ai") return `${v}/3`;
   if (key === "markets" || key === "proof") return `${v}/4`;
+  if (key === "regulatory") return `${v}/5`;
+  if (key === "cloud") return tr(AWS[v] ?? String(v));
+  if (key === "rate") return `$${v}/h`;
+  if (key === "minimum") return v >= 1000 ? `$${Math.round(v / 1000)}k` : `$${v}`;
+  if (key === "airoles") return `${v}%`;
   return String(Math.round(v * 10) / 10);
 }
 
@@ -57,45 +69,57 @@ export function standTally(d: any): { ahead: number; level: number; behind: numb
   return t;
 }
 
-export function StandRanges({ d }: { d: any }) {
-  const t1: Comp[] = d.competitors.filter((c: Comp) => c.tier === 1);
+/** One strip per measure with every tracked firm on it: grey dots for all firms, darker for tier 1, the tier 1 median as a tick, us in pink and
+ *  any firm in focus (a deal's rivals) in navy with its name. It shows the whole spread, so an outlier never hides inside a min-max bar. */
+export function StandRanges({ d, focus = [] }: { d: any; focus?: string[] }) {
   const rows = standRows(d);
+  const firms: Comp[] = d.competitors;
   const tally = standTally(d);
+  const foc = new Set(focus);
   return (
     <div className="cv-stand">
       <div className="cv-keys" aria-hidden="true">
-        <span><i className="cv-k us" />{tr("The Codest")}</span><span><i className="cv-k firm" />{tr("Each tier 1 firm")}</span>
-        <span><i className="cv-k band" />{tr("Tier 1 range")}</span><span><i className="cv-k med" />{tr("Tier 1 median")}</span>
+        <span><i className="cv-k us" />{tr("The Codest")}</span><span><i className="cv-k firm" />{tr("Tier 1 firm")}</span><span><i className="cv-k other" />{tr("Every other firm")}</span>
+        {focus.length > 0 && <span><i className="cv-k focus" />{tr("In focus")}</span>}<span><i className="cv-k med" />{tr("Tier 1 median")}</span>
       </div>
       {rows.map((m) => {
         const usV = d.us.score?.[m.key];
-        const vals = t1.map((c) => c.score?.[m.key]);
+        const vals = firms.map((c) => c.score?.[m.key]);
         const mx = scaleMax(m, [...vals, usV]);
         const x = (v: number) => `${frac(m.key, v, mx) * 100}%`;
         const v = verdict(m.key, usV, m.t1.median, mx - (FLOOR[m.key] ?? 0));
-        const label = tr("{}: The Codest {}, tier 1 from {} to {}, median {}", tr(m.label), fmtV(m.key, usV), fmtV(m.key, m.t1.min), fmtV(m.key, m.t1.max), fmtV(m.key, m.t1.median));
+        const known = vals.filter((y) => typeof y === "number").length;
+        const below = typeof usV === "number" ? vals.filter((y) => typeof y === "number" && y < usV).length : 0;
+        const label = tr("{}: The Codest {}, tier 1 median {}, {} of {} firms with data are lower", tr(SHORT[m.key] || m.label), fmtV(m.key, usV), fmtV(m.key, m.t1.median), below, known);
+        // firms at the same value stack upwards so each one stays visible
+        const seen: Record<string, number> = {};
+        const dots = firms.filter((c) => typeof c.score?.[m.key] === "number").sort((a, b) => Number(foc.has(a.key)) - Number(foc.has(b.key)) || b.tier - a.tier).map((c) => {
+          const at = fmtV(m.key, c.score[m.key]); const n = (seen[at] = (seen[at] ?? -1) + 1);
+          return { c, n: Math.min(n, 5) };
+        });
         return (
-          <div className="cv-srow" key={m.key}>
+          <div className={`cv-srow${isNeutral(m) ? " is-size" : ""}`} key={m.key}>
             <div className="cv-sl"><b>{tr(SHORT[m.key] || m.label)}</b><span>{tr(HINT[m.key] || "")}</span></div>
-            <div className="cv-track" role="img" aria-label={label} title={label}>
-              {m.t1.min != null && m.t1.max != null && <i className="band" style={{ left: x(m.t1.min), width: `calc(${x(m.t1.max)} - ${x(m.t1.min)})` }} />}
-              {t1.map((c) => (typeof c.score?.[m.key] === "number" ? <i key={c.key} className="firm" style={{ left: x(c.score[m.key]) }} title={`${c.name}: ${fmtV(m.key, c.score[m.key])}`} /> : null))}
+            <div className="cv-track cv-strip" role="img" aria-label={label} title={label}>
               {m.t1.median != null && <i className="med" style={{ left: x(m.t1.median) }} />}
+              {dots.map(({ c, n }) => <i key={c.key} className={`dot${c.tier === 1 ? " t1" : ""}${foc.has(c.key) ? " focus" : ""}`} style={{ left: x(c.score[m.key]), bottom: `${4 + n * 4}px` }}
+                title={`${c.name}: ${fmtV(m.key, c.score[m.key])}`} />)}
+              {dots.filter(({ c }) => foc.has(c.key)).map(({ c }) => <b key={`n-${c.key}`} className="fname" style={{ left: x(c.score[m.key]) }}>{c.name}</b>)}
               {typeof usV === "number" && <><i className="us" style={{ left: x(usV) }} /><b className={`usv${frac(m.key, usV, mx) > 0.85 ? " edge" : ""}`} style={{ left: x(usV) }}>{fmtV(m.key, usV)}</b></>}
             </div>
             <div className="cv-sv"><span className={`cv-verdict ${v.cls}`}>{v.text}</span><span className="xs muted">{tr("median {}", fmtV(m.key, m.t1.median))}</span></div>
           </div>
         );
       })}
-      <p className="xs muted cv-foot">{tr("Against the median of tier 1: ahead on {}, level on {}, behind on {}. Headcount and open roles say how big and how busy a firm is, not how good.", tally.ahead, tally.level, tally.behind)}</p>
+      <p className="xs muted cv-foot">{tr("Against the median of tier 1: ahead on {}, level on {}, behind on {}. Size, price, hiring and moves say how big, how priced and how busy a firm is, not how good: they are shown, not counted.", tally.ahead, tally.level, tally.behind)}</p>
     </div>
   );
 }
 
 /** Each measure where more is better, with our verdict against the tier 1 median (used for the briefing's one-line summary). */
-export function standVerdicts(d: any): { key: string; label: string; cls: string }[] {
+export function standVerdicts(d: any): { key: string; label: string; cls: string; us: string; med: string }[] {
   return standRows(d).filter((m) => !NEUTRAL.has(m.key)).map((m) => ({ key: m.key, label: SHORT[m.key] || m.label,
-    cls: verdict(m.key, d.us.score?.[m.key], m.t1.median, spanOf(d, m)).cls }));
+    cls: verdict(m.key, d.us.score?.[m.key], m.t1.median, spanOf(d, m)).cls, us: fmtV(m.key, d.us.score?.[m.key]), med: fmtV(m.key, m.t1.median) }));
 }
 
 /** Us against the tier 1 median, one bar per measure: left and pink when we are behind, right and purple when ahead. The bar's length is the
@@ -184,15 +208,19 @@ export function ScoreGrid({ d, extra = [] }: { d: any; extra?: string[] }) {
   const ms: Measure[] = d.measures || [];
   const pool: Comp[] = d.competitors.filter((c: Comp) => c.tier === 1 || extra.includes(c.key));
   const all: Comp[] = [d.us, ...d.competitors];
-  const mxs = Object.fromEntries(ms.map((m) => [m.key, scaleMax(m, all.map((c) => c.score?.[m.key]))]));
-  const rows = useMemo(() => {
+    const rows = useMemo(() => {
     const val = (c: Comp) => (sort === "overlap" ? c.overlap?.total ?? 101 : c.score?.[sort]);
     return [d.us, ...pool.slice().sort((a, b) => (val(b) ?? -1) - (val(a) ?? -1))];
   }, [sort, pool, d.us]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const shade = (k: string, v: number | null | undefined) => {
+  // shade by percentile among every tracked firm, so one giant (Endava's headcount) does not wash the column out; measures that are not
+  // better or worse are shaded grey, not navy, so darker never reads as "better" there
+  const sorted = Object.fromEntries(ms.map((m) => [m.key, all.map((c) => c.score?.[m.key]).filter((v): v is number => typeof v === "number").sort((a, b) => a - b)]));
+  const pct = (k: string, v: number) => { const a = sorted[k]; if (!a.length) return 0; const lo = a.filter((x) => x < v).length, eq = a.filter((x) => x === v).length; return (lo + eq / 2) / a.length; };
+  const shade = (m: Measure, v: number | null | undefined) => {
     if (v == null) return undefined;
-    const t = frac(k, v, mxs[k]);
-    return { background: `rgba(13, 18, 76, ${0.06 + t * 0.72})`, color: t > 0.5 ? "var(--white)" : "var(--navy)" };
+    const t = pct(m.key, v);
+    return isNeutral(m) ? { background: `rgba(110, 112, 140, ${0.05 + t * 0.35})`, color: "var(--navy)" }
+      : { background: `rgba(13, 18, 76, ${0.06 + t * 0.72})`, color: t > 0.55 ? "var(--white)" : "var(--navy)" };
   };
   return (
     <div className="cv-grid-wrap" tabIndex={0} role="region" aria-label={tr("Scorecard grid")}>
@@ -204,11 +232,11 @@ export function ScoreGrid({ d, extra = [] }: { d: any; extra?: string[] }) {
         <tbody>{rows.map((c) => (
           <tr key={c.key} className={c.tier === 0 ? "us" : ""}>
             <th className="nm">{c.tier === 0 ? <b>{c.name}</b> : <Link to={`/competitors/profile/${c.key}`}>{c.name}</Link>}<span className="xs muted">{c.tier === 0 ? tr("Us") : `T${c.tier} · ${c.overlap?.total}`}</span></th>
-            {ms.map((m) => { const v = c.score?.[m.key]; return <td key={m.key} style={shade(m.key, v)} className={v == null ? "na" : ""}>{fmtV(m.key, v)}</td>; })}
+            {ms.map((m) => { const v = c.score?.[m.key]; return <td key={m.key} style={shade(m, v)} className={v == null ? "na" : ""} title={v == null ? tr("Not found") : tr("{}: higher than {}% of tracked firms", fmtV(m.key, v), Math.round(pct(m.key, v) * 100))}>{fmtV(m.key, v)}</td>; })}
           </tr>
         ))}</tbody>
       </table>
-      <p className="xs muted">{tr("Darker means more. Click a column to sort. A dash means we did not find it, not zero.")}</p>
+      <p className="xs muted">{tr("Shade is the rank among all {} tracked firms: dark navy means near the top. Grey columns (size, price, hiring, moves) are not better or worse. Click a column to sort. A dash means we did not find it, not zero.", all.length - 1)}</p>
     </div>
   );
 }
@@ -256,3 +284,56 @@ function Row({ c, mv, months, idx, setTip, tip }: { c: Comp; mv: any[]; months: 
     {tip && <p className="small cv-mtip cv-mtip-row" aria-live="polite">{tip}</p>}
   </>;
 }
+
+/* ------------------------------------------------------------------ deal focus: us against one rival, every measure as a dumbbell, biggest gap first */
+export function DealGaps({ d, them }: { d: any; them: Comp }) {
+  const us = d.us;
+  const all: Comp[] = [us, ...d.competitors];
+  const rows = (d.measures as Measure[]).map((m) => {
+    const a = us.score?.[m.key], b = them.score?.[m.key];
+    const mx = scaleMax(m, all.map((c) => c.score?.[m.key]));
+    const span = mx - (FLOOR[m.key] ?? 0);
+    const neutral = isNeutral(m);
+    const tie = a == null || b == null || Math.abs(a - b) <= Math.max(TOL[m.key] ?? 0, span * 0.03);
+    const lead = a == null || b == null ? "na" : tie ? "level" : a > b ? "us" : "them";
+    const gap = a != null && b != null && span > 0 ? Math.abs(a - b) / span : 0;
+    return { m, a, b, mx, neutral, lead, gap };
+  });
+  const rank = (r: (typeof rows)[number]) => (r.neutral ? 4 : r.lead === "them" ? 0 : r.lead === "us" ? 1 : r.lead === "level" ? 2 : 3);
+  rows.sort((x, y) => rank(x) - rank(y) || y.gap - x.gap);
+  const wins = rows.filter((r) => !r.neutral && r.lead === "us").length, losses = rows.filter((r) => !r.neutral && r.lead === "them").length;
+  const reg = Object.entries(d.regulatoryLabels || {}) as [string, string][];
+  return <div className="cv-dg">
+    <p className="small m-0"><b>{tr("We lead on {}, they lead on {}.", wins, losses)}</b> <span className="muted">{tr("Their leads come first: that is where the buyer will push.")}</span></p>
+    <div className="cv-keys" aria-hidden="true"><span><i className="cv-k us" />{us.name}</span><span><i className="cv-k focus" />{them.name}</span></div>
+    {rows.map(({ m, a, b, mx, neutral, lead }) => {
+      const x = (v: number) => frac(m.key, v, mx) * 100;
+      const edge = (p: number) => (p < 8 ? "translateX(-4px)" : p > 92 ? "translateX(calc(-100% + 4px))" : "translateX(-50%)");
+      const lo = a != null && b != null ? Math.min(x(a), x(b)) : 0, hi = a != null && b != null ? Math.max(x(a), x(b)) : 0;
+      const word = neutral ? (lead === "us" ? tr("We are higher") : lead === "them" ? tr("They are higher") : lead === "level" ? tr("Similar") : tr("No data"))
+        : lead === "us" ? tr("We lead") : lead === "them" ? tr("They lead") : lead === "level" ? tr("Level") : tr("No data");
+      const label = tr("{}: {} {}, {} {}", tr(SHORT[m.key] || m.label), us.name, fmtV(m.key, a), them.name, fmtV(m.key, b));
+      return <div key={m.key} className={`cv-dgr${neutral ? " is-size" : ""}`}>
+        <div className="cv-sl"><b>{tr(SHORT[m.key] || m.label)}</b><span>{tr(HINT[m.key] || "")}</span></div>
+        <div className="cv-dgt" role="img" aria-label={label} title={label}>
+          {a != null && b != null && <i className={`link l-${neutral ? "size" : lead}`} style={{ left: `${lo}%`, width: `${hi - lo}%` }} />}
+          {b != null && <i className="them" style={{ left: `${x(b)}%` }} />}
+          {a != null && <i className="us" style={{ left: `${x(a)}%` }} />}
+          {a != null && <b className="v us" style={{ left: `${x(a)}%`, transform: edge(x(a)) }}>{fmtV(m.key, a)}</b>}
+          {b != null && <b className="v them" style={{ left: `${x(b)}%`, transform: edge(x(b)) }}>{fmtV(m.key, b)}</b>}
+        </div>
+        <span className={`cv-verdict ${neutral ? (lead === "na" ? "na" : "level") : lead === "us" ? "ahead" : lead === "them" ? "behind" : lead === "level" ? "level" : "na"}`}>{word}</span>
+      </div>;
+    })}
+    {reg.length > 0 && <div className="cv-reg">
+      <div className="ct-label">{tr("Bank due-diligence file: what each side shows publicly")}</div>
+      <div className="cv-reg-g">
+        <span />{reg.map(([k, l]) => <span key={k} className="xs muted">{tr(l)}</span>)}
+        {[us, them].map((c) => <FragRow key={c.key}><b className="small">{c.name}</b>{reg.map(([k, l]) => { const on = !!c.score?.reg?.[k];
+          return <span key={k} className={`cv-tick${on ? " on" : ""}`} aria-label={`${c.name}, ${tr(l)}: ${on ? tr("shown") : tr("not shown")}`}>{on ? "✓" : "–"}</span>; })}</FragRow>)}
+      </div>
+      <p className="xs muted">{tr("From the certificates and statements on their own pages, not from the certificate registers. Check IAF CertSearch before quoting it to a buyer.")}</p>
+    </div>}
+  </div>;
+}
+const FragRow = ({ children }: { children: React.ReactNode }) => <>{children}</>;

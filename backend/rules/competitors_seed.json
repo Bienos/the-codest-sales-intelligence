@@ -7544,13 +7544,22 @@
     "Few public references outside Poland found",
     "Also sells Atlassian products, which splits its message"
    ],
-   "howWeWin": [],
-   "questions": [],
+   "howWeWin": [
+    "When the buyer needs a team outside Poland, we have UK, DACH and Nordic delivery and references; Deviniti's public references are almost all Polish",
+    "When AI has to sit inside the bank's own systems, lead with the integration and platform work behind the assistant, not the assistant",
+    "Offer one focused engineering engagement against their mixed message of services plus Atlassian products"
+   ],
+   "questions": [
+    "Who on their side has delivered for a bank in your country and under your regulator?",
+    "After the AI pilot, who builds and runs the integration into your core systems?",
+    "How much of their team works on services, and how much on their own products?"
+   ],
    "moves": [],
    "key": "deviniti",
    "reference": false,
    "fitNote": "Wrocław software house that grew up building systems for banks and now leads with generative AI for financial institutions.",
-   "track": {}
+   "track": {},
+   "quickDismiss": "They are a strong Polish team with real bank AI work, and their reviews are excellent. If the buyer is outside Poland, ask who they have delivered for in that market: that is where we have references and they mostly do not."
   },
   {
    "name": "Itexus",

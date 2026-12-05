@@ -187,10 +187,38 @@ def indicators(comps: list[dict[str, Any]], moves_by_key: dict[str, list[dict[st
 
 MEASURES: list[tuple[str, str, float | None]] = [          # (key, label, fixed maximum or None for "largest seen")
     ("headcount", "Headcount", None), ("reviews", "Clutch reviews", None), ("rating", "Clutch rating", 5), ("fs", "Financial-services focus", 3),
-    ("ai", "AI in the offer", 3), ("markets", "Our four markets covered", 4), ("proof", "Proof points shown", 4), ("roles", "Open roles on justjoin.it", None),
-    ("moves", "Moves in the last 12 months", None)]
+    ("ai", "AI in the offer", 3), ("markets", "Our four markets covered", 4), ("proof", "Proof points shown", 4),
+    ("regulatory", "Regulated-buyer certificates shown", 5), ("cloud", "AWS partner tier", 3),
+    ("rate", "Clutch hourly rate, from ($)", None), ("minimum", "Clutch minimum project ($)", None), ("airoles", "AI or data share of open roles (%)", 100),
+    ("roles", "Open roles on justjoin.it", None), ("moves", "Moves in the last 12 months", None)]
+# Measures that say how big, how busy or how priced a firm is: shown and compared, never counted as better or worse.
+NEUTRAL = {"headcount", "roles", "moves", "rate", "minimum", "airoles"}
 PROOF = (("security", "ISO 27001, SOC 2 or DORA"), ("entry", "Named fixed-length first step"), ("beyond_hours", "Sells more than hours"),
          ("ai_badge", "AI vendor partner badge"))
+# What a bank's third-party risk review asks for first (DORA, EBA outsourcing guidelines, PRA SS2/21), as shown on the firm's own pages.
+REGULATORY = (("iso27001", "ISO 27001", r"ISO(?:/IEC)?\s*27001"), ("soc2", "SOC 2", r"SOC\s*2"), ("iso22301", "ISO 22301 (continuity)", r"ISO(?:/IEC)?\s*22301"),
+              ("cyber", "Cyber Essentials", r"Cyber Essentials"), ("dora", "DORA or PCI DSS statement", r"\bDORA\b|PCI(?:\s|-)?DSS|PCI QSA"))
+AWS_TIERS = {"premier": 3, "advanced": 2, "select": 1, "registered": 0, "validated": 0}
+
+
+def _money(v: Any) -> int | None:
+    """'$50–99/hr' -> 50, '$10,000+' -> 10000; None when Clutch did not say."""
+    m = re.search(r"\$\s*([\d,]+)", str(v or ""))
+    return int(m.group(1).replace(",", "")) if m else None
+
+
+def _aws_tier(c: dict[str, Any]) -> int:
+    """AWS partner tier from the AWS partner finder when it has run, else from the certificates the firm shows; 0 when none is shown."""
+    a = c.get("aws") or {}
+    if a.get("listed") and a.get("tier"):
+        return AWS_TIERS.get(str(a["tier"]).lower(), 0)
+    m = re.search(r"AWS\s+(Premier|Advanced|Select)", _certs(c), re.I)
+    return AWS_TIERS[m.group(1).lower()] if m else 0
+
+
+def regulatory(c: dict[str, Any]) -> dict[str, bool]:
+    text = _certs(c)
+    return {k: bool(re.search(rx, text, re.I)) for k, _, rx in REGULATORY}
 
 
 def scorecard(c: dict[str, Any], moves: list[dict[str, Any]], as_of: str) -> dict[str, Any]:
@@ -199,9 +227,14 @@ def scorecard(c: dict[str, Any], moves: list[dict[str, Any]], as_of: str) -> dic
     cl = c.get("clutch") or {}
     flags = {k: bool(RULES[k][1](c)) for k, _ in PROOF}
     cut = f"{int(as_of[:4]) - 1}{as_of[4:10]}" if len(as_of) >= 7 else ""
+    reg = regulatory(c)
+    mix = c.get("roleMix") or {}
     return {"headcount": _n(c), "reviews": num(cl.get("reviews")), "rating": num(cl.get("rating")), "fs": num((c.get("fs") or {}).get("score")),
             "ai": num((c.get("ai") or {}).get("score")), "markets": len([m for m in OUR_MARKETS if m in (c.get("markets") or [])]),
-            "proof": sum(flags.values()), "flags": flags, "roles": num((c.get("jobs") or {}).get("n")),
+            "proof": sum(flags.values()), "flags": flags, "regulatory": sum(reg.values()), "reg": reg, "cloud": _aws_tier(c),
+            "rate": _money(cl.get("rate")), "minimum": _money(cl.get("min")),
+            "airoles": round(100 * (mix.get("ai") or 0) / mix["total"]) if num(mix.get("total")) else None,
+            "roles": num((c.get("jobs") or {}).get("n")),
             "moves": len([m for m in moves if str(m.get("happened_on") or m.get("date") or "") >= cut]) if cut else None}
 
 
@@ -209,8 +242,8 @@ def measure_stats(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
     out = []
     for key, label, fixed in MEASURES:
         vals = sorted(v for v in (x.get(key) for x in cards) if isinstance(v, (int, float)))
-        out.append({"key": key, "label": label, "max": fixed, "t1": {"n": len(vals), "min": vals[0] if vals else None, "max": vals[-1] if vals else None,
-                                                                   "median": _median(vals)}})
+        out.append({"key": key, "label": label, "max": fixed, "neutral": key in NEUTRAL,
+                    "t1": {"n": len(vals), "min": vals[0] if vals else None, "max": vals[-1] if vals else None, "median": _median(vals)}})
     return out
 
 
@@ -447,7 +480,7 @@ def tracker(conn: Conn, scope_sql: str = "TRUE", scope_args: list[Any] | None = 
             "landscapeNotes": copy.get("landscapeNotes") or [], "patterns": patterns, "indicators": ind, "standing": standing(us, t1),
             "bellwethers": market.get("bellwethers") or [], "alternatives": market.get("alternatives") or [], "buyers": market.get("buyers") or [],
             "deals": market.get("deals") or [], "rates": market.get("rates") or [], "method": docs.get("method") or {}, "headToHead": h2h,
-            "measures": measure_stats([c["score"] for c in comps if c["tier"] == 1]), "proofLabels": dict(PROOF),
+            "measures": measure_stats([c["score"] for c in comps if c["tier"] == 1]), "proofLabels": dict(PROOF), "regulatoryLabels": {k: label for k, label, _ in REGULATORY},
             "watch": watch_status(conn)}, lang)
 
 

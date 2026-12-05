@@ -8,7 +8,7 @@ import "../styles/competitors.css";
 import CompetitorClients from "./CompetitorClients";
 import CompetitorPressure from "./CompetitorPressure";
 import AiVisibility from "./AiVisibility";
-import { Duel, Momentum, ScoreGrid, StandGap, StandRanges, standTally, standVerdicts } from "./CompetitorVisuals";
+import { DealGaps, Duel, Momentum, ScoreGrid, StandGap, StandRanges, standTally, standVerdicts } from "./CompetitorVisuals";
 
 /* Competitor tracker (docs/competitor-tracker.md). Everything here is read from /api/competitors: tiers, overlap scores and pattern counts are
    worked out by the server from the rows, so the page never shows a number the data does not support. Every value shows its source, its date
@@ -24,8 +24,12 @@ const MARKETS = ["UK", "DACH", "Nordics", "PL", "US"];
 const GRADE: Record<string, string> = { official: "Official", reported: "Reported", estimate: "Estimate" };
 const OFFERS: Record<string, string> = { staff: "Staff augmentation", team: "Team extension / dedicated teams", product: "Product development with delivery responsibility", ai: "AI services" };
 const ROLE: Record<string, string> = { incumbent: "Incumbent supplier", shortlisted: "Shortlisted with us", won_against: "We won against them", lost_to: "We lost to them", unknown: "Met, outcome unknown" };
-const VIEWS: [string, string][] = [["briefing", "Briefing"], ["landscape", "Landscape"], ["compare", "Compare"], ["profiles", "Profiles"], ["moves", "Moves"],
-  ["patterns", "Patterns"], ["head-to-head", "Head-to-head"], ["clients", "Their clients"], ["pressure", "Pressure"], ["ai-search", "AI search"], ["method", "Method"]];
+/* The views, grouped by the job a seller or leader comes here to do (docs/competitor-tab-research-2026-12-05.md, section 5.1). */
+const GROUPS: [string, [string, string][]][] = [
+  ["Win this deal", [["deal", "Deal focus"], ["profiles", "Profiles"], ["head-to-head", "Head-to-head"]]],
+  ["Know the market", [["briefing", "Briefing"], ["landscape", "Landscape"], ["compare", "Compare"], ["patterns", "Patterns"], ["moves", "Moves"], ["ai-search", "AI search"]]],
+  ["Find openings", [["clients", "Their clients"], ["pressure", "Pressure"]]],
+];
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function monthsOld(d: string | undefined, asOf: string): number | null {
@@ -154,7 +158,8 @@ export default function Competitors({ canCampaign = false }: { canCampaign?: boo
   const all: Comp[] = [d.us, ...d.competitors];
   const byKey: Record<string, Comp> = Object.fromEntries(all.map((c) => [c.key, c]));
   const current = view === "profile" ? "profiles" : view;
-  const tabs = [...VIEWS, ...(d.can?.manage ? [["review", d.waiting ? tr("Review ({})", d.waiting) : "Review"] as [string, string]] : [])];
+  const extra: [string, string][] = [["method", "Method"], ...(d.can?.manage ? [["review", d.waiting ? tr("Review ({})", d.waiting) : "Review"] as [string, string]] : [])];
+  const tab = ([k, l]: [string, string]) => <NavLink key={k} to={`/competitors/${k}`} className={() => (k === current ? "active" : "")} aria-current={k === current ? "page" : undefined}>{tr(l)}</NavLink>;
   const ctx = { d, all, byKey, reload, asOf: d.asOf as string, fresh, refreshFresh };
   return (
     <div className="ct">
@@ -181,9 +186,11 @@ export default function Competitors({ canCampaign = false }: { canCampaign?: boo
         </div>
       </div>
       <FreshStrip f={fresh} manage={d.can?.manage} />
-      <nav className="ct-tabs" aria-label={tr("Views")}>
-        {tabs.map(([k, l]) => <NavLink key={k} to={`/competitors/${k}`} className={() => (k === current ? "active" : "")} aria-current={k === current ? "page" : undefined}>{tr(l)}</NavLink>)}
+      <nav className="ct-tabs ct-tabgroups" aria-label={tr("Views")}>
+        {GROUPS.map(([g, vs]) => <span key={g} className="ct-tabgroup" role="group" aria-label={tr(g)}><span className="ct-tg-l" aria-hidden="true">{tr(g)}</span>{vs.map(tab)}</span>)}
+        <span className="ct-tabgroup ct-tg-x">{extra.map(tab)}</span>
       </nav>
+      {current === "deal" && <DealFocus {...ctx} picked={key} />}
       {current === "briefing" && <Briefing {...ctx} />}
       {current === "landscape" && <Landscape {...ctx} />}
       {current === "compare" && <Compare {...ctx} />}
@@ -228,7 +235,7 @@ function Briefing({ d, asOf }: Ctx) {
   const tiers = [1, 2, 3].map((t) => d.competitors.filter((c: Comp) => c.tier === t).length);
   const stand = standTally(d);
   const verdicts = standVerdicts(d);
-  const named = (cls: string) => verdicts.filter((v) => v.cls === cls).map((v) => tr(v.label));
+  const named = (cls: string) => verdicts.filter((v) => v.cls === cls).map((v) => (cls === "level" ? tr(v.label) : tr("{} ({} against {})", tr(v.label), v.us, v.med)));
   const summary = ["ahead", "level", "behind"].map((cls) => ({ cls, n: named(cls) })).filter((x) => x.n.length);
   // high-impact moves in each of the last four quarters (oldest first)
   const quarters = [3, 2, 1, 0].map((q) => moves12.filter((m: any) => m.impact === 3 && Math.floor((monthsOld(m.date, asOf) ?? 99) / 3) === q).length);
@@ -243,11 +250,11 @@ function Briefing({ d, asOf }: Ctx) {
           <span className="ct-split" role="img" aria-label={tr("{} in tier 1, {} in tier 2, {} in tier 3", tiers[0], tiers[1], tiers[2])}>
             {tiers.map((n, i) => n > 0 && <i key={i} className={`t${i + 1}`} style={{ flex: n }} />)}</span>
           <span className="xs">{tr("{} tier 1 · {} tier 2 · {} tier 3", tiers[0], tiers[1], tiers[2])}</span></div>
-        <div className="ct-kpi2"><span className="ct-label">{tr("Where we stand on {} measures", stand.of)}</span>
+        <div className="ct-kpi2"><span className="ct-label">{tr("Where we stand on {} quality measures", stand.of)}</span>
           <span className="ct-tally2"><span className="behind">{stand.behind}</span><span className="level">{stand.level}</span><span className="ahead">{stand.ahead}</span></span>
           <span className="ct-split" role="img" aria-label={tr("{} behind, {} level, {} ahead", stand.behind, stand.level, stand.ahead)}>
             {stand.behind > 0 && <i className="behind" style={{ flex: stand.behind }} />}{stand.level > 0 && <i className="level" style={{ flex: stand.level }} />}{stand.ahead > 0 && <i className="ahead" style={{ flex: stand.ahead }} />}</span>
-          <span className="xs">{tr("behind · level · ahead of tier 1")}</span></div>
+          <span className="xs">{tr("behind · level · ahead of tier 1; size, price and hiring are shown, not counted")}</span></div>
         <div className="ct-kpi2"><span className="ct-label">{tr("High-impact moves")}</span><b>{moves12.filter((m: any) => m.impact === 3).length}</b>
           <span className="ct-qbars" role="img" aria-label={tr("By quarter, oldest first: {}", quarters.join(", "))}>{quarters.map((n, i) => <i key={i} className={i === 3 ? "now" : ""} style={{ height: `${Math.max(4, (n / qTop) * 100)}%` }} />)}</span>
           <span className="xs">{tr("in the last 12 months, by quarter")}</span></div>
@@ -259,7 +266,7 @@ function Briefing({ d, asOf }: Ctx) {
       </div>
 
       <div className="card ct-card2"><div className="ct-row spread"><h3 className="ct-h2">{tr("Us against the tier 1 median")}</h3><Link className="small" to="/competitors/compare">{tr("Go head to head")}</Link></div>
-        <p className="xs muted">{tr("Bar length is how far we are from the median of the {} direct competitors. What we are behind on comes first: that is what to fix.", t1.length)}</p>
+        <p className="xs muted">{tr("Bar length is how far we are from the median of the {} direct competitors. What we are behind on comes first: that is what to fix. Grey rows (size, price, hiring) are not better or worse.", t1.length)}</p>
         <StandGap d={d} />
         <button type="button" className="ct-more" aria-expanded={ranges} onClick={() => setRanges((v) => !v)}>{ranges ? tr("Hide every firm's value") : tr("Show every firm's value")}</button>
         {ranges && <StandRanges d={d} />}
@@ -318,7 +325,7 @@ function MoveRow({ m, c, asOf, types }: { m: Move; c?: Comp; asOf: string; types
 /* ------------------------------------------------------------------ Landscape */
 function Landscape({ d, all, asOf }: Ctx) {
   const nav = useNavigate();
-  const [tier, setTier] = useState("all"); const [origin, setOrigin] = useState("all");
+  const [tier, setTier] = useState("all"); const [origin, setOrigin] = useState("all"); const [names, setNames] = useState(false);
   const [tip, setTip] = useState<{ c: Comp; x: number; y: number } | null>(null);
   const W = 760, H = 520, L = 58, R = 24, T = 30, B = 58, pw = W - L - R, ph = H - T - B;
   const X = (v: number) => L + (v / 10) * pw, Y = (v: number) => T + ph - (v / 10) * ph;
@@ -345,7 +352,8 @@ function Landscape({ d, all, asOf }: Ctx) {
       <p className="sub">{tr("Where each firm sits on the two choices that matter most in our deals: how specialised it is in financial services, and whether it sells people by the month or takes responsibility for an outcome. Hover or focus a mark for the reason.")}</p>
       <div className="ct-filters"><span className="ct-label">{tr("Show")}</span>
         <Seg v={tier} set={setTier} opts={[["all", "All"], ["1", "Tier 1"], ["2", "Tier 2"], ["3", "Tier 3"]]} />
-        <Seg v={origin} set={setOrigin} opts={[["all", "All origins"], ["PL", "Poland"], ["UA", "Ukraine"], ["EU", "Rest of Europe"]]} /></div>
+        <Seg v={origin} set={setOrigin} opts={[["all", "All origins"], ["PL", "Poland"], ["UA", "Ukraine"], ["EU", "Rest of Europe"]]} />
+        <label className="small"><input type="checkbox" checked={names} onChange={(e) => setNames(e.target.checked)} /> {tr("Name every firm shown")}</label></div>
       <div className="card">
         <h3 className="ct-h">{tr("Positioning map")}</h3>
         <div className="ct-keys"><span><i className="ct-dot o-PL" />{tr("Poland")}</span><span><i className="ct-dot o-UA" />{tr("Ukraine")}</span><span><i className="ct-dot o-EU" />{tr("Rest of Europe")}</span>
@@ -372,8 +380,8 @@ function Landscape({ d, all, asOf }: Ctx) {
                 <circle className="hit" cx={x} cy={y} r={Math.max(13, r + 4)} tabIndex={0} role="img" aria-label={c.name} onMouseEnter={() => setTip({ c, x, y })} onFocus={() => setTip({ c, x, y })}
                   onMouseLeave={() => setTip(null)} onBlur={() => setTip(null)} onClick={() => c.tier !== 0 && nav(`/competitors/profile/${c.key}`)} onKeyDown={(e) => { if (e.key === "Enter" && c.tier !== 0) nav(`/competitors/profile/${c.key}`); }} />
               </g>; })}
-            {pts.filter(({ c }) => (c.tier === 1 && vis(c)) || c.tier === 0).map(({ c, x, y, r }) => { const right = x > W - R - 150; const dx = (c.tier === 0 ? r + 9 : r + 5);
-              return <text key={c.key} className={`nm${c.tier === 0 ? " us" : ""}`} x={right ? x - dx : x + dx} y={y + 4} textAnchor={right ? "end" : "start"}>{c.name}</text>; })}
+            {pts.filter(({ c }) => ((c.tier === 1 || names) && vis(c)) || c.tier === 0).map(({ c, x, y, r }) => { const right = x > W - R - 150; const dx = (c.tier === 0 ? r + 9 : r + 5);
+              return <text key={c.key} className={`nm${c.tier === 0 ? " us" : ""}${c.tier > 1 ? " minor" : ""}`} x={right ? x - dx : x + dx} y={y + 4} textAnchor={right ? "end" : "start"}>{c.name}</text>; })}
           </svg>
           {tip && <div className="ct-tip" style={{ left: `${(tip.x / W) * 100}%`, top: `${(tip.y / H) * 100}%` }}><b>{tip.c.name}</b>{tr(ORIGIN[tip.c.origin])} · {tr(TIER[tip.c.tier])}<br />
             {tr("Financial services {}/10 · Outcomes {}/10", tip.c.pos?.x, tip.c.pos?.y)}<br />{tip.c.headcount?.value || tr("Headcount not found")}<br /><span className="muted">{tip.c.pos?.why}</span></div>}
@@ -439,7 +447,10 @@ function Compare({ d, byKey, asOf }: Ctx) {
     ["Clutch reviews", (c) => num(c.clutch?.reviews), (v) => String(v)],
     ["Financial-services focus", (c) => num(c.fs?.score), (v) => `${v}/3`, 3],
     ["AI in the offer", (c) => num(c.ai?.score), (v) => `${v}/3`, 3],
-    ["Markets covered", (c) => (c.markets ? c.markets.length : null), (v) => `${v}/5`, 5],
+    ["Our four markets covered", (c) => num(c.score?.markets), (v) => `${v}/4`, 4],
+    ["Bank-ready certificates", (c) => num(c.score?.regulatory), (v) => `${v}/5`, 5],
+    ["Hourly rate from (Clutch)", (c) => num(c.score?.rate), (v) => `$${v}`],
+    ["Minimum project (Clutch)", (c) => num(c.score?.minimum), (v) => `$${v.toLocaleString()}`],
     ["Open roles", (c) => num(c.jobs?.n), (v) => String(v)],
   ];
   return (
@@ -847,6 +858,66 @@ function RecordDeals({ d, reload }: { d: any; reload: () => void }) {
           </div>}
         </div>)}</div>
         {list.length > limit && <button type="button" className="secondary mt-2" onClick={() => setLimit(limit + 15)}>{tr("Show {} more", Math.min(15, list.length - limit))}</button>}
+      </>}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ Deal focus: one deal, the rivals in it, and only what matters against them */
+function DealFocus({ d, byKey, asOf, picked }: Ctx & { picked?: string }) {
+  const nav = useNavigate();
+  const keys = String(picked || "").split(",").filter((k) => byKey[k] && byKey[k].tier !== 0).slice(0, 3);
+  const [deals, setDeals] = useState<any[] | null>(null); const [q, setQ] = useState("");
+  useEffect(() => { if (!d.can?.record) return; const t = setTimeout(() => api(`/api/competitors/deals${q ? `?q=${encodeURIComponent(q)}` : ""}`).then((r) => setDeals(r.items)).catch(() => setDeals([])), q ? 300 : 0); return () => clearTimeout(t); }, [q, d.can?.record]);
+  const go = (ks: string[]) => nav(`/competitors/deal${ks.length ? `/${ks.join(",")}` : ""}`);
+  const add = (k: string) => { if (k && !keys.includes(k)) go([...keys, k].slice(0, 3)); };
+  const opts = d.competitors.slice().sort((a: Comp, b: Comp) => a.tier - b.tier || a.name.localeCompare(b.name));
+  const withRivals = (deals || []).filter((x) => x.status === "open" && x.competitors.length);
+  const ul = (a?: string[]) => (a && a.length ? <ul className="ct-ul small">{a.map((x, i) => <li key={i}>{x}</li>)}</ul> : <p className="small muted">{tr("Not enough evidence yet.")}</p>);
+  return (
+    <div className="ct-stack">
+      <div className="card">
+        <h3 className="ct-h">{tr("Who is in this deal?")}</h3>
+        <p className="small muted">{tr("Pick up to three firms the buyer is also talking to. The page then shows only what matters against them: where they beat us, what to say, what to ask. The link keeps the choice, so you can send it to a colleague or print it.")}</p>
+        <div className="ct-deal-pick">
+          {keys.map((k) => <span key={k} className="ct-chip">{byKey[k].name} <button type="button" className="ct-x" aria-label={tr("Remove")} onClick={() => go(keys.filter((x) => x !== k))}>×</button></span>)}
+          {keys.length < 3 && <select aria-label={tr("Add a firm")} value="" onChange={(e) => add(e.target.value)}>
+            <option value="">{keys.length ? tr("Add another firm") : tr("Choose a firm")}</option>
+            {[1, 2, 3].map((t) => <optgroup key={t} label={tr(TIER[t])}>{opts.filter((c: Comp) => c.tier === t && !keys.includes(c.key)).map((c: Comp) => <option key={c.key} value={c.key}>{c.name}</option>)}</optgroup>)}
+          </select>}
+          {keys.length > 0 && <button type="button" className="secondary" onClick={() => window.print()}>{tr("Print")}</button>}
+        </div>
+        {d.can?.record && <div className="mt-2">
+          <div className="ct-row spread"><span className="ct-label">{tr("Or start from an open Pipedrive deal that names a competitor")}</span>
+            <input type="search" aria-label={tr("Find a deal")} placeholder={tr("Find a deal")} value={q} onChange={(e) => setQ(e.target.value)} /></div>
+          {!deals ? <Skeleton rows={1} /> : withRivals.length === 0 ? <p className="xs muted">{tr("No open deal names a competitor yet. Record them on the Head-to-head tab.")}</p>
+            : <div className="ct-chips">{withRivals.slice(0, 12).map((x) => <button key={x.id} type="button" className="ct-chip" onClick={() => go(x.competitors.filter((k: string) => byKey[k]).slice(0, 3))}>
+              <b>{x.title}</b> <span className="muted">· {x.competitors.map((k: string) => byKey[k]?.name || k).join(", ")}</span></button>)}</div>}
+        </div>}
+      </div>
+      {keys.length === 0 ? <div className="empty"><b>{tr("Choose a firm to start")}</b>{tr("Tier 1 firms come first in the list: they are the ones we meet most often.")}</div> : <>
+        {keys.map((k) => { const c = byKey[k]; const h = c.h2h;
+          return <div key={k} className="card ct-focus-card">
+            <div>
+              <div className="ct-row spread"><h3 className="ct-h m-0"><ProfileLink c={c}>{tr("Us against {}", c.name)}</ProfileLink></h3><TierChip c={c} /></div>
+              <p className="small">{c.oneLiner}</p>
+              <DealGaps d={d} them={c} />
+            </div>
+            <div className="ct-focus-say">
+              {c.quickDismiss && <div className="ct-kill"><div className="ct-label">{tr("If the buyer mentions them, say")}</div><p>{c.quickDismiss}</p></div>}
+              <div><div className="ct-label">{tr("How we compete")}</div>{ul(c.howWeWin)}</div>
+              <div><div className="ct-label">{tr("Questions to ask the buyer")}</div>{ul(c.questions)}</div>
+              <div><div className="ct-label">{tr("Where they are weaker")}</div>{ul(c.weaknesses)}</div>
+              <div><div className="ct-label">{tr("Track record against them")}</div>
+                <p className="small">{!h ? tr("No Pipedrive deal names them yet.") : h.win_rate == null
+                  ? tr("Met in {} deals: {} won, {} lost. A win rate shows after {} decided deals.", h.met, h.won, h.lost, d.headToHead.min_decided)
+                  : tr("Met in {} deals: {} won, {} lost, win rate {}%.", h.met, h.won, h.lost, Math.round(h.win_rate * 100))}</p></div>
+              <p className="ct-note">{tr("Internal draft for sellers. Before any of this reaches a prospect, check it against the brand claims register.")}</p>
+            </div>
+          </div>; })}
+        <div className="card"><h3 className="ct-h">{tr("The same firms against the whole market")}</h3>
+          <p className="small muted">{tr("Every grey dot is one tracked firm; the named dots are the firms in this deal. Profiles as of {}.", fmtD(asOf))}</p>
+          <StandRanges d={d} focus={keys} /></div>
       </>}
     </div>
   );
