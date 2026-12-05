@@ -54,7 +54,7 @@ _VERIFIED_SIGNAL = """EXISTS (SELECT 1 FROM signals vs JOIN events ve ON ve.id=v
         LEFT JOIN source_documents vd ON vd.id=vc.source_document_id
         WHERE vs.organization_id=o.id AND vs.status='active' AND vs.verification_status='verified' AND (vs.expires_at IS NULL OR vs.expires_at>now())
         AND ve.verification_status='verified' AND ve.lifecycle_status='active' AND NOT ve.is_historical_replay AND (NOT %s OR ve.lane <> 'public')
-        AND vc.status='supported' AND vc.anchor_verified AND vc.claim_kind IN ('quote','structured') AND (vc.valid_to IS NULL OR vc.valid_to>now())
+        AND vc.status='supported' AND (vc.claim_kind='structured' OR (vc.claim_kind='quote' AND vc.anchor_verified)) AND (vc.valid_to IS NULL OR vc.valid_to>now())
         AND coalesce(vd.canonical_url, vc.object_json->>'official_url', vc.object_json->>'url') ~* '^https?://')"""
 ORIGIN_LABEL = {"list": "Your lists", "added": "Added by a person", "discovered": "Found by the platform"}
 STATE_LABEL = {"target": "Target account", "review": "Still being filled in", "other": "Not a fit"}

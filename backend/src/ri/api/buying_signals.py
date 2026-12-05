@@ -303,7 +303,7 @@ def _signals(conn: Conn, p: Principal, *, days: int, q: str, org_ids: list[str] 
             LEFT JOIN source_documents sd ON sd.id=c.source_document_id
             LEFT JOIN sources src ON src.source_id=sd.source_id
             WHERE ec.event_id=e.id AND ec.claim_id=ANY(s.evidence_claim_ids)
-              AND c.status='supported' AND c.anchor_verified AND c.claim_kind IN ('quote','structured')
+              AND c.status='supported' AND (c.claim_kind='structured' OR (c.claim_kind='quote' AND c.anchor_verified))
               AND (c.valid_to IS NULL OR c.valid_to>now())
               AND coalesce(sd.canonical_url, c.object_json->>'official_url', c.object_json->>'url') ~* '^https?://'
             ORDER BY CASE src.source_tier WHEN 'S1' THEN 1 WHEN 'S2' THEN 2 WHEN 'S3' THEN 3 WHEN 'S4' THEN 4 ELSE 5 END, c.id

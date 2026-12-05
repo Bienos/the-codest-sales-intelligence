@@ -194,7 +194,7 @@ def signal_accounts(conn: Conn, p: Principal, rule_ids: list[str], *, days: int,
         WHERE s.rule_id = ANY(%s) AND s.status='active' AND s.verification_status='verified' AND (s.expires_at IS NULL OR s.expires_at>now())
           AND e.verification_status='verified' AND e.lifecycle_status='active' AND NOT e.is_historical_replay AND e.lane IS DISTINCT FROM 'public'
           AND o.entity_type IS DISTINCT FROM 'public_body'
-          AND c.status='supported' AND c.anchor_verified AND c.claim_kind IN ('quote','structured')
+          AND c.status='supported' AND (c.claim_kind='structured' OR (c.claim_kind='quote' AND c.anchor_verified))
           AND coalesce(e.event_at, e.pub_at, s.effective_from) > now() - make_interval(days => %s) AND ({where})
         ORDER BY s.organization_id, s.rule_id, s.demand_tier, coalesce(e.event_at, e.pub_at) DESC NULLS LAST, s.strength DESC""", [wanted, days, *params])   # noqa: S608
     by_org: dict[str, list[dict[str, Any]]] = {}
