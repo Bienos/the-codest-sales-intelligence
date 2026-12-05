@@ -71,6 +71,18 @@ export function standTally(d: any): { ahead: number; level: number; behind: numb
 
 /** One strip per measure with every tracked firm on it: grey dots for all firms, darker for tier 1, the tier 1 median as a tick, us in pink and
  *  any firm in focus (a deal's rivals) in navy with its name. It shows the whole spread, so an outlier never hides inside a min-max bar. */
+/* One encoding for how sure and how fresh a figure is, used on every chart mark: hollow = our estimate, dashed = older than 18 months. */
+const GRADE_L: Record<string, string> = { official: "Official source", reported: "Reported source", estimate: "Our estimate" };
+export function evCls(c: Comp, key: string): string {
+  const e = c?.score?.ev?.[key]; if (!e) return "";
+  return `${e.grade === "estimate" ? " ev-est" : ""}${e.stale ? " ev-old" : ""}`;
+}
+export function evNote(c: Comp, key: string): string {
+  const e = c?.score?.ev?.[key]; if (!e) return "";
+  return ` (${tr(GRADE_L[e.grade] || e.grade)}${e.asOf ? `, ${e.asOf}` : ""}${e.stale ? `, ${tr("older than 18 months")}` : ""})`;
+}
+export const EvKey = () => <span className="cv-evkey"><i className="cv-k ev-est" />{tr("Hollow: our estimate")}<i className="cv-k ev-old" />{tr("Dashed: older than 18 months")}</span>;
+
 export function StandRanges({ d, focus = [] }: { d: any; focus?: string[] }) {
   const rows = standRows(d);
   const firms: Comp[] = d.competitors;
@@ -80,7 +92,7 @@ export function StandRanges({ d, focus = [] }: { d: any; focus?: string[] }) {
     <div className="cv-stand">
       <div className="cv-keys" aria-hidden="true">
         <span><i className="cv-k us" />{tr("The Codest")}</span><span><i className="cv-k firm" />{tr("Tier 1 firm")}</span><span><i className="cv-k other" />{tr("Every other firm")}</span>
-        {focus.length > 0 && <span><i className="cv-k focus" />{tr("In focus")}</span>}<span><i className="cv-k med" />{tr("Tier 1 median")}</span>
+        {focus.length > 0 && <span><i className="cv-k focus" />{tr("In focus")}</span>}<span><i className="cv-k med" />{tr("Tier 1 median")}</span><EvKey />
       </div>
       {rows.map((m) => {
         const usV = d.us.score?.[m.key];
@@ -102,10 +114,10 @@ export function StandRanges({ d, focus = [] }: { d: any; focus?: string[] }) {
             <div className="cv-sl"><b>{tr(SHORT[m.key] || m.label)}</b><span>{tr(HINT[m.key] || "")}</span></div>
             <div className="cv-track cv-strip" role="img" aria-label={label} title={label}>
               {m.t1.median != null && <i className="med" style={{ left: x(m.t1.median) }} />}
-              {dots.map(({ c, n }) => <i key={c.key} className={`dot${c.tier === 1 ? " t1" : ""}${foc.has(c.key) ? " focus" : ""}`} style={{ left: x(c.score[m.key]), bottom: `${4 + n * 4}px` }}
-                title={`${c.name}: ${fmtV(m.key, c.score[m.key])}`} />)}
+              {dots.map(({ c, n }) => <i key={c.key} className={`dot${c.tier === 1 ? " t1" : ""}${foc.has(c.key) ? " focus" : ""}${evCls(c, m.key)}`} style={{ left: x(c.score[m.key]), bottom: `${4 + n * 4}px` }}
+                title={`${c.name}: ${fmtV(m.key, c.score[m.key])}${evNote(c, m.key)}`} />)}
               {dots.filter(({ c }) => foc.has(c.key)).map(({ c }) => <b key={`n-${c.key}`} className="fname" style={{ left: x(c.score[m.key]) }}>{c.name}</b>)}
-              {typeof usV === "number" && <><i className="us" style={{ left: x(usV) }} /><b className={`usv${frac(m.key, usV, mx) > 0.85 ? " edge" : ""}`} style={{ left: x(usV) }}>{fmtV(m.key, usV)}</b></>}
+              {typeof usV === "number" && <><i className={`us${evCls(d.us, m.key)}`} style={{ left: x(usV) }} title={`${d.us.name}: ${fmtV(m.key, usV)}${evNote(d.us, m.key)}`} /><b className={`usv${frac(m.key, usV, mx) > 0.85 ? " edge" : ""}`} style={{ left: x(usV) }}>{fmtV(m.key, usV)}</b></>}
             </div>
             <div className="cv-sv"><span className={`cv-verdict ${v.cls}`}>{v.text}</span><span className="xs muted">{tr("median {}", fmtV(m.key, m.t1.median))}</span></div>
           </div>
@@ -232,11 +244,11 @@ export function ScoreGrid({ d, extra = [] }: { d: any; extra?: string[] }) {
         <tbody>{rows.map((c) => (
           <tr key={c.key} className={c.tier === 0 ? "us" : ""}>
             <th className="nm">{c.tier === 0 ? <b>{c.name}</b> : <Link to={`/competitors/profile/${c.key}`}>{c.name}</Link>}<span className="xs muted">{c.tier === 0 ? tr("Us") : `T${c.tier} · ${c.overlap?.total}`}</span></th>
-            {ms.map((m) => { const v = c.score?.[m.key]; return <td key={m.key} style={shade(m, v)} className={v == null ? "na" : ""} title={v == null ? tr("Not found") : tr("{}: higher than {}% of tracked firms", fmtV(m.key, v), Math.round(pct(m.key, v) * 100))}>{fmtV(m.key, v)}</td>; })}
+            {ms.map((m) => { const v = c.score?.[m.key]; return <td key={m.key} style={shade(m, v)} className={v == null ? "na" : evCls(c, m.key).trim()} title={v == null ? tr("Not found") : tr("{}: higher than {}% of tracked firms", fmtV(m.key, v), Math.round(pct(m.key, v) * 100)) + evNote(c, m.key)}>{fmtV(m.key, v)}</td>; })}
           </tr>
         ))}</tbody>
       </table>
-      <p className="xs muted">{tr("Shade is the rank among all {} tracked firms: dark navy means near the top. Grey columns (size, price, hiring, moves) are not better or worse. Click a column to sort. A dash means we did not find it, not zero.", all.length - 1)}</p>
+      <p className="xs muted">{tr("Shade is the rank among all {} tracked firms: dark navy means near the top. Grey columns (size, price, hiring, moves) are not better or worse. Click a column to sort. A dash means we did not find it, not zero. Italic: our estimate; faded: older than 18 months.", all.length - 1)}</p>
     </div>
   );
 }
@@ -305,7 +317,7 @@ export function DealGaps({ d, them }: { d: any; them: Comp }) {
   const reg = Object.entries(d.regulatoryLabels || {}) as [string, string][];
   return <div className="cv-dg">
     <p className="small m-0"><b>{tr("We lead on {}, they lead on {}.", wins, losses)}</b> <span className="muted">{tr("Their leads come first: that is where the buyer will push.")}</span></p>
-    <div className="cv-keys" aria-hidden="true"><span><i className="cv-k us" />{us.name}</span><span><i className="cv-k focus" />{them.name}</span></div>
+    <div className="cv-keys" aria-hidden="true"><span><i className="cv-k us" />{us.name}</span><span><i className="cv-k focus" />{them.name}</span><EvKey /></div>
     {rows.map(({ m, a, b, mx, neutral, lead }) => {
       const x = (v: number) => frac(m.key, v, mx) * 100;
       const edge = (p: number) => (p < 8 ? "translateX(-4px)" : p > 92 ? "translateX(calc(-100% + 4px))" : "translateX(-50%)");
@@ -317,8 +329,8 @@ export function DealGaps({ d, them }: { d: any; them: Comp }) {
         <div className="cv-sl"><b>{tr(SHORT[m.key] || m.label)}</b><span>{tr(HINT[m.key] || "")}</span></div>
         <div className="cv-dgt" role="img" aria-label={label} title={label}>
           {a != null && b != null && <i className={`link l-${neutral ? "size" : lead}`} style={{ left: `${lo}%`, width: `${hi - lo}%` }} />}
-          {b != null && <i className="them" style={{ left: `${x(b)}%` }} />}
-          {a != null && <i className="us" style={{ left: `${x(a)}%` }} />}
+          {b != null && <i className={`them${evCls(them, m.key)}`} style={{ left: `${x(b)}%` }} title={`${them.name}: ${fmtV(m.key, b)}${evNote(them, m.key)}`} />}
+          {a != null && <i className={`us${evCls(us, m.key)}`} style={{ left: `${x(a)}%` }} title={`${us.name}: ${fmtV(m.key, a)}${evNote(us, m.key)}`} />}
           {a != null && <b className="v us" style={{ left: `${x(a)}%`, transform: edge(x(a)) }}>{fmtV(m.key, a)}</b>}
           {b != null && <b className="v them" style={{ left: `${x(b)}%`, transform: edge(x(b)) }}>{fmtV(m.key, b)}</b>}
         </div>

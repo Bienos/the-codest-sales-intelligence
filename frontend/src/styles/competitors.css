@@ -637,3 +637,15 @@ button.ct-chip:hover { border-color: var(--navy); }
 .ct-ghost { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1.5px dashed #8a8ca6; margin-right: 6px; vertical-align: -1px; }
 .ct-chip.ct-mover { background: #fff4e0; color: #7a4b00; }
 .ct-movers { margin-bottom: 18px; }
+
+/* one encoding for evidence on chart marks: hollow = our estimate, dashed = older than 18 months (CompetitorVisuals.tsx evCls) */
+.cv-stand .ev-est, .cv-dgt .ev-est { background: var(--white) !important; box-shadow: inset 0 0 0 2px #6e708c !important; }
+.cv-stand .ev-old, .cv-dgt .ev-old { outline: 1.5px dashed #6e708c; outline-offset: 2px; opacity: .7; }
+.cv-evkey { display: inline-flex; align-items: center; gap: 6px; }
+.cv-evkey .cv-k { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.cv-evkey .cv-k.ev-est { background: var(--white); box-shadow: inset 0 0 0 2px #6e708c; }
+.cv-evkey .cv-k.ev-old { background: #9a9cb4; outline: 1.5px dashed #6e708c; outline-offset: 2px; margin-left: 8px; }
+td.ev-est { font-style: italic; }
+td.ev-old { opacity: .55; }
+.ct-spark { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.ct-spark polyline { fill: none; stroke: var(--purple); stroke-width: 2; } .ct-spark circle { fill: var(--pink); }

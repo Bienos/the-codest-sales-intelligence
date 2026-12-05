@@ -115,11 +115,16 @@ def test_head_to_head_counts_and_win_rate_only_after_enough_decided_deals(conn):
         conn.execute("insert into crm_deals(crm_id, title, status) values (%s,%s,%s)", (i, f"Deal {i}", status))
         ct.record_deal_competitor(conn, i, "software-mind", "unknown", "Price" if status == "lost" else None, "bdm@x")
     ct.record_deal_competitor(conn, 1, "neontri", "shortlisted", None, "bdm@x")
+    for i, status in enumerate(["won", "won", "won", "lost"], start=11):           # decided deals that name nobody
+        conn.execute("insert into crm_deals(crm_id, title, status) values (%s,%s,%s)", (i, f"Deal {i}", status))
     h = ct.head_to_head(conn)
     sm, ne = h["by_competitor"]["software-mind"], h["by_competitor"]["neontri"]
     assert h["deals"] == 6 and sm["met"] == 6 and sm["won"] == 2 and sm["lost"] == 3 and sm["win_rate"] == 0.4 and sm["top_lost_reason"] == "Price"
     assert sm["share"] == 1.0 and sm["threat"] == 2.5
     assert ne["win_rate"] is None and ne["threat"] is None                # one decided deal: too few to show a rate
+    k = h["kpis"]                                                         # with a rival named we win 2 of 5; overall 5 of 9
+    assert k["competitive"] == {"deals": 6, "won": 2, "lost": 3, "win_rate": 0.4} and k["overall"] == {"won": 5, "lost": 4, "win_rate": 0.556}
+    assert k["named_share"] == 0.556                                      # 5 of 9 decided deals name a competitor
 
 
 def test_a_pipedrive_deal_field_names_the_competitors(conn, monkeypatch):

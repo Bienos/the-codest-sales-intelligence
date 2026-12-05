@@ -171,9 +171,9 @@ The new firms' text is in English only. The Polish dictionary (`competitors_pl.j
 | 2. Price, AWS tier, role mix | Done. Review recency is not built: only our own Clutch record carries review dates |
 | 3. Regulatory gate | Partly done. The scorecard and deal focus show five certificate checks read from each firm's own pages. The IAF CertSearch check by hand is still to do |
 | 4. Three tab groups and deal focus | Done (`/competitors/deal/<firm,firm>`) |
-| 5. Dot strips, percentile heatmap | Done. One shared grade and freshness encoding on chart marks is not built |
-| 6. Quarterly snapshots, trails, Mover | Done: migration `0113`, a weekly lane that fills in the missing quarter, trails on the map, a movers card on the briefing and a Moved chip on profiles. Momentum sparklines are not built |
-| 7. Threat matrix, win/loss units | Done. Compete KPIs are not built |
+| 5. Dot strips, percentile heatmap, grade encoding | Done. Every scorecard value carries the grade and date of the fact behind it. On chart marks, hollow means our estimate and dashed means older than 18 months. In the grid, estimates are italic and old figures are faded |
+| 6. Quarterly snapshots, trails, Mover | Done: migration `0113`, a weekly lane that fills in the missing quarter, trails on the map, a movers card on the briefing and a Moved chip on profiles. Each profile shows an overlap-by-quarter sparkline once two quarters are stored |
+| 7. Threat matrix, win/loss units, compete KPIs | Done. The KPIs are deals with a named rival, the win rate when a rival is named against the overall rate, and the share of decided deals that name a competitor (how complete the records are) |
 | 8. Fourth origin, US firms, Polish strings | Done: 84 firms tracked |
 
 ## 8. Sources

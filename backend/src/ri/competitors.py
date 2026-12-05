@@ -221,6 +221,32 @@ def regulatory(c: dict[str, Any]) -> dict[str, bool]:
     return {k: bool(re.search(rx, text, re.I)) for k, _, rx in REGULATORY}
 
 
+# Which fact each measure is read from, so a chart can mark how sure we are (grade) and how old the figure is (asOf).
+EVIDENCE = {"headcount": "headcount", "reviews": "clutch", "rating": "clutch", "rate": "clutch", "minimum": "clutch", "fs": "fs", "ai": "ai",
+            "cloud": "aws", "airoles": "roleMix", "roles": "jobs"}
+STALE_MONTHS = 18
+
+
+def _months(a: str, b: str) -> int | None:
+    x, y = re.match(r"(\d{4})-?(\d{2})?", a or ""), re.match(r"(\d{4})-(\d{2})", b or "")
+    if not x or not y:
+        return None
+    return (int(y.group(1)) - int(x.group(1))) * 12 + int(y.group(2)) - int(x.group(2) or 1)
+
+
+def evidence(c: dict[str, Any], as_of: str) -> dict[str, dict[str, Any]]:
+    """Per measure: the grade and date of the fact behind it, and whether it is older than STALE_MONTHS. Measures we work out ourselves
+    (markets, proof points, certificates read from their pages, moves) carry no entry."""
+    out = {}
+    for k, field in EVIDENCE.items():
+        f = c.get(field)
+        if not isinstance(f, dict) or not (f.get("grade") or f.get("asOf")):
+            continue
+        age = _months(str(f.get("asOf") or ""), as_of)
+        out[k] = {"grade": f.get("grade") or "reported", "asOf": f.get("asOf"), "stale": age is not None and age > STALE_MONTHS}
+    return out
+
+
 def scorecard(c: dict[str, Any], moves: list[dict[str, Any]], as_of: str) -> dict[str, Any]:
     """The numbers every comparison on the page is drawn from. None means not found, never zero."""
     num = lambda v: v if isinstance(v, (int, float)) and not isinstance(v, bool) else None    # noqa: E731
@@ -235,7 +261,8 @@ def scorecard(c: dict[str, Any], moves: list[dict[str, Any]], as_of: str) -> dic
             "rate": _money(cl.get("rate")), "minimum": _money(cl.get("min")),
             "airoles": round(100 * (mix.get("ai") or 0) / mix["total"]) if num(mix.get("total")) else None,
             "roles": num((c.get("jobs") or {}).get("n")),
-            "moves": len([m for m in moves if str(m.get("happened_on") or m.get("date") or "") >= cut]) if cut else None}
+            "moves": len([m for m in moves if str(m.get("happened_on") or m.get("date") or "") >= cut]) if cut else None,
+            "ev": evidence(c, as_of)}
 
 
 def measure_stats(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -401,7 +428,22 @@ def head_to_head(conn: Conn) -> dict[str, Any]:
         out[k] = {"met": s["met"], "won": s["won"], "lost": s["lost"], "share": round(share, 3), "win_rate": None if rate is None else round(rate, 3),
                   "threat": None if rate is None else round(share / max(rate, 0.05), 2),
                   "top_lost_reason": max(s["reasons"], key=s["reasons"].get) if s["reasons"] else None}
-    return {"deals": total, "by_competitor": out, "min_decided": MIN_DECIDED}
+    # Compete KPIs: how we do when a rival is named, against how we do overall, and how many decided deals carry a name at all.
+    by_deal: dict[Any, str | None] = {}
+    for r in rows:
+        st = r["status"] or {"won_against": "won", "lost_to": "lost"}.get(r["role"])
+        if st in ("won", "lost") or r["crm_deal_id"] not in by_deal:
+            by_deal[r["crm_deal_id"]] = st
+    c_won = sum(1 for v in by_deal.values() if v == "won")
+    c_lost = sum(1 for v in by_deal.values() if v == "lost")
+    allr = q1(conn, "SELECT count(*) FILTER (WHERE status='won') AS won, count(*) FILTER (WHERE status='lost') AS lost FROM crm_deals") or {}
+    a_won, a_lost = int(allr.get("won") or 0), int(allr.get("lost") or 0)
+    named = q1(conn, "SELECT count(DISTINCT d.crm_id) AS n FROM crm_deals d JOIN deal_competitors dc ON dc.crm_deal_id=d.crm_id WHERE d.status IN ('won','lost')") or {}
+    rate = lambda w, l: round(w / (w + l), 3) if w + l >= MIN_DECIDED else None    # noqa: E731
+    kpis = {"competitive": {"deals": total, "won": c_won, "lost": c_lost, "win_rate": rate(c_won, c_lost)},
+            "overall": {"won": a_won, "lost": a_lost, "win_rate": rate(a_won, a_lost)},
+            "named_share": round(int(named.get("n") or 0) / (a_won + a_lost), 3) if a_won + a_lost else None}
+    return {"deals": total, "by_competitor": out, "min_decided": MIN_DECIDED, "kpis": kpis}
 
 
 # ------------------------------------------------------------------ the whole tracker, as the page reads it

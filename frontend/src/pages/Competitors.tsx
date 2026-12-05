@@ -563,7 +563,7 @@ function Profile({ c, d, asOf, reload, fresh, refreshFresh }: { c: Comp; d: any;
           <div className="ct-row">{c.tier === 0 ? <span className="ct-chip">{tr("Us")}</span> : <TierChip c={c} />}<span className="ct-chip dim"><Dot c={c} /> {tr(ORIGIN[c.origin])}</span>{c.archetype && <span className="ct-chip dim">{c.archetype}</span>}<MoverChip c={c} /></div>
           <h2>{c.name}</h2>
           <p className="small"><a href={c.url} target="_blank" rel="noopener noreferrer">{host(c.url)}</a> · {c.hq}{c.founded ? ` · ${tr("founded")} ${c.founded}` : ""}</p>
-        </div>{c.overlap && <div className="ct-score"><span className="ct-label">{tr("Overlap with us")}</span><b>{c.overlap.total}</b><span className="xs muted">{tr("out of 100")}</span></div>}</div>
+        </div>{c.overlap && <div className="ct-score"><span className="ct-label">{tr("Overlap with us")}</span><b>{c.overlap.total}</b><span className="xs muted">{tr("out of 100")}</span>{c.history && <Spark h={c.history} />}</div>}</div>
         {c.tier !== 0 && <FreshBadge c={c} f={fresh} refresh={refreshFresh} />}
         {c.overlap && <Overlap o={c.overlap} big />}
         <p className="ct-one">{c.oneLiner}</p>
@@ -819,6 +819,7 @@ function HeadToHead({ d, byKey, reload }: Ctx) {
   return (
     <section className="ct-view">
       <p className="sub">{tr("Where we actually meet each competitor, and how often we win. Won and lost follow the deal's status in Pipedrive. A win rate shows once {} deals against a firm are decided.", h.min_decided)}</p>
+      {h.kpis && (h.kpis.overall.won + h.kpis.overall.lost > 0 || h.deals > 0) && <CompeteKpis k={h.kpis} min={h.min_decided} />}
       {rows.length === 0 ? <div className="card ct-steps-card"><h3 className="ct-h">{tr("No deal names a competitor yet")}</h3>
         <ol className="ct-steps">
           <li><b>{tr("Name the competitor on a deal")}</b><span className="small">{tr("Below, or in a Pipedrive deal field once an administrator connects it (RI_PIPEDRIVE_COMPETITOR_FIELD).")}</span></li>
@@ -837,6 +838,33 @@ function HeadToHead({ d, byKey, reload }: Ctx) {
       {d.can?.record && <RecordDeals d={d} reload={reload} />}
     </section>
   );
+}
+
+function CompeteKpis({ k, min }: { k: any; min: number }) {
+  const pc = (v: number | null) => (v == null ? null : `${Math.round(v * 100)}%`);
+  const c = k.competitive, o = k.overall;
+  const gap = c.win_rate != null && o.win_rate != null ? Math.round((c.win_rate - o.win_rate) * 100) : null;
+  return <div className="ct-kpis ct-kpis2">
+    <div className="ct-kpi2"><span className="ct-label">{tr("Deals with a named competitor")}</span><b>{c.deals}</b>
+      <span className="xs">{tr("{} won · {} lost · the rest open", c.won, c.lost)}</span></div>
+    <div className="ct-kpi2"><span className="ct-label">{tr("Win rate when a rival is named")}</span><b>{pc(c.win_rate) ?? "–"}</b>
+      <span className="xs">{c.win_rate == null ? tr("Shows after {} decided deals", min) : o.win_rate == null ? tr("Overall win rate not known yet")
+        : tr("{} overall: {} points {}", pc(o.win_rate), Math.abs(gap ?? 0), (gap ?? 0) < 0 ? tr("lower with a rival") : tr("higher with a rival"))}</span></div>
+    <div className="ct-kpi2"><span className="ct-label">{tr("Decided deals that name a competitor")}</span><b>{pc(k.named_share) ?? "–"}</b>
+      <span className="xs">{o.won + o.lost === 0 ? tr("No won or lost deal has come from Pipedrive yet.") : tr("Of {} won or lost deals in Pipedrive. Below about 60%, the figures here describe the deals someone recorded, not the market.", o.won + o.lost)}</span></div>
+  </div>;
+}
+
+function Spark({ h }: { h: { quarter: string; overlap: number | null }[] }) {
+  const pts = h.filter((x) => x.overlap != null);
+  if (pts.length < 2) return null;
+  const vs = pts.map((p) => p.overlap as number), lo = Math.min(...vs) - 5, hi = Math.max(...vs) + 5;
+  const W = 120, H = 28, x = (i: number) => 4 + (i / (pts.length - 1)) * (W - 8), y = (v: number) => H - 4 - ((v - lo) / (hi - lo)) * (H - 8);
+  const last = pts[pts.length - 1], first = pts[0];
+  return <span className="ct-spark" title={pts.map((p) => `${p.quarter}: ${p.overlap}`).join(" · ")}>
+    <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={tr("Overlap by quarter, {} to {}: {} to {}", first.quarter, last.quarter, first.overlap, last.overlap)}>
+      <polyline points={pts.map((p, i) => `${x(i)},${y(p.overlap as number)}`).join(" ")} /><circle cx={x(pts.length - 1)} cy={y(last.overlap as number)} r={2.5} /></svg>
+    <span className="xs muted">{tr("{} quarters", pts.length)} · {first.overlap}→{last.overlap}</span></span>;
 }
 
 function RecordDeals({ d, reload }: { d: any; reload: () => void }) {
