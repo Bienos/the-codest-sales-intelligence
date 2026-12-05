@@ -1,4 +1,4 @@
-/** The Revenue Intelligence mark: a viewfinder (four corners) around one pink square, "we know where to aim".
+/** The Sales OS mark: a viewfinder (four corners) around one pink square, "we know where to aim".
     `tone` sets the corner colour for light or navy backgrounds. */
 export function RiMark({ size = 24, tone = "navy", ticks = true, className }: { size?: number; tone?: "navy" | "white"; ticks?: boolean; className?: string }) {
   const c = tone === "white" ? "#FFFFFF" : "#0D124C";

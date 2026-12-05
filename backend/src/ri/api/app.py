@@ -114,7 +114,7 @@ LIST_PROFILE_KEYS = ("Account ID", "Region", "Industry", "ICP Segment", "Account
 
 
 def create_app(settings: Settings, *, db: Database | None = None, verifier: TokenVerifier | None = None, writer_factory=None) -> FastAPI:
-    app = FastAPI(title="Codest Revenue Intelligence", version="0.1.0", docs_url=None if settings.env == "production" else "/api/docs")
+    app = FastAPI(title="Codest Sales OS", version="0.1.0", docs_url=None if settings.env == "production" else "/api/docs")
     app.state.settings = settings
     app.state.db = db or Database(settings.database_url)
     app.state.verifier = verifier or TokenVerifier(settings)

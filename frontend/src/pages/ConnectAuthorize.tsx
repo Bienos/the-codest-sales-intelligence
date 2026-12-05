@@ -42,7 +42,7 @@ export default function ConnectAuthorize() {
       {err && <><h1>{tr("This connection cannot go ahead")}</h1><p className="err" role="alert">{err}</p></>}
       {!err && !info && <Skeleton rows={3} label={tr("Checking the connection request")} />}
       {!err && info && <>
-        <h1>{tr("Connect {} to The Codest Revenue Intelligence?", name)}</h1>
+        <h1>{tr("Connect {} to The Codest Sales OS?", name)}</h1>
         <ul className="ca-facts">
           <li><b>{tr("It will read as you:")}</b> {info.email} ({lab("role", info.role)}). {tr("It sees exactly what you can see in the app: accounts, signals, people, tenders, the forecast, competitors.")}</li>
           <li><b>{tr("It can only read.")}</b> {tr("It cannot change, send, approve or export anything.")}</li>

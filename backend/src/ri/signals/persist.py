@@ -212,6 +212,8 @@ def backfill_new_rules(conn: Conn, now: datetime | None = None, limit: int = 300
     return {"events_judged": judged, "signals_made": made, "more": int(more)}
 
 
+# job events given their market in one run of the clean-up step
+STAMP_BATCH = 5000
 # what a newer version of a rule may say about a signal of an older one, for it to be superseded: the rule no longer matches the event
 _REJUDGE_TRACES = {"positive_pattern_not_matched", "excluded", "event_date_unknown", "no_fit"}
 
@@ -241,11 +243,14 @@ def recheck_active(conn: Conn, now: datetime | None = None, limit: int = 500) ->
         with the rule and version (as ``backfill_new_rules`` does), so it is judged once per version. A cluster signal (CAP-01, CAP-04) is
         judged on the ad that completed its cluster, as if the cluster were still complete: it is superseded only when that ad itself no
         longer counts (outside our markets, not engineering we could fill). Its other ads are not counted again, since some have closed since.
+    Job events are first given their market by today's place lists (``hiring.stamp_job_market``). When an event's market moves (a place
+    list was corrected), every live signal on it of a rule marked ``recheck_older_versions`` is judged by the active version, whatever
+    version made it, and superseded the same way.
     Only candidates are read (by SQL), so a run with nothing to do is a few small queries. The scheduler lane ``signals_rechecked`` runs it
     daily, again at once while work is left (``more``)."""
     from .hiring import stamp_job_market
     now = now or datetime.now(timezone.utc)
-    stamped = stamp_job_market(conn)
+    stamped, moved = stamp_job_market(conn, limit=STAMP_BATCH)
     cols = ("s.id, s.rule_id, s.rule_version, s.event_id, e.event_type, e.attrs, e.summary, e.pub_at, e.event_at, e.verification_status, "
             "e.subject_org_id, e.other_entity_roles")
     gated = rejudged = 0
@@ -258,10 +263,23 @@ def recheck_active(conn: Conn, now: datetime | None = None, limit: int = 500) ->
         if trace:
             _supersede(conn, r, trace, None)
             gated += 1
-    more = gated >= limit
+    more = gated >= limit or stamped >= STAMP_BATCH
+    rechecked = qa(conn, "SELECT rule_id, version, definition FROM signal_rule_versions WHERE status='active' AND definition ? 'recheck_older_versions' "
+                         "AND (definition->>'recheck_older_versions')::boolean ORDER BY rule_id")
+    if moved:
+        current = {v["rule_id"]: v for v in rechecked if v["definition"]["kind"] in ("signal", "cluster")}
+        for r in qa(conn, f"SELECT {cols} FROM signals s JOIN events e ON e.id=s.event_id WHERE s.status='active' AND s.event_id = ANY(%s::uuid[]) "  # noqa: S608
+                          "ORDER BY s.created_at", (moved,)):
+            v = current.get(r["rule_id"])
+            if v is None:
+                continue
+            rule = v["definition"]
+            m, trace = evaluate(rule, _row_event(r), now, cluster_count=rule["cluster"]["min_count"] if rule["kind"] == "cluster" else None)
+            if m is None and trace in _REJUDGE_TRACES:
+                _supersede(conn, r, trace, f"{v['rule_id']}@{v['version']}")
+                rejudged += 1
     judged = 0
-    for v in qa(conn, "SELECT rule_id, version, definition FROM signal_rule_versions WHERE status='active' AND definition ? 'recheck_older_versions' "
-                      "AND (definition->>'recheck_older_versions')::boolean ORDER BY rule_id"):
+    for v in rechecked:
         rule = v["definition"]
         if rule["kind"] not in ("signal", "cluster"):
             continue
@@ -282,7 +300,7 @@ def recheck_active(conn: Conn, now: datetime | None = None, limit: int = 500) ->
             more = True
             break
     return {"signals_superseded_gate": gated, "signals_superseded_rejudged": rejudged, "older_versions_judged": judged,
-            "job_markets_stamped": stamped, "more": int(more)}
+            "job_markets_stamped": stamped, "job_markets_moved": len(moved), "more": int(more)}
 
 
 def _date_windows(node: dict[str, Any]) -> list[tuple[str, int, int]]:

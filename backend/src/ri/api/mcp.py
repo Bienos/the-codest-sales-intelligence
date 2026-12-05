@@ -18,7 +18,7 @@ from ..db import jb
 from .oauth import LOOPBACK, SCOPE, issuer, principal_for_token, redirect_hosts
 
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
-SERVER_INFO = {"name": "the-codest-revenue-intelligence", "title": "The Codest Revenue Intelligence", "version": "1.0.0"}
+SERVER_INFO = {"name": "the-codest-sales-os", "title": "The Codest Sales OS", "version": "1.0.0"}
 
 
 def _rpc_error(mid: Any, code: int, message: str) -> dict[str, Any]:

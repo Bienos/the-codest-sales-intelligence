@@ -507,21 +507,4 @@
 .lp .lp-fv-comp.lp-act::before{content:attr(data-b);color:var(--pink)}
 .lp .lp-fv-comp i{transition:background .1s}
 .lp .lp-fv-comp div{transition:transform .5s cubic-bezier(.2,.8,.2,1)}
-/* the real screen: the Today page in a browser frame that lies back and comes flat as it scrolls in */
-.lp .lp-bx2 .lp-w6.lp-shot{display:block;padding-bottom:32px;background:linear-gradient(180deg,#fff,#F3EEFC)}
-.lp .lp-shot .lp-b-txt{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 32px;margin:14px 0 26px}
-.lp .lp-shot .lp-b-txt h3{margin:0}
-.lp .lp-frame{margin:0;border-radius:14px;overflow:hidden;border:1px solid rgba(13,18,76,.14);background:#fff;box-shadow:0 40px 80px -40px rgba(13,18,76,.45),0 0 0 6px rgba(13,18,76,.03);transform-origin:50% 100%}
-.lp .lp-frame-bar{display:flex;align-items:center;gap:7px;padding:10px 14px;border-bottom:1px solid var(--edge);background:#F7F5FC}
-.lp .lp-frame-bar i{width:9px;height:9px;border-radius:50%;background:rgba(13,18,76,.16)}
-.lp .lp-frame-bar i:first-child{background:var(--pink)}
-.lp .lp-frame-bar span{margin-left:10px;min-width:0;padding:3px 12px;border-radius:6px;background:#fff;border:1px solid var(--edge);font:500 10.5px "JetBrains Mono";color:var(--dim);letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@media (max-width:520px){.lp .lp-frame{border-radius:10px}.lp .lp-frame-bar{gap:5px;padding:7px 10px}.lp .lp-frame-bar i{width:7px;height:7px}.lp .lp-frame-bar span{margin-left:6px;padding:2px 8px;font-size:9px;letter-spacing:0}}
-.lp .lp-frame img{display:block;width:100%;height:auto}
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) and (min-width: 900px) {
-    .lp .lp-frame { animation: lp-flat linear both; animation-timeline: view(); animation-range: entry 10% cover 45%; }
-  }
-}
-@keyframes lp-flat { from { transform: perspective(1600px) rotateX(16deg) scale(.95); } to { transform: none; } }
 @media (prefers-reduced-motion:reduce){.lp .lp-fv-today div,.lp .lp-fv-comp div,.lp .lp-pop,.lp .lp-fv-cal .lp-due::before{transition:none}}

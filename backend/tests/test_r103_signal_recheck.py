@@ -124,7 +124,8 @@ def test_recheck_supersedes_what_todays_checks_would_not_make_and_keeps_the_rest
     assert q1(conn, "select attrs->>'job_market' m from events where summary='synthetic g'")["m"] == "other"
 
     again = recheck_active(conn, NOW)                       # each event is judged once per rule version: nothing is read again
-    assert again == {"signals_superseded_gate": 0, "signals_superseded_rejudged": 0, "older_versions_judged": 0, "job_markets_stamped": 0, "more": 0}
+    assert again == {"signals_superseded_gate": 0, "signals_superseded_rejudged": 0, "older_versions_judged": 0, "job_markets_stamped": 0,
+                     "job_markets_moved": 0, "more": 0}
 
 
 def test_recheck_judges_every_job_rule_clusters_included(conn, org):
@@ -155,6 +156,38 @@ def test_recheck_judges_every_job_rule_clusters_included(conn, org):
     trace = {r["record_id"]: r["detail"]["trace"] for r in qa(conn, "select record_id, detail from audit_events where operation='signal_superseded'")}
     assert trace == {gone["cap06_keyword_only"]: "positive_pattern_not_matched", gone["cap01_cluster_in_india"]: "excluded",
                      gone["cap02_legal_engineer"]: "excluded"}
+
+
+def test_a_corrected_place_list_moves_stored_markets_and_rejudges_their_signals(conn, org):
+    """5 Dec 2026: "Wales" matched "New South Wales", so an Australian ad was stored as one in the UK and kept its signals, even after the
+    clean-up step had judged them. Markets stored by an older version of the place lists are worked out again, and every live signal on an
+    event whose market moved is judged by the active rule, whatever version made it and whether or not it was judged before."""
+    from ri.sources.jobs_market import PLACES_VERSION
+    old = {"open_status": "open", "job_market": "core", "job_market_v": "1"}
+    sre = {**old, "title": "Senior Site Reliability Engineer", "location": "AU: New South Wales Remote Worker"}
+    gone, keep = {}, {}
+    gone["cap06_current_version"] = signal(conn, org, event(conn, org, "a", "engineering_job_opened", sre, days_ago=5), "CAP-06", RULES["CAP-06"]["version"])
+    h2f = {**sre, "days_open": 45, "reposted": False, "rules_judged": [f"CAP-03@{RULES['CAP-03']['version']}"]}
+    gone["cap03_judged_before"] = signal(conn, org, event(conn, org, "b", "job_hard_to_fill", h2f, days_ago=2), "CAP-03", "1.1.0")
+    keep["cap06_cardiff"] = signal(conn, org, event(conn, org, "c", "engineering_job_opened", {**sre, "location": "Cardiff, Wales"}, days_ago=5),
+                                   "CAP-06", RULES["CAP-06"]["version"])
+    conn.commit()
+
+    out = recheck_active(conn, NOW)
+    conn.commit()
+    assert out["job_markets_stamped"] == 3 and out["job_markets_moved"] == 2
+    assert out["signals_superseded_rejudged"] == 2 and out["older_versions_judged"] == 0 and out["more"] == 0
+    assert {k: status(conn, v) for k, v in gone.items()} == {k: "superseded" for k in gone}
+    assert {k: status(conn, v) for k, v in keep.items()} == {k: "active" for k in keep}
+    markets = {r["summary"]: (r["attrs"]["job_market"], r["attrs"]["job_market_v"]) for r in qa(conn, "select summary, attrs from events")}
+    assert markets == {"synthetic a": ("other", PLACES_VERSION), "synthetic b": ("other", PLACES_VERSION), "synthetic c": ("core", PLACES_VERSION)}
+    audit = {r["record_id"]: r["detail"] for r in qa(conn, "select record_id, detail from audit_events where operation='signal_superseded'")}
+    assert {k: (audit[v]["trace"], audit[v]["judged_by"]) for k, v in gone.items()} == {
+        "cap06_current_version": ("excluded", f"CAP-06@{RULES['CAP-06']['version']}"),
+        "cap03_judged_before": ("excluded", f"CAP-03@{RULES['CAP-03']['version']}")}
+
+    again = recheck_active(conn, NOW)                       # every market is now from today's lists: nothing is read again
+    assert again["job_markets_stamped"] == 0 and again["job_markets_moved"] == 0 and again["signals_superseded_rejudged"] == 0
 
 
 def test_recheck_stops_at_its_batch_and_says_there_is_more(conn, org):

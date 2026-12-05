@@ -70,7 +70,7 @@ def jobicy_client(seen: list, robots: str = ROBOTS_OK, expire_tokens: bool = Fal
         seen.append(req)
         if req.url.path == "/robots.txt":
             return httpx.Response(200, text=robots)
-        assert req.url.path == "/api/jobs" and req.headers["User-Agent"].startswith("CodestRevenueIntelligence/")
+        assert req.url.path == "/api/jobs" and req.headers["User-Agent"].startswith("CodestSalesOS/")
         if req.url.params.get("cursor"):
             if expire_tokens:
                 return httpx.Response(400, json={"success": False, "message": "cursor expired"})
@@ -178,7 +178,7 @@ def remoteok_client(seen: list, robots: str = ROBOTS_OK, body=None):
         seen.append(req)
         if req.url.path == "/robots.txt":
             return httpx.Response(200, text=robots)
-        assert req.url.path == "/api" and req.headers["User-Agent"].startswith("CodestRevenueIntelligence/")
+        assert req.url.path == "/api" and req.headers["User-Agent"].startswith("CodestSalesOS/")
         return httpx.Response(200, json=REMOTEOK if body is None else body)
     return client(handler)
 
@@ -281,7 +281,7 @@ def de_client(seen: list, robots_status: int = 404, robots: str = "", days=None,
         if req.url.path == "/documentation/api/opendata":
             return httpx.Response(200, json=API_DOC if api_doc is None else api_doc)
         assert req.url.host == "oeffentlichevergabe.de" and req.url.path == "/api/notice-exports"
-        assert req.headers["Accept"] == "application/vnd.bekanntmachungsservice.eforms.zip+zip" and req.headers["User-Agent"].startswith("CodestRevenueIntelligence/")
+        assert req.headers["Accept"] == "application/vnd.bekanntmachungsservice.eforms.zip+zip" and req.headers["User-Agent"].startswith("CodestSalesOS/")
         assert req.url.params["format"] == "eforms.zip" and "pubMonth" not in req.url.params
         day = req.url.params["pubDay"]
         return httpx.Response(200, content=day_zip(*days.get(day, ())), headers={"content-type": "application/vnd.bekanntmachungsservice.eforms.zip+zip"})

@@ -86,7 +86,6 @@ const GATES = [
 
 export default function Landing({ onDone, notice }: { onDone: () => void; notice: Notice }) {
   const lang = useLanguage();
-  const shot = lang === "pl" ? "-pl" : "";            // the real-screen card shows the app in the page's language
   const [cfg, setCfg] = useState<Cfg>(null);
   const [err, setErr] = useState("");
   const [signing, setSigning] = useState(false);
@@ -122,7 +121,7 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
     <div className="lp" ref={root}>
       <div className="lp-sky" aria-hidden="true" />
       <header className={`lp-nav lp-gut${scrolled ? " lp-scrolled" : ""}`}>
-        <div className="lp-logo"><CodestLogo className="lp-logo-img" /><small>Revenue Intelligence</small></div>
+        <div className="lp-logo"><CodestLogo className="lp-logo-img" /><small>Sales OS</small></div>
         <div className="lp-nav-r"><LanguageSwitcher /><button type="button" className="lp-pill" onClick={() => setPanel(true)} aria-haspopup="dialog" aria-expanded={panel}><span className="lp-dot" />{tr("Sign in")}</button></div>
       </header>
       <nav className="lp-prog" id="lp-prog" aria-hidden="true">{["Signals", "Proof", "Context", "Selection", "Action"].map((l, i) => <i key={l} className={i ? undefined : "lp-on"} data-l={`0${i} · ${tr(l)}`} />)}</nav>
@@ -133,7 +132,7 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
         </div>
         <div className="lp-chapters">
           <section className="lp-ch lp-hero lp-gut" id="signin">
-            <span className="lp-mono"><span className="lp-caret" aria-hidden="true">&gt;<i>_</i></span>The Codest Revenue Intelligence</span>
+            <span className="lp-mono"><span className="lp-caret" aria-hidden="true">&gt;<i>_</i></span>The Codest Sales OS</span>
             <h1 className="lp-serif">{getLanguage() === "pl" ? <>{"Każdy nowy projekt zaczyna się od sygnału."}<br /><em>Nie przegap żadnego.</em></> : <>{"Every new project starts with a signal."}<br /><em>Don't miss one.</em></>}</h1>
             <p>{tr("Tenders, hiring, vendor changes and fresh funding at banks, insurers and fintechs across the UK, DACH, the Nordics and Poland. Every day, checked at the source, with a ready reason to call.")}</p>
             <SignIn {...sign} notice={notice} theme="filled_black" />
@@ -198,11 +197,6 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
               <div className="lp-us" style={{ ["--w" as any]: "64%" }} data-v="64 91"><span>The Codest</span><i /><b data-n="64">64</b></div>
               <div style={{ ["--w" as any]: "41%" }} data-v="41 38"><span>Example Rival B</span><i /><b data-n="41">41</b></div></div>
             <div className="lp-b-txt"><h3 className="lp-serif">{tr("Where we")} <em>{tr("win")}</em>{tr(", and where we don't")}</h3><p>{tr("Who else shows up at our clients, how often, and where we are ahead.")}</p></div></article>
-          <article className="lp-b lp-w6 lp-shot lp-rv" style={{ ["--i" as any]: 0 }}><span className="lp-mono">{tr("07 · The real screen")}</span>
-            <div className="lp-b-txt"><h3 className="lp-serif">{tr("This is")} <em>{tr("Today")}</em></h3><p>{tr("The screen everyone opens in the morning, shown here with example companies.")}</p></div>
-            <figure className="lp-frame"><div className="lp-frame-bar" aria-hidden="true"><i /><i /><i /><span>{tr("Revenue Intelligence")} · {tr("Today")}</span></div>
-              <img src={`/landing/today${shot}-1200.webp`} srcSet={`/landing/today${shot}-1200.webp 1200w, /landing/today${shot}-2400.webp 2400w`} sizes="(max-width: 1260px) 92vw, 1180px" width={1200} height={750} loading="lazy" decoding="async"
-                alt={tr("The Today screen with example data: tender deadlines for the next two weeks, what is new, and today's list of who to contact.")} /></figure></article>
         </div>
       </section>
 
@@ -217,13 +211,13 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
           <button type="button" className="lp-panel-x" onClick={() => setPanel(false)} aria-label={tr("Close")}>
             <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg></button>
           <CodestLogo className="lp-panel-logo" />
-          <h2 id="lp-panel-h" className="lp-serif">{tr("Sign in to")} <em>Revenue Intelligence</em></h2>
+          <h2 id="lp-panel-h" className="lp-serif">{tr("Sign in to")} <em>Sales OS</em></h2>
           <p>{tr("Use your The Codest Google account. You stay signed in on this device.")}</p>
           <SignIn {...sign} notice={notice} theme="filled_black" />
           <div className="lp-note">{tr("For everyone at The Codest: sign in with your work Google account.")}</div>
         </div>
       </div>}
-      <footer className="lp-gut"><span>© The Codest Revenue Intelligence</span><span>{tr("Numbers and companies shown are examples")}</span></footer>
+      <footer className="lp-gut"><span>© The Codest Sales OS</span><span>{tr("Numbers and companies shown are examples")}</span></footer>
     </div>
   );
 }

@@ -22,7 +22,7 @@ def _arbeitnow_client(seen: list, robots: str = ROBOTS_OK):
         seen.append(req)
         if req.url.path == "/robots.txt":
             return httpx.Response(200, text=robots)
-        assert req.url.path == "/api/job-board-api" and req.headers["User-Agent"].startswith("CodestRevenueIntelligence/")
+        assert req.url.path == "/api/job-board-api" and req.headers["User-Agent"].startswith("CodestSalesOS/")
         return httpx.Response(200, json=FIX["page1"] if req.url.params.get("page") == "1" else FIX["page2"])
     return httpx.AsyncClient(transport=httpx.MockTransport(handler))
 
@@ -152,7 +152,7 @@ def test_content_signal_lines_are_parsed_per_group_and_globally():
     assert content_signals(FINEXTRA_STYLE) == {"search": "yes", "ai-train": "no", "use": "reference"}
     assert content_signals("Content-Signal: ai-input=no\nUser-agent: *\nContent-Signal: search=yes\nAllow: /") == {"ai-input": "no", "search": "yes"}
     assert content_signals("User-agent: GPTBot\nContent-Signal: ai-input=no\n\nUser-agent: *\nAllow: /") == {}       # someone else's group
-    ours = "User-agent: CodestRevenueIntelligence\nContent-Signal: ai-input=yes\n\nUser-agent: *\nContent-Signal: ai-input=no\n"
+    ours = "User-agent: CodestSalesOS\nContent-Signal: ai-input=yes\n\nUser-agent: *\nContent-Signal: ai-input=no\n"
     assert content_signals(ours) == {"ai-input": "yes"}                                                              # our own group wins over *
     assert content_signals("User-agent: *\nAllow: /\n\n# signals\nContent-Signal: AI-Input = No , search=yes\n") == {"ai-input": "no", "search": "yes"}
 

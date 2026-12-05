@@ -10,7 +10,7 @@ import httpx
 from .base import (AccessDenied, AuthError, BillingError, ConnectorError, EgressBlocked, NotFound, RateLimited, SchemaDrift, ServerError,
                    TlsInvalid, TransientError)
 
-UA = "CodestRevenueIntelligence/0.1 (+contact: sales-intelligence@thecodest.co)"
+UA = "CodestSalesOS/0.1 (+contact: sales-intelligence@thecodest.co)"
 RATE_LIMIT_MAX_WAIT = 30.0          # a page that answers 429 is retried once when the provider asks us to wait at most this long
 RATE_LIMIT_DEFAULT_WAIT = 10.0      # used when a 429 carries no Retry-After header
 _NO_HOST = re.compile(r"name or service not known|nodename nor servname|getaddrinfo failed|no address associated|name resolution|"
