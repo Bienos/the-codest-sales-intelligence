@@ -8,7 +8,6 @@ starting it needs `research.request`, one run at a time per subject, a short coo
 from __future__ import annotations
 
 import os
-import re
 import uuid
 from typing import Any, Literal
 
@@ -18,7 +17,7 @@ from pydantic import BaseModel, Field
 from ..access import Principal, org_scope_sql
 from ..audit import audit
 from ..db import q1, qa
-from ..icp import committee_role
+from .. import icp
 from ..enrichment.exa_people import seniority as seniority_from_title
 from ..jobs.queue import enqueue
 from ..lemlist_campaigns import account_counts as lemlist_account_counts, attach as attach_lemlist, membership_statuses, memberships
@@ -34,12 +33,10 @@ RELATIONSHIP = ("none", "prospect", "in_talks", "past_client", "client")
 ASSIGNABLE_ROLES = ("bdm", "sales_manager", "admin")
 SENIORITY_ORDER = {"Executive": 0, "C-level": 0, "VP": 1, "Director / Head": 2, "Head / Director": 2, "Manager": 3, "Manager / Lead": 3, "Specialist / Lead": 4}
 LIST_KEYS = ("seniority", "committee_role", "persona", "priority", "angle", "signal")
-# Where someone sits in the buying committee, for grouping people on the company page. Read from the lead list's committee role and persona,
-# the seniority and the job title; procurement first (a procurement director is not the budget holder), then the top of the organisation.
+# Where someone sits in the buying committee. One reading for every page (ri/icp.py committee_role): a role set by hand on the person's page,
+# else the lead list's committee role, else the job title, else the persona. The colour groups below follow from the letter.
 COMMITTEE = ("decision", "technical", "procurement", "influencer")
-_PROC = re.compile(r"procure|purchas|sourcing|supplier|vendor|tprm|contracting|category manag", re.I)
-_TOP = re.compile(r"\b(chief|c[etiodfsx]o|ciso|founder|president|managing director|board|vorstand|prezes|vp|vice[- ]president|svp|evp|general manager)\b", re.I)
-_TECH = re.compile(r"engineer|technolog|technical|architect|develop|software|platform|delivery|\bit\b|data|\bai\b|cloud|devops|infrastructure|security|\bqa\b|test", re.I)
+ROLE_SOURCE = {"set_by_hand": "Set by hand", "lead_list": "From the lead list", "title": "From the job title"}
 
 
 def title_seniority(title: str | None) -> str | None:
@@ -47,17 +44,29 @@ def title_seniority(title: str | None) -> str | None:
     return seniority_from_title(title)
 
 
-def committee_group(title: str | None, seniority: str | None = None, persona: str | None = None, committee_role: str | None = None) -> str:
-    role, per, t = committee_role or "", persona or "", title or ""
-    if _PROC.search(role) or _PROC.search(per) or _PROC.search(t):
-        return "procurement"
-    if seniority in ("Executive", "C-level", "VP") or _TOP.search(t):
-        return "decision"
-    if re.search(r"influenc", role, re.I) and not re.search(r"sponsor", role, re.I):
-        return "influencer"
-    if _TECH.search(role) or _TECH.search(per) or _TECH.search(t):
-        return "technical"
-    return "influencer"
+def committee_letter(title: str | None, seniority: str | None = None, persona: str | None = None, committee_role: str | None = None,
+                     override: str | None = None) -> tuple[str | None, str | None]:
+    """(C/E/G/V/I or None, where it came from: set_by_hand, lead_list or title)."""
+    if override in icp.LETTERS:
+        return override, "set_by_hand"
+    listed = icp.listed_role(committee_role)
+    if listed:
+        return listed, "lead_list"
+    letter = icp.committee_role(title, seniority, None, persona)
+    return letter, "title" if letter else None
+
+
+def committee_group(title: str | None, seniority: str | None = None, persona: str | None = None, committee_role: str | None = None,
+                    override: str | None = None) -> str:
+    letter, _ = committee_letter(title, seniority, persona, committee_role, override)
+    return icp.committee_group(letter, title, seniority)
+
+
+def committee_fields(title: str | None, seniority: str | None = None, persona: str | None = None, committee_role: str | None = None,
+                     override: str | None = None) -> dict[str, Any]:
+    """The three committee fields every person record carries: the colour group, the letter and where the letter came from."""
+    letter, source = committee_letter(title, seniority, persona, committee_role, override)
+    return {"committee": icp.committee_group(letter, title, seniority), "icp_role": letter, "role_source": source}
 
 
 ENGAGEMENT_LABEL = {"unsubscribed": "Unsubscribed", "bounced": "Bounced", "interested": "Interested", "replied": "Replied", "not_interested": "Not interested",
@@ -71,6 +80,16 @@ class RelationshipIn(BaseModel):
 
 class OwnerIn(BaseModel):
     user_id: str | None = None
+
+
+class CommitteeRoleIn(BaseModel):
+    role: Literal["C", "E", "G", "V", "I"] | None = None          # None: go back to what the records say
+
+
+class PursueHoldIn(BaseModel):
+    hold: Literal["subsidiary_cannot_buy", "client_conflict"] | None = None      # None: lift the hold
+    reason: str | None = Field(default=None, max_length=400)
+    parent_id: str | None = None
 
 
 def _uuid(v: str) -> str:
@@ -257,7 +276,7 @@ def _owner(conn, o: dict[str, Any]) -> dict[str, Any] | None:
 def account_people(conn, oid: str) -> list[dict[str, Any]]:
     rows = qa(conn, f"""
         SELECT DISTINCT ON (pe.id) pe.id, pe.full_name, pe.linkedin_url, pe.photo_url, pe.work_email, pe.email_verification_status, pe.suppressed, pe.suppression_reason,
-               e.title, e.buyer_lane, e.verification_status AS role_status, e.evidence_url, e.source_link_id IS NOT NULL AS from_sheets,
+               pe.committee_role_override, e.title, e.buyer_lane, e.verification_status AS role_status, e.evidence_url, e.source_link_id IS NOT NULL AS from_sheets,
                (SELECT coalesce(jsonb_agg(jsonb_build_object('system', ps.system, 'detail', ps.detail) ORDER BY ps.first_seen_at), '[]'::jsonb)
                   FROM person_sources ps WHERE ps.person_id=pe.id) AS sources,
                (SELECT array_agg(DISTINCT la.type) FROM lemlist_activities la WHERE la.person_id=pe.id) AS activity_types,
@@ -286,7 +305,7 @@ def account_people(conn, oid: str) -> list[dict[str, Any]]:
                     "linkedin_url": r["linkedin_url"], "photo_url": r["photo_url"], "email": email_state(r["work_email"], r["email_verification_status"]), "has_email": bool(r["work_email"]),
                     "suppressed": bool(r["suppressed"]), "suppression_reason": r["suppression_reason"] if r["suppressed"] else None,
                     "lead_list": lead or None, "seniority": seniority, "persona": persona,
-                    "committee": committee_group(r["title"], seniority, persona, lead.get("committee_role")), "icp_role": committee_role(r["title"]),
+                    **committee_fields(r["title"], seniority, persona, lead.get("committee_role"), r["committee_role_override"]),
                     "sources": sorted(systems, key=lambda s: list(SYSTEM_LABEL).index(s) if s in SYSTEM_LABEL else 99),
                     "engagement": eng, "engagement_label": ENGAGEMENT_LABEL.get(eng, eng), "last_activity_at": r["last_activity_at"], "researched_at": r["researched_at"]})
     prio = {"P1": 0, "P2": 1, "P3": 2}
@@ -362,7 +381,7 @@ def register_profiles(app: FastAPI) -> None:
                 audit(conn, actor=p.email, operation="pii_read", record_type="people_candidates", record_id=str(o["id"]), detail={"count": len(items)})
             ready = _setup(request, conn)["exa"]
             return {"search": _run_row(s), "running": bool(s and s["status"] in ("queued", "running")),
-                    "items": [{**_run_row(i), "committee": committee_group(i["title"], i["seniority"], i["persona"]), "icp_role": committee_role(i["title"])} for i in items],
+                    "items": [{**_run_row(i), **committee_fields(i["title"], i["seniority"], i["persona"])} for i in items],
                     "setup": {"ready": ready,
                               "note": None if ready else "Finding people with Exa is not set up in this environment. It needs EXA_API_KEY and RI_EXA_MONTHLY_CAP_USD on the worker."},
                     "can_run": p.can("research.request")}
@@ -439,7 +458,8 @@ def register_profiles(app: FastAPI) -> None:
         with tx(request) as conn:
             v = _visible_person(conn, p, pid)
             pid = str(v["id"])
-            pe = q1(conn, "SELECT id, full_name, linkedin_url, photo_url, work_email, email_verification_status, suppressed, suppression_reason, created_at FROM people WHERE id=%s", (pid,))
+            pe = q1(conn, "SELECT id, full_name, linkedin_url, photo_url, work_email, email_verification_status, suppressed, suppression_reason, created_at, "
+                          "committee_role_override, committee_role_set_by, committee_role_set_at FROM people WHERE id=%s", (pid,))
             where, params = org_scope_sql(p, "o.id")
             jobs = qa(conn, f"SELECT e.title, e.buyer_lane, e.verification_status, e.evidence_url, e.valid_from, e.valid_to, e.observed_at, o.id AS org_id, o.display_name, "   # noqa: S608
                             f"o.canonical_domain, o.country_code, o.segment, o.logo_url FROM employment e JOIN organizations o ON o.id=e.organization_id WHERE e.person_id=%s AND ({where}) "
@@ -478,7 +498,12 @@ def register_profiles(app: FastAPI) -> None:
             return {
                 "person": {"id": pid, "name": pe["full_name"], "linkedin_url": pe["linkedin_url"], "photo_url": pe["photo_url"], "email": email_state(pe["work_email"], pe["email_verification_status"]),
                            "has_email": bool(pe["work_email"]), "seniority": ll_lead.get("seniority") or title_seniority(jobs[0]["title"] if jobs else None),
-                           "committee": committee_group(jobs[0]["title"] if jobs else None, ll_lead.get("seniority"), ll_lead.get("persona"), ll_lead.get("committee_role")), "icp_role": committee_role(jobs[0]["title"] if jobs else None),
+                           **committee_fields(jobs[0]["title"] if jobs else None, ll_lead.get("seniority") or title_seniority(jobs[0]["title"] if jobs else None),
+                                              ll_lead.get("persona"), ll_lead.get("committee_role"), pe["committee_role_override"]),
+                           "role_by_hand": {"role": pe["committee_role_override"], "set_by": pe["committee_role_set_by"], "set_at": pe["committee_role_set_at"]}
+                           if pe["committee_role_override"] else None,
+                           "role_from_records": committee_letter(jobs[0]["title"] if jobs else None, ll_lead.get("seniority"), ll_lead.get("persona"),
+                                                                 ll_lead.get("committee_role"))[0],
                            "suppressed": bool(pe["suppressed"]), "suppression_reason": pe["suppression_reason"] if pe["suppressed"] else None, "created_at": pe["created_at"]},
                 "employment": [{"title": j["title"], "lane": j["buyer_lane"], "role_confirmed": j["verification_status"] == "verified", "evidence_url": j["evidence_url"],
                                 "current": j["valid_to"] is None, "valid_from": j["valid_from"], "valid_to": j["valid_to"],
@@ -524,6 +549,53 @@ def register_profiles(app: FastAPI) -> None:
                          (body.status, note, p.email, o["id"]))
             audit(conn, actor=p.email, operation="account_relationship_set", record_type="organization", record_id=str(o["id"]), detail={"status": body.status, "note": bool(note)})
             return {"status": body.status, "note": note}
+
+    # ------------------------------------------------------------------ buying committee (lanes, warnings) and the "do not pursue" hold
+    @app.get("/api/accounts/{oid}/committee")
+    def account_committee(oid: str, request: Request, p: Principal = Depends(require("contacts.read"))):
+        from ..committee import build as committee_build
+        with tx(request) as conn:
+            o = _visible_org(conn, p, oid)
+            out = committee_build(conn, str(o["id"]), account_people(conn, str(o["id"])))
+            audit(conn, actor=p.email, operation="pii_read", record_type="organization_committee", record_id=str(o["id"]), detail={"count": out["known"]})
+            return {**out, "can_edit": p.can("research.request")}
+
+    @app.put("/api/accounts/{oid}/pursue-hold")
+    def set_pursue_hold(oid: str, body: PursueHoldIn, request: Request, p: Principal = Depends(require("research.request"))):
+        with tx(request) as conn:
+            o = _visible_org(conn, p, oid)
+            before = q1(conn, "SELECT pursue_hold, parent_id FROM organizations WHERE id=%s", (o["id"],)) or {}
+            reason = (body.reason or "").strip() or None
+            parent = None
+            if body.hold:
+                if not reason:
+                    raise HTTPException(422, "Say why the account should not be pursued.")
+                if body.parent_id:
+                    parent = str(_visible_org(conn, p, body.parent_id)["id"])
+                elif body.hold == "subsidiary_cannot_buy" and before.get("parent_id"):
+                    parent = str(before["parent_id"])          # the group the data already places it under
+                if parent == str(o["id"]):
+                    raise HTTPException(422, "An account cannot be its own parent.")
+            conn.execute("UPDATE organizations SET pursue_hold=%s, pursue_hold_reason=%s, pursue_hold_parent_id=%s, pursue_hold_set_by=%s, pursue_hold_set_at=now() "
+                         "WHERE id=%s", (body.hold, reason if body.hold else None, parent, p.email, o["id"]))
+            audit(conn, actor=p.email, operation="account_pursue_hold_set" if body.hold else "account_pursue_hold_lifted", record_type="organization",
+                  record_id=str(o["id"]), detail={"from": before.get("pursue_hold"), "to": body.hold, "parent_id": parent, "reason": bool(reason)})
+            from ..committee import hold_of
+            from ..tiers import tiers_for
+            return {"hold": hold_of(conn, str(o["id"])), "tier": tiers_for(conn, [str(o["id"])]).get(str(o["id"]))}
+
+    @app.put("/api/people/{pid}/committee-role")
+    def set_committee_role(pid: str, body: CommitteeRoleIn, request: Request, p: Principal = Depends(require("research.request"))):
+        if not p.can("contacts.read"):
+            raise HTTPException(403, "forbidden")
+        with tx(request) as conn:
+            v = _visible_person(conn, p, pid)
+            before = q1(conn, "SELECT committee_role_override FROM people WHERE id=%s", (v["id"],)) or {}
+            conn.execute("UPDATE people SET committee_role_override=%s, committee_role_set_by=%s, committee_role_set_at=CASE WHEN %s THEN now() END WHERE id=%s",
+                         (body.role, p.email if body.role else None, bool(body.role), v["id"]))      # cleared: who did it stays in the audit log
+            audit(conn, actor=p.email, operation="person_committee_role_set", record_type="person", record_id=str(v["id"]),
+                  detail={"from": before.get("committee_role_override"), "to": body.role})
+            return {"role": body.role, "set_by": p.email if body.role else None}
 
     @app.put("/api/accounts/{oid}/owner")
     def set_owner(oid: str, body: OwnerIn, request: Request, p: Principal = Depends(require("research.request"))):

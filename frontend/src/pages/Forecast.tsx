@@ -8,6 +8,7 @@ import PipelineSection from "./ForecastPipeline";
 import { Categories, Quality, Revenue } from "./ForecastRevenue";
 import { Indicators, Movement } from "./ForecastWeekly";
 import { WinLoss } from "./ForecastWinLoss";
+import { PlanBackwards } from "./ForecastBackwards";
 
 // Revenue forecast (backend: ri/forecast). Every number on the page comes from GET /api/forecast; managers change the assumptions here.
 
@@ -300,10 +301,11 @@ function Status({ d }: { d: any }) {
   </section>;
 }
 
-/** The detail views, grouped so the thirteen of them are easy to scan. Buttons that show one view at a time. */
+/** The detail views, grouped so the fourteen of them are easy to scan. Buttons that show one view at a time. */
 const VIEW_GROUPS: { label: string; items: { key: string; label: string }[] }[] = [
   { label: "Outlook", items: [{ key: "revenue", label: "Revenue by month" }, { key: "quarters", label: "Deals won by quarter" }, { key: "categories", label: "Forecast categories" }] },
-  { label: "Pipeline", items: [{ key: "indicators", label: "Leading indicators" }, { key: "movement", label: "Pipeline movement" }, { key: "funnel", label: "Funnel" }, { key: "winloss", label: "Win and loss" }] },
+  { label: "Pipeline", items: [{ key: "indicators", label: "Leading indicators" }, { key: "movement", label: "Pipeline movement" }, { key: "funnel", label: "Funnel" }, { key: "backwards", label: "Plan backwards" },
+    { key: "winloss", label: "Win and loss" }] },
   { label: "How it is built", items: [{ key: "drivers", label: "What moves it" }, { key: "sources", label: "Sources" }, { key: "outbound", label: "Outbound" },
     { key: "deals", label: "Deals and history" }, { key: "quality", label: "Data quality" }, { key: "assumptions", label: "Assumptions" }] },
 ];
@@ -460,6 +462,8 @@ export default function Forecast({ canManage }: { canManage: boolean }) {
             <p className="small muted mt-0">{tr("Twelve months of new deals at the rates in use. The rate in use blends what Pipedrive history measured with the prior, weighted by how many deals were decided.")}</p>
             <Funnel d={d} />
           </>}
+          {tab === "backwards" && (d.backwards && !d.backwards.error ? <PlanBackwards b={d.backwards} />
+            : <p className="small muted">{tr("Plan backwards could not be worked out: {}", d.backwards?.error || tr("no data yet"))}</p>)}
           {tab === "drivers" && <>
             <p className="small muted mt-0">{tr("Change in average revenue for the year when one input is 20% lower or higher.")} <i className="fc-sw fc-up-sw" /> {tr("raises it")} <i className="fc-sw fc-down-sw" /> {tr("lowers it")}</p>
             <Sensitivity d={d} />

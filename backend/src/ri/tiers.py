@@ -6,7 +6,8 @@ Fit is the team's own ranking on the lead list: P1, P2, P3, or not ranked. Timin
   * soon  - a warm signal score;
   * watch - a weak signal (score band "watch");
   * quiet - nothing current.
-An account with a reason to stop or wait (``account_scores.stopped``) is tier 4 whatever else is true.
+An account with a reason to stop or wait (``account_scores.stopped``) is tier 4 whatever else is true, and so is one a seller put on hold as
+"do not pursue" (``organizations.pursue_hold``: a subsidiary that cannot buy on its own, or a conflict with a client), with the seller's reason.
 
                  now  soon  watch  quiet
     P1            1    1     2      2
@@ -40,9 +41,16 @@ def timing(band: str | None, relationship: str | None = None) -> str:
     return {"warm": "soon", "watch": "watch"}.get(band or "", "quiet")
 
 
-def tier(priority: str | None, band: str | None, relationship: str | None = None, *, stopped: bool = False) -> dict[str, Any]:
+HOLD_TEXT = {"subsidiary_cannot_buy": "a subsidiary that cannot buy on its own", "client_conflict": "a conflict with a client"}
+
+
+def tier(priority: str | None, band: str | None, relationship: str | None = None, *, stopped: bool = False, hold: str | None = None,
+         hold_reason: str | None = None) -> dict[str, Any]:
     fit = priority if priority in FITS else "none"
     t = timing(band, relationship)
+    if hold:
+        why = f"{FIT_TEXT[fit]} · do not pursue: {HOLD_TEXT.get(hold, hold)}" + (f" ({hold_reason.strip()[:120]})" if hold_reason and hold_reason.strip() else "")
+        return {"n": 4, "label": LABEL[4], "fit": fit, "timing": "stopped", "why": why, "hold": hold}
     if stopped:
         return {"n": 4, "label": LABEL[4], "fit": fit, "timing": "stopped", "why": f"{FIT_TEXT[fit]} · a reason to stop or wait was found"}
     n = MATRIX[fit][t]
@@ -55,6 +63,7 @@ def tiers_for(conn: Conn, org_ids: Iterable[str]) -> dict[str, dict[str, Any]]:
     ids = [str(i) for i in org_ids if i]
     if not ids:
         return {}
-    rows = qa(conn, "SELECT o.id::text AS id, o.list_priority, o.relationship, s.band, coalesce(s.stopped, false) AS stopped "
+    rows = qa(conn, "SELECT o.id::text AS id, o.list_priority, o.relationship, o.pursue_hold, o.pursue_hold_reason, s.band, coalesce(s.stopped, false) AS stopped "
                     "FROM organizations o LEFT JOIN account_scores s ON s.organization_id=o.id WHERE o.id = ANY(%s::uuid[])", (ids,))
-    return {r["id"]: tier(r["list_priority"], r["band"], r["relationship"], stopped=r["stopped"]) for r in rows}
+    return {r["id"]: tier(r["list_priority"], r["band"], r["relationship"], stopped=r["stopped"], hold=r["pursue_hold"], hold_reason=r["pursue_hold_reason"])
+            for r in rows}

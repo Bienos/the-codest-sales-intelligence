@@ -12,7 +12,6 @@ from pydantic import BaseModel, Field
 from ..access import Principal, org_scope_sql
 from ..audit import audit
 from ..db import q1, qa
-from ..icp import committee_role
 from ..jobs.queue import enqueue
 from ..market import region_for
 from ..outbound import email_rules
@@ -20,7 +19,7 @@ from ..lemlist_campaigns import attach as attach_lemlist, membership_statuses
 from ..people import SYSTEM_LABEL, current_person_sql, email_state, engagement
 from ..signals.seller import leading_signals
 from .auth import require
-from .profiles import LIST_KEYS, committee_group, title_seniority
+from .profiles import LIST_KEYS, committee_fields, title_seniority
 from .search import all_like, tokens
 from .today import _fits as best_fits
 
@@ -122,7 +121,9 @@ def page_extras(conn, items: list[dict[str, Any]]) -> None:
     if not items:
         return
     ids = [i["id"] for i in items]
-    pages = {str(r["id"]): r["linkedin_url"] for r in qa(conn, "SELECT id, linkedin_url FROM people WHERE id = ANY(%s::uuid[])", (ids,))}
+    rows = qa(conn, "SELECT id, linkedin_url, committee_role_override FROM people WHERE id = ANY(%s::uuid[])", (ids,))
+    pages = {str(r["id"]): r["linkedin_url"] for r in rows}
+    by_hand = {str(r["id"]): r["committee_role_override"] for r in rows}
     lead: dict[str, dict[str, str]] = {}
     exa: dict[str, dict[str, Any]] = {}
     for r in qa(conn, "SELECT person_id, system, detail FROM person_sources WHERE person_id = ANY(%s::uuid[]) AND system IN ('sheets','exa') ORDER BY first_seen_at", (ids,)):
@@ -136,8 +137,7 @@ def page_extras(conn, items: list[dict[str, Any]]) -> None:
         listed, found = lead.get(i["id"], {}), exa.get(i["id"], {})
         seniority = listed.get("seniority") or found.get("seniority") or title_seniority(i["title"])
         i["seniority"] = seniority
-        i["committee"] = committee_group(i["title"], seniority, listed.get("persona") or found.get("persona"), listed.get("committee_role"))
-        i["icp_role"] = committee_role(i["title"])
+        i.update(committee_fields(i["title"], seniority, listed.get("persona") or found.get("persona"), listed.get("committee_role"), by_hand.get(i["id"])))
         i["linkedin_url"] = _safe_url(pages.get(i["id"]))
         i["fit"] = fits.get(i["company"]["id"])
 

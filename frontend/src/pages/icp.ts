@@ -29,4 +29,4 @@ export const ICP_SECTORS: Record<string, string> = {
 };
 
 /** The buying committee letters of the ICP map. */
-export const ICP_ROLE: Record<string, string> = { C: "Champion", E: "Economic buyer", G: "Gatekeeper", V: "Validator" };
+export const ICP_ROLE: Record<string, string> = { C: "Champion", E: "Economic buyer", G: "Gatekeeper", V: "Validator", I: "Influencer" };
