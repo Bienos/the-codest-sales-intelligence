@@ -8000,9 +8000,6 @@
   "Not a champion": "To nie orędownik",
   "Remove the mark": "Usuń oznaczenie",
   "People who bought from us or championed a deal, where they work now and when that was last checked. When one moves to a target account, Today shows it first, with a note from the colleague who knew them.": "Osoby, które kupiły od nas albo wspierały deal: gdzie pracują teraz i kiedy to ostatnio sprawdzono. Gdy któraś przejdzie do firmy docelowej, Dziś pokaże to na samej górze, z sugestią wiadomości od osoby, która ją znała.",
-  "The monthly check is switched off. Switched on, it looks up each past champion's current employer once a month, within {} Apollo credits a month. Until then, moves show when Pipedrive or a search records them.": "Comiesięczne sprawdzanie jest wyłączone. Po włączeniu raz w miesiącu sprawdza obecnego pracodawcę każdego dawnego orędownika, w limicie {} kredytów Apollo miesięcznie. Do tego czasu zmiany pracy widać, gdy zapisze je Pipedrive albo wyszukiwanie.",
-  "The monthly check is switched on but has no Apollo key, so nothing is looked up.": "Comiesięczne sprawdzanie jest włączone, ale brakuje klucza Apollo, więc nic nie jest sprawdzane.",
-  "Checked once a month: {} of {} Apollo credits used this month.": "Sprawdzane raz w miesiącu: w tym miesiącu wykorzystano {} z {} kredytów Apollo.",
   "Contact on a won deal": "Kontakt przy wygranym dealu",
   "Met on a won deal": "Spotkanie przy wygranym dealu",
   "Named champion on a deal": "Orędownik wskazany w dealu",
@@ -8535,5 +8532,9 @@
   "Valid in the public register": "Ważny w publicznym rejestrze",
   "Only named on their own pages": "Tylko wymieniony na ich stronach",
   "Checked: not in the register": "Sprawdzono: brak w rejestrze",
-  "Hover a box for the date of the check.": "Najedź na pole, aby zobaczyć datę sprawdzenia."
+  "Hover a box for the date of the check.": "Najedź na pole, aby zobaczyć datę sprawdzenia.",
+  "The monthly check is switched off. Switched on, it looks up each past champion's current employer once a month. Until then, moves show when Pipedrive or a search records them.": "Comiesięczne sprawdzanie jest wyłączone. Po włączeniu raz w miesiącu sprawdza obecnego pracodawcę każdego dawnego orędownika. Do tego czasu zmiany pracy widać, gdy zapisze je Pipedrive albo wyszukiwanie.",
+  "The monthly check is switched on but has neither Exa with the AI key nor an Apollo key, so nothing is looked up.": "Comiesięczne sprawdzanie jest włączone, ale brakuje Exa z kluczem AI i klucza Apollo, więc nic nie jest sprawdzane.",
+  "Checked once a month by searching public profiles with Exa and reading them with Claude: ${} of ${} used this month.": "Sprawdzane raz w miesiącu: Exa wyszukuje publiczne profile, a Claude je czyta. W tym miesiącu wykorzystano ${} z ${}.",
+  "Checked once a month with Apollo: {} of {} credits used this month.": "Sprawdzane raz w miesiącu przez Apollo: w tym miesiącu wykorzystano {} z {} kredytów."
 }

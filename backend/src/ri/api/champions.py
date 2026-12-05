@@ -32,12 +32,17 @@ def register(app: FastAPI) -> None:
         s = request.app.state.settings
         with tx(request) as conn:
             items = C.listing(conn, org_scope_sql(p, "o.id"))
-            b = q1(conn, "SELECT cap, spent, reserved FROM provider_budgets WHERE provider=%s AND kind=%s AND period=%s", (C.PROVIDER, C.KIND, usage.period_now()))
+            via = "exa" if (s.exa_api_key and float(s.exa_monthly_cap_usd or 0) > 0 and s.anthropic_api_key and float(s.anthropic_monthly_token_cap or 0) > 0) \
+                else ("apollo" if s.apollo_api_key else None)
+            b = q1(conn, "SELECT cap, spent, reserved FROM provider_budgets WHERE provider=%s AND kind=%s AND period=%s",
+                   (C.EXA_PROVIDER if via == "exa" else C.PROVIDER, C.KIND, usage.period_now()))
         counts: dict[str, int] = {"moved": 0, "at_client": 0, "unknown": 0}
         for x in items:
             counts[x["status"]] += 1
         return {"items": items, "counts": counts, "reasons": C.REASONS, "can_mark": p.can("draft.create"),
-                "recheck": {"enabled": bool(s.champion_recheck_enabled), "provider_ready": bool(s.apollo_api_key), "cap": float(s.champion_recheck_monthly_cap),
+                "recheck": {"enabled": bool(s.champion_recheck_enabled), "provider_ready": via is not None, "provider": via,
+                            "unit": "usd" if via == "exa" else "credits",
+                            "cap": float(s.champion_recheck_monthly_cap_usd if via == "exa" else s.champion_recheck_monthly_cap),
                             "used": float(b["spent"]) if b else 0.0, "every_days": C.RECHECK_DAYS}}
 
     @app.put("/api/people/{pid}/champion")
