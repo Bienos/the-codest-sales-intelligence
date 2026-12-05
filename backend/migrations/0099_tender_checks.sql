@@ -12,9 +12,24 @@
 --    found the rows but could not answer alone: each event's attrs was read to compare (4.8 s, 1,222 calls). The notice id is now a stored
 --    column, so the anti-join is answered from its index.
 
--- Rewriting events and altering procurement_notices need a short exclusive lock. If a long worker transaction holds either table, give up
--- (this deploy fails and the previous release stays live) instead of queueing every reader behind this migration.
+-- Rewriting events and altering procurement_notices need a short exclusive lock, and the trigger on organizations a lock that waits for any
+-- open transaction writing accounts (a workbook sync can keep one open for minutes). If a lock is not free in 15 s, give up (this deploy
+-- fails and the previous release stays live) instead of queueing every reader behind this migration. The organizations trigger goes first,
+-- so a failed attempt has not yet locked events or procurement_notices while it waited.
 SET LOCAL lock_timeout = '15s';
+
+-- ------------------------------------------------------------------ the account side of 1 (first: see above)
+CREATE OR REPLACE FUNCTION ri_org_notice_sector_stale() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE procurement_notices SET sector_rules = NULL
+  WHERE buyer_org_id = NEW.id AND sector_rules IS NOT NULL AND status IN ('open', 'amended');
+  RETURN NULL;
+END $$;
+DROP TRIGGER IF EXISTS organizations_notice_sector_stale ON organizations;
+CREATE TRIGGER organizations_notice_sector_stale AFTER UPDATE OF segment, list_icp_segment, list_eligibility, entity_type ON organizations
+  FOR EACH ROW WHEN (OLD.segment IS DISTINCT FROM NEW.segment OR OLD.list_icp_segment IS DISTINCT FROM NEW.list_icp_segment
+                     OR OLD.list_eligibility IS DISTINCT FROM NEW.list_eligibility OR OLD.entity_type IS DISTINCT FROM NEW.entity_type)
+  EXECUTE FUNCTION ri_org_notice_sector_stale();
 
 -- ------------------------------------------------------------------ 2. events.notice_id
 ALTER TABLE events ADD COLUMN IF NOT EXISTS notice_id text GENERATED ALWAYS AS (attrs->>'notice_id') STORED;
@@ -48,15 +63,3 @@ END $$;
 DROP TRIGGER IF EXISTS procurement_notices_sector_stale ON procurement_notices;
 CREATE TRIGGER procurement_notices_sector_stale BEFORE UPDATE ON procurement_notices
   FOR EACH ROW EXECUTE FUNCTION ri_notice_sector_stale();
-
-CREATE OR REPLACE FUNCTION ri_org_notice_sector_stale() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-  UPDATE procurement_notices SET sector_rules = NULL
-  WHERE buyer_org_id = NEW.id AND sector_rules IS NOT NULL AND status IN ('open', 'amended');
-  RETURN NULL;
-END $$;
-DROP TRIGGER IF EXISTS organizations_notice_sector_stale ON organizations;
-CREATE TRIGGER organizations_notice_sector_stale AFTER UPDATE OF segment, list_icp_segment, list_eligibility, entity_type ON organizations
-  FOR EACH ROW WHEN (OLD.segment IS DISTINCT FROM NEW.segment OR OLD.list_icp_segment IS DISTINCT FROM NEW.list_icp_segment
-                     OR OLD.list_eligibility IS DISTINCT FROM NEW.list_eligibility OR OLD.entity_type IS DISTINCT FROM NEW.entity_type)
-  EXECUTE FUNCTION ri_org_notice_sector_stale();

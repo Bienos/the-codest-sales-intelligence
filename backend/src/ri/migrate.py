@@ -48,9 +48,15 @@ def migrate(url: str, up_to: str | None = None) -> list[str]:
                 conn.rollback()
                 raise
             applied_now.append(version)
-        conn.execute("SELECT pg_advisory_unlock(%s)", (LOCK_KEY,))
-        conn.commit()
     finally:
+        # Always give the lock back. The connection goes through Supabase's pooler, which keeps the server session (and a session advisory lock
+        # with it) after this process exits: a failed migration left the lock held and the next deploy waited on it for ever (5 Dec 2026).
+        try:
+            conn.rollback()
+            conn.execute("SELECT pg_advisory_unlock_all()")
+            conn.commit()
+        except Exception:  # noqa: BLE001 - a broken connection holds no lock once closed
+            pass
         conn.close()
     return applied_now
 
