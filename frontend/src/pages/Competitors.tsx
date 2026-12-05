@@ -18,7 +18,7 @@ type Fact = { value?: any; n?: number | null; source?: string; asOf?: string; gr
 type Move = { id: string; date: string; type: string; headline: string; detail?: string; sowhat?: string; source: string; grade: string; impact: number; status?: string };
 type Comp = any;
 
-const ORIGIN: Record<string, string> = { PL: "Poland", UA: "Ukraine", EU: "Rest of Europe" };
+const ORIGIN: Record<string, string> = { PL: "Poland", UA: "Ukraine", EU: "Rest of Europe", US: "US-headquartered" };
 const TIER: Record<number, string> = { 0: "Us", 1: "Tier 1 · direct", 2: "Tier 2 · adjacent", 3: "Tier 3 · reference" };
 const MARKETS = ["UK", "DACH", "Nordics", "PL", "US"];
 const GRADE: Record<string, string> = { official: "Official", reported: "Reported", estimate: "Estimate" };
@@ -362,11 +362,11 @@ function Landscape({ d, all, asOf }: Ctx) {
       <p className="sub">{tr("Where each firm sits on the two choices that matter most in our deals: how specialised it is in financial services, and whether it sells people by the month or takes responsibility for an outcome. Hover or focus a mark for the reason.")}</p>
       <div className="ct-filters"><span className="ct-label">{tr("Show")}</span>
         <Seg v={tier} set={setTier} opts={[["all", "All"], ["1", "Tier 1"], ["2", "Tier 2"], ["3", "Tier 3"]]} />
-        <Seg v={origin} set={setOrigin} opts={[["all", "All origins"], ["PL", "Poland"], ["UA", "Ukraine"], ["EU", "Rest of Europe"]]} />
+        <Seg v={origin} set={setOrigin} opts={[["all", "All origins"], ["PL", "Poland"], ["UA", "Ukraine"], ["EU", "Rest of Europe"], ["US", "US-headquartered"]]} />
         <label className="small"><input type="checkbox" checked={names} onChange={(e) => setNames(e.target.checked)} /> {tr("Name every firm shown")}</label></div>
       <div className="card">
         <h3 className="ct-h">{tr("Positioning map")}</h3>
-        <div className="ct-keys"><span><i className="ct-dot o-PL" />{tr("Poland")}</span><span><i className="ct-dot o-UA" />{tr("Ukraine")}</span><span><i className="ct-dot o-EU" />{tr("Rest of Europe")}</span>
+        <div className="ct-keys"><span><i className="ct-dot o-PL" />{tr("Poland")}</span><span><i className="ct-dot o-UA" />{tr("Ukraine")}</span><span><i className="ct-dot o-EU" />{tr("Rest of Europe")}</span><span><i className="ct-dot o-US" />{tr("US-headquartered, delivers from Europe")}</span>
           <span><i className="ct-us" />The Codest</span><span>{tr("Mark size: headcount (under 250, 250 to 999, 1,000 to 4,999, 5,000+)")}</span>
           {d.competitors.some((c: Comp) => c.mover?.from) && <span><i className="ct-ghost" />{tr("Dashed ring: where it sat last quarter")}</span>}</div>
         <p className="xs muted ct-maphint">{tr("Swipe sideways to see the whole map, or open it as a table below.")}</p>
@@ -389,6 +389,7 @@ function Landscape({ d, all, asOf }: Ctx) {
                 {c.tier === 0 ? <><circle className="ring" cx={x} cy={y} r={r + 5} /><circle className="pt" cx={x} cy={y} r={r} fill="var(--pink)" /></>
                   : c.origin === "PL" ? <rect className="pt" x={x - r} y={y - r} width={2 * r} height={2 * r} fill={fill} />
                   : c.origin === "UA" ? <rect className="pt" x={x - r} y={y - r} width={2 * r} height={2 * r} fill={fill} transform={`rotate(45 ${x} ${y})`} />
+                  : c.origin === "US" ? <polygon className="pt" points={`${x},${y - r * 1.25} ${x + r * 1.2},${y + r * 0.85} ${x - r * 1.2},${y + r * 0.85}`} fill={fill} />
                   : <circle className="pt" cx={x} cy={y} r={r} fill={fill} />}
                 <circle className="hit" cx={x} cy={y} r={Math.max(13, r + 4)} tabIndex={0} role="img" aria-label={c.name} onMouseEnter={() => setTip({ c, x, y })} onFocus={() => setTip({ c, x, y })}
                   onMouseLeave={() => setTip(null)} onBlur={() => setTip(null)} onClick={() => c.tier !== 0 && nav(`/competitors/profile/${c.key}`)} onKeyDown={(e) => { if (e.key === "Enter" && c.tier !== 0) nav(`/competitors/profile/${c.key}`); }} />

@@ -278,6 +278,10 @@ vendors:
   - {name: SoftKraft, category: engineering_partner}
   - {name: ARDURA Consulting, category: engineering_partner, aliases: [Ardura]}
   - {name: Bright Inventions, category: engineering_partner}
+  - {name: Vention, category: engineering_partner, aliases: [iTechArt, iTechArt Group]}
+  - {name: Itransition, category: engineering_partner}
+  - {name: Intellectsoft, category: engineering_partner}
+  - {name: Softjourn, category: engineering_partner}
   # ---- staffing and contingent labour
   - {name: Hays, category: staffing_msp}
   - {name: Randstad, category: staffing_msp, aliases: [Randstad Sourceright]}

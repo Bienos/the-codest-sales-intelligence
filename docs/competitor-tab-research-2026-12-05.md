@@ -144,7 +144,7 @@ Research on 5 December 2026: Clutch profiles, company sites, deal press. A sampl
 - Itexus, Geniusee, ITMAGINATION and Decerto land near the top of tier 2.
 - Sellers should confirm tier 1 now, as the tracker design asks.
 
-**Not added yet:** Vention, Itransition, Intellectsoft, Softjourn and Grid Dynamics are headquartered in the US. The database allows only three origins (PL, UA, EU). Adding them needs a fourth origin ("Outside Europe"): a migration, a map shape and a filter. Softjourn (payments, 50% financial services, Wrocław R&D) and Vention (200+ fintech products, offices in Warsaw, London and Berlin) are the two worth that change.
+**US-headquartered (5), added later the same day:** Vention, Itransition, Intellectsoft, Softjourn and Grid Dynamics. They needed a fourth origin, US ("US-headquartered, delivers from Europe"): migration `0114`, a triangle on the map and a filter. Softjourn (payments, 50% financial services on Clutch, Wrocław office) is the most relevant, and it lands in tier 2. Grid Dynamics (Nasdaq-listed, $411.8 million revenue in 2025, 4,961 people) is a tier 3 reference. Its Clutch listings conflict (some date from its Daxx acquisition), so no Clutch figures are used for it.
 
 **Checks on firms already tracked:** Brainhub (STX Next, December 2024), Droids On Roids (Apadmi, January 2025), Tooploox (Solvd, June 2025), Monterail's three acquisitions and Avenga under KKCG with Qinshift are all already recorded. A listicle claim that Infosys bought Netguru found no support; we treat it as false.
 
@@ -162,6 +162,19 @@ The new firms' text is in English only. The Polish dictionary (`competitors_pl.j
 6. Quarterly score snapshots (5.4), then map trails, a "Mover" badge and momentum.
 7. Once deals name competitors: threat matrix, win/loss unit chart, compete KPIs.
 8. A fourth origin and the US-headquartered firms; Polish translations for the new firms.
+
+### 7.1 Status (5 December 2026)
+
+| Step | Status |
+|---|---|
+| 1. Quick fixes | Done |
+| 2. Price, AWS tier, role mix | Done. Review recency is not built: only our own Clutch record carries review dates |
+| 3. Regulatory gate | Partly done. The scorecard and deal focus show five certificate checks read from each firm's own pages. The IAF CertSearch check by hand is still to do |
+| 4. Three tab groups and deal focus | Done (`/competitors/deal/<firm,firm>`) |
+| 5. Dot strips, percentile heatmap | Done. One shared grade and freshness encoding on chart marks is not built |
+| 6. Quarterly snapshots, trails, Mover | Done: migration `0113`, a weekly lane that fills in the missing quarter, trails on the map, a movers card on the briefing and a Moved chip on profiles. Momentum sparklines are not built |
+| 7. Threat matrix, win/loss units | Done. Compete KPIs are not built |
+| 8. Fourth origin, US firms, Polish strings | Done: 84 firms tracked |
 
 ## 8. Sources
 

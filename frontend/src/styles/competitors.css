@@ -1,6 +1,6 @@
 /* Competitor tracker. Brand palette only: navy, purple and a navy tint for the three origins; pink is kept for The Codest and for actions.
    Each origin also has its own shape (square, diamond, circle), so colour never carries meaning alone. */
-.ct { --ct-pl: var(--navy); --ct-ua: var(--purple); --ct-eu: #7C80B8; --ct-grid: #E9EBF6; --ct-k2: #5C619E; }
+.ct { --ct-pl: var(--navy); --ct-ua: var(--purple); --ct-eu: #7C80B8; --ct-us: #3F8F8A; --ct-grid: #E9EBF6; --ct-k2: #5C619E; }
 .ct .sub { max-width: 80ch; }
 .ct .xs { font-size: var(--fs-xs); }
 .ct .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -46,6 +46,7 @@
 .ct-dot.o-PL { background: var(--ct-pl); }
 .ct-dot.o-UA { background: var(--ct-ua); transform: rotate(45deg) scale(.85); }
 .ct-dot.o-EU { background: var(--ct-eu); border-radius: 50%; }
+.ct-dot.o-US { background: var(--ct-us); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 .ct-dot.k1, .ct-ovr .k1 { background: var(--navy); }
 .ct-dot.k2, .ct-ovr .k2 { background: var(--ct-k2); }
 .ct-dot.k3, .ct-ovr .k3 { background: var(--purple); }

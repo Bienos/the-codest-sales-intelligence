@@ -47,7 +47,7 @@ class DealCompetitorIn(BaseModel):
 
 class CompetitorIn(BaseModel):
     name: str = Field(min_length=2, max_length=120)
-    origin: str = Field(pattern="^(PL|UA|EU)$")
+    origin: str = Field(pattern="^(PL|UA|EU|US)$")
     url: str = Field(pattern=r"^https://", max_length=300)
 
 

@@ -10298,6 +10298,520 @@
    "reference": true,
    "fitNote": "Polish software house added to the watch list on 5 Dec 2026; full research pending.",
    "track": {}
+  },
+  {
+   "name": "Vention",
+   "url": "https://ventionteams.com/",
+   "origin": "US",
+   "aliases": [],
+   "hq": "New York, US (offices in London, Berlin, Vienna, Vilnius, Warsaw)",
+   "archetype": "Large engineering staffing and outsourcing",
+   "founded": "2002 (Clutch)",
+   "ownership": {
+    "value": "Private; formerly iTechArt Group",
+    "source": "https://clutch.co/profile/vention-0",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "1,000–9,999 (Clutch band); \"thousands of software development experts\" (own site)",
+    "source": "https://clutch.co/profile/vention-0",
+    "asOf": "2026-12",
+    "grade": "reported",
+    "n": 1000
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "New York-headquartered engineering staffing firm with thousands of developers and fintech product clients, selling teams with a $50,000 minimum.",
+   "relevance": "Meets us on fintech product builds in the UK, DACH and Poland. Its $50,000 minimum rules out a small first step, where we can start smaller.",
+   "services": [
+    "Custom software development",
+    "AI development",
+    "Fintech platforms",
+    "Staff augmentation"
+   ],
+   "models": [
+    "Staff augmentation",
+    "Dedicated teams",
+    "Project outsourcing",
+    "AI-enabled teams"
+   ],
+   "offers": [
+    "staff",
+    "team",
+    "product",
+    "ai"
+   ],
+   "ai": {
+    "score": 2,
+    "value": "Clutch service mix: AI development 20%; sells \"AI-enabled teams\" as an engagement model.",
+    "source": "https://clutch.co/profile/vention-0",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "fs": {
+    "score": 1,
+    "note": "Clutch shows 10% financial services. Fintech page names DealCloud, StoneX, Barchart, StreetShares and Upvest; no banks named.",
+    "source": "https://ventionteams.com/industries/fintech",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "markets": [
+    "US",
+    "UK",
+    "DACH",
+    "PL"
+   ],
+   "offices": "New York, London, San Francisco, Vienna, Vilnius, Berlin, Warsaw (Clutch)",
+   "clutch": {
+    "rating": 4.9,
+    "reviews": 103,
+    "rate": "$50–99/hr",
+    "min": "$50,000+",
+    "source": "https://clutch.co/profile/vention-0",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [
+    "DealCloud",
+    "StoneX",
+    "Barchart",
+    "Upvest"
+   ],
+   "certs": [],
+   "pos": {
+    "x": 3,
+    "y": 4,
+    "why": "Financial services is 10% of reviewed work; leads with staff augmentation and dedicated teams, with project outsourcing as one option."
+   },
+   "strengths": [
+    "103 Clutch reviews at 4.9: the deepest review base among the firms we track",
+    "Can staff large teams fast; launches within two weeks of signature (own claim)",
+    "Fintech product clients such as DealCloud, StoneX and Upvest"
+   ],
+   "weaknesses": [
+    "Financial services is only 10% of reviewed work, and no bank is named",
+    "Clutch reviewers flag uneven developer quality and communication",
+    "$50,000 minimum project"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "vention",
+   "reference": false,
+   "fitNote": "New York-headquartered engineering staffing firm with thousands of developers and fintech product clients, selling teams with a $50,000 minimum.",
+   "track": {}
+  },
+  {
+   "name": "Itransition",
+   "url": "https://www.itransition.com/",
+   "origin": "US",
+   "aliases": [],
+   "hq": "Decatur, Georgia, US (offices in London, Berlin, Warsaw, Vilnius and others)",
+   "archetype": "Enterprise software and systems integrator",
+   "founded": "1998 (Clutch)",
+   "ownership": {
+    "value": "Not found",
+    "source": "https://clutch.co/profile/itransition",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "1,000–9,999 (Clutch band)",
+    "source": "https://clutch.co/profile/itransition",
+    "asOf": "2026-12",
+    "grade": "reported",
+    "n": 1000
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "US-headquartered integrator with a large ERP, CRM and custom-software practice, priced a band below us at $25–49 an hour.",
+   "relevance": "Shows up where a bank or insurer wants packaged-platform integration (ERP, CRM, BI) at a lower rate. Rarely a finance specialist.",
+   "services": [
+    "ERP consulting and integration",
+    "CRM consulting and integration",
+    "Custom software development",
+    "BI and big data",
+    "AI development"
+   ],
+   "models": [
+    "Project delivery",
+    "ERP and CRM integration",
+    "Dedicated teams"
+   ],
+   "offers": [
+    "team",
+    "product",
+    "ai"
+   ],
+   "ai": {
+    "score": 2,
+    "value": "Clutch service mix: AI development 10%, generative AI 10%; ERP and CRM integration lead (35%).",
+    "source": "https://clutch.co/profile/itransition",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "fs": {
+    "score": 1,
+    "note": "Clutch shows 15% financial services and 5% insurance, level with business services, manufacturing, medical and retail.",
+    "source": "https://clutch.co/profile/itransition",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "markets": [
+    "US",
+    "UK",
+    "DACH",
+    "PL"
+   ],
+   "offices": "Decatur, London, Vilnius, Warsaw, Sharjah, Berlin, Dhaka, Tbilisi, Tashkent, Mexico City, Noida, Almaty (Clutch)",
+   "clutch": {
+    "rating": 4.9,
+    "reviews": 43,
+    "rate": "$25–49/hr",
+    "min": "$25,000+",
+    "source": "https://clutch.co/profile/itransition",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [],
+   "certs": [],
+   "pos": {
+    "x": 3,
+    "y": 6,
+    "why": "Financial services is 15% of reviewed work; much of its work is ERP and CRM integration projects rather than people by the month."
+   },
+   "strengths": [
+    "4.9 on Clutch from 43 reviews",
+    "Rate band of $25–49 an hour, a band below ours",
+    "Broad ERP and CRM integration practice"
+   ],
+   "weaknesses": [
+    "Financial services is 15% of reviewed work",
+    "Generalist message across many industries",
+    "Delivery spread across many countries and time zones"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "itransition",
+   "reference": false,
+   "fitNote": "US-headquartered integrator with a large ERP, CRM and custom-software practice, priced a band below us at $25–49 an hour.",
+   "track": {}
+  },
+  {
+   "name": "Intellectsoft",
+   "url": "https://www.intellectsoft.net/",
+   "origin": "US",
+   "aliases": [],
+   "hq": "Miami, US (offices in London, Oslo, Kyiv)",
+   "archetype": "Mid-size custom software and AI house",
+   "founded": "2007 (Clutch)",
+   "ownership": {
+    "value": "Not found",
+    "source": "https://clutch.co/profile/intellectsoft",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "About 230 (Clutch description); 50–249 (Clutch band)",
+    "source": "https://clutch.co/profile/intellectsoft",
+    "asOf": "2026-12",
+    "grade": "reported",
+    "n": 230
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Miami-headquartered custom software and AI house of about 230 people, delivering largely from Kyiv, with offices in London and Oslo.",
+   "relevance": "Similar size and rate to us and sells into the UK and the Nordics, but finance is one industry among several.",
+   "services": [
+    "Custom software development",
+    "AI development",
+    "Mobile apps",
+    "IT staff augmentation"
+   ],
+   "models": [
+    "Custom software development",
+    "AI development",
+    "IT staff augmentation"
+   ],
+   "offers": [
+    "staff",
+    "product",
+    "ai"
+   ],
+   "ai": {
+    "score": 2,
+    "value": "Clutch service mix: AI development 25%, the second-largest line.",
+    "source": "https://clutch.co/profile/intellectsoft",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "fs": {
+    "score": 1,
+    "note": "Clutch shows 20% financial services, level with automotive and medical.",
+    "source": "https://clutch.co/profile/intellectsoft",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "markets": [
+    "US",
+    "UK",
+    "Nordics"
+   ],
+   "offices": "Miami, London, Oslo, Kyiv (Clutch)",
+   "clutch": {
+    "rating": 4.9,
+    "reviews": 46,
+    "rate": "$50–99/hr",
+    "min": "$50,000+",
+    "source": "https://clutch.co/profile/intellectsoft",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [],
+   "certs": [],
+   "pos": {
+    "x": 3.5,
+    "y": 5,
+    "why": "Financial services is 20% of reviewed work; sells custom builds and AI projects, with staff augmentation at 15% of its work."
+   },
+   "strengths": [
+    "4.9 on Clutch from 46 reviews",
+    "AI development is a quarter of its work",
+    "Offices in London and Oslo"
+   ],
+   "weaknesses": [
+    "Financial services is 20% of reviewed work",
+    "$50,000 minimum project",
+    "Delivery concentrated in Kyiv"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "intellectsoft",
+   "reference": false,
+   "fitNote": "Miami-headquartered custom software and AI house of about 230 people, delivering largely from Kyiv, with offices in London and Oslo.",
+   "track": {}
+  },
+  {
+   "name": "Softjourn",
+   "url": "https://softjourn.com/",
+   "origin": "US",
+   "aliases": [],
+   "hq": "Fremont, California, US (offices in Wrocław, Ivano-Frankivsk, São Paulo)",
+   "archetype": "Payments and ticketing software specialist",
+   "founded": "2001 (own site)",
+   "ownership": {
+    "value": "Not found",
+    "source": "https://softjourn.com/",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "headcount": {
+    "value": "200+ (own site); 250–999 (Clutch band)",
+    "source": "https://softjourn.com/",
+    "asOf": "2026-12",
+    "grade": "official",
+    "n": 200
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Fremont-headquartered payments and ticketing specialist of about 200 people, with an R&D office in Wrocław.",
+   "relevance": "The most finance-focused of the US-headquartered firms: payments processors and remittance firms are its core. Meets us on payments work.",
+   "services": [
+    "Payment processing",
+    "Prepaid cards and remittances",
+    "Ticketing platforms",
+    "Application modernisation"
+   ],
+   "models": [
+    "Custom software development",
+    "Dedicated teams"
+   ],
+   "offers": [
+    "team",
+    "product"
+   ],
+   "ai": {
+    "score": 1,
+    "value": "No AI service line on Clutch or its site; publishes AI case studies (a chatbot, an AI readiness assessment).",
+    "source": "https://softjourn.com/",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 2,
+    "note": "Clutch shows 50% financial services; own site cites 17+ years in finance: payment processing, prepaid cards, expense management and remittances. The rest is ticketing and media.",
+    "source": "https://clutch.co/profile/softjourn",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "markets": [
+    "US",
+    "UK"
+   ],
+   "offices": "Fremont, Wrocław, Ivano-Frankivsk, São Paulo (own site)",
+   "clutch": {
+    "rating": 4.8,
+    "reviews": 6,
+    "rate": "$50–99/hr",
+    "min": "Undisclosed",
+    "source": "https://clutch.co/profile/softjourn",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [
+    "CyberSource",
+    "Versapay",
+    "Viamericas",
+    "PEX",
+    "Ticketmaster"
+   ],
+   "certs": [],
+   "pos": {
+    "x": 7,
+    "y": 6,
+    "why": "Half its reviewed work is financial services, centred on payments; sells product builds and long-running teams."
+   },
+   "strengths": [
+    "Payments depth: processing, prepaid cards, remittances, 17+ years",
+    "Named payments clients such as CyberSource and Versapay",
+    "Wrocław office in our home market"
+   ],
+   "weaknesses": [
+    "Only 6 Clutch reviews",
+    "Ticketing and media are the other half of its work",
+    "No AI service line"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "softjourn",
+   "reference": false,
+   "fitNote": "Fremont-headquartered payments and ticketing specialist of about 200 people, with an R&D office in Wrocław.",
+   "track": {}
+  },
+  {
+   "name": "Grid Dynamics",
+   "url": "https://www.griddynamics.com/",
+   "origin": "US",
+   "aliases": [],
+   "hq": "San Ramon, California, US (engineering centres in Poland, Serbia, Ukraine, Moldova, Armenia, India and others)",
+   "archetype": "Listed digital engineering firm",
+   "founded": "Not found",
+   "ownership": {
+    "value": "Listed on Nasdaq (GDYN)",
+    "source": "https://www.businesswire.com/news/home/20260305820850/en/Grid-Dynamics-Reports-Fourth-Quarter-and-Full-Year-2025-Financial-Results",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "headcount": {
+    "value": "4,961 at 31 December 2025",
+    "source": "https://www.businesswire.com/news/home/20260305820850/en/Grid-Dynamics-Reports-Fourth-Quarter-and-Full-Year-2025-Financial-Results",
+    "asOf": "2026-12",
+    "grade": "official",
+    "n": 4961
+   },
+   "revenue": {
+    "value": "$411.8 million (2025), up 17.5%",
+    "trend": "up",
+    "source": "https://www.businesswire.com/news/home/20260305820850/en/Grid-Dynamics-Reports-Fourth-Quarter-and-Full-Year-2025-Financial-Results",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "oneLiner": "Nasdaq-listed digital engineering firm with $411.8 million revenue in 2025 and about 5,000 people, a quarter of revenue from AI and a quarter from finance.",
+   "relevance": "Too large to meet in most of our deals; a reference for what AI-led engineering at scale looks like, and a large employer of engineers in Poland.",
+   "services": [
+    "AI and data platforms",
+    "Cloud and platform engineering",
+    "Digital commerce",
+    "Quality engineering"
+   ],
+   "models": [
+    "Digital engineering programmes",
+    "Dedicated teams",
+    "AI and data platforms"
+   ],
+   "offers": [
+    "team",
+    "product",
+    "ai"
+   ],
+   "ai": {
+    "score": 3,
+    "value": "AI revenue above $90 million in 2025, up 30%, and 25% of revenue in Q4 2025.",
+    "source": "https://www.businesswire.com/news/home/20260305820850/en/Grid-Dynamics-Reports-Fourth-Quarter-and-Full-Year-2025-Financial-Results",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 2,
+    "note": "Finance vertical was about 23% of revenue in Q4 2025, driven by fintech and banking clients; technology and retail are each larger.",
+    "source": "https://www.businesswire.com/news/home/20260305820850/en/Grid-Dynamics-Reports-Fourth-Quarter-and-Full-Year-2025-Financial-Results",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "markets": [
+    "US",
+    "UK",
+    "DACH",
+    "PL"
+   ],
+   "offices": "San Ramon; Warsaw, Kraków, Wrocław and Gdańsk in Poland; Belgrade; Chișinău; Yerevan; Hyderabad; London; Zug (company and job sites)",
+   "clutch": {
+    "rating": null,
+    "reviews": null,
+    "rate": "Not found",
+    "min": "Not found",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [],
+   "certs": [],
+   "pos": {
+    "x": 4.5,
+    "y": 7,
+    "why": "Finance is about a quarter of revenue; sells engineering programmes and AI platforms to large enterprises rather than people by the month."
+   },
+   "strengths": [
+    "Public figures: $411.8 million revenue in 2025, up 17.5%",
+    "AI revenue above $90 million",
+    "Large engineering base in Poland"
+   ],
+   "weaknesses": [
+    "Built for large enterprise programmes, not small first steps",
+    "Finance is one vertical of three",
+    "Clutch listings are inconsistent (some date from its Daxx acquisition)"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "grid-dynamics",
+   "reference": true,
+   "fitNote": "Nasdaq-listed digital engineering firm with $411.8 million revenue in 2025 and about 5,000 people, a quarter of revenue from AI and a quarter from finance.",
+   "track": {}
   }
  ],
  "market": {
@@ -10475,7 +10989,7 @@
   ]
  },
  "copy": {
-  "lede": "{N} Polish and European engineering firms that sell to banks, insurers, payments and fintech companies: how they position, what they sell, what they changed this year, and where The Codest stands against them.",
+  "lede": "{N} engineering firms from Poland, the rest of Europe and the US that sell to banks, insurers, payments and fintech companies: how they position, what they sell, what they changed this year, and where The Codest stands against them.",
   "briefing": [
    {
     "title": "Financial services is now the crowded middle",
