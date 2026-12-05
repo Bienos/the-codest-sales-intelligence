@@ -18,6 +18,8 @@ from ..outbound import crm_hold, enrol
 from ..outbound.lemlist import LemlistClient, LemlistError
 from .auth import require
 
+MAX_WEBHOOK_EVENTS = 1000          # Lemlist sends one event, or a batch when it replays; a batch is read whole
+
 
 class EnrolIn(BaseModel):
     person_ids: list[str] = Field(min_length=1, max_length=25)
@@ -162,10 +164,13 @@ def register_outreach(app: FastAPI, settings: Settings) -> None:
         except ValueError as exc:
             raise HTTPException(400, "body is not JSON") from exc
         events = body if isinstance(body, list) else [body]
+        if len(events) > MAX_WEBHOOK_EVENTS:
+            # refuse, never keep the first few and drop the rest: the sender sees the error and can split or resend the batch
+            raise HTTPException(413, f"at most {MAX_WEBHOOK_EVENTS} events in one request")
         out = []
         from ..people import apply_lemlist_activity
         with tx(request) as conn:
-            for ev in events[:50]:
+            for ev in events:
                 if isinstance(ev, dict):
                     out.append(apply_lemlist_activity(conn, ev))      # stores the activity for the people database and updates the enrolment
         return {"accepted": True, "results": out}

@@ -227,6 +227,10 @@ def test_endpoints_status_webhook_and_deal_proposal(conn, db_url):
         assert c.post("/webhooks/lemlist/wrong", json={}).status_code == 401
         ok = c.post(f"/webhooks/lemlist/{'s' * 32}", json={"type": "emailsReplied", "campaignId": "c", "leadEmail": "nobody@example.invalid", "_id": "z"})
         assert ok.status_code == 200 and ok.json()["results"][0]["matched"] is False
+        batch = [{"type": "emailsReplied", "campaignId": "c", "leadEmail": f"nobody{i}@example.invalid", "_id": f"b{i}"} for i in range(120)]
+        big = c.post(f"/webhooks/lemlist/{'s' * 32}", json=batch)
+        assert big.status_code == 200 and len(big.json()["results"]) == 120            # every event of a batch is read, not the first 50
+        assert c.post(f"/webhooks/lemlist/{'s' * 32}", json=batch * 9).status_code == 413     # too many: refused, not cut short
         d = c.post(f"/api/accounts/{org}/crm/propose-deal", headers=bdm, json={"title": "Synthetic deal", "justification": "positive reply"})
         assert d.status_code == 200 and d.json()["diff"]["payload"]["pipeline_id"] == 2 and d.json()["diff"]["payload"]["stage_id"] == 7
     finally:
