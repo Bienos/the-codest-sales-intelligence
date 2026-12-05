@@ -33,7 +33,7 @@ def _vendor_intel(conn, org_id, vendors):
 # ------------------------------------------------------------------ the seed
 def test_seed_loads_once_and_never_overwrites_a_persons_edit(conn):
     first = ct.load_seed(conn)
-    assert first["competitors"] == 49 and first["moves"] >= 90 and first["market"] == 4         # 48 firms plus our own row
+    assert first["competitors"] == 85 and first["moves"] >= 90 and first["market"] == 4         # 84 firms plus our own row
     assert ct.load_seed(conn)["moves"] == 0                                                     # nothing new the second time
     ct.update_profile(conn, "neontri", {"oneLiner": "Edited by hand."}, "mkt@x")
     conn.commit()
@@ -115,11 +115,16 @@ def test_head_to_head_counts_and_win_rate_only_after_enough_decided_deals(conn):
         conn.execute("insert into crm_deals(crm_id, title, status) values (%s,%s,%s)", (i, f"Deal {i}", status))
         ct.record_deal_competitor(conn, i, "software-mind", "unknown", "Price" if status == "lost" else None, "bdm@x")
     ct.record_deal_competitor(conn, 1, "neontri", "shortlisted", None, "bdm@x")
+    for i, status in enumerate(["won", "won", "won", "lost"], start=11):           # decided deals that name nobody
+        conn.execute("insert into crm_deals(crm_id, title, status) values (%s,%s,%s)", (i, f"Deal {i}", status))
     h = ct.head_to_head(conn)
     sm, ne = h["by_competitor"]["software-mind"], h["by_competitor"]["neontri"]
     assert h["deals"] == 6 and sm["met"] == 6 and sm["won"] == 2 and sm["lost"] == 3 and sm["win_rate"] == 0.4 and sm["top_lost_reason"] == "Price"
     assert sm["share"] == 1.0 and sm["threat"] == 2.5
     assert ne["win_rate"] is None and ne["threat"] is None                # one decided deal: too few to show a rate
+    k = h["kpis"]                                                         # with a rival named we win 2 of 5; overall 5 of 9
+    assert k["competitive"] == {"deals": 6, "won": 2, "lost": 3, "win_rate": 0.4} and k["overall"] == {"won": 5, "lost": 4, "win_rate": 0.556}
+    assert k["named_share"] == 0.556                                      # 5 of 9 decided deals name a competitor
 
 
 def test_a_pipedrive_deal_field_names_the_competitors(conn, monkeypatch):
@@ -153,7 +158,7 @@ def test_api_reading_and_access(api):
     c, h = api
     assert c.get("/api/competitors", headers=h("comp")).status_code == 403
     d = c.get("/api/competitors", headers=h("bdm")).json()
-    assert len(d["competitors"]) == 48 and d["us"]["name"] == "The Codest" and d["can"] == {"manage": False, "record": True} and "waiting" not in d
+    assert len(d["competitors"]) == 84 and d["us"]["name"] == "The Codest" and d["can"] == {"manage": False, "record": True} and "waiting" not in d
     assert c.get("/api/competitors", headers=h("mkt")).json()["can"]["manage"] is True
     assert c.get("/api/competitors/software-mind/presence", headers=h("bdm")).json() == {"accounts": [], "awards": []}
     assert c.get("/api/competitors/nobody/presence", headers=h("bdm")).status_code == 404
@@ -213,3 +218,36 @@ def test_scorecard_gives_every_comparison_the_same_numbers(conn):
     assert set(m) == {k for k, _, _ in ct.MEASURES} and m["fs"]["max"] == 3
     reviews = sorted(c["score"]["reviews"] for c in t1 if c["score"]["reviews"] is not None)
     assert m["reviews"]["t1"]["min"] == reviews[0] and m["reviews"]["t1"]["max"] == reviews[-1] and m["reviews"]["t1"]["n"] == len(reviews)
+
+
+# ------------------------------------------------------------------ certificate checks in the public register
+def test_a_register_check_overrides_what_the_firm_claims(conn):
+    ct.load_seed(conn)
+    sm = lambda: next(c for c in ct.tracker(conn)["competitors"] if c["key"] == "software-mind")    # noqa: E731
+    s = sm()["score"]
+    assert s["reg"]["iso27001"] is True and s["regBasis"]["iso27001"] == "page"                    # its pages name ISO 27001
+    ct.record_cert_check(conn, "software-mind", "iso27001", "not_found", "mkt@x", note="No entry under that name")
+    s = sm()["score"]
+    assert s["reg"]["iso27001"] is False and s["regBasis"]["iso27001"] == "register"               # the register wins over the claim
+    with pytest.raises(ct.InvalidChange):
+        ct.record_cert_check(conn, "software-mind", "iso27001", "valid", "mkt@x")                  # valid needs number and issuer
+    ct.record_cert_check(conn, "software-mind", "iso27001", "valid", "mkt@x", cert_no="PL-123", cert_body="TÜV", expires_on="2099-01-31")
+    c = sm()
+    assert c["score"]["reg"]["iso27001"] is True and c["certCheck"]["iso27001"]["certNo"] == "PL-123"
+    ct.record_cert_check(conn, "software-mind", "iso27001", "valid", "mkt@x", cert_no="PL-123", cert_body="TÜV", expires_on="2020-01-31")
+    c = sm()
+    assert c["certCheck"]["iso27001"]["status"] == "expired" and c["score"]["reg"]["iso27001"] is False     # lapsed since the check
+    ct.load_seed(conn)                                                                             # a deploy re-runs the seed: the check stays
+    assert sm()["certCheck"]["iso27001"]["certNo"] == "PL-123"
+
+
+def test_api_certificate_checks_need_manage(api):
+    c, h = api
+    body = {"status": "not_found", "note": "Not in IAF CertSearch"}
+    assert c.put("/api/competitors/neontri/certificates/iso27001", headers=h("bdm"), json=body).status_code == 403
+    assert c.put("/api/competitors/neontri/certificates/iso27001", headers=h("mkt"), json=body).json() == {"ok": True}
+    assert c.put("/api/competitors/neontri/certificates/iso9001", headers=h("mkt"), json=body).status_code == 422
+    assert c.put("/api/competitors/nobody/certificates/iso27001", headers=h("mkt"), json=body).status_code == 404
+    d = c.get("/api/competitors", headers=h("bdm")).json()
+    ne = next(x for x in d["competitors"] if x["key"] == "neontri")
+    assert ne["certCheck"]["iso27001"]["status"] == "not_found" and "iso27001" in d["certRegisters"]

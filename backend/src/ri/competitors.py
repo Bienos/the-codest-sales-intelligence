@@ -19,6 +19,7 @@ import json
 import math
 import re
 import statistics
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -33,7 +34,7 @@ def watch_status(conn: Conn) -> dict[str, Any]:
 SEED_PATH = Path(__file__).resolve().parents[2] / "rules" / "competitors_seed.json"
 PL_PATH = Path(__file__).resolve().parents[2] / "rules" / "competitors_pl.json"     # English text of the seed -> Polish, for the Polish UI
 # Values that are names, quotes, links or codes: never translated (a homepage headline is quoted word for word).
-NO_TRANSLATE = {"name", "names", "aliases", "certs", "clients", "hero", "url", "source", "key", "id", "origin", "grade", "type", "status", "verdict",
+NO_TRANSLATE = {"certCheck", "certRegisters", "name", "names", "aliases", "certs", "clients", "hero", "url", "source", "key", "id", "origin", "grade", "type", "status", "verdict",
                 "date", "asOf", "seedAsOf", "trend", "strength", "markets", "edited_by", "added_by", "defaultCompare", "watch", "overlap", "can", "updated_at", "cases", "checkedAt"}
 _PL: dict[str, str] | None = None
 
@@ -187,10 +188,113 @@ def indicators(comps: list[dict[str, Any]], moves_by_key: dict[str, list[dict[st
 
 MEASURES: list[tuple[str, str, float | None]] = [          # (key, label, fixed maximum or None for "largest seen")
     ("headcount", "Headcount", None), ("reviews", "Clutch reviews", None), ("rating", "Clutch rating", 5), ("fs", "Financial-services focus", 3),
-    ("ai", "AI in the offer", 3), ("markets", "Our four markets covered", 4), ("proof", "Proof points shown", 4), ("roles", "Open roles on justjoin.it", None),
-    ("moves", "Moves in the last 12 months", None)]
+    ("ai", "AI in the offer", 3), ("markets", "Our four markets covered", 4), ("proof", "Proof points shown", 4),
+    ("regulatory", "Regulated-buyer certificates shown", 5), ("cloud", "AWS partner tier", 3),
+    ("rate", "Clutch hourly rate, from ($)", None), ("minimum", "Clutch minimum project ($)", None), ("airoles", "AI or data share of open roles (%)", 100),
+    ("roles", "Open roles on justjoin.it", None), ("moves", "Moves in the last 12 months", None)]
+# Measures that say how big, how busy or how priced a firm is: shown and compared, never counted as better or worse.
+NEUTRAL = {"headcount", "roles", "moves", "rate", "minimum", "airoles"}
 PROOF = (("security", "ISO 27001, SOC 2 or DORA"), ("entry", "Named fixed-length first step"), ("beyond_hours", "Sells more than hours"),
          ("ai_badge", "AI vendor partner badge"))
+# What a bank's third-party risk review asks for first (DORA, EBA outsourcing guidelines, PRA SS2/21), as shown on the firm's own pages.
+REGULATORY = (("iso27001", "ISO 27001", r"ISO(?:/IEC)?\s*27001"), ("soc2", "SOC 2", r"SOC\s*2"), ("iso22301", "ISO 22301 (continuity)", r"ISO(?:/IEC)?\s*22301"),
+              ("cyber", "Cyber Essentials", r"Cyber Essentials"), ("dora", "DORA or PCI DSS statement", r"\bDORA\b|PCI(?:\s|-)?DSS|PCI QSA"))
+AWS_TIERS = {"premier": 3, "advanced": 2, "select": 1, "registered": 0, "validated": 0}
+
+
+def _money(v: Any) -> int | None:
+    """'$50–99/hr' -> 50, '$10,000+' -> 10000; None when Clutch did not say."""
+    m = re.search(r"\$\s*([\d,]+)", str(v or ""))
+    return int(m.group(1).replace(",", "")) if m else None
+
+
+def _aws_tier(c: dict[str, Any]) -> int:
+    """AWS partner tier from the AWS partner finder when it has run, else from the certificates the firm shows; 0 when none is shown."""
+    a = c.get("aws") or {}
+    if a.get("listed") and a.get("tier"):
+        return AWS_TIERS.get(str(a["tier"]).lower(), 0)
+    m = re.search(r"AWS\s+(Premier|Advanced|Select)", _certs(c), re.I)
+    return AWS_TIERS[m.group(1).lower()] if m else 0
+
+
+def regulatory(c: dict[str, Any]) -> dict[str, bool]:
+    """What the firm can show a bank's third-party risk review. A register check a person recorded wins over what its own pages claim:
+    a certificate not found (or expired) in the register counts as not shown, even when the page names it."""
+    text = _certs(c)
+    checks = c.get("certCheck") or {}
+    out = {}
+    for k, _, rx in REGULATORY:
+        chk = checks.get(k)
+        out[k] = chk["status"] == "valid" if chk else bool(re.search(rx, text, re.I))
+    return out
+
+
+def regulatory_basis(c: dict[str, Any]) -> dict[str, str | None]:
+    """Per certificate: 'register' (a person checked the public register), 'page' (the firm's own pages name it) or None."""
+    text = _certs(c)
+    checks = c.get("certCheck") or {}
+    return {k: "register" if k in checks else ("page" if re.search(rx, text, re.I) else None) for k, _, rx in REGULATORY}
+
+
+CERT_STATUS = ("valid", "not_found", "expired")
+# Where a seller can check each certificate; SOC 2 reports and DORA or PCI statements have no public register: ask the firm for them.
+CERT_REGISTER = {"iso27001": "https://www.iafcertsearch.org/search/certified-entities?search={q}",
+                 "iso22301": "https://www.iafcertsearch.org/search/certified-entities?search={q}",
+                 "cyber": "https://iasme.co.uk/cyber-essentials/search-certificates/?search={q}"}
+
+
+def record_cert_check(conn: Conn, key: str, standard: str, status: str, actor: str, *, cert_no: str | None = None, cert_body: str | None = None,
+                      expires_on: str | None = None, note: str | None = None) -> None:
+    if standard not in {k for k, _, _ in REGULATORY}:
+        raise InvalidChange(f"unknown certificate {standard}")
+    if status not in CERT_STATUS:
+        raise InvalidChange(f"unknown status {status}")
+    if status == "valid" and not (cert_no and cert_body):
+        raise InvalidChange("a valid certificate needs its number and the body that issued it, as the register shows them")
+    if not q1(conn, "SELECT 1 FROM competitors WHERE key=%s", [key]):
+        raise KeyError(key)
+    conn.execute("INSERT INTO competitor_cert_checks(competitor_key, standard, status, cert_no, cert_body, expires_on, note, checked_by) "
+                 "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (competitor_key, standard) DO UPDATE SET status=EXCLUDED.status, "
+                 "cert_no=EXCLUDED.cert_no, cert_body=EXCLUDED.cert_body, expires_on=EXCLUDED.expires_on, note=EXCLUDED.note, "
+                 "checked_on=current_date, checked_by=EXCLUDED.checked_by",
+                 [key, standard, status, cert_no, cert_body, expires_on, note, actor])
+
+
+def cert_checks(conn: Conn) -> dict[str, dict[str, dict[str, Any]]]:
+    out: dict[str, dict[str, dict[str, Any]]] = {}
+    for r in qa(conn, "SELECT * FROM competitor_cert_checks"):
+        exp = r["expires_on"]
+        status = "expired" if r["status"] == "valid" and exp is not None and exp < date.today() else r["status"]
+        out.setdefault(r["competitor_key"], {})[r["standard"]] = {
+            "status": status, "certNo": r["cert_no"], "body": r["cert_body"], "expires": exp.isoformat() if exp else None, "note": r["note"],
+            "checkedOn": r["checked_on"].isoformat(), "by": r["checked_by"]}
+    return out
+
+
+# Which fact each measure is read from, so a chart can mark how sure we are (grade) and how old the figure is (asOf).
+EVIDENCE = {"headcount": "headcount", "reviews": "clutch", "rating": "clutch", "rate": "clutch", "minimum": "clutch", "fs": "fs", "ai": "ai",
+            "cloud": "aws", "airoles": "roleMix", "roles": "jobs"}
+STALE_MONTHS = 18
+
+
+def _months(a: str, b: str) -> int | None:
+    x, y = re.match(r"(\d{4})-?(\d{2})?", a or ""), re.match(r"(\d{4})-(\d{2})", b or "")
+    if not x or not y:
+        return None
+    return (int(y.group(1)) - int(x.group(1))) * 12 + int(y.group(2)) - int(x.group(2) or 1)
+
+
+def evidence(c: dict[str, Any], as_of: str) -> dict[str, dict[str, Any]]:
+    """Per measure: the grade and date of the fact behind it, and whether it is older than STALE_MONTHS. Measures we work out ourselves
+    (markets, proof points, certificates read from their pages, moves) carry no entry."""
+    out = {}
+    for k, field in EVIDENCE.items():
+        f = c.get(field)
+        if not isinstance(f, dict) or not (f.get("grade") or f.get("asOf")):
+            continue
+        age = _months(str(f.get("asOf") or ""), as_of)
+        out[k] = {"grade": f.get("grade") or "reported", "asOf": f.get("asOf"), "stale": age is not None and age > STALE_MONTHS}
+    return out
 
 
 def scorecard(c: dict[str, Any], moves: list[dict[str, Any]], as_of: str) -> dict[str, Any]:
@@ -199,18 +303,24 @@ def scorecard(c: dict[str, Any], moves: list[dict[str, Any]], as_of: str) -> dic
     cl = c.get("clutch") or {}
     flags = {k: bool(RULES[k][1](c)) for k, _ in PROOF}
     cut = f"{int(as_of[:4]) - 1}{as_of[4:10]}" if len(as_of) >= 7 else ""
+    reg = regulatory(c)
+    mix = c.get("roleMix") or {}
     return {"headcount": _n(c), "reviews": num(cl.get("reviews")), "rating": num(cl.get("rating")), "fs": num((c.get("fs") or {}).get("score")),
             "ai": num((c.get("ai") or {}).get("score")), "markets": len([m for m in OUR_MARKETS if m in (c.get("markets") or [])]),
-            "proof": sum(flags.values()), "flags": flags, "roles": num((c.get("jobs") or {}).get("n")),
-            "moves": len([m for m in moves if str(m.get("happened_on") or m.get("date") or "") >= cut]) if cut else None}
+            "proof": sum(flags.values()), "flags": flags, "regulatory": sum(reg.values()), "reg": reg, "regBasis": regulatory_basis(c), "cloud": _aws_tier(c),
+            "rate": _money(cl.get("rate")), "minimum": _money(cl.get("min")),
+            "airoles": round(100 * (mix.get("ai") or 0) / mix["total"]) if num(mix.get("total")) else None,
+            "roles": num((c.get("jobs") or {}).get("n")),
+            "moves": len([m for m in moves if str(m.get("happened_on") or m.get("date") or "") >= cut]) if cut else None,
+            "ev": evidence(c, as_of)}
 
 
 def measure_stats(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
     out = []
     for key, label, fixed in MEASURES:
         vals = sorted(v for v in (x.get(key) for x in cards) if isinstance(v, (int, float)))
-        out.append({"key": key, "label": label, "max": fixed, "t1": {"n": len(vals), "min": vals[0] if vals else None, "max": vals[-1] if vals else None,
-                                                                   "median": _median(vals)}})
+        out.append({"key": key, "label": label, "max": fixed, "neutral": key in NEUTRAL,
+                    "t1": {"n": len(vals), "min": vals[0] if vals else None, "max": vals[-1] if vals else None, "median": _median(vals)}})
     return out
 
 
@@ -368,7 +478,22 @@ def head_to_head(conn: Conn) -> dict[str, Any]:
         out[k] = {"met": s["met"], "won": s["won"], "lost": s["lost"], "share": round(share, 3), "win_rate": None if rate is None else round(rate, 3),
                   "threat": None if rate is None else round(share / max(rate, 0.05), 2),
                   "top_lost_reason": max(s["reasons"], key=s["reasons"].get) if s["reasons"] else None}
-    return {"deals": total, "by_competitor": out, "min_decided": MIN_DECIDED}
+    # Compete KPIs: how we do when a rival is named, against how we do overall, and how many decided deals carry a name at all.
+    by_deal: dict[Any, str | None] = {}
+    for r in rows:
+        st = r["status"] or {"won_against": "won", "lost_to": "lost"}.get(r["role"])
+        if st in ("won", "lost") or r["crm_deal_id"] not in by_deal:
+            by_deal[r["crm_deal_id"]] = st
+    c_won = sum(1 for v in by_deal.values() if v == "won")
+    c_lost = sum(1 for v in by_deal.values() if v == "lost")
+    allr = q1(conn, "SELECT count(*) FILTER (WHERE status='won') AS won, count(*) FILTER (WHERE status='lost') AS lost FROM crm_deals") or {}
+    a_won, a_lost = int(allr.get("won") or 0), int(allr.get("lost") or 0)
+    named = q1(conn, "SELECT count(DISTINCT d.crm_id) AS n FROM crm_deals d JOIN deal_competitors dc ON dc.crm_deal_id=d.crm_id WHERE d.status IN ('won','lost')") or {}
+    rate = lambda w, l: round(w / (w + l), 3) if w + l >= MIN_DECIDED else None    # noqa: E731
+    kpis = {"competitive": {"deals": total, "won": c_won, "lost": c_lost, "win_rate": rate(c_won, c_lost)},
+            "overall": {"won": a_won, "lost": a_lost, "win_rate": rate(a_won, a_lost)},
+            "named_share": round(int(named.get("n") or 0) / (a_won + a_lost), 3) if a_won + a_lost else None}
+    return {"deals": total, "by_competitor": out, "min_decided": MIN_DECIDED, "kpis": kpis}
 
 
 # ------------------------------------------------------------------ the whole tracker, as the page reads it
@@ -393,6 +518,9 @@ def tracker(conn: Conn, scope_sql: str = "TRUE", scope_args: list[Any] | None = 
     us_row = next((r for r in rows if r["is_us"]), None)
     us = prof(us_row) if us_row else {"key": "us", "id": "us", "name": "The Codest", "origin": "PL", "pos": {"x": 5, "y": 5}}
     comps = [prof(r) for r in rows if not r["is_us"]]
+    checks = cert_checks(conn)
+    for c in [us, *comps]:
+        c["certCheck"] = checks.get(c["key"], {})
     tiers = assign_tiers(comps, us)
     meta = docs.get("meta") or {}
     as_of = max([meta.get("asOf") or "", *(m["happened_on"] for m in moves)]) or meta.get("asOf") or ""
@@ -414,6 +542,7 @@ def tracker(conn: Conn, scope_sql: str = "TRUE", scope_args: list[Any] | None = 
                 why = f"Overlap {o['total']} of 100 (buyers {o['buyers']}/30, way of selling {o['selling']}/30, markets {o['markets']}/20, size {o['size']}/20)."
             c["tierWhy"] = f"{fit} {why}".strip()
     us["tier"] = 0
+    _attach_history(conn, [us, *comps])
     per: dict[str, dict[str, Any]] = {}
     for w in qa(conn, "SELECT competitor_key, check_name, last_run_at, last_error FROM competitor_watch WHERE competitor_key <> '_all'"):
         per.setdefault(w["competitor_key"], {})[w["check_name"]] = {"at": w["last_run_at"].isoformat() if w["last_run_at"] else None, "error": w["last_error"]}
@@ -447,8 +576,68 @@ def tracker(conn: Conn, scope_sql: str = "TRUE", scope_args: list[Any] | None = 
             "landscapeNotes": copy.get("landscapeNotes") or [], "patterns": patterns, "indicators": ind, "standing": standing(us, t1),
             "bellwethers": market.get("bellwethers") or [], "alternatives": market.get("alternatives") or [], "buyers": market.get("buyers") or [],
             "deals": market.get("deals") or [], "rates": market.get("rates") or [], "method": docs.get("method") or {}, "headToHead": h2h,
-            "measures": measure_stats([c["score"] for c in comps if c["tier"] == 1]), "proofLabels": dict(PROOF),
+            "measures": measure_stats([c["score"] for c in comps if c["tier"] == 1]), "proofLabels": dict(PROOF), "regulatoryLabels": {k: label for k, label, _ in REGULATORY}, "certRegisters": CERT_REGISTER,
             "watch": watch_status(conn)}, lang)
+
+
+# ------------------------------------------------------------------ quarterly snapshots: who moved since last quarter
+MOVER_OVERLAP = 10              # an overlap change this large (out of 100) counts as a move
+MOVER_POS = 1.5                 # so does a shift this large on either map axis (0 to 10)
+
+
+def quarter_of(when: Any) -> str:
+    return f"{when.year}-Q{(when.month - 1) // 3 + 1}"
+
+
+def snapshot(conn: Conn, now: Any) -> dict[str, int]:
+    """Store this quarter's tier, overlap, map position and scorecard for every tracked firm and for us, once. Later runs in the same
+    quarter add nothing; a firm added mid-quarter is caught by the next run."""
+    qtr = quarter_of(now)
+    have = {r["competitor_key"] for r in qa(conn, "SELECT competitor_key FROM competitor_snapshots WHERE quarter=%s", [qtr])}
+    keys = {r["key"] for r in qa(conn, "SELECT key FROM competitors WHERE retired_at IS NULL")}
+    if not keys - have:
+        return {"taken": 0}
+    d = tracker(conn)
+    if d.get("empty"):
+        return {"taken": 0}
+    n = 0
+    for c in [d["us"], *d["competitors"]]:
+        if c["key"] in have:
+            continue
+        pos = c.get("pos") or {}
+        clamp = (lambda v: None if v is None else max(0.0, min(10.0, float(v))))
+        n += conn.execute("INSERT INTO competitor_snapshots(competitor_key, quarter, tier, overlap, pos_x, pos_y, score) VALUES (%s,%s,%s,%s,%s,%s,%s) "
+                          "ON CONFLICT DO NOTHING", [c["key"], qtr, c.get("tier", 0), (c.get("overlap") or {}).get("total"),
+                                                     clamp(pos.get("x")), clamp(pos.get("y")), jb(c.get("score") or {})]).rowcount
+    return {"taken": n}
+
+
+def _attach_history(conn: Conn, firms: list[dict[str, Any]]) -> None:
+    """Each firm gets its quarterly history and, when it differs enough from the last snapshot of an earlier quarter, a `mover` note."""
+    now_q = quarter_of(date.today())
+    hist: dict[str, list[dict[str, Any]]] = {}
+    for r in qa(conn, "SELECT competitor_key, quarter, tier, overlap, pos_x, pos_y, score->'reviews' AS reviews FROM competitor_snapshots ORDER BY quarter"):
+        hist.setdefault(r["competitor_key"], []).append({"quarter": r["quarter"], "tier": r["tier"], "overlap": r["overlap"], "x": r["pos_x"], "y": r["pos_y"],
+                                                         "reviews": r["reviews"] if isinstance(r["reviews"], int) else None})
+    for c in firms:
+        h = hist.get(c["key"], [])
+        c["history"] = h
+        # Clutch shows no review dates, so recency is the reviews gained since the oldest snapshot of the last four earlier quarters.
+        year_ago = f"{int(now_q[:4]) - 1}{now_q[4:]}"
+        base = next((x for x in h if year_ago <= x["quarter"] < now_q and x["reviews"] is not None), None)
+        now_reviews = (c.get("clutch") or {}).get("reviews")
+        c["reviewsGained"] = {"n": now_reviews - base["reviews"], "since": base["quarter"]} if base and isinstance(now_reviews, int) else None
+        prev = next((x for x in reversed(h) if x["quarter"] < now_q), None)
+        c["mover"] = None
+        if not prev:
+            continue
+        pos = c.get("pos") or {}
+        d_over = None if prev["overlap"] is None or not c.get("overlap") else c["overlap"]["total"] - prev["overlap"]
+        shift = max(abs((pos.get("x") or 0) - (prev["x"] or 0)), abs((pos.get("y") or 0) - (prev["y"] or 0))) if prev["x"] is not None else 0
+        tier_moved = prev["tier"] != c.get("tier")
+        if tier_moved or (d_over is not None and abs(d_over) >= MOVER_OVERLAP) or shift >= MOVER_POS:
+            c["mover"] = {"since": prev["quarter"], "tierFrom": prev["tier"] if tier_moved else None, "overlap": d_over,
+                          "from": {"x": prev["x"], "y": prev["y"]} if shift >= MOVER_POS else None}
 
 
 # ------------------------------------------------------------------ changes people make

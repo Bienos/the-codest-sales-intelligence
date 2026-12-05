@@ -8,7 +8,7 @@ import "../styles/competitors.css";
 import CompetitorClients from "./CompetitorClients";
 import CompetitorPressure from "./CompetitorPressure";
 import AiVisibility from "./AiVisibility";
-import { Duel, Momentum, ScoreGrid, StandGap, StandRanges, standTally, standVerdicts } from "./CompetitorVisuals";
+import { CertKey, CertTick, DealGaps, Duel, Momentum, ScoreGrid, StandGap, StandRanges, standTally, standVerdicts, ThreatMatrix, WinLossUnits } from "./CompetitorVisuals";
 
 /* Competitor tracker (docs/competitor-tracker.md). Everything here is read from /api/competitors: tiers, overlap scores and pattern counts are
    worked out by the server from the rows, so the page never shows a number the data does not support. Every value shows its source, its date
@@ -18,14 +18,18 @@ type Fact = { value?: any; n?: number | null; source?: string; asOf?: string; gr
 type Move = { id: string; date: string; type: string; headline: string; detail?: string; sowhat?: string; source: string; grade: string; impact: number; status?: string };
 type Comp = any;
 
-const ORIGIN: Record<string, string> = { PL: "Poland", UA: "Ukraine", EU: "Rest of Europe" };
+const ORIGIN: Record<string, string> = { PL: "Poland", UA: "Ukraine", EU: "Rest of Europe", US: "US-headquartered" };
 const TIER: Record<number, string> = { 0: "Us", 1: "Tier 1 · direct", 2: "Tier 2 · adjacent", 3: "Tier 3 · reference" };
 const MARKETS = ["UK", "DACH", "Nordics", "PL", "US"];
 const GRADE: Record<string, string> = { official: "Official", reported: "Reported", estimate: "Estimate" };
 const OFFERS: Record<string, string> = { staff: "Staff augmentation", team: "Team extension / dedicated teams", product: "Product development with delivery responsibility", ai: "AI services" };
 const ROLE: Record<string, string> = { incumbent: "Incumbent supplier", shortlisted: "Shortlisted with us", won_against: "We won against them", lost_to: "We lost to them", unknown: "Met, outcome unknown" };
-const VIEWS: [string, string][] = [["briefing", "Briefing"], ["landscape", "Landscape"], ["compare", "Compare"], ["profiles", "Profiles"], ["moves", "Moves"],
-  ["patterns", "Patterns"], ["head-to-head", "Head-to-head"], ["clients", "Their clients"], ["pressure", "Pressure"], ["ai-search", "AI search"], ["method", "Method"]];
+/* The views, grouped by the job a seller or leader comes here to do (docs/competitor-tab-research-2026-12-05.md, section 5.1). */
+const GROUPS: [string, [string, string][]][] = [
+  ["Win this deal", [["deal", "Deal focus"], ["profiles", "Profiles"], ["head-to-head", "Head-to-head"]]],
+  ["Know the market", [["briefing", "Briefing"], ["landscape", "Landscape"], ["compare", "Compare"], ["patterns", "Patterns"], ["moves", "Moves"], ["ai-search", "AI search"]]],
+  ["Find openings", [["clients", "Their clients"], ["pressure", "Pressure"]]],
+];
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function monthsOld(d: string | undefined, asOf: string): number | null {
@@ -40,6 +44,12 @@ function fmtD(d?: string | null): string {
 }
 function host(u?: string) { try { return new URL(u || "").hostname.replace(/^www\./, ""); } catch { return ""; } }
 
+function moverText(c: Comp): string {
+  const m = c.mover; if (!m) return "";
+  const bits = [m.tierFrom != null ? tr("tier {} to tier {}", m.tierFrom, c.tier) : "", m.overlap ? tr("overlap {}{}", m.overlap > 0 ? "+" : "", m.overlap) : "", m.from ? tr("moved on the map") : ""].filter(Boolean);
+  return tr("Since {}: {}", m.since, bits.join(", "));
+}
+const MoverChip = ({ c }: { c: Comp }) => (c.mover ? <span className="ct-chip ct-mover" title={moverText(c)}>{tr("Moved")} <span className="xs">· {moverText(c)}</span></span> : null);
 const Grade = ({ g }: { g?: string }) => (g ? <i className={`ct-gr ${g}`} title={tr(GRADE[g] || g)} aria-label={tr(GRADE[g] || g)} /> : null);
 function Src({ f, asOf }: { f: any; asOf: string }) {
   if (!f) return null;
@@ -154,7 +164,8 @@ export default function Competitors({ canCampaign = false }: { canCampaign?: boo
   const all: Comp[] = [d.us, ...d.competitors];
   const byKey: Record<string, Comp> = Object.fromEntries(all.map((c) => [c.key, c]));
   const current = view === "profile" ? "profiles" : view;
-  const tabs = [...VIEWS, ...(d.can?.manage ? [["review", d.waiting ? tr("Review ({})", d.waiting) : "Review"] as [string, string]] : [])];
+  const extra: [string, string][] = [["method", "Method"], ...(d.can?.manage ? [["review", d.waiting ? tr("Review ({})", d.waiting) : "Review"] as [string, string]] : [])];
+  const tab = ([k, l]: [string, string]) => <NavLink key={k} to={`/competitors/${k}`} className={() => (k === current ? "active" : "")} aria-current={k === current ? "page" : undefined}>{tr(l)}</NavLink>;
   const ctx = { d, all, byKey, reload, asOf: d.asOf as string, fresh, refreshFresh };
   return (
     <div className="ct">
@@ -181,9 +192,11 @@ export default function Competitors({ canCampaign = false }: { canCampaign?: boo
         </div>
       </div>
       <FreshStrip f={fresh} manage={d.can?.manage} />
-      <nav className="ct-tabs" aria-label={tr("Views")}>
-        {tabs.map(([k, l]) => <NavLink key={k} to={`/competitors/${k}`} className={() => (k === current ? "active" : "")} aria-current={k === current ? "page" : undefined}>{tr(l)}</NavLink>)}
+      <nav className="ct-tabs ct-tabgroups" aria-label={tr("Views")}>
+        {GROUPS.map(([g, vs]) => <span key={g} className="ct-tabgroup" role="group" aria-label={tr(g)}><span className="ct-tg-l" aria-hidden="true">{tr(g)}</span>{vs.map(tab)}</span>)}
+        <span className="ct-tabgroup ct-tg-x">{extra.map(tab)}</span>
       </nav>
+      {current === "deal" && <DealFocus {...ctx} picked={key} />}
       {current === "briefing" && <Briefing {...ctx} />}
       {current === "landscape" && <Landscape {...ctx} />}
       {current === "compare" && <Compare {...ctx} />}
@@ -228,26 +241,30 @@ function Briefing({ d, asOf }: Ctx) {
   const tiers = [1, 2, 3].map((t) => d.competitors.filter((c: Comp) => c.tier === t).length);
   const stand = standTally(d);
   const verdicts = standVerdicts(d);
-  const named = (cls: string) => verdicts.filter((v) => v.cls === cls).map((v) => tr(v.label));
+  const named = (cls: string) => verdicts.filter((v) => v.cls === cls).map((v) => (cls === "level" ? tr(v.label) : tr("{} ({} against {})", tr(v.label), v.us, v.med)));
   const summary = ["ahead", "level", "behind"].map((cls) => ({ cls, n: named(cls) })).filter((x) => x.n.length);
   // high-impact moves in each of the last four quarters (oldest first)
   const quarters = [3, 2, 1, 0].map((q) => moves12.filter((m: any) => m.impact === 3 && Math.floor((monthsOld(m.date, asOf) ?? 99) / 3) === q).length);
   const qTop = Math.max(1, ...quarters);
   const rival = t1[0];
+  const movers = d.competitors.filter((c: Comp) => c.mover).sort((a: Comp, b: Comp) => a.tier - b.tier);
   return (
     <section className="ct-view">
       {summary.length > 0 && <p className="ct-verdict-line">{summary.map((x) => <span key={x.cls} className={`v-${x.cls}`}>
         {x.cls === "ahead" ? tr("Ahead on {}.", x.n.join(", ")) : x.cls === "level" ? tr("Level on {}.", x.n.join(", ")) : tr("Behind on {}.", x.n.join(", "))} </span>)}</p>}
+      {movers.length > 0 && <div className="card ct-movers"><h3 className="ct-h">{tr("Who moved since last quarter")}</h3>
+        <ul className="ct-ul small">{movers.map((c: Comp) => <li key={c.key}><ProfileLink c={c} />: {moverText(c)}</li>)}</ul>
+        <p className="xs muted">{tr("Against the stored snapshot of an earlier quarter: a tier change, an overlap change of 10 or more, or a clear move on the map. The Landscape map draws the trail.")}</p></div>}
       <div className="ct-kpis ct-kpis2">
         <div className="ct-kpi2"><span className="ct-label">{tr("Firms tracked")}</span><b>{d.competitors.length}</b>
           <span className="ct-split" role="img" aria-label={tr("{} in tier 1, {} in tier 2, {} in tier 3", tiers[0], tiers[1], tiers[2])}>
             {tiers.map((n, i) => n > 0 && <i key={i} className={`t${i + 1}`} style={{ flex: n }} />)}</span>
           <span className="xs">{tr("{} tier 1 · {} tier 2 · {} tier 3", tiers[0], tiers[1], tiers[2])}</span></div>
-        <div className="ct-kpi2"><span className="ct-label">{tr("Where we stand on {} measures", stand.of)}</span>
+        <div className="ct-kpi2"><span className="ct-label">{tr("Where we stand on {} quality measures", stand.of)}</span>
           <span className="ct-tally2"><span className="behind">{stand.behind}</span><span className="level">{stand.level}</span><span className="ahead">{stand.ahead}</span></span>
           <span className="ct-split" role="img" aria-label={tr("{} behind, {} level, {} ahead", stand.behind, stand.level, stand.ahead)}>
             {stand.behind > 0 && <i className="behind" style={{ flex: stand.behind }} />}{stand.level > 0 && <i className="level" style={{ flex: stand.level }} />}{stand.ahead > 0 && <i className="ahead" style={{ flex: stand.ahead }} />}</span>
-          <span className="xs">{tr("behind · level · ahead of tier 1")}</span></div>
+          <span className="xs">{tr("behind · level · ahead of tier 1; size, price and hiring are shown, not counted")}</span></div>
         <div className="ct-kpi2"><span className="ct-label">{tr("High-impact moves")}</span><b>{moves12.filter((m: any) => m.impact === 3).length}</b>
           <span className="ct-qbars" role="img" aria-label={tr("By quarter, oldest first: {}", quarters.join(", "))}>{quarters.map((n, i) => <i key={i} className={i === 3 ? "now" : ""} style={{ height: `${Math.max(4, (n / qTop) * 100)}%` }} />)}</span>
           <span className="xs">{tr("in the last 12 months, by quarter")}</span></div>
@@ -259,7 +276,7 @@ function Briefing({ d, asOf }: Ctx) {
       </div>
 
       <div className="card ct-card2"><div className="ct-row spread"><h3 className="ct-h2">{tr("Us against the tier 1 median")}</h3><Link className="small" to="/competitors/compare">{tr("Go head to head")}</Link></div>
-        <p className="xs muted">{tr("Bar length is how far we are from the median of the {} direct competitors. What we are behind on comes first: that is what to fix.", t1.length)}</p>
+        <p className="xs muted">{tr("Bar length is how far we are from the median of the {} direct competitors. What we are behind on comes first: that is what to fix. Grey rows (size, price, hiring) are not better or worse.", t1.length)}</p>
         <StandGap d={d} />
         <button type="button" className="ct-more" aria-expanded={ranges} onClick={() => setRanges((v) => !v)}>{ranges ? tr("Hide every firm's value") : tr("Show every firm's value")}</button>
         {ranges && <StandRanges d={d} />}
@@ -318,7 +335,7 @@ function MoveRow({ m, c, asOf, types }: { m: Move; c?: Comp; asOf: string; types
 /* ------------------------------------------------------------------ Landscape */
 function Landscape({ d, all, asOf }: Ctx) {
   const nav = useNavigate();
-  const [tier, setTier] = useState("all"); const [origin, setOrigin] = useState("all");
+  const [tier, setTier] = useState("all"); const [origin, setOrigin] = useState("all"); const [names, setNames] = useState(false);
   const [tip, setTip] = useState<{ c: Comp; x: number; y: number } | null>(null);
   const W = 760, H = 520, L = 58, R = 24, T = 30, B = 58, pw = W - L - R, ph = H - T - B;
   const X = (v: number) => L + (v / 10) * pw, Y = (v: number) => T + ph - (v / 10) * ph;
@@ -345,11 +362,13 @@ function Landscape({ d, all, asOf }: Ctx) {
       <p className="sub">{tr("Where each firm sits on the two choices that matter most in our deals: how specialised it is in financial services, and whether it sells people by the month or takes responsibility for an outcome. Hover or focus a mark for the reason.")}</p>
       <div className="ct-filters"><span className="ct-label">{tr("Show")}</span>
         <Seg v={tier} set={setTier} opts={[["all", "All"], ["1", "Tier 1"], ["2", "Tier 2"], ["3", "Tier 3"]]} />
-        <Seg v={origin} set={setOrigin} opts={[["all", "All origins"], ["PL", "Poland"], ["UA", "Ukraine"], ["EU", "Rest of Europe"]]} /></div>
+        <Seg v={origin} set={setOrigin} opts={[["all", "All origins"], ["PL", "Poland"], ["UA", "Ukraine"], ["EU", "Rest of Europe"], ["US", "US-headquartered"]]} />
+        <label className="small"><input type="checkbox" checked={names} onChange={(e) => setNames(e.target.checked)} /> {tr("Name every firm shown")}</label></div>
       <div className="card">
         <h3 className="ct-h">{tr("Positioning map")}</h3>
-        <div className="ct-keys"><span><i className="ct-dot o-PL" />{tr("Poland")}</span><span><i className="ct-dot o-UA" />{tr("Ukraine")}</span><span><i className="ct-dot o-EU" />{tr("Rest of Europe")}</span>
-          <span><i className="ct-us" />The Codest</span><span>{tr("Mark size: headcount (under 250, 250 to 999, 1,000 to 4,999, 5,000+)")}</span></div>
+        <div className="ct-keys"><span><i className="ct-dot o-PL" />{tr("Poland")}</span><span><i className="ct-dot o-UA" />{tr("Ukraine")}</span><span><i className="ct-dot o-EU" />{tr("Rest of Europe")}</span><span><i className="ct-dot o-US" />{tr("US-headquartered, delivers from Europe")}</span>
+          <span><i className="ct-us" />The Codest</span><span>{tr("Mark size: headcount (under 250, 250 to 999, 1,000 to 4,999, 5,000+)")}</span>
+          {d.competitors.some((c: Comp) => c.mover?.from) && <span><i className="ct-ghost" />{tr("Dashed ring: where it sat last quarter")}</span>}</div>
         <p className="xs muted ct-maphint">{tr("Swipe sideways to see the whole map, or open it as a table below.")}</p>
         <div className="ct-chart"><div className="inner">
           <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={tr("Positioning map of tracked competitors")}>
@@ -363,17 +382,20 @@ function Landscape({ d, all, asOf }: Ctx) {
             <text x={L + pw / 2} y={T + ph + 44} textAnchor="middle" className="ql">{tr("Who they sell to →")}</text>
             <text transform={`translate(16 ${T + ph / 2}) rotate(-90)`} textAnchor="middle" className="ql">{tr("What they sell →")}</text>
             <text x={L - 8} y={T + ph} textAnchor="end">{tr("People")}</text><text x={L - 8} y={T + 10} textAnchor="end">{tr("Outcomes")}</text>
+            {pts.filter(({ c }) => c.mover?.from && vis(c)).map(({ c, x, y, r }) => { const fx = X(c.mover.from.x), fy = Y(c.mover.from.y);
+              return <g key={`tr-${c.key}`} className="trail"><title>{`${c.name}: ${moverText(c)}`}</title><line x1={fx} y1={fy} x2={x} y2={y} /><circle cx={fx} cy={fy} r={r} /></g>; })}
             {pts.map(({ c, x, y, r }) => { const f = vis(c) ? "" : " fade"; const fill = `var(--ct-${String(c.origin).toLowerCase()})`;
               return <g key={c.key} className={f}>
                 {c.tier === 0 ? <><circle className="ring" cx={x} cy={y} r={r + 5} /><circle className="pt" cx={x} cy={y} r={r} fill="var(--pink)" /></>
                   : c.origin === "PL" ? <rect className="pt" x={x - r} y={y - r} width={2 * r} height={2 * r} fill={fill} />
                   : c.origin === "UA" ? <rect className="pt" x={x - r} y={y - r} width={2 * r} height={2 * r} fill={fill} transform={`rotate(45 ${x} ${y})`} />
+                  : c.origin === "US" ? <polygon className="pt" points={`${x},${y - r * 1.25} ${x + r * 1.2},${y + r * 0.85} ${x - r * 1.2},${y + r * 0.85}`} fill={fill} />
                   : <circle className="pt" cx={x} cy={y} r={r} fill={fill} />}
                 <circle className="hit" cx={x} cy={y} r={Math.max(13, r + 4)} tabIndex={0} role="img" aria-label={c.name} onMouseEnter={() => setTip({ c, x, y })} onFocus={() => setTip({ c, x, y })}
                   onMouseLeave={() => setTip(null)} onBlur={() => setTip(null)} onClick={() => c.tier !== 0 && nav(`/competitors/profile/${c.key}`)} onKeyDown={(e) => { if (e.key === "Enter" && c.tier !== 0) nav(`/competitors/profile/${c.key}`); }} />
               </g>; })}
-            {pts.filter(({ c }) => (c.tier === 1 && vis(c)) || c.tier === 0).map(({ c, x, y, r }) => { const right = x > W - R - 150; const dx = (c.tier === 0 ? r + 9 : r + 5);
-              return <text key={c.key} className={`nm${c.tier === 0 ? " us" : ""}`} x={right ? x - dx : x + dx} y={y + 4} textAnchor={right ? "end" : "start"}>{c.name}</text>; })}
+            {pts.filter(({ c }) => ((c.tier === 1 || names || c.mover?.from) && vis(c)) || c.tier === 0).map(({ c, x, y, r }) => { const right = x > W - R - 150; const dx = (c.tier === 0 ? r + 9 : r + 5);
+              return <text key={c.key} className={`nm${c.tier === 0 ? " us" : ""}${c.tier > 1 ? " minor" : ""}`} x={right ? x - dx : x + dx} y={y + 4} textAnchor={right ? "end" : "start"}>{c.name}</text>; })}
           </svg>
           {tip && <div className="ct-tip" style={{ left: `${(tip.x / W) * 100}%`, top: `${(tip.y / H) * 100}%` }}><b>{tip.c.name}</b>{tr(ORIGIN[tip.c.origin])} · {tr(TIER[tip.c.tier])}<br />
             {tr("Financial services {}/10 · Outcomes {}/10", tip.c.pos?.x, tip.c.pos?.y)}<br />{tip.c.headcount?.value || tr("Headcount not found")}<br /><span className="muted">{tip.c.pos?.why}</span></div>}
@@ -439,7 +461,10 @@ function Compare({ d, byKey, asOf }: Ctx) {
     ["Clutch reviews", (c) => num(c.clutch?.reviews), (v) => String(v)],
     ["Financial-services focus", (c) => num(c.fs?.score), (v) => `${v}/3`, 3],
     ["AI in the offer", (c) => num(c.ai?.score), (v) => `${v}/3`, 3],
-    ["Markets covered", (c) => (c.markets ? c.markets.length : null), (v) => `${v}/5`, 5],
+    ["Our four markets covered", (c) => num(c.score?.markets), (v) => `${v}/4`, 4],
+    ["Bank-ready certificates", (c) => num(c.score?.regulatory), (v) => `${v}/5`, 5],
+    ["Hourly rate from (Clutch)", (c) => num(c.score?.rate), (v) => `$${v}`],
+    ["Minimum project (Clutch)", (c) => num(c.score?.minimum), (v) => `$${v.toLocaleString()}`],
     ["Open roles", (c) => num(c.jobs?.n), (v) => String(v)],
   ];
   return (
@@ -490,6 +515,40 @@ const CHECKS: [string, string, (c: Comp) => boolean][] = [
   ["ch", "UK Companies House", (c) => !!c.track?.ukCompany], ["aws", "AWS partner finder", (c) => !!c.url],
   ["cases", "Case studies read", (c) => !!c.url],
 ];
+/* ------------------------------------------------------------------ certificates: what a bank's risk review will ask for, checked in the register */
+function Certificates({ c, d, reload }: { c: Comp; d: any; reload: () => void }) {
+  const reg = Object.entries(d.regulatoryLabels || {}) as [string, string][];
+  const [edit, setEdit] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState("");
+  const [f, setF] = useState({ status: "valid", cert_no: "", cert_body: "", expires_on: "", note: "" });
+  const open = (k: string) => { setEdit(edit === k ? null : k); setMsg(""); const x = c.certCheck?.[k];
+    setF({ status: x?.status === "expired" ? "valid" : x?.status || "valid", cert_no: x?.certNo || "", cert_body: x?.body || "", expires_on: x?.expires || "", note: x?.note || "" }); };
+  const save = (k: string) => { setBusy(true); setMsg("");
+    put(`/api/competitors/${c.key}/certificates/${k}`, { ...f, cert_no: f.cert_no || null, cert_body: f.cert_body || null, expires_on: f.expires_on || null, note: f.note || null })
+      .then(() => { setEdit(null); reload(); }).catch((e) => setMsg(String(e?.message || e))).finally(() => setBusy(false)); };
+  return <div className="card"><h3 className="ct-h">{tr("Certificates a bank will ask for")}</h3>
+    <p className="xs muted">{tr("What their pages claim is a start. Before quoting it to a buyer, check the public register and record what it shows: a register result replaces the claim everywhere on this page.")}</p>
+    <div className="ct-certs">{reg.map(([k, l]) => { const x = c.certCheck?.[k], link = d.certRegisters?.[k];
+      return <div key={k} className="ct-cert">
+        <CertTick c={c} k={k} label={l} /><b className="small">{tr(l)}</b>
+        <span className="xs muted">{x ? (x.status === "not_found" ? tr("Not in the register · checked {} by {}", x.checkedOn, x.by)
+          : tr("{} · {} · {} · checked {} by {}", x.status === "expired" ? tr("Expired") : tr("Valid"), x.certNo || "–", x.body || "–", x.checkedOn, x.by) + (x.expires ? ` · ${tr("expires {}", x.expires)}` : ""))
+          : link ? tr("Not checked in the register yet") : tr("No public register: ask the firm for the report")}</span>
+        <span className="ct-row">{link && <a className="small" href={link.replace("{q}", encodeURIComponent(c.name))} target="_blank" rel="noopener noreferrer">{tr("Search the register")}</a>}
+          {d.can?.manage && <button type="button" className="ct-addbtn" aria-expanded={edit === k} onClick={() => open(k)}>{edit === k ? tr("Cancel") : tr("Record a check")}</button>}</span>
+        {edit === k && <div className="ct-row ct-cert-f">
+          <select aria-label={tr("What the register shows")} value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}>
+            <option value="valid">{tr("Valid certificate")}</option><option value="not_found">{tr("Not in the register")}</option><option value="expired">{tr("Expired")}</option></select>
+          {f.status !== "not_found" && <><input aria-label={tr("Certificate number")} placeholder={tr("Certificate number")} value={f.cert_no} maxLength={80} onChange={(e) => setF({ ...f, cert_no: e.target.value })} />
+            <input aria-label={tr("Issued by")} placeholder={tr("Issued by")} value={f.cert_body} maxLength={120} onChange={(e) => setF({ ...f, cert_body: e.target.value })} />
+            <label className="xs">{tr("Expires")} <input type="date" value={f.expires_on} onChange={(e) => setF({ ...f, expires_on: e.target.value })} /></label></>}
+          <input aria-label={tr("Note")} placeholder={tr("Note, e.g. the scope or the legal entity")} value={f.note} maxLength={300} onChange={(e) => setF({ ...f, note: e.target.value })} />
+          <button type="button" disabled={busy || (f.status === "valid" && !(f.cert_no && f.cert_body))} onClick={() => save(k)}>{tr("Save")}</button>
+          {msg && <span className="small err">{msg}</span>}</div>}
+      </div>; })}</div>
+    <CertKey />
+  </div>;
+}
+
 function Tracking({ c }: { c: Comp }) {
   return <details className="card ct-track"><summary><h3 className="ct-h">{tr("How we track this firm")}</h3></summary>
     <p className="xs muted">{tr("Checks run on their own schedule (weekly or monthly). Anything they find waits on the Review tab until someone confirms it.")}</p>
@@ -535,10 +594,10 @@ function Profile({ c, d, asOf, reload, fresh, refreshFresh }: { c: Comp; d: any;
     <div className="ct-stack">
       <div className="card">
         <div className="ct-phead"><div>
-          <div className="ct-row">{c.tier === 0 ? <span className="ct-chip">{tr("Us")}</span> : <TierChip c={c} />}<span className="ct-chip dim"><Dot c={c} /> {tr(ORIGIN[c.origin])}</span>{c.archetype && <span className="ct-chip dim">{c.archetype}</span>}</div>
+          <div className="ct-row">{c.tier === 0 ? <span className="ct-chip">{tr("Us")}</span> : <TierChip c={c} />}<span className="ct-chip dim"><Dot c={c} /> {tr(ORIGIN[c.origin])}</span>{c.archetype && <span className="ct-chip dim">{c.archetype}</span>}<MoverChip c={c} /></div>
           <h2>{c.name}</h2>
           <p className="small"><a href={c.url} target="_blank" rel="noopener noreferrer">{host(c.url)}</a> · {c.hq}{c.founded ? ` · ${tr("founded")} ${c.founded}` : ""}</p>
-        </div>{c.overlap && <div className="ct-score"><span className="ct-label">{tr("Overlap with us")}</span><b>{c.overlap.total}</b><span className="xs muted">{tr("out of 100")}</span></div>}</div>
+        </div>{c.overlap && <div className="ct-score"><span className="ct-label">{tr("Overlap with us")}</span><b>{c.overlap.total}</b><span className="xs muted">{tr("out of 100")}</span>{c.history && <Spark h={c.history} />}</div>}</div>
         {c.tier !== 0 && <FreshBadge c={c} f={fresh} refresh={refreshFresh} />}
         {c.overlap && <Overlap o={c.overlap} big />}
         <p className="ct-one">{c.oneLiner}</p>
@@ -548,10 +607,11 @@ function Profile({ c, d, asOf, reload, fresh, refreshFresh }: { c: Comp; d: any;
         {c.hero?.value && <div className="mt-2"><div className="ct-label">{tr("Homepage headline, word for word")}</div><blockquote className="ct-hero">“{c.hero.value}”</blockquote><Src f={c.hero} asOf={asOf} /></div>}
       </div>
       <div className="ct-facts">{fact("Ownership", c.ownership)}{fact("Headcount", c.headcount)}{fact("Revenue", c.revenue)}
-        {fact("Clutch", c.clutch ? { value: `${c.clutch.rating ?? "–"} · ${tr("{} reviews", c.clutch.reviews ?? "–")} · ${c.clutch.rate || ""}`, source: c.clutch.source, asOf: c.clutch.asOf, grade: c.clutch.grade } : null)}
+        {fact("Clutch", c.clutch ? { value: `${c.clutch.rating ?? "–"} · ${tr("{} reviews", c.clutch.reviews ?? "–")}${c.reviewsGained ? ` (${tr("{}{} since {}", c.reviewsGained.n >= 0 ? "+" : "", c.reviewsGained.n, c.reviewsGained.since)})` : ""} · ${c.clutch.rate || ""}`, source: c.clutch.source, asOf: c.clutch.asOf, grade: c.clutch.grade } : null)}
         {fact("Open roles on justjoin.it", c.jobs || { value: tr("Not counted") })}
         {c.roleMix && fact("Roles on their own job system", c.roleMix)}{c.aws && fact("AWS partner", c.aws)}</div>
       {c.tier !== 0 && <Tracking c={c} />}
+      {c.tier !== 0 && <Certificates c={c} d={d} reload={reload} />}
       {d.can?.manage && c.tier !== 0 && <EditFacts c={c} reload={reload} />}
       {c.tier !== 0 && hasCard && <div className="card"><h3 className="ct-h">{tr("Battlecard")}</h3>
         {c.quickDismiss && <div className="ct-kill"><div className="ct-label">{tr("If the buyer mentions them, say")}</div><p>{c.quickDismiss}</p></div>}
@@ -794,20 +854,52 @@ function HeadToHead({ d, byKey, reload }: Ctx) {
   return (
     <section className="ct-view">
       <p className="sub">{tr("Where we actually meet each competitor, and how often we win. Won and lost follow the deal's status in Pipedrive. A win rate shows once {} deals against a firm are decided.", h.min_decided)}</p>
+      {h.kpis && (h.kpis.overall.won + h.kpis.overall.lost > 0 || h.deals > 0) && <CompeteKpis k={h.kpis} min={h.min_decided} />}
       {rows.length === 0 ? <div className="card ct-steps-card"><h3 className="ct-h">{tr("No deal names a competitor yet")}</h3>
         <ol className="ct-steps">
           <li><b>{tr("Name the competitor on a deal")}</b><span className="small">{tr("Below, or in a Pipedrive deal field once an administrator connects it (RI_PIPEDRIVE_COMPETITOR_FIELD).")}</span></li>
           <li><b>{tr("Mark who won")}</b><span className="small">{tr("Won and lost come from the deal's status in Pipedrive; add why we lost when we did.")}</span></li>
           <li><b>{tr("See your win rate against them")}</b><span className="small">{tr("After {} decided deals against a firm, its win rate and threat index appear here.", h.min_decided)}</span></li>
-        </ol></div> :
+        </ol></div> : <>
+        <div className="ct-two">
+          <div className="card"><h3 className="ct-h">{tr("Who actually threatens us")}</h3><ThreatMatrix d={d} byKey={byKey} /></div>
+          <div className="card"><h3 className="ct-h">{tr("Every deal, one square")}</h3><p className="xs muted">{tr("Sorted by how often we meet them. Counts, not percentages, so a small sample looks small.")}</p><WinLossUnits d={d} byKey={byKey} /></div>
+        </div>
         <div className="card flush"><div className="ct-scroll"><table className="ct-data"><thead><tr><th>{tr("Competitor")}</th><th>{tr("Deals met")}</th><th>{tr("Share of our deals")}</th><th>{tr("Won")}</th><th>{tr("Lost")}</th><th>{tr("Win rate")}</th><th>{tr("Threat index")}</th><th>{tr("Top lost reason")}</th><th>{tr("At your accounts")}</th><th>{tr("Public awards")}</th></tr></thead><tbody>
           {rows.map(([k, s]) => { const c = byKey[k]; return <tr key={k}><td><ProfileLink c={c} /></td><td className="num">{s.met}</td><td className="num">{Math.round(s.share * 100)}%</td><td className="num">{s.won}</td><td className="num">{s.lost}</td>
             <td className="num">{s.win_rate == null ? <span className="muted">{tr("Too few")}</span> : `${Math.round(s.win_rate * 100)}%`}</td><td className="num">{s.threat ?? "–"}</td><td>{s.top_lost_reason || "–"}</td><td className="num">{c.presence.accounts}</td><td className="num">{c.presence.awards}</td></tr>; })}
-        </tbody></table></div></div>}
+        </tbody></table></div></div></>}
       <p className="xs muted">{tr("Threat index is a firm's share of our competitive deals divided by our win rate against it: a firm we meet often and beat rarely scores high. Once there is enough data, tier 1 should follow this index.")}</p>
       {d.can?.record && <RecordDeals d={d} reload={reload} />}
     </section>
   );
+}
+
+function CompeteKpis({ k, min }: { k: any; min: number }) {
+  const pc = (v: number | null) => (v == null ? null : `${Math.round(v * 100)}%`);
+  const c = k.competitive, o = k.overall;
+  const gap = c.win_rate != null && o.win_rate != null ? Math.round((c.win_rate - o.win_rate) * 100) : null;
+  return <div className="ct-kpis ct-kpis2">
+    <div className="ct-kpi2"><span className="ct-label">{tr("Deals with a named competitor")}</span><b>{c.deals}</b>
+      <span className="xs">{tr("{} won · {} lost · the rest open", c.won, c.lost)}</span></div>
+    <div className="ct-kpi2"><span className="ct-label">{tr("Win rate when a rival is named")}</span><b>{pc(c.win_rate) ?? "–"}</b>
+      <span className="xs">{c.win_rate == null ? tr("Shows after {} decided deals", min) : o.win_rate == null ? tr("Overall win rate not known yet")
+        : tr("{} overall: {} points {}", pc(o.win_rate), Math.abs(gap ?? 0), (gap ?? 0) < 0 ? tr("lower with a rival") : tr("higher with a rival"))}</span></div>
+    <div className="ct-kpi2"><span className="ct-label">{tr("Decided deals that name a competitor")}</span><b>{pc(k.named_share) ?? "–"}</b>
+      <span className="xs">{o.won + o.lost === 0 ? tr("No won or lost deal has come from Pipedrive yet.") : tr("Of {} won or lost deals in Pipedrive. Below about 60%, the figures here describe the deals someone recorded, not the market.", o.won + o.lost)}</span></div>
+  </div>;
+}
+
+function Spark({ h }: { h: { quarter: string; overlap: number | null }[] }) {
+  const pts = h.filter((x) => x.overlap != null);
+  if (pts.length < 2) return null;
+  const vs = pts.map((p) => p.overlap as number), lo = Math.min(...vs) - 5, hi = Math.max(...vs) + 5;
+  const W = 120, H = 28, x = (i: number) => 4 + (i / (pts.length - 1)) * (W - 8), y = (v: number) => H - 4 - ((v - lo) / (hi - lo)) * (H - 8);
+  const last = pts[pts.length - 1], first = pts[0];
+  return <span className="ct-spark" title={pts.map((p) => `${p.quarter}: ${p.overlap}`).join(" · ")}>
+    <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={tr("Overlap by quarter, {} to {}: {} to {}", first.quarter, last.quarter, first.overlap, last.overlap)}>
+      <polyline points={pts.map((p, i) => `${x(i)},${y(p.overlap as number)}`).join(" ")} /><circle cx={x(pts.length - 1)} cy={y(last.overlap as number)} r={2.5} /></svg>
+    <span className="xs muted">{tr("{} quarters", pts.length)} · {first.overlap}→{last.overlap}</span></span>;
 }
 
 function RecordDeals({ d, reload }: { d: any; reload: () => void }) {
@@ -847,6 +939,66 @@ function RecordDeals({ d, reload }: { d: any; reload: () => void }) {
           </div>}
         </div>)}</div>
         {list.length > limit && <button type="button" className="secondary mt-2" onClick={() => setLimit(limit + 15)}>{tr("Show {} more", Math.min(15, list.length - limit))}</button>}
+      </>}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ Deal focus: one deal, the rivals in it, and only what matters against them */
+function DealFocus({ d, byKey, asOf, picked }: Ctx & { picked?: string }) {
+  const nav = useNavigate();
+  const keys = String(picked || "").split(",").filter((k) => byKey[k] && byKey[k].tier !== 0).slice(0, 3);
+  const [deals, setDeals] = useState<any[] | null>(null); const [q, setQ] = useState("");
+  useEffect(() => { if (!d.can?.record) return; const t = setTimeout(() => api(`/api/competitors/deals${q ? `?q=${encodeURIComponent(q)}` : ""}`).then((r) => setDeals(r.items)).catch(() => setDeals([])), q ? 300 : 0); return () => clearTimeout(t); }, [q, d.can?.record]);
+  const go = (ks: string[]) => nav(`/competitors/deal${ks.length ? `/${ks.join(",")}` : ""}`);
+  const add = (k: string) => { if (k && !keys.includes(k)) go([...keys, k].slice(0, 3)); };
+  const opts = d.competitors.slice().sort((a: Comp, b: Comp) => a.tier - b.tier || a.name.localeCompare(b.name));
+  const withRivals = (deals || []).filter((x) => x.status === "open" && x.competitors.length);
+  const ul = (a?: string[]) => (a && a.length ? <ul className="ct-ul small">{a.map((x, i) => <li key={i}>{x}</li>)}</ul> : <p className="small muted">{tr("Not enough evidence yet.")}</p>);
+  return (
+    <div className="ct-stack">
+      <div className="card">
+        <h3 className="ct-h">{tr("Who is in this deal?")}</h3>
+        <p className="small muted">{tr("Pick up to three firms the buyer is also talking to. The page then shows only what matters against them: where they beat us, what to say, what to ask. The link keeps the choice, so you can send it to a colleague or print it.")}</p>
+        <div className="ct-deal-pick">
+          {keys.map((k) => <span key={k} className="ct-chip">{byKey[k].name} <button type="button" className="ct-x" aria-label={tr("Remove")} onClick={() => go(keys.filter((x) => x !== k))}>×</button></span>)}
+          {keys.length < 3 && <select aria-label={tr("Add a firm")} value="" onChange={(e) => add(e.target.value)}>
+            <option value="">{keys.length ? tr("Add another firm") : tr("Choose a firm")}</option>
+            {[1, 2, 3].map((t) => <optgroup key={t} label={tr(TIER[t])}>{opts.filter((c: Comp) => c.tier === t && !keys.includes(c.key)).map((c: Comp) => <option key={c.key} value={c.key}>{c.name}</option>)}</optgroup>)}
+          </select>}
+          {keys.length > 0 && <button type="button" className="secondary" onClick={() => window.print()}>{tr("Print")}</button>}
+        </div>
+        {d.can?.record && <div className="mt-2">
+          <div className="ct-row spread"><span className="ct-label">{tr("Or start from an open Pipedrive deal that names a competitor")}</span>
+            <input type="search" aria-label={tr("Find a deal")} placeholder={tr("Find a deal")} value={q} onChange={(e) => setQ(e.target.value)} /></div>
+          {!deals ? <Skeleton rows={1} /> : withRivals.length === 0 ? <p className="xs muted">{tr("No open deal names a competitor yet. Record them on the Head-to-head tab.")}</p>
+            : <div className="ct-chips">{withRivals.slice(0, 12).map((x) => <button key={x.id} type="button" className="ct-chip" onClick={() => go(x.competitors.filter((k: string) => byKey[k]).slice(0, 3))}>
+              <b>{x.title}</b> <span className="muted">· {x.competitors.map((k: string) => byKey[k]?.name || k).join(", ")}</span></button>)}</div>}
+        </div>}
+      </div>
+      {keys.length === 0 ? <div className="empty"><b>{tr("Choose a firm to start")}</b>{tr("Tier 1 firms come first in the list: they are the ones we meet most often.")}</div> : <>
+        {keys.map((k) => { const c = byKey[k]; const h = c.h2h;
+          return <div key={k} className="card ct-focus-card">
+            <div>
+              <div className="ct-row spread"><h3 className="ct-h m-0"><ProfileLink c={c}>{tr("Us against {}", c.name)}</ProfileLink></h3><TierChip c={c} /></div>
+              <p className="small">{c.oneLiner}</p>
+              <DealGaps d={d} them={c} />
+            </div>
+            <div className="ct-focus-say">
+              {c.quickDismiss && <div className="ct-kill"><div className="ct-label">{tr("If the buyer mentions them, say")}</div><p>{c.quickDismiss}</p></div>}
+              <div><div className="ct-label">{tr("How we compete")}</div>{ul(c.howWeWin)}</div>
+              <div><div className="ct-label">{tr("Questions to ask the buyer")}</div>{ul(c.questions)}</div>
+              <div><div className="ct-label">{tr("Where they are weaker")}</div>{ul(c.weaknesses)}</div>
+              <div><div className="ct-label">{tr("Track record against them")}</div>
+                <p className="small">{!h ? tr("No Pipedrive deal names them yet.") : h.win_rate == null
+                  ? tr("Met in {} deals: {} won, {} lost. A win rate shows after {} decided deals.", h.met, h.won, h.lost, d.headToHead.min_decided)
+                  : tr("Met in {} deals: {} won, {} lost, win rate {}%.", h.met, h.won, h.lost, Math.round(h.win_rate * 100))}</p></div>
+              <p className="ct-note">{tr("Internal draft for sellers. Before any of this reaches a prospect, check it against the brand claims register.")}</p>
+            </div>
+          </div>; })}
+        <div className="card"><h3 className="ct-h">{tr("The same firms against the whole market")}</h3>
+          <p className="small muted">{tr("Every grey dot is one tracked firm; the named dots are the firms in this deal. Profiles as of {}.", fmtD(asOf))}</p>
+          <StandRanges d={d} focus={keys} /></div>
       </>}
     </div>
   );

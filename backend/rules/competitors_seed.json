@@ -7453,6 +7453,3365 @@
     "sitemap": "https://vacuumlabs.com/sitemap_index.xml",
     "careers": "https://vacuumlabs.com/careers/"
    }
+  },
+  {
+   "name": "Deviniti",
+   "url": "https://deviniti.com/",
+   "origin": "PL",
+   "aliases": [],
+   "hq": "Wrocław, Poland (also Warsaw)",
+   "archetype": "Banking software and GenAI house",
+   "founded": "2004 (Clutch)",
+   "ownership": {
+    "value": "Not found",
+    "source": "https://clutch.co/profile/deviniti",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "250–999 (Clutch band); 250+ (Wikipedia, 2025)",
+    "source": "https://clutch.co/profile/deviniti",
+    "asOf": "2026-12",
+    "grade": "reported",
+    "n": 250
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Wrocław software house that grew up building systems for banks and now leads with generative AI for financial institutions.",
+   "relevance": "High: same buyers (Polish banks), same price band, and the AI-for-banks story we tell, with a stronger Clutch record (5.0 from 46).",
+   "services": [
+    "Generative AI and AI agents",
+    "Custom software development",
+    "Mobile banking apps",
+    "Atlassian products and services"
+   ],
+   "models": [
+    "Product development",
+    "AI consulting and development"
+   ],
+   "offers": [
+    "product",
+    "ai"
+   ],
+   "ai": {
+    "score": 3,
+    "value": "Clutch service mix: Generative AI 40%, AI consulting 20%, AI development 20%; works on Bielik, the Polish open LLM.",
+    "source": "https://clutch.co/profile/deviniti",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "fs": {
+    "score": 3,
+    "note": "Clutch shows 60% financial services; started building systems for financial institutions; Credit Agricole Bank Polska apps and an AI agent for the bank.",
+    "source": "https://clutch.co/profile/deviniti",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "markets": [
+    "PL"
+   ],
+   "offices": "Not found",
+   "clutch": {
+    "rating": 5.0,
+    "reviews": 46,
+    "rate": "$50–99/hr",
+    "min": "$25,000+",
+    "source": "https://clutch.co/profile/deviniti",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [
+    "Credit Agricole Bank Polska",
+    "Treasury Intelligence Solutions"
+   ],
+   "certs": [],
+   "pos": {
+    "x": 9,
+    "y": 6,
+    "why": "Financial services is 60% of reviewed work and banks are the origin story; sells product builds and AI projects rather than people by the month."
+   },
+   "strengths": [
+    "Clutch 5.0 from 46 reviews, 60% financial services",
+    "Named bank AI work (Credit Agricole assistant and agent)",
+    "Visible role in Bielik, Poland's open LLM"
+   ],
+   "weaknesses": [
+    "Few public references outside Poland found",
+    "Also sells Atlassian products, which splits its message"
+   ],
+   "howWeWin": [
+    "When the buyer needs a team outside Poland, we have UK, DACH and Nordic delivery and references; Deviniti's public references are almost all Polish",
+    "When AI has to sit inside the bank's own systems, lead with the integration and platform work behind the assistant, not the assistant",
+    "Offer one focused engineering engagement against their mixed message of services plus Atlassian products"
+   ],
+   "questions": [
+    "Who on their side has delivered for a bank in your country and under your regulator?",
+    "After the AI pilot, who builds and runs the integration into your core systems?",
+    "How much of their team works on services, and how much on their own products?"
+   ],
+   "moves": [],
+   "key": "deviniti",
+   "reference": false,
+   "fitNote": "Wrocław software house that grew up building systems for banks and now leads with generative AI for financial institutions.",
+   "track": {},
+   "quickDismiss": "They are a strong Polish team with real bank AI work, and their reviews are excellent. If the buyer is outside Poland, ask who they have delivered for in that market: that is where we have references and they mostly do not."
+  },
+  {
+   "name": "Itexus",
+   "url": "https://itexus.com/",
+   "origin": "EU",
+   "aliases": [],
+   "hq": "Warsaw, Poland (HQ); founded in Minsk, Belarus",
+   "archetype": "Fintech product development",
+   "founded": "Not found",
+   "ownership": {
+    "value": "Not found",
+    "source": "https://clutch.co/profile/itexus",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "50–249 (Clutch band); 130+ developers (own site)",
+    "source": "https://clutch.co/profile/itexus",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Fintech product-development firm with a Warsaw head office and Belarusian roots, priced a band below us.",
+   "relevance": "High on fintech builds: same buyers and the same minimum, at $25–49 an hour against our $50–99. Expect it to win on price.",
+   "services": [
+    "Fintech and banking software",
+    "Custom software development"
+   ],
+   "models": [
+    "Product development",
+    "Dedicated team"
+   ],
+   "offers": [
+    "product",
+    "team"
+   ],
+   "ai": {
+    "score": 0,
+    "value": "Not checked",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 3,
+    "note": "Clutch shows 60% financial services; the site leads with fintech and banking software.",
+    "source": "https://clutch.co/profile/itexus",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "markets": [
+    "US"
+   ],
+   "offices": "Not found",
+   "clutch": {
+    "rating": 4.9,
+    "reviews": 41,
+    "rate": "$25–49/hr",
+    "min": "$10,000+",
+    "source": "https://clutch.co/profile/itexus",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [],
+   "certs": [],
+   "pos": {
+    "x": 9,
+    "y": 6,
+    "why": "Fintech is the identity on its site and 60% of reviewed work; sells product builds with dedicated teams."
+   },
+   "strengths": [
+    "Fintech is its whole identity",
+    "Clutch 4.9 from 41 reviews",
+    "Lower rate band"
+   ],
+   "weaknesses": [
+    "Origin and delivery location may matter to regulated buyers (verify)"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "itexus",
+   "reference": false,
+   "fitNote": "Fintech product-development firm with a Warsaw head office and Belarusian roots, priced a band below us.",
+   "track": {}
+  },
+  {
+   "name": "ITMAGINATION",
+   "url": "https://www.itmagination.com/",
+   "origin": "PL",
+   "aliases": [],
+   "hq": "Warsaw, Poland",
+   "archetype": "Banking modernisation and data, now part of Virtusa",
+   "founded": "Not found",
+   "ownership": {
+    "value": "Virtusa (acquired April 2024)",
+    "source": "https://www.prnewswire.com/news-releases/virtusa-announces-acquisition-of-itmagination-to-strengthen-digital-transformation-capabilities-302108306.html",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "Not found",
+    "source": "https://www.itmagination.com/",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Warsaw banking-modernisation and data firm bought by Virtusa in 2024, so a Polish team with a global integrator behind it.",
+   "relevance": "High at Polish and Nordic banks: same buyers and model, plus a global integrator's reach.",
+   "services": [
+    "Banking modernisation",
+    "Data and analytics",
+    "Cloud"
+   ],
+   "models": [
+    "Team extension",
+    "Modernisation programmes"
+   ],
+   "offers": [
+    "team",
+    "product"
+   ],
+   "ai": {
+    "score": 0,
+    "value": "Not checked",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 2,
+    "note": "Its BFSI pages claim 100+ banking, financial services and insurance clients; logos include Santander, Citi, Danske Bank and BNP Paribas.",
+    "source": "https://www.itmagination.com/bfsi/financial-services",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "markets": [
+    "PL"
+   ],
+   "offices": "Not found",
+   "clutch": {
+    "rating": null,
+    "reviews": null,
+    "rate": "Not found",
+    "min": "Not found",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [
+    "Santander",
+    "Citi",
+    "Danske Bank",
+    "BNP Paribas"
+   ],
+   "certs": [],
+   "pos": {
+    "x": 7,
+    "y": 5,
+    "why": "Financial services is a lead industry with named banks; sells teams and modernisation programmes, now with a global integrator behind it."
+   },
+   "strengths": [
+    "Named tier-one bank logos",
+    "Virtusa's scale behind it"
+   ],
+   "weaknesses": [
+    "Now inside a large integrator: fewer senior people per client, more process"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [
+    {
+     "date": "2024-04",
+     "type": "ma_sold",
+     "headline": "Acquired by Virtusa to strengthen its digital transformation offer",
+     "source": "https://www.prnewswire.com/news-releases/virtusa-announces-acquisition-of-itmagination-to-strengthen-digital-transformation-capabilities-302108306.html",
+     "grade": "reported",
+     "impact": 1,
+     "sowhat": ""
+    }
+   ],
+   "key": "itmagination",
+   "reference": false,
+   "fitNote": "Warsaw banking-modernisation and data firm bought by Virtusa in 2024, so a Polish team with a global integrator behind it.",
+   "track": {}
+  },
+  {
+   "name": "Darize",
+   "url": "https://darize.com/",
+   "origin": "EU",
+   "aliases": [
+    "7N",
+    "7N Group",
+    "Globeteam"
+   ],
+   "hq": "Copenhagen, Denmark; large Polish consultant base",
+   "archetype": "IT consultants and hybrid security (formerly 7N)",
+   "founded": "Not found",
+   "ownership": {
+    "value": "Polaris (private equity); 7N, Globeteam and Contractor Consulting under one brand",
+    "source": "https://www.mainsights.io/ma-news/polaris-backed-danish-it-consultancies-7n-group-and-globeteam-will-operate-under-new-unified-brand-darize-and-pursue-acquisitions-in-poland-norway-and-germany",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "1,700+ consultants (2024 deal coverage, 7N alone)",
+    "source": "https://www.mainsights.io/ma-news/polaris-backed-danish-it-consultancies-7n-group-and-globeteam-will-operate-under-new-unified-brand-darize-and-pursue-acquisitions-in-poland-norway-and-germany",
+    "asOf": "2026-12",
+    "grade": "reported",
+    "n": 1700
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Polaris-owned Danish consultancy (7N, Globeteam and Contractor Consulting under one brand since October 2026) with a large Polish consultant base and EUR 310m pro forma revenue.",
+   "relevance": "High in Nordic and Polish bank staff augmentation, and it plans acquisitions in Poland.",
+   "services": [
+    "IT consultants",
+    "Solutions",
+    "Hybrid security"
+   ],
+   "models": [
+    "Senior IT consultants by the month",
+    "Solutions and hybrid security"
+   ],
+   "offers": [
+    "staff"
+   ],
+   "ai": {
+    "score": 0,
+    "value": "Not checked",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 2,
+    "note": "Financial services is one of its named sectors; mBank and Pekao appear as clients.",
+    "source": "https://darize.com/industries/financial-services/",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "markets": [
+    "Nordics",
+    "PL",
+    "DACH"
+   ],
+   "offices": "Not found",
+   "clutch": {
+    "rating": null,
+    "reviews": null,
+    "rate": "Not found",
+    "min": "Not found",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [
+    "mBank",
+    "Pekao"
+   ],
+   "certs": [],
+   "pos": {
+    "x": 6,
+    "y": 2,
+    "why": "Sells senior consultants by the month to banks among other sectors; solutions are a newer line."
+   },
+   "strengths": [
+    "Large senior consultant pool in Poland",
+    "Nordic bank relationships",
+    "Private equity money for acquisitions"
+   ],
+   "weaknesses": [
+    "Sells people rather than delivery responsibility"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [
+    {
+     "date": "2026-10-07",
+     "type": "positioning",
+     "headline": "7N, Globeteam and Contractor Consulting rebrand as Darize; plans acquisitions in Poland, Norway and Germany",
+     "source": "https://www.mainsights.io/ma-news/polaris-backed-danish-it-consultancies-7n-group-and-globeteam-will-operate-under-new-unified-brand-darize-and-pursue-acquisitions-in-poland-norway-and-germany",
+     "grade": "reported",
+     "impact": 3,
+     "sowhat": "A private-equity buyer with EUR 310m revenue is shopping for Polish firms. Expect it in Nordic and Polish bank deals, and watch which rival it buys."
+    }
+   ],
+   "key": "darize",
+   "reference": false,
+   "fitNote": "Polaris-owned Danish consultancy (7N, Globeteam and Contractor Consulting under one brand since October 2026) with a large Polish consultant base and EUR 310m pro forma revenue.",
+   "track": {}
+  },
+  {
+   "name": "Scalo",
+   "url": "https://www.scalosoft.com/",
+   "origin": "PL",
+   "aliases": [],
+   "hq": "Wrocław, Poland (also Kraków, Warsaw, Katowice, Berlin)",
+   "archetype": "Team extension and custom development",
+   "founded": "Not found",
+   "ownership": {
+    "value": "Not found",
+    "source": "https://clutch.co/profile/scalo",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "250–999 (Clutch band); 600+ engineers (own site)",
+    "source": "https://clutch.co/profile/scalo",
+    "asOf": "2026-12",
+    "grade": "reported",
+    "n": 600
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Polish team-extension firm with a Berlin office: nearly the same commercial model, rate and minimum as ours.",
+   "relevance": "High: same model, same rate band and minimum, with a DACH foothold.",
+   "services": [
+    "Team extension",
+    "Custom software development"
+   ],
+   "models": [
+    "Team extension",
+    "Custom development"
+   ],
+   "offers": [
+    "staff",
+    "team"
+   ],
+   "ai": {
+    "score": 1,
+    "value": "AI appears as a skill, not a service line (Clutch).",
+    "source": "https://clutch.co/profile/scalo",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "fs": {
+    "score": 2,
+    "note": "Clutch shows 25% financial services plus 10% insurance.",
+    "source": "https://clutch.co/profile/scalo",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "markets": [
+    "PL",
+    "DACH"
+   ],
+   "offices": "Wrocław, Kraków, Warsaw, Katowice; Berlin",
+   "clutch": {
+    "rating": 4.7,
+    "reviews": 33,
+    "rate": "$50–99/hr",
+    "min": "$10,000+",
+    "source": "https://clutch.co/profile/scalo",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [],
+   "certs": [],
+   "pos": {
+    "x": 5,
+    "y": 3,
+    "why": "Financial services and insurance are about a third of reviewed work; leads with team extension."
+   },
+   "strengths": [
+    "Bigger bench (600+)",
+    "Berlin office for DACH buyers"
+   ],
+   "weaknesses": [
+    "Clutch 4.7, below ours",
+    "Less financial-services depth than us"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "scalo",
+   "reference": false,
+   "fitNote": "Polish team-extension firm with a Berlin office: nearly the same commercial model, rate and minimum as ours.",
+   "track": {}
+  },
+  {
+   "name": "Andersen",
+   "url": "https://andersenlab.com/",
+   "origin": "EU",
+   "aliases": [
+    "Andersen Lab",
+    "Andersenlab"
+   ],
+   "hq": "Warsaw, Poland (HQ); founded in Belarus; offices in London and Munich",
+   "archetype": "Large staff augmentation and delivery",
+   "founded": "Not found",
+   "ownership": {
+    "value": "Not found",
+    "source": "https://clutch.co/profile/andersen",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "1,000–9,999 (Clutch band)",
+    "source": "https://clutch.co/profile/andersen",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Large Warsaw-headquartered staff-augmentation firm with heavy outbound in the UK and DACH and 129 Clutch reviews.",
+   "relevance": "Medium-high: meets us in UK and DACH augmentation deals on volume and review count, not finance depth.",
+   "services": [
+    "Staff augmentation",
+    "Custom software development"
+   ],
+   "models": [
+    "Staff augmentation",
+    "Dedicated teams"
+   ],
+   "offers": [
+    "staff",
+    "team"
+   ],
+   "ai": {
+    "score": 0,
+    "value": "Not checked",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 1,
+    "note": "Clutch shows 20% financial services.",
+    "source": "https://clutch.co/profile/andersen",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "markets": [
+    "UK",
+    "DACH",
+    "PL",
+    "US"
+   ],
+   "offices": "Not found",
+   "clutch": {
+    "rating": 4.9,
+    "reviews": 129,
+    "rate": "$50–99/hr",
+    "min": "$50,000+",
+    "source": "https://clutch.co/profile/andersen",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [],
+   "certs": [],
+   "pos": {
+    "x": 3,
+    "y": 3,
+    "why": "A generalist where financial services is one industry among several; sells staff augmentation and dedicated teams."
+   },
+   "strengths": [
+    "129 Clutch reviews at 4.9",
+    "Offices in London and Munich"
+   ],
+   "weaknesses": [
+    "Generalist",
+    "$50,000 minimum rules out small first steps"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "andersen",
+   "reference": false,
+   "fitNote": "Large Warsaw-headquartered staff-augmentation firm with heavy outbound in the UK and DACH and 129 Clutch reviews.",
+   "track": {}
+  },
+  {
+   "name": "Innowise",
+   "url": "https://innowise.com/",
+   "origin": "EU",
+   "aliases": [],
+   "hq": "Warsaw, Poland (HQ); founded in Belarus",
+   "archetype": "Large staff augmentation and delivery",
+   "founded": "Not found",
+   "ownership": {
+    "value": "Not found",
+    "source": "https://clutch.co/profile/innowise",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "1,000–9,999 (Clutch band); 3,500+ engineers (own site)",
+    "source": "https://clutch.co/profile/innowise",
+    "asOf": "2026-12",
+    "grade": "reported",
+    "n": 3500
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Warsaw-headquartered firm with 3,500+ engineers that competes on scale and speed of staffing.",
+   "relevance": "Medium: a scale alternative in augmentation deals.",
+   "services": [
+    "Staff augmentation",
+    "Custom software development"
+   ],
+   "models": [
+    "Staff augmentation",
+    "Delivery projects"
+   ],
+   "offers": [
+    "staff",
+    "team"
+   ],
+   "ai": {
+    "score": 0,
+    "value": "Not checked",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 2,
+    "note": "Clutch shows 30% financial services.",
+    "source": "https://clutch.co/profile/innowise",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "markets": [
+    "PL",
+    "US"
+   ],
+   "offices": "Not found",
+   "clutch": {
+    "rating": 4.9,
+    "reviews": 75,
+    "rate": "$50–99/hr",
+    "min": "$10,000+",
+    "source": "https://clutch.co/profile/innowise",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [],
+   "certs": [],
+   "pos": {
+    "x": 5,
+    "y": 3,
+    "why": "Financial services is about 30% of reviewed work; sells augmentation at scale with some delivery projects."
+   },
+   "strengths": [
+    "Scale",
+    "Clutch 4.9 from 75 reviews"
+   ],
+   "weaknesses": [
+    "Origin may matter to regulated buyers (verify)"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "innowise",
+   "reference": false,
+   "fitNote": "Warsaw-headquartered firm with 3,500+ engineers that competes on scale and speed of staffing.",
+   "track": {}
+  },
+  {
+   "name": "Geniusee",
+   "url": "https://geniusee.com/",
+   "origin": "UA",
+   "aliases": [],
+   "hq": "Warsaw, Poland (HQ); delivery in Kyiv and Lviv",
+   "archetype": "Fintech product engineering",
+   "founded": "Not found",
+   "ownership": {
+    "value": "Not found",
+    "source": "https://clutch.co/profile/geniusee",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "250–999 (Clutch band); 300+ (own site)",
+    "source": "https://clutch.co/profile/geniusee",
+    "asOf": "2026-12",
+    "grade": "reported",
+    "n": 300
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Ukrainian-rooted fintech engineering firm with a Warsaw head office, a 5.0 Clutch record from 71 reviews and a lower rate band than ours.",
+   "relevance": "Medium-high in fintech builds: stronger reviews and a lower price.",
+   "services": [
+    "Fintech product development",
+    "Dedicated teams"
+   ],
+   "models": [
+    "Product development",
+    "Dedicated teams"
+   ],
+   "offers": [
+    "team",
+    "product"
+   ],
+   "ai": {
+    "score": 0,
+    "value": "Not checked",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 2,
+    "note": "Clutch shows 40% financial services.",
+    "source": "https://clutch.co/profile/geniusee",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "markets": [
+    "US"
+   ],
+   "offices": "Not found",
+   "clutch": {
+    "rating": 5.0,
+    "reviews": 71,
+    "rate": "$25–49/hr",
+    "min": "$10,000+",
+    "source": "https://clutch.co/profile/geniusee",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [],
+   "certs": [],
+   "pos": {
+    "x": 7,
+    "y": 5,
+    "why": "Financial services is 40% of reviewed work; sells product development and dedicated teams."
+   },
+   "strengths": [
+    "Clutch 5.0 from 71 reviews",
+    "Lower rate band"
+   ],
+   "weaknesses": [
+    "Mostly US clients; little UK, DACH or Nordic proof found"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "geniusee",
+   "reference": false,
+   "fitNote": "Ukrainian-rooted fintech engineering firm with a Warsaw head office, a 5.0 Clutch record from 71 reviews and a lower rate band than ours.",
+   "track": {}
+  },
+  {
+   "name": "SoftwareMill",
+   "url": "https://softwaremill.com/",
+   "origin": "PL",
+   "aliases": [
+    "VirtusLab",
+    "VirtusLab Group"
+   ],
+   "hq": "Warsaw, Poland",
+   "archetype": "Scala, Kafka and data engineering (VirtusLab group)",
+   "founded": "2009 (Clutch)",
+   "ownership": {
+    "value": "Part of the VirtusLab group",
+    "source": "https://softwaremill.com/",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "50–249 (Clutch band); VirtusLab group 500+",
+    "source": "https://clutch.co/profile/softwaremill",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Warsaw engineering brand in Scala, Kafka and data, part of VirtusLab, with banking and investment-banking work.",
+   "relevance": "Medium-high in capital-markets and data-platform deals.",
+   "services": [
+    "Distributed systems (Scala, Kafka)",
+    "Data engineering",
+    "Fintech development"
+   ],
+   "models": [
+    "Product development",
+    "Team extension"
+   ],
+   "offers": [
+    "team",
+    "product"
+   ],
+   "ai": {
+    "score": 0,
+    "value": "Not checked",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 2,
+    "note": "Clutch shows 30% financial services; builds Kafka data flows for Polish banks; VirtusLab sells engineering to investment banks.",
+    "source": "https://softwaremill.com/services/fintech-software-development/",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "markets": [
+    "PL",
+    "UK"
+   ],
+   "offices": "Not found",
+   "clutch": {
+    "rating": 4.9,
+    "reviews": 30,
+    "rate": "$50–99/hr",
+    "min": "$25,000+",
+    "source": "https://clutch.co/profile/softwaremill",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [],
+   "certs": [],
+   "pos": {
+    "x": 6,
+    "y": 6,
+    "why": "Financial services is a lead industry, especially capital markets; sells senior engineering with delivery responsibility."
+   },
+   "strengths": [
+    "Strong engineering reputation",
+    "Investment-banking references in the group"
+   ],
+   "weaknesses": [
+    "Narrow technology focus"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "softwaremill",
+   "reference": false,
+   "fitNote": "Warsaw engineering brand in Scala, Kafka and data, part of VirtusLab, with banking and investment-banking work.",
+   "track": {}
+  },
+  {
+   "name": "Clurgo",
+   "url": "https://clurgo.com/",
+   "origin": "PL",
+   "aliases": [],
+   "hq": "Warsaw, Poland",
+   "archetype": "Java team extension",
+   "founded": "Not found",
+   "ownership": {
+    "value": "Not found",
+    "source": "https://clutch.co/profile/clurgo",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "50–249 (Clutch band); 100+ (GoodFirms)",
+    "source": "https://clutch.co/profile/clurgo",
+    "asOf": "2026-12",
+    "grade": "reported",
+    "n": 100
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Warsaw Java team-extension firm with banking and payments work, priced below us.",
+   "relevance": "Medium: same buyers and model, lower price, weaker reviews.",
+   "services": [
+    "Java development",
+    "Team extension"
+   ],
+   "models": [
+    "Team extension"
+   ],
+   "offers": [
+    "staff",
+    "team"
+   ],
+   "ai": {
+    "score": 0,
+    "value": "Not checked",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 2,
+    "note": "Clutch shows 30% financial services; reviews cite e-banking, corporate-banking SaaS and payments.",
+    "source": "https://clutch.co/profile/clurgo",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "markets": [],
+   "offices": "Not found",
+   "clutch": {
+    "rating": 4.3,
+    "reviews": 11,
+    "rate": "$25–49/hr",
+    "min": "$25,000+",
+    "source": "https://clutch.co/profile/clurgo",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [],
+   "certs": [],
+   "pos": {
+    "x": 6,
+    "y": 3,
+    "why": "Banking and payments are a large share of reviewed work; sells Java engineers as team extension."
+   },
+   "strengths": [
+    "Lower rate band",
+    "Banking and payments Java experience"
+   ],
+   "weaknesses": [
+    "Clutch 4.3 from 11 reviews"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "clurgo",
+   "reference": false,
+   "fitNote": "Warsaw Java team-extension firm with banking and payments work, priced below us.",
+   "track": {}
+  },
+  {
+   "name": "Grape Up",
+   "url": "https://grapeup.com/",
+   "origin": "PL",
+   "aliases": [],
+   "hq": "Kraków, Poland",
+   "archetype": "Cloud-native and data engineering",
+   "founded": "Not found",
+   "ownership": {
+    "value": "Not found",
+    "source": "https://clutch.co/profile/grape-2",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "50–249 (Clutch band); 150+ (own site)",
+    "source": "https://clutch.co/profile/grape-2",
+    "asOf": "2026-12",
+    "grade": "reported",
+    "n": 150
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Kraków cloud-native engineering firm split between financial services and automotive, in our rate band.",
+   "relevance": "Medium: meets us on insurance and lending platform work.",
+   "services": [
+    "Cloud-native platforms",
+    "Data and AI",
+    "Insurance and lending software"
+   ],
+   "models": [
+    "Product development",
+    "Team extension"
+   ],
+   "offers": [
+    "product",
+    "team"
+   ],
+   "ai": {
+    "score": 0,
+    "value": "Not checked",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 2,
+    "note": "Clutch shows 30% financial services, level with automotive; hires for insurance and mortgage cloud work.",
+    "source": "https://clutch.co/profile/grape-2",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "markets": [
+    "US"
+   ],
+   "offices": "Not found",
+   "clutch": {
+    "rating": 5.0,
+    "reviews": 6,
+    "rate": "$50–99/hr",
+    "min": "$50,000+",
+    "source": "https://clutch.co/profile/grape-2",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [],
+   "certs": [],
+   "pos": {
+    "x": 5,
+    "y": 6,
+    "why": "Financial services shares the lead with automotive; sells platform builds with delivery responsibility."
+   },
+   "strengths": [
+    "Cloud-native depth"
+   ],
+   "weaknesses": [
+    "Few public reviews (6)",
+    "Split focus with automotive"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "grape-up",
+   "reference": false,
+   "fitNote": "Kraków cloud-native engineering firm split between financial services and automotive, in our rate band.",
+   "track": {}
+  },
+  {
+   "name": "Decerto",
+   "url": "https://www.decerto.com/",
+   "origin": "PL",
+   "aliases": [],
+   "hq": "Warsaw, Poland",
+   "archetype": "Insurance software house",
+   "founded": "Not found",
+   "ownership": {
+    "value": "Not found",
+    "source": "https://clutch.co/profile/decerto",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "50–249 (Clutch band)",
+    "source": "https://clutch.co/profile/decerto",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Warsaw insurance-software specialist with Allianz, Generali, NN and Aegon as clients.",
+   "relevance": "High in insurer deals only.",
+   "services": [
+    "Insurance software",
+    "Policy and product configuration"
+   ],
+   "models": [
+    "Product development",
+    "Own insurance platform"
+   ],
+   "offers": [
+    "product",
+    "team"
+   ],
+   "ai": {
+    "score": 0,
+    "value": "Not checked",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 3,
+    "note": "Clutch shows 70% insurance; clients include Allianz, Generali, NN and Aegon.",
+    "source": "https://clutch.co/profile/decerto",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "markets": [
+    "PL"
+   ],
+   "offices": "Not found",
+   "clutch": {
+    "rating": 4.8,
+    "reviews": 13,
+    "rate": "$50–99/hr",
+    "min": "$25,000+",
+    "source": "https://clutch.co/profile/decerto",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [
+    "Allianz",
+    "Generali",
+    "NN",
+    "Aegon"
+   ],
+   "certs": [],
+   "pos": {
+    "x": 9,
+    "y": 7,
+    "why": "Insurance is its identity, with its own platform; sells delivery and product."
+   },
+   "strengths": [
+    "Deep insurance references",
+    "Own platform"
+   ],
+   "weaknesses": [
+    "Insurance only: no banking or payments proof"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "decerto",
+   "reference": false,
+   "fitNote": "Warsaw insurance-software specialist with Allianz, Generali, NN and Aegon as clients.",
+   "track": {}
+  },
+  {
+   "name": "Profil Software",
+   "url": "https://profil-software.com/",
+   "origin": "PL",
+   "aliases": [],
+   "hq": "Gdynia, Poland",
+   "archetype": "Python product house for wealthtech",
+   "founded": "2008 (Clutch)",
+   "ownership": {
+    "value": "Not found",
+    "source": "https://clutch.co/profile/profil-software",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "80+ employees (own text; Clutch band 10–49 looks out of date)",
+    "source": "https://clutch.co/profile/profil-software",
+    "asOf": "2026-12",
+    "grade": "reported",
+    "n": 80
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Small Gdynia Python house that builds wealthtech and crowdfunding platforms for UK start-ups, priced below us.",
+   "relevance": "Low-medium: meets us on UK fintech start-up builds.",
+   "services": [
+    "Python development",
+    "Wealthtech and crowdfunding platforms"
+   ],
+   "models": [
+    "Product development"
+   ],
+   "offers": [
+    "product"
+   ],
+   "ai": {
+    "score": 0,
+    "value": "Not checked",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 1,
+    "note": "Clutch shows 20% financial services among five equal industries; its fintech page leads with wealthtech, crowdfunding and shareholder management.",
+    "source": "https://clutch.co/profile/profil-software",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "markets": [
+    "UK"
+   ],
+   "offices": "Not found",
+   "clutch": {
+    "rating": 4.9,
+    "reviews": 18,
+    "rate": "$25–49/hr",
+    "min": "$10,000+",
+    "source": "https://clutch.co/profile/profil-software",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [],
+   "certs": [],
+   "pos": {
+    "x": 3,
+    "y": 6,
+    "why": "Fintech is one of five equal industries on Clutch; sells product builds."
+   },
+   "strengths": [
+    "Lower price",
+    "Wealthtech niche"
+   ],
+   "weaknesses": [
+    "Small"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "profil-software",
+   "reference": false,
+   "fitNote": "Small Gdynia Python house that builds wealthtech and crowdfunding platforms for UK start-ups, priced below us.",
+   "track": {}
+  },
+  {
+   "name": "Pretius",
+   "url": "https://pretius.com/",
+   "origin": "PL",
+   "aliases": [],
+   "hq": "Warsaw, Poland",
+   "archetype": "Oracle and low-code delivery",
+   "founded": "Not found",
+   "ownership": {
+    "value": "Not found",
+    "source": "https://pretius.com/",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "300+ (own site, after the January 2026 merger)",
+    "source": "https://pretius.com/?p=21223",
+    "asOf": "2026-12",
+    "grade": "official",
+    "n": 300
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Warsaw Oracle and low-code delivery firm, merged with IN Team in January 2026, with Polish bank clients.",
+   "relevance": "Medium: a niche rival in Polish bank modernisation.",
+   "services": [
+    "Oracle APEX",
+    "Low-code",
+    "Java"
+   ],
+   "models": [
+    "Delivery projects"
+   ],
+   "offers": [
+    "product"
+   ],
+   "ai": {
+    "score": 0,
+    "value": "Not checked",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 2,
+    "note": "Oracle APEX and low-code work for banks including Santander and BNP Paribas.",
+    "source": "https://pretius.com/?p=21223",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "markets": [
+    "PL"
+   ],
+   "offices": "Not found",
+   "clutch": {
+    "rating": null,
+    "reviews": null,
+    "rate": "Not found",
+    "min": "Not found",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [
+    "Santander",
+    "BNP Paribas"
+   ],
+   "certs": [],
+   "pos": {
+    "x": 6,
+    "y": 6,
+    "why": "Named Polish bank work; sells delivery projects on Oracle and low-code."
+   },
+   "strengths": [
+    "Bank references",
+    "Oracle depth"
+   ],
+   "weaknesses": [
+    "Niche technology"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [
+    {
+     "date": "2026-01",
+     "type": "ma_buy",
+     "headline": "Pretius Low-Code and IN Team merge into one company of 300+ people",
+     "source": "https://pretius.com/?p=21223",
+     "grade": "official",
+     "impact": 1,
+     "sowhat": ""
+    }
+   ],
+   "key": "pretius",
+   "reference": false,
+   "fitNote": "Warsaw Oracle and low-code delivery firm, merged with IN Team in January 2026, with Polish bank clients.",
+   "track": {}
+  },
+  {
+   "name": "BlueSoft",
+   "url": "https://bluesoft.com/",
+   "origin": "PL",
+   "aliases": [],
+   "hq": "Warsaw, Poland",
+   "archetype": "Integration and delivery, owned by Orange Polska",
+   "founded": "Not found",
+   "ownership": {
+    "value": "Orange Polska (2019)",
+    "source": "https://www.orange-ir.pl/10-2019-orange-polska-concludes-preliminary-agreement-to-acquire-100-shares-in-bluesoft-sp-z-o-o-to-strengthen-its-operations-to-business-customers/",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "Not found",
+    "source": "https://bluesoft.com/",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Warsaw integration and delivery firm owned by Orange Polska, competing for Polish enterprise banking work.",
+   "relevance": "Medium in Polish enterprise banking.",
+   "services": [
+    "Integration",
+    "Cloud",
+    "Custom development"
+   ],
+   "models": [
+    "Delivery projects",
+    "Integration"
+   ],
+   "offers": [
+    "product",
+    "team"
+   ],
+   "ai": {
+    "score": 0,
+    "value": "Not checked",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 2,
+    "note": "Serves banking and insurance, including ING.",
+    "source": "https://bluesoft.com/",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "markets": [
+    "PL"
+   ],
+   "offices": "Not found",
+   "clutch": {
+    "rating": null,
+    "reviews": null,
+    "rate": "Not found",
+    "min": "Not found",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [
+    "ING"
+   ],
+   "certs": [],
+   "pos": {
+    "x": 5,
+    "y": 6,
+    "why": "Banking and insurance are lead industries; sells integration and delivery with a telco owner."
+   },
+   "strengths": [
+    "Telco owner's enterprise reach"
+   ],
+   "weaknesses": [
+    "Little presence outside Poland"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "bluesoft",
+   "reference": false,
+   "fitNote": "Warsaw integration and delivery firm owned by Orange Polska, competing for Polish enterprise banking work.",
+   "track": {}
+  },
+  {
+   "name": "Startup House",
+   "url": "https://startup-house.com/",
+   "origin": "PL",
+   "aliases": [
+    "Startup Development House"
+   ],
+   "hq": "Warsaw, Poland",
+   "archetype": "AI product builds for start-ups",
+   "founded": "Not found",
+   "ownership": {
+    "value": "Not found",
+    "source": "https://clutch.co/profile/startup-development-house",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "50–249 (Clutch band); 70+ (own site)",
+    "source": "https://clutch.co/profile/startup-development-house",
+    "asOf": "2026-12",
+    "grade": "reported",
+    "n": 70
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Warsaw start-up builder that now leads with AI development, at our rate and minimum.",
+   "relevance": "Medium on AI-led pitches; low on finance.",
+   "services": [
+    "AI development",
+    "MVPs"
+   ],
+   "models": [
+    "Product development",
+    "AI builds"
+   ],
+   "offers": [
+    "product",
+    "ai"
+   ],
+   "ai": {
+    "score": 3,
+    "value": "Clutch lists AI development as 55% of its services.",
+    "source": "https://clutch.co/profile/startup-development-house",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "fs": {
+    "score": 1,
+    "note": "Clutch shows 15% financial services.",
+    "source": "https://clutch.co/profile/startup-development-house",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "markets": [],
+   "offices": "Not found",
+   "clutch": {
+    "rating": 4.9,
+    "reviews": 24,
+    "rate": "$50–99/hr",
+    "min": "$10,000+",
+    "source": "https://clutch.co/profile/startup-development-house",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [],
+   "certs": [],
+   "pos": {
+    "x": 2,
+    "y": 6,
+    "why": "A generalist for start-ups that now leads with AI; sells product builds."
+   },
+   "strengths": [
+    "AI is the headline",
+    "Same price point"
+   ],
+   "weaknesses": [
+    "Little financial-services proof"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "startup-house",
+   "reference": false,
+   "fitNote": "Warsaw start-up builder that now leads with AI development, at our rate and minimum.",
+   "track": {}
+  },
+  {
+   "name": "Xebia Poland",
+   "url": "https://xebia.com/",
+   "origin": "EU",
+   "aliases": [
+    "Xebia",
+    "PGS Software",
+    "GetInData"
+   ],
+   "hq": "Amsterdam, Netherlands; Polish delivery through PGS Software and GetInData",
+   "archetype": "Consulting-led engineering",
+   "founded": "Not found",
+   "ownership": {
+    "value": "Xebia group (private equity backed)",
+    "source": "https://xebia.com/news/global-it-consulting-organization-xebia-joins-forces-with-polish-pgs/",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "PGS Software 800+ at the 2021 deal",
+    "source": "https://xebia.com/news/global-it-consulting-organization-xebia-joins-forces-with-polish-pgs/",
+    "asOf": "2026-12",
+    "grade": "reported",
+    "n": 800
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Dutch consulting group that delivers from Poland through PGS Software and GetInData.",
+   "relevance": "Medium in DACH and Nordic deals.",
+   "services": [
+    "Cloud",
+    "Data and AI",
+    "Software engineering"
+   ],
+   "models": [
+    "Consulting",
+    "Team extension"
+   ],
+   "offers": [
+    "team",
+    "product"
+   ],
+   "ai": {
+    "score": 0,
+    "value": "Not checked",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 1,
+    "note": "Financial services is one of several industries; works with ING.",
+    "source": "https://xebia.com/",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "markets": [
+    "DACH",
+    "Nordics",
+    "UK"
+   ],
+   "offices": "Not found",
+   "clutch": {
+    "rating": null,
+    "reviews": null,
+    "rate": "Not found",
+    "min": "Not found",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [
+    "ING"
+   ],
+   "certs": [],
+   "pos": {
+    "x": 3,
+    "y": 7,
+    "why": "A generalist consultancy; sells consulting-led programmes with Polish delivery."
+   },
+   "strengths": [
+    "Consulting brand",
+    "Cloud and data depth"
+   ],
+   "weaknesses": [
+    "Generalist"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "xebia-poland",
+   "reference": false,
+   "fitNote": "Dutch consulting group that delivers from Poland through PGS Software and GetInData.",
+   "track": {}
+  },
+  {
+   "name": "Zühlke",
+   "url": "https://www.zuehlke.com/",
+   "origin": "EU",
+   "aliases": [
+    "Zuhlke",
+    "Zuehlke"
+   ],
+   "hq": "Schlieren, Switzerland; nearshore in Serbia and Bulgaria",
+   "archetype": "Premium consulting and engineering",
+   "founded": "Not found",
+   "ownership": {
+    "value": "Not found",
+    "source": "https://www.zuehlke.com/",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "Serbia 200+; group not found",
+    "source": "https://www.zuehlke.com/en/locations",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Swiss consulting and engineering firm with Balkan nearshore teams and UK and DACH banking work.",
+   "relevance": "Medium-high in DACH and UK banking at the premium end.",
+   "services": [
+    "Product and software engineering",
+    "Banking"
+   ],
+   "models": [
+    "Consulting-led delivery"
+   ],
+   "offers": [
+    "product"
+   ],
+   "ai": {
+    "score": 0,
+    "value": "Not checked",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 2,
+    "note": "Banking is a lead industry; built HSBC's UK investing app.",
+    "source": "https://www.zuehlke.com/en/industries/banking",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "markets": [
+    "DACH",
+    "UK"
+   ],
+   "offices": "Not found",
+   "clutch": {
+    "rating": null,
+    "reviews": null,
+    "rate": "Not found",
+    "min": "Not found",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [
+    "HSBC"
+   ],
+   "certs": [],
+   "pos": {
+    "x": 6,
+    "y": 8,
+    "why": "Banking is a lead industry; sells consulting-led programmes with delivery responsibility."
+   },
+   "strengths": [
+    "Premium brand",
+    "UK bank app reference"
+   ],
+   "weaknesses": [
+    "Higher price"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "zuhlke",
+   "reference": false,
+   "fitNote": "Swiss consulting and engineering firm with Balkan nearshore teams and UK and DACH banking work.",
+   "track": {}
+  },
+  {
+   "name": "Euvic",
+   "url": "https://www.euvic.com/",
+   "origin": "PL",
+   "aliases": [],
+   "hq": "Gliwice, Poland",
+   "archetype": "Federation of IT companies",
+   "founded": "Not found",
+   "ownership": {
+    "value": "Not found",
+    "source": "https://www.euvic.com/",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "6,300+ (2024)",
+    "source": "https://financiarul.ro/companii/558-milioane-de-dolari-si-6-300-de-angajati-euvic-preia-51-din-yalos-si-isi/",
+    "asOf": "2026-12",
+    "grade": "reported",
+    "n": 6300
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Gliwice-based federation of 30+ IT companies, buying in the Nordics.",
+   "relevance": "Medium in Polish and Nordic augmentation.",
+   "services": [
+    "Staff augmentation",
+    "Software development"
+   ],
+   "models": [
+    "Staff augmentation",
+    "Federation of specialist companies"
+   ],
+   "offers": [
+    "staff",
+    "team"
+   ],
+   "ai": {
+    "score": 0,
+    "value": "Not checked",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 1,
+    "note": "Financial services is one of many industries across 30+ companies.",
+    "source": "https://www.euvic.com/",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "markets": [
+    "PL",
+    "Nordics"
+   ],
+   "offices": "Not found",
+   "clutch": {
+    "rating": null,
+    "reviews": null,
+    "rate": "Not found",
+    "min": "Not found",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [],
+   "certs": [],
+   "pos": {
+    "x": 2,
+    "y": 3,
+    "why": "A generalist federation that mostly sells people and teams."
+   },
+   "strengths": [
+    "Scale",
+    "Acquisitive"
+   ],
+   "weaknesses": [
+    "Generalist federation"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [
+    {
+     "date": "2026-03",
+     "type": "ma_buy",
+     "headline": "Agrees to buy Moretime, a Finnish financial-process automation firm",
+     "source": "https://www.euvic.com/post/finnish-company-moretime-joins-the-euvic-group-portfolio/",
+     "grade": "official",
+     "impact": 2,
+     "sowhat": "A large Polish group is buying finance capability in the Nordics, where we look for references."
+    }
+   ],
+   "key": "euvic",
+   "reference": false,
+   "fitNote": "Gliwice-based federation of 30+ IT companies, buying in the Nordics.",
+   "track": {}
+  },
+  {
+   "name": "Vstorm",
+   "url": "https://vstorm.co/",
+   "origin": "PL",
+   "aliases": [],
+   "hq": "Wrocław, Poland",
+   "archetype": "AI agent specialist",
+   "founded": "Not found",
+   "ownership": {
+    "value": "Not found",
+    "source": "https://clutch.co/profile/vstorm",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "10–49 (Clutch band)",
+    "source": "https://clutch.co/profile/vstorm",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Small Wrocław AI-agent specialist priced a band above us.",
+   "relevance": "Low-medium: meets us only when we pitch AI services.",
+   "services": [
+    "AI agents",
+    "LLM applications"
+   ],
+   "models": [
+    "AI agent builds"
+   ],
+   "offers": [
+    "ai"
+   ],
+   "ai": {
+    "score": 3,
+    "value": "AI agents are 60% of its services on Clutch.",
+    "source": "https://clutch.co/profile/vstorm",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "fs": {
+    "score": 1,
+    "note": "Little financial-services focus found.",
+    "source": "https://clutch.co/profile/vstorm",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "markets": [],
+   "offices": "Not found",
+   "clutch": {
+    "rating": 4.9,
+    "reviews": 22,
+    "rate": "$100–149/hr",
+    "min": "$10,000+",
+    "source": "https://clutch.co/profile/vstorm",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [],
+   "certs": [],
+   "pos": {
+    "x": 1,
+    "y": 7,
+    "why": "Not a finance firm; sells AI agent builds with delivery responsibility."
+   },
+   "strengths": [
+    "Clear AI specialism"
+   ],
+   "weaknesses": [
+    "Small",
+    "No finance focus"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "vstorm",
+   "reference": true,
+   "fitNote": "Small Wrocław AI-agent specialist priced a band above us.",
+   "track": {}
+  },
+  {
+   "name": "deepsense.ai",
+   "url": "https://deepsense.ai/",
+   "origin": "PL",
+   "aliases": [],
+   "hq": "Warsaw, Poland",
+   "archetype": "AI consultancy",
+   "founded": "Not found",
+   "ownership": {
+    "value": "Not found",
+    "source": "https://deepsense.ai/",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "50–249 (Clutch band)",
+    "source": "https://deepsense.ai/",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Warsaw AI consultancy and OpenAI services partner: the benchmark for AI credentials, rarely a delivery rival.",
+   "relevance": "Low as a rival; useful as the AI-proof benchmark.",
+   "services": [
+    "AI consulting",
+    "Generative AI"
+   ],
+   "models": [
+    "AI consulting and builds"
+   ],
+   "offers": [
+    "ai"
+   ],
+   "ai": {
+    "score": 3,
+    "value": "OpenAI services partner; 200+ AI projects.",
+    "source": "https://openai.com/business/partners/deepsense-ai/",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 1,
+    "note": "About 15% financial services (The Manifest).",
+    "source": "https://deepsense.ai/",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "markets": [
+    "US"
+   ],
+   "offices": "Not found",
+   "clutch": {
+    "rating": null,
+    "reviews": null,
+    "rate": "Not found",
+    "min": "Not found",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [],
+   "certs": [],
+   "pos": {
+    "x": 2,
+    "y": 7,
+    "why": "An AI consultancy across industries; sells AI projects."
+   },
+   "strengths": [
+    "OpenAI partner badge"
+   ],
+   "weaknesses": [
+    "Not a delivery partner for core systems"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "deepsense-ai",
+   "reference": true,
+   "fitNote": "Warsaw AI consultancy and OpenAI services partner: the benchmark for AI credentials, rarely a delivery rival.",
+   "track": {}
+  },
+  {
+   "name": "Comarch",
+   "url": "https://www.comarch.com/",
+   "origin": "PL",
+   "aliases": [],
+   "hq": "Kraków, Poland",
+   "archetype": "Banking and insurance software vendor with services",
+   "founded": "Not found",
+   "ownership": {
+    "value": "CVC and the founding family; taken private December 2024",
+    "source": "https://biznes.pap.pl/wiadomosci/firmy/comarch-it-parties-now-hold-100-pct-companys-shares-following-compulsory-buyout",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "Not found",
+    "source": "https://www.comarch.com/",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Kraków software vendor with banking and insurance products, taken private by CVC and the founding family in 2024.",
+   "relevance": "Low as a rival: in the background of Polish bank RFPs as the product vendor.",
+   "services": [
+    "Banking and insurance software",
+    "Implementation"
+   ],
+   "models": [
+    "Own software products",
+    "Implementation services"
+   ],
+   "offers": [
+    "product"
+   ],
+   "ai": {
+    "score": 0,
+    "value": "Not checked",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 2,
+    "note": "Banking and insurance product lines.",
+    "source": "https://www.comarch.com/",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "markets": [
+    "PL",
+    "DACH"
+   ],
+   "offices": "Not found",
+   "clutch": {
+    "rating": null,
+    "reviews": null,
+    "rate": "Not found",
+    "min": "Not found",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [],
+   "certs": [],
+   "pos": {
+    "x": 6,
+    "y": 9,
+    "why": "Sells its own banking and insurance products with services."
+   },
+   "strengths": [],
+   "weaknesses": [],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [
+    {
+     "date": "2024-12-04",
+     "type": "capital",
+     "headline": "Squeeze-out completes; CVC and the founding family hold 100% and delist the company",
+     "source": "https://biznes.pap.pl/wiadomosci/firmy/comarch-it-parties-now-hold-100-pct-companys-shares-following-compulsory-buyout",
+     "grade": "reported",
+     "impact": 1,
+     "sowhat": ""
+    }
+   ],
+   "key": "comarch",
+   "reference": true,
+   "fitNote": "Kraków software vendor with banking and insurance products, taken private by CVC and the founding family in 2024.",
+   "track": {}
+  },
+  {
+   "name": "Netcompany",
+   "url": "https://netcompany.com/",
+   "origin": "EU",
+   "aliases": [
+    "Netcompany Banking Services",
+    "SDC"
+   ],
+   "hq": "Copenhagen, Denmark; Warsaw delivery centre (Netcompany Poland, Netcompany Banking Services)",
+   "archetype": "Nordic IT services group with a core-banking platform",
+   "founded": "Not found",
+   "ownership": {
+    "value": "Listed (Nasdaq Copenhagen)",
+    "source": "https://en.wikipedia.org/wiki/Netcompany",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "580 in Poland (job-board profile); group 8,200+ (careers page); figures disagree",
+    "source": "https://justjoin.it/brands/story/netcompany",
+    "asOf": "2026-12",
+    "grade": "reported",
+    "n": 8200
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Danish IT group that now runs core banking for 50+ Nordic banks after buying SDC, with a large Warsaw centre.",
+   "relevance": "Medium-high at Nordic banks: it is the platform and operations supplier we would sit next to, and it hires in Warsaw.",
+   "services": [
+    "Core banking platform",
+    "Public-sector and enterprise IT"
+   ],
+   "models": [
+    "Delivery projects",
+    "Own core-banking platform and operations"
+   ],
+   "offers": [
+    "product"
+   ],
+   "ai": {
+    "score": 0,
+    "value": "Not checked",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 2,
+    "note": "Bought SDC, a Danish banking IT provider (closed July 2025); Netcompany Banking Services runs a cloud core-banking platform for 50+ Nordic banks, with staff in Warsaw.",
+    "source": "https://netcompany.com/careers/poland",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "markets": [
+    "Nordics",
+    "UK",
+    "PL"
+   ],
+   "offices": "Not found",
+   "clutch": {
+    "rating": null,
+    "reviews": null,
+    "rate": "Not found",
+    "min": "Not found",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [],
+   "certs": [],
+   "pos": {
+    "x": 6,
+    "y": 9,
+    "why": "Banking is now a large line through SDC; sells delivery, platforms and operations."
+   },
+   "strengths": [
+    "Owns the core-banking platform at many Nordic banks",
+    "Warsaw delivery"
+   ],
+   "weaknesses": [
+    "Large and process-heavy; not a team-extension partner"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [
+    {
+     "date": "2025-07",
+     "type": "ma_buy",
+     "headline": "Completes the purchase of SDC, merged into Netcompany Banking Services (core banking for 50+ Nordic banks)",
+     "source": "https://netcompany.com/careers/poland",
+     "grade": "reported",
+     "impact": 2,
+     "sowhat": "Nordic banks' core-banking supplier now has its own Warsaw engineers. Position next to it, not against it: integrations and front-end work around the core."
+    }
+   ],
+   "key": "netcompany",
+   "reference": false,
+   "fitNote": "Danish IT group that now runs core banking for 50+ Nordic banks after buying SDC, with a large Warsaw centre.",
+   "track": {}
+  },
+  {
+   "name": "Objectivity (Accenture)",
+   "url": "https://www.objectivity.co.uk/",
+   "origin": "EU",
+   "aliases": [
+    "Objectivity",
+    "Objectivity Bespoke Software Specialists"
+   ],
+   "hq": "Coventry, UK; delivery in Wrocław, Poland",
+   "archetype": "Platform engineering, now part of Accenture",
+   "founded": "Not found",
+   "ownership": {
+    "value": "Accenture (completed 17 May 2023)",
+    "source": "https://newsroom.accenture.com/news/2023/accenture-completes-acquisition-of-objectivity",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "headcount": {
+    "value": "700–900 at the 2023 deal (UK, Poland, Germany, Mauritius); sources disagree",
+    "source": "https://www.consultancy.eu/news/8762/accenture-adds-objectivity-and-einr-to-european-business",
+    "asOf": "2026-12",
+    "grade": "reported",
+    "n": 700
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Coventry engineering firm with a Wrocław centre, bought by Accenture in 2023: the UK-plus-Poland model we sell, with Accenture behind it.",
+   "relevance": "Medium in UK mid-market deals.",
+   "services": [
+    "Cloud and platform engineering",
+    "Application modernisation"
+   ],
+   "models": [
+    "Platform engineering and modernisation"
+   ],
+   "offers": [
+    "product",
+    "team"
+   ],
+   "ai": {
+    "score": 0,
+    "value": "Not checked",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 1,
+    "note": "Financial services is one of several industries; not researched in detail.",
+    "source": "https://www.objectivity.co.uk/",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "markets": [
+    "UK",
+    "DACH",
+    "PL"
+   ],
+   "offices": "Not found",
+   "clutch": {
+    "rating": null,
+    "reviews": null,
+    "rate": "Not found",
+    "min": "Not found",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [],
+   "certs": [],
+   "pos": {
+    "x": 3,
+    "y": 7,
+    "why": "A UK generalist with Polish delivery, now inside Accenture; sells modernisation programmes."
+   },
+   "strengths": [
+    "UK client base",
+    "Accenture's reach"
+   ],
+   "weaknesses": [
+    "Now priced and run as part of Accenture"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [
+    {
+     "date": "2023-05-17",
+     "type": "ma_sold",
+     "headline": "Accenture completes its acquisition of Objectivity",
+     "source": "https://newsroom.accenture.com/news/2023/accenture-completes-acquisition-of-objectivity",
+     "grade": "official",
+     "impact": 1,
+     "sowhat": ""
+    }
+   ],
+   "key": "objectivity",
+   "reference": false,
+   "fitNote": "Coventry engineering firm with a Wrocław centre, bought by Accenture in 2023: the UK-plus-Poland model we sell, with Accenture behind it.",
+   "track": {}
+  },
+  {
+   "name": "Luxoft",
+   "url": "https://www.luxoft.com/",
+   "origin": "EU",
+   "aliases": [
+    "Luxoft Poland",
+    "DXC Luxoft"
+   ],
+   "hq": "Zug, Switzerland; Polish centres in Kraków, Wrocław, Gdańsk and Warsaw",
+   "archetype": "Capital-markets engineering, part of DXC",
+   "founded": "Not found",
+   "ownership": {
+    "value": "DXC Technology (since June 2019)",
+    "source": "https://career.luxoft.com/pl/",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "Not found for Poland",
+    "source": "https://career.luxoft.com/pl/",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "DXC-owned engineering firm with big Murex and Calypso practices run from Polish centres: the reference for large-bank capital-markets work.",
+   "relevance": "Low as a direct rival (larger deals); a reference for capital-markets talent and rates in Poland.",
+   "services": [
+    "Capital-markets platforms (Murex, Calypso)",
+    "Automotive software"
+   ],
+   "models": [
+    "Managed services",
+    "Staff augmentation"
+   ],
+   "offers": [
+    "staff",
+    "product"
+   ],
+   "ai": {
+    "score": 0,
+    "value": "Not checked",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 3,
+    "note": "Large Murex and Calypso capital-markets practices; 2026 job ads in Kraków and Wrocław for Calypso and Murex roles.",
+    "source": "https://career.luxoft.com/jobs/senior-murex-integration-dev-23970",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "markets": [
+    "UK",
+    "DACH",
+    "PL"
+   ],
+   "offices": "Not found",
+   "clutch": {
+    "rating": null,
+    "reviews": null,
+    "rate": "Not found",
+    "min": "Not found",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [],
+   "certs": [],
+   "pos": {
+    "x": 9,
+    "y": 6,
+    "why": "Capital markets is its core financial line; sells managed services and teams."
+   },
+   "strengths": [],
+   "weaknesses": [],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "luxoft",
+   "reference": true,
+   "fitNote": "DXC-owned engineering firm with big Murex and Calypso practices run from Polish centres: the reference for large-bank capital-markets work.",
+   "track": {}
+  },
+  {
+   "name": "RST Software",
+   "url": "https://www.rst.software/",
+   "origin": "PL",
+   "aliases": [],
+   "hq": "Poland (not researched)",
+   "archetype": "Polish software house (research pending)",
+   "founded": "Not found",
+   "ownership": {
+    "value": "Not found",
+    "source": "https://www.rst.software/",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "Not found",
+    "source": "https://www.rst.software/",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Polish software house added to the watch list on 5 Dec 2026; full research pending.",
+   "relevance": "Low: little or no financial-services focus found.",
+   "services": [],
+   "models": [],
+   "offers": [],
+   "ai": {
+    "score": 0,
+    "value": "Not checked",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 0,
+    "note": "Little or no financial-services focus found in a 5 Dec 2026 check.",
+    "source": "https://www.rst.software/",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "markets": [],
+   "offices": "Not found",
+   "clutch": {
+    "rating": null,
+    "reviews": null,
+    "rate": "Not found",
+    "min": "Not found",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [],
+   "certs": [],
+   "pos": {
+    "x": 1,
+    "y": 5,
+    "why": "Not placed yet: research pending. Little or no financial-services focus found."
+   },
+   "strengths": [],
+   "weaknesses": [],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "rst-software",
+   "reference": true,
+   "fitNote": "Polish software house added to the watch list on 5 Dec 2026; full research pending.",
+   "track": {}
+  },
+  {
+   "name": "nomtek",
+   "url": "https://www.nomtek.com/",
+   "origin": "PL",
+   "aliases": [],
+   "hq": "Poland (not researched)",
+   "archetype": "Polish software house (research pending)",
+   "founded": "Not found",
+   "ownership": {
+    "value": "Not found",
+    "source": "https://www.nomtek.com/",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "Not found",
+    "source": "https://www.nomtek.com/",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Polish software house added to the watch list on 5 Dec 2026; full research pending.",
+   "relevance": "Low: little or no financial-services focus found.",
+   "services": [],
+   "models": [],
+   "offers": [],
+   "ai": {
+    "score": 0,
+    "value": "Not checked",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 0,
+    "note": "Little or no financial-services focus found in a 5 Dec 2026 check.",
+    "source": "https://www.nomtek.com/",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "markets": [],
+   "offices": "Not found",
+   "clutch": {
+    "rating": null,
+    "reviews": null,
+    "rate": "Not found",
+    "min": "Not found",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [],
+   "certs": [],
+   "pos": {
+    "x": 1,
+    "y": 5,
+    "why": "Not placed yet: research pending. Little or no financial-services focus found."
+   },
+   "strengths": [],
+   "weaknesses": [],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "nomtek",
+   "reference": true,
+   "fitNote": "Polish software house added to the watch list on 5 Dec 2026; full research pending.",
+   "track": {}
+  },
+  {
+   "name": "j-labs",
+   "url": "https://www.j-labs.pl/",
+   "origin": "PL",
+   "aliases": [],
+   "hq": "Poland (not researched)",
+   "archetype": "Polish software house (research pending)",
+   "founded": "Not found",
+   "ownership": {
+    "value": "Not found",
+    "source": "https://clutch.co/profile/j-labs",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "Not found",
+    "source": "https://clutch.co/profile/j-labs",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Polish software house added to the watch list on 5 Dec 2026; full research pending.",
+   "relevance": "Low: little or no financial-services focus found.",
+   "services": [],
+   "models": [],
+   "offers": [],
+   "ai": {
+    "score": 0,
+    "value": "Not checked",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 0,
+    "note": "About 5% financial services on Clutch (5 Dec 2026).",
+    "source": "https://clutch.co/profile/j-labs",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "markets": [],
+   "offices": "Not found",
+   "clutch": {
+    "rating": null,
+    "reviews": null,
+    "rate": "Not found",
+    "min": "Not found",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [],
+   "certs": [],
+   "pos": {
+    "x": 1,
+    "y": 5,
+    "why": "Not placed yet: research pending. Little or no financial-services focus found."
+   },
+   "strengths": [],
+   "weaknesses": [],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "j-labs",
+   "reference": true,
+   "fitNote": "Polish software house added to the watch list on 5 Dec 2026; full research pending.",
+   "track": {}
+  },
+  {
+   "name": "SoftKraft",
+   "url": "https://www.softkraft.co/",
+   "origin": "PL",
+   "aliases": [],
+   "hq": "Poland (not researched)",
+   "archetype": "Polish software house (research pending)",
+   "founded": "Not found",
+   "ownership": {
+    "value": "Not found",
+    "source": "https://www.softkraft.co/",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "Not found",
+    "source": "https://www.softkraft.co/",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Polish software house added to the watch list on 5 Dec 2026; full research pending.",
+   "relevance": "Low: little or no financial-services focus found.",
+   "services": [],
+   "models": [],
+   "offers": [],
+   "ai": {
+    "score": 0,
+    "value": "Not checked",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 0,
+    "note": "Little or no financial-services focus found in a 5 Dec 2026 check.",
+    "source": "https://www.softkraft.co/",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "markets": [],
+   "offices": "Not found",
+   "clutch": {
+    "rating": null,
+    "reviews": null,
+    "rate": "Not found",
+    "min": "Not found",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [],
+   "certs": [],
+   "pos": {
+    "x": 1,
+    "y": 5,
+    "why": "Not placed yet: research pending. Little or no financial-services focus found."
+   },
+   "strengths": [],
+   "weaknesses": [],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "softkraft",
+   "reference": true,
+   "fitNote": "Polish software house added to the watch list on 5 Dec 2026; full research pending.",
+   "track": {}
+  },
+  {
+   "name": "ARDURA Consulting",
+   "url": "https://ardura.pl/",
+   "origin": "PL",
+   "aliases": [
+    "Ardura"
+   ],
+   "hq": "Poland (not researched)",
+   "archetype": "Polish software house (research pending)",
+   "founded": "Not found",
+   "ownership": {
+    "value": "Not found",
+    "source": "https://ardura.pl/",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "Not found",
+    "source": "https://ardura.pl/",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Polish software house added to the watch list on 5 Dec 2026; full research pending.",
+   "relevance": "Low: little or no financial-services focus found.",
+   "services": [],
+   "models": [],
+   "offers": [],
+   "ai": {
+    "score": 0,
+    "value": "Not checked",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 0,
+    "note": "Its Clutch page lists no financial services (5 Dec 2026).",
+    "source": "https://ardura.pl/",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "markets": [],
+   "offices": "Not found",
+   "clutch": {
+    "rating": null,
+    "reviews": null,
+    "rate": "Not found",
+    "min": "Not found",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [],
+   "certs": [],
+   "pos": {
+    "x": 1,
+    "y": 5,
+    "why": "Not placed yet: research pending. Little or no financial-services focus found."
+   },
+   "strengths": [],
+   "weaknesses": [],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "ardura-consulting",
+   "reference": true,
+   "fitNote": "Polish software house added to the watch list on 5 Dec 2026; full research pending.",
+   "track": {}
+  },
+  {
+   "name": "Bright Inventions",
+   "url": "https://brightinventions.pl/",
+   "origin": "PL",
+   "aliases": [
+    "Framna"
+   ],
+   "hq": "Poland (not researched)",
+   "archetype": "Polish software house (research pending)",
+   "founded": "Not found",
+   "ownership": {
+    "value": "Not found",
+    "source": "https://framna.com/insights/framna-expands-european-presence-with-acquisition-of-bright-inventions",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "Not found",
+    "source": "https://framna.com/insights/framna-expands-european-presence-with-acquisition-of-bright-inventions",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Polish software house added to the watch list on 5 Dec 2026; full research pending.",
+   "relevance": "Low: little or no financial-services focus found.",
+   "services": [],
+   "models": [],
+   "offers": [],
+   "ai": {
+    "score": 0,
+    "value": "Not checked",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 0,
+    "note": "Little or no financial-services focus found. Bought by Framna (Denmark) in September 2025, 82 staff.",
+    "source": "https://framna.com/insights/framna-expands-european-presence-with-acquisition-of-bright-inventions",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "markets": [],
+   "offices": "Not found",
+   "clutch": {
+    "rating": null,
+    "reviews": null,
+    "rate": "Not found",
+    "min": "Not found",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [],
+   "certs": [],
+   "pos": {
+    "x": 1,
+    "y": 5,
+    "why": "Not placed yet: research pending. Little or no financial-services focus found."
+   },
+   "strengths": [],
+   "weaknesses": [],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "bright-inventions",
+   "reference": true,
+   "fitNote": "Polish software house added to the watch list on 5 Dec 2026; full research pending.",
+   "track": {}
+  },
+  {
+   "name": "Vention",
+   "url": "https://ventionteams.com/",
+   "origin": "US",
+   "aliases": [],
+   "hq": "New York, US (offices in London, Berlin, Vienna, Vilnius, Warsaw)",
+   "archetype": "Large engineering staffing and outsourcing",
+   "founded": "2002 (Clutch)",
+   "ownership": {
+    "value": "Private; formerly iTechArt Group",
+    "source": "https://clutch.co/profile/vention-0",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "1,000–9,999 (Clutch band); \"thousands of software development experts\" (own site)",
+    "source": "https://clutch.co/profile/vention-0",
+    "asOf": "2026-12",
+    "grade": "reported",
+    "n": 1000
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "New York-headquartered engineering staffing firm with thousands of developers and fintech product clients, selling teams with a $50,000 minimum.",
+   "relevance": "Meets us on fintech product builds in the UK, DACH and Poland. Its $50,000 minimum rules out a small first step, where we can start smaller.",
+   "services": [
+    "Custom software development",
+    "AI development",
+    "Fintech platforms",
+    "Staff augmentation"
+   ],
+   "models": [
+    "Staff augmentation",
+    "Dedicated teams",
+    "Project outsourcing",
+    "AI-enabled teams"
+   ],
+   "offers": [
+    "staff",
+    "team",
+    "product",
+    "ai"
+   ],
+   "ai": {
+    "score": 2,
+    "value": "Clutch service mix: AI development 20%; sells \"AI-enabled teams\" as an engagement model.",
+    "source": "https://clutch.co/profile/vention-0",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "fs": {
+    "score": 1,
+    "note": "Clutch shows 10% financial services. Fintech page names DealCloud, StoneX, Barchart, StreetShares and Upvest; no banks named.",
+    "source": "https://ventionteams.com/industries/fintech",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "markets": [
+    "US",
+    "UK",
+    "DACH",
+    "PL"
+   ],
+   "offices": "New York, London, San Francisco, Vienna, Vilnius, Berlin, Warsaw (Clutch)",
+   "clutch": {
+    "rating": 4.9,
+    "reviews": 103,
+    "rate": "$50–99/hr",
+    "min": "$50,000+",
+    "source": "https://clutch.co/profile/vention-0",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [
+    "DealCloud",
+    "StoneX",
+    "Barchart",
+    "Upvest"
+   ],
+   "certs": [],
+   "pos": {
+    "x": 3,
+    "y": 4,
+    "why": "Financial services is 10% of reviewed work; leads with staff augmentation and dedicated teams, with project outsourcing as one option."
+   },
+   "strengths": [
+    "103 Clutch reviews at 4.9: the deepest review base among the firms we track",
+    "Can staff large teams fast; launches within two weeks of signature (own claim)",
+    "Fintech product clients such as DealCloud, StoneX and Upvest"
+   ],
+   "weaknesses": [
+    "Financial services is only 10% of reviewed work, and no bank is named",
+    "Clutch reviewers flag uneven developer quality and communication",
+    "$50,000 minimum project"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "vention",
+   "reference": false,
+   "fitNote": "New York-headquartered engineering staffing firm with thousands of developers and fintech product clients, selling teams with a $50,000 minimum.",
+   "track": {}
+  },
+  {
+   "name": "Itransition",
+   "url": "https://www.itransition.com/",
+   "origin": "US",
+   "aliases": [],
+   "hq": "Decatur, Georgia, US (offices in London, Berlin, Warsaw, Vilnius and others)",
+   "archetype": "Enterprise software and systems integrator",
+   "founded": "1998 (Clutch)",
+   "ownership": {
+    "value": "Not found",
+    "source": "https://clutch.co/profile/itransition",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "1,000–9,999 (Clutch band)",
+    "source": "https://clutch.co/profile/itransition",
+    "asOf": "2026-12",
+    "grade": "reported",
+    "n": 1000
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "US-headquartered integrator with a large ERP, CRM and custom-software practice, priced a band below us at $25–49 an hour.",
+   "relevance": "Shows up where a bank or insurer wants packaged-platform integration (ERP, CRM, BI) at a lower rate. Rarely a finance specialist.",
+   "services": [
+    "ERP consulting and integration",
+    "CRM consulting and integration",
+    "Custom software development",
+    "BI and big data",
+    "AI development"
+   ],
+   "models": [
+    "Project delivery",
+    "ERP and CRM integration",
+    "Dedicated teams"
+   ],
+   "offers": [
+    "team",
+    "product",
+    "ai"
+   ],
+   "ai": {
+    "score": 2,
+    "value": "Clutch service mix: AI development 10%, generative AI 10%; ERP and CRM integration lead (35%).",
+    "source": "https://clutch.co/profile/itransition",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "fs": {
+    "score": 1,
+    "note": "Clutch shows 15% financial services and 5% insurance, level with business services, manufacturing, medical and retail.",
+    "source": "https://clutch.co/profile/itransition",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "markets": [
+    "US",
+    "UK",
+    "DACH",
+    "PL"
+   ],
+   "offices": "Decatur, London, Vilnius, Warsaw, Sharjah, Berlin, Dhaka, Tbilisi, Tashkent, Mexico City, Noida, Almaty (Clutch)",
+   "clutch": {
+    "rating": 4.9,
+    "reviews": 43,
+    "rate": "$25–49/hr",
+    "min": "$25,000+",
+    "source": "https://clutch.co/profile/itransition",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [],
+   "certs": [],
+   "pos": {
+    "x": 3,
+    "y": 6,
+    "why": "Financial services is 15% of reviewed work; much of its work is ERP and CRM integration projects rather than people by the month."
+   },
+   "strengths": [
+    "4.9 on Clutch from 43 reviews",
+    "Rate band of $25–49 an hour, a band below ours",
+    "Broad ERP and CRM integration practice"
+   ],
+   "weaknesses": [
+    "Financial services is 15% of reviewed work",
+    "Generalist message across many industries",
+    "Delivery spread across many countries and time zones"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "itransition",
+   "reference": false,
+   "fitNote": "US-headquartered integrator with a large ERP, CRM and custom-software practice, priced a band below us at $25–49 an hour.",
+   "track": {}
+  },
+  {
+   "name": "Intellectsoft",
+   "url": "https://www.intellectsoft.net/",
+   "origin": "US",
+   "aliases": [],
+   "hq": "Miami, US (offices in London, Oslo, Kyiv)",
+   "archetype": "Mid-size custom software and AI house",
+   "founded": "2007 (Clutch)",
+   "ownership": {
+    "value": "Not found",
+    "source": "https://clutch.co/profile/intellectsoft",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "headcount": {
+    "value": "About 230 (Clutch description); 50–249 (Clutch band)",
+    "source": "https://clutch.co/profile/intellectsoft",
+    "asOf": "2026-12",
+    "grade": "reported",
+    "n": 230
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Miami-headquartered custom software and AI house of about 230 people, delivering largely from Kyiv, with offices in London and Oslo.",
+   "relevance": "Similar size and rate to us and sells into the UK and the Nordics, but finance is one industry among several.",
+   "services": [
+    "Custom software development",
+    "AI development",
+    "Mobile apps",
+    "IT staff augmentation"
+   ],
+   "models": [
+    "Custom software development",
+    "AI development",
+    "IT staff augmentation"
+   ],
+   "offers": [
+    "staff",
+    "product",
+    "ai"
+   ],
+   "ai": {
+    "score": 2,
+    "value": "Clutch service mix: AI development 25%, the second-largest line.",
+    "source": "https://clutch.co/profile/intellectsoft",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "fs": {
+    "score": 1,
+    "note": "Clutch shows 20% financial services, level with automotive and medical.",
+    "source": "https://clutch.co/profile/intellectsoft",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "markets": [
+    "US",
+    "UK",
+    "Nordics"
+   ],
+   "offices": "Miami, London, Oslo, Kyiv (Clutch)",
+   "clutch": {
+    "rating": 4.9,
+    "reviews": 46,
+    "rate": "$50–99/hr",
+    "min": "$50,000+",
+    "source": "https://clutch.co/profile/intellectsoft",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [],
+   "certs": [],
+   "pos": {
+    "x": 3.5,
+    "y": 5,
+    "why": "Financial services is 20% of reviewed work; sells custom builds and AI projects, with staff augmentation at 15% of its work."
+   },
+   "strengths": [
+    "4.9 on Clutch from 46 reviews",
+    "AI development is a quarter of its work",
+    "Offices in London and Oslo"
+   ],
+   "weaknesses": [
+    "Financial services is 20% of reviewed work",
+    "$50,000 minimum project",
+    "Delivery concentrated in Kyiv"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "intellectsoft",
+   "reference": false,
+   "fitNote": "Miami-headquartered custom software and AI house of about 230 people, delivering largely from Kyiv, with offices in London and Oslo.",
+   "track": {}
+  },
+  {
+   "name": "Softjourn",
+   "url": "https://softjourn.com/",
+   "origin": "US",
+   "aliases": [],
+   "hq": "Fremont, California, US (offices in Wrocław, Ivano-Frankivsk, São Paulo)",
+   "archetype": "Payments and ticketing software specialist",
+   "founded": "2001 (own site)",
+   "ownership": {
+    "value": "Not found",
+    "source": "https://softjourn.com/",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "headcount": {
+    "value": "200+ (own site); 250–999 (Clutch band)",
+    "source": "https://softjourn.com/",
+    "asOf": "2026-12",
+    "grade": "official",
+    "n": 200
+   },
+   "revenue": {
+    "value": "Not found",
+    "trend": "unknown",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "oneLiner": "Fremont-headquartered payments and ticketing specialist of about 200 people, with an R&D office in Wrocław.",
+   "relevance": "The most finance-focused of the US-headquartered firms: payments processors and remittance firms are its core. Meets us on payments work.",
+   "services": [
+    "Payment processing",
+    "Prepaid cards and remittances",
+    "Ticketing platforms",
+    "Application modernisation"
+   ],
+   "models": [
+    "Custom software development",
+    "Dedicated teams"
+   ],
+   "offers": [
+    "team",
+    "product"
+   ],
+   "ai": {
+    "score": 1,
+    "value": "No AI service line on Clutch or its site; publishes AI case studies (a chatbot, an AI readiness assessment).",
+    "source": "https://softjourn.com/",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 2,
+    "note": "Clutch shows 50% financial services; own site cites 17+ years in finance: payment processing, prepaid cards, expense management and remittances. The rest is ticketing and media.",
+    "source": "https://clutch.co/profile/softjourn",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "markets": [
+    "US",
+    "UK"
+   ],
+   "offices": "Fremont, Wrocław, Ivano-Frankivsk, São Paulo (own site)",
+   "clutch": {
+    "rating": 4.8,
+    "reviews": 6,
+    "rate": "$50–99/hr",
+    "min": "Undisclosed",
+    "source": "https://clutch.co/profile/softjourn",
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [
+    "CyberSource",
+    "Versapay",
+    "Viamericas",
+    "PEX",
+    "Ticketmaster"
+   ],
+   "certs": [],
+   "pos": {
+    "x": 7,
+    "y": 6,
+    "why": "Half its reviewed work is financial services, centred on payments; sells product builds and long-running teams."
+   },
+   "strengths": [
+    "Payments depth: processing, prepaid cards, remittances, 17+ years",
+    "Named payments clients such as CyberSource and Versapay",
+    "Wrocław office in our home market"
+   ],
+   "weaknesses": [
+    "Only 6 Clutch reviews",
+    "Ticketing and media are the other half of its work",
+    "No AI service line"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "softjourn",
+   "reference": false,
+   "fitNote": "Fremont-headquartered payments and ticketing specialist of about 200 people, with an R&D office in Wrocław.",
+   "track": {}
+  },
+  {
+   "name": "Grid Dynamics",
+   "url": "https://www.griddynamics.com/",
+   "origin": "US",
+   "aliases": [],
+   "hq": "San Ramon, California, US (engineering centres in Poland, Serbia, Ukraine, Moldova, Armenia, India and others)",
+   "archetype": "Listed digital engineering firm",
+   "founded": "Not found",
+   "ownership": {
+    "value": "Listed on Nasdaq (GDYN)",
+    "source": "https://www.businesswire.com/news/home/20260305820850/en/Grid-Dynamics-Reports-Fourth-Quarter-and-Full-Year-2025-Financial-Results",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "headcount": {
+    "value": "4,961 at 31 December 2025",
+    "source": "https://www.businesswire.com/news/home/20260305820850/en/Grid-Dynamics-Reports-Fourth-Quarter-and-Full-Year-2025-Financial-Results",
+    "asOf": "2026-12",
+    "grade": "official",
+    "n": 4961
+   },
+   "revenue": {
+    "value": "$411.8 million (2025), up 17.5%",
+    "trend": "up",
+    "source": "https://www.businesswire.com/news/home/20260305820850/en/Grid-Dynamics-Reports-Fourth-Quarter-and-Full-Year-2025-Financial-Results",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "oneLiner": "Nasdaq-listed digital engineering firm with $411.8 million revenue in 2025 and about 5,000 people, a quarter of revenue from AI and a quarter from finance.",
+   "relevance": "Too large to meet in most of our deals; a reference for what AI-led engineering at scale looks like, and a large employer of engineers in Poland.",
+   "services": [
+    "AI and data platforms",
+    "Cloud and platform engineering",
+    "Digital commerce",
+    "Quality engineering"
+   ],
+   "models": [
+    "Digital engineering programmes",
+    "Dedicated teams",
+    "AI and data platforms"
+   ],
+   "offers": [
+    "team",
+    "product",
+    "ai"
+   ],
+   "ai": {
+    "score": 3,
+    "value": "AI revenue above $90 million in 2025, up 30%, and 25% of revenue in Q4 2025.",
+    "source": "https://www.businesswire.com/news/home/20260305820850/en/Grid-Dynamics-Reports-Fourth-Quarter-and-Full-Year-2025-Financial-Results",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "fs": {
+    "score": 2,
+    "note": "Finance vertical was about 23% of revenue in Q4 2025, driven by fintech and banking clients; technology and retail are each larger.",
+    "source": "https://www.businesswire.com/news/home/20260305820850/en/Grid-Dynamics-Reports-Fourth-Quarter-and-Full-Year-2025-Financial-Results",
+    "asOf": "2026-12",
+    "grade": "official"
+   },
+   "markets": [
+    "US",
+    "UK",
+    "DACH",
+    "PL"
+   ],
+   "offices": "San Ramon; Warsaw, Kraków, Wrocław and Gdańsk in Poland; Belgrade; Chișinău; Yerevan; Hyderabad; London; Zug (company and job sites)",
+   "clutch": {
+    "rating": null,
+    "reviews": null,
+    "rate": "Not found",
+    "min": "Not found",
+    "source": null,
+    "asOf": "2026-12",
+    "grade": "reported"
+   },
+   "clients": [],
+   "certs": [],
+   "pos": {
+    "x": 4.5,
+    "y": 7,
+    "why": "Finance is about a quarter of revenue; sells engineering programmes and AI platforms to large enterprises rather than people by the month."
+   },
+   "strengths": [
+    "Public figures: $411.8 million revenue in 2025, up 17.5%",
+    "AI revenue above $90 million",
+    "Large engineering base in Poland"
+   ],
+   "weaknesses": [
+    "Built for large enterprise programmes, not small first steps",
+    "Finance is one vertical of three",
+    "Clutch listings are inconsistent (some date from its Daxx acquisition)"
+   ],
+   "howWeWin": [],
+   "questions": [],
+   "moves": [],
+   "key": "grid-dynamics",
+   "reference": true,
+   "fitNote": "Nasdaq-listed digital engineering firm with $411.8 million revenue in 2025 and about 5,000 people, a quarter of revenue from AI and a quarter from finance.",
+   "track": {}
   }
  ],
  "market": {
@@ -7630,7 +10989,7 @@
   ]
  },
  "copy": {
-  "lede": "{N} Polish and European engineering firms that sell to banks, insurers, payments and fintech companies: how they position, what they sell, what they changed this year, and where The Codest stands against them.",
+  "lede": "{N} engineering firms from Poland, the rest of Europe and the US that sell to banks, insurers, payments and fintech companies: how they position, what they sell, what they changed this year, and where The Codest stands against them.",
   "briefing": [
    {
     "title": "Financial services is now the crowded middle",
