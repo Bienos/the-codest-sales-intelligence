@@ -97,6 +97,8 @@ Status: **Have** = works today; **Part** = some of it; **Gap** = absent. "Build"
 
 Each spec says what a seller sees, how it works, what changes in the code, how it is tested and what "done" means. Migration numbers start at 0100 (main ends at 0099). Every new screen string goes through `tr()` with its Polish text in `frontend/src/locales/pl.json`, as the rest of the app does.
 
+Progress: builds 6 and 2 are built (5 December 2026). Builds 1, 3, 4 and 5 wait for a go.
+
 ### Build 1. Every play carries an offer, an entry offer and an asset
 **Deck:** "One asset, one problem, one offer. Consistency from first touch to proposal is what converts" (LG 17). "Where each offer enters the funnel" (GP 13). The three new offer types (AI 9).
 
@@ -135,7 +137,7 @@ Each spec says what a seller sees, how it works, what changes in the code, how i
 
 **Done when:** every live signal type shows an offer line, and sales leadership has approved the wording in `offers.yaml`.
 
-### Build 2. Buying committee: one map, gaps and "don't pursue" warnings
+### Build 2. Buying committee: one map, gaps and "don't pursue" warnings (built)
 **Deck:**
 - "Enter from below, close at the top. For every VP there are several champions and many influencers" (LG 8).
 - The champion enters first; the economic buyer comes through the champion; gatekeepers early in banks; validators surfaced early (GP 11).
@@ -289,7 +291,7 @@ Each spec says what a seller sees, how it works, what changes in the code, how i
 
 **Done when:** the Champions view lists the card 8 pool with a "checked on" date, and at least one monthly re-check has run.
 
-### Build 6. Plan backwards: a reverse funnel on the Forecast page
+### Build 6. Plan backwards: a reverse funnel on the Forecast page (built)
 **Deck:**
 - "Plan the funnel backwards from the revenue goal" (LG 21).
 - "L = C ÷ (l × m × s × w)", with "tighter ICP lists raise l; a narrow paid entry offer raises w" (GP 22).

@@ -10,6 +10,7 @@ import { Conversations } from "./Connections";
 import { EmailThread } from "../components/Replies";
 import { PersonSignals } from "../components/PersonSignals";
 import { LemlistCampaigns, lemlistLabel } from "../components/LemlistStatus";
+import { PersonRole, ROLE_OPTIONS, ROLE_SOURCE } from "./AccountCommittee";
 import "../styles/account.css";
 import "../styles/person.css";
 
@@ -427,6 +428,7 @@ export default function Person({ canConsent = false }: { canConsent?: boolean })
   const r = d.research;
   const c = r?.profile?.content;
   const g = COMMITTEE[p.committee] ? p.committee : "influencer";
+  const ROLE: Record<string, string> = Object.fromEntries(ROLE_OPTIONS);
   const GIcon = COMMITTEE_ICON[g];
   const start = async () => { setRErr(null); setBusy(true); try { await post(`/api/people/${id}/research`); await load(); } catch (e) { setRErr(e); } finally { setBusy(false); } };
   const out = d.outreach;
@@ -470,7 +472,8 @@ export default function Person({ canConsent = false }: { canConsent?: boolean })
       </div>
       <ul className="ps-glance" aria-label={tr("At a glance")}>
         <li><span className="ps-gi tone" style={{ "--g": COMMITTEE[g].color } as React.CSSProperties} aria-hidden="true"><GIcon /></span>
-          <span><small>{tr("Buying committee")}</small><b>{tr(COMMITTEE[g].one)}</b>{ll.committee_role && <em>{tr(ll.committee_role)}</em>}</span></li>
+          <span><small>{tr("Buying committee")}</small><b>{tr(COMMITTEE[g].one)}</b>{ROLE[p.icp_role] ? <em>{tr(ROLE[p.icp_role])}{p.role_source === "set_by_hand" ? ` · ${tr(ROLE_SOURCE.set_by_hand)}` : ""}</em>
+            : ll.committee_role && <em>{tr(ll.committee_role)}</em>}</span></li>
         <li><span className="ps-gi" aria-hidden="true"><Ic.badge /></span>
           <span><small>{tr("Seniority")}</small><b>{p.seniority ? tr(p.seniority) : tr("Not known")}</b>{ll.persona && <em>{tr(ll.persona)}</em>}</span></li>
         <li><span className={`ps-gi${prio ? ` prio ${prio.toLowerCase()}` : ""}`} aria-hidden="true">{prio ? <b>{prio}</b> : <Ic.list />}</span>
@@ -514,6 +517,7 @@ export default function Person({ canConsent = false }: { canConsent?: boolean })
       <aside className="ac-rail" aria-label={tr("Company, colleagues and outreach")}>
         {co && <CompanyCard co={co} company={company} acc={acc} ctx={ctx} cres={cres} best={brief?.company?.id === co.id ? brief?.company?.best : null} others={others} />}
         {co && colleagues.length > 0 && <Colleagues co={co} people={colleagues} me={{ name: p.name, committee: g }} />}
+        <PersonRole p={p} canEdit={Boolean(d.can_research)} onSaved={() => void load()} />
         <section className="ac-panel" aria-labelledby="ps-out"><h2 id="ps-out">{tr("Outreach")}</h2>
           <p className="ac-purpose">{tr("What we have sent {} from this platform, and how they responded.", first)}</p>
           <h3 className="ps-links-h mt-0">{tr("Lemlist campaigns")}</h3>

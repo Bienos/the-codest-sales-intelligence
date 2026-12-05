@@ -290,6 +290,7 @@ const FAQ: [string, string][] = [
   ["What if a website blocks the app?", "It skips that page. It never logs in or gets round a block. Administration shows which sources are working."],
   ["What does it cost?", "Very little, and every paid service has a hard monthly limit. When a limit is reached, paid calls stop until next month."],
   ["How many people do we need to contact to win a client?", "Open Forecast, Plan backwards, and type the clients a quarter needs. It works back through our own stage rates to the deals each stage must see, the people outbound has to contact and the latest date to start, with a range that is wide when a rate rests on few deals. The sales decks' benchmarks sit beside our rates for comparison only."],
+  ["Who should we talk to next at an account?", "Open the account's People tab. The buying committee shows who we know as champion, economic buyer, gatekeeper, validator and influencer, who of them has answered us, and what is missing: no champion, only procurement, a single thread, or a late deal with fewer than three people engaged. If the job title puts someone in the wrong lane, correct it on their page. An account we should not chase can be marked do not pursue, with the reason."],
 ];
 
 /* ------------------------------------------------------------------ the page */

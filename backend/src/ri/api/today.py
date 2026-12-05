@@ -505,12 +505,12 @@ def _seniority(title: str | None, listed: str | None) -> int:
     return 5
 
 
-def _committee(title: str | None, seniority: str | None, persona: str | None, role: str | None) -> str | None:
+def _committee(title: str | None, seniority: str | None, persona: str | None, role: str | None, by_hand: str | None = None) -> str | None:
     try:
         from .profiles import committee_group
     except ImportError:     # pragma: no cover - the company page module is optional here
         return None
-    return committee_group(title, seniority, persona, role)
+    return committee_group(title, seniority, persona, role, by_hand)
 
 
 def _contacts(conn: Conn, p: Principal, ask_for: dict[str, str | None]) -> dict[str, dict[str, Any]]:
@@ -521,7 +521,7 @@ def _contacts(conn: Conn, p: Principal, ask_for: dict[str, str | None]) -> dict[
         return {}
     rows = qa(conn, """
         SELECT DISTINCT ON (e.organization_id, pe.id) e.organization_id::text AS oid, pe.id::text AS id, pe.full_name AS name, e.title,
-               pe.photo_url, pe.work_email IS NOT NULL AS has_email,
+               pe.photo_url, pe.work_email IS NOT NULL AS has_email, pe.committee_role_override,
                (SELECT ps.detail FROM person_sources ps WHERE ps.person_id=pe.id AND ps.system='sheets' ORDER BY ps.first_seen_at DESC LIMIT 1) AS lead
         FROM employment e JOIN people pe ON pe.id=e.person_id AND pe.erased_at IS NULL AND NOT pe.suppressed
         WHERE e.organization_id = ANY(%s::uuid[])
@@ -536,7 +536,7 @@ def _contacts(conn: Conn, p: Principal, ask_for: dict[str, str | None]) -> dict[
         by_org.setdefault(r["oid"], []).append((rank, {
             "id": r["id"], "name": r["name"], "title": r["title"], "photo_url": _safe_url(r["photo_url"]), "has_email": bool(r["has_email"]),
             "matches": match > 0,
-            "committee": _committee(r["title"], listed.get("seniority"), listed.get("persona"), listed.get("committee_role"))}))
+            "committee": _committee(r["title"], listed.get("seniority"), listed.get("persona"), listed.get("committee_role"), r["committee_role_override"])}))
     out = {oid: {"people": [x for _, x in sorted(people, key=lambda t: t[0])[:CONTACTS_SHOWN]], "total": len(people)}
            for oid, people in by_org.items()}
     shown = sum(len(v["people"]) for v in out.values())
