@@ -438,7 +438,9 @@ export function NewCampaign() {
           <p className="cg-lede">{tr("This is the list the campaign starts with. Each company is here because of the news shown. You can still leave anyone out after saving.")}</p>
           <Err e={pvErr} />
           {!pv ? <Skeleton rows={4} /> : <div className={pvBusy ? "cg-loading" : ""}>
-            {shownItems.length === 0 ? <p className="cg-note">{tr("None of these companies has a person with an email address yet. Open a company and add people first, or pick another signal.")}</p> :
+            {pv.companies === 0 ? <p className="cg-note">{must.length > 1 ? tr("No company shows all of these at once in this window. Move one to Either of, or pick a longer window.")
+                : tr("No company has a buying signal in this window yet. Try a longer window, or come back when more news has been checked.")}</p> :
+              shownItems.length === 0 ? <p className="cg-note">{tr("None of these companies has a person with an email address yet. Open a company and add people first, or pick another signal.")}</p> :
               <ul className="cg-pv">{(showAll ? shownItems : shownItems.slice(0, 8)).map((i) => <li key={i.organization_id}>
                 <div className="cg-pv-co"><div><b>{i.company}</b>{i.country && <span className="small muted"> · {i.country}</span>}</div>
                   <div className="cg-pv-sig"><SigChip id={i.signal.rule_id} />{i.signal.date && <span className="small muted">{fmtDate(i.signal.date)}</span>}</div></div>
