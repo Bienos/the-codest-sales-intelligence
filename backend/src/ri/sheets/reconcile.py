@@ -382,7 +382,8 @@ def _upsert_master_contact(conn: Conn, row: dict[str, str], name: str, oid: str,
         elif email and current == email.lower() and status == "Verified" and person["email_verification_status"] != "Verified":
             conn.execute("UPDATE people SET email_verification_status='Verified' WHERE id=%s", (pid,))
         if linkedin:
-            conn.execute("UPDATE people SET linkedin_url=%s WHERE id=%s AND linkedin_url IS NULL", (linkedin, pid))
+            from ..people_merge import attach_linkedin
+            pid = attach_linkedin(conn, pid, linkedin)     # the profile may sit on another record of the same human: they are folded
     else:
         pid, created = new_person(conn, full_name=name, work_email=email or None, email_verification_status=status, linkedin_url=linkedin or None)
         if not created and email:
