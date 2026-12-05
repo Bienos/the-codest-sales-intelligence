@@ -337,3 +337,51 @@ export function DealGaps({ d, them }: { d: any; them: Comp }) {
   </div>;
 }
 const FragRow = ({ children }: { children: React.ReactNode }) => <>{children}</>;
+
+/* ------------------------------------------------------------------ head-to-head: how often we meet a firm against how often we beat it */
+type H2H = { met: number; won: number; lost: number; share: number; win_rate: number | null };
+export function ThreatMatrix({ d, byKey }: { d: any; byKey: Record<string, Comp> }) {
+  const h = d.headToHead; const min = h.min_decided as number;
+  const rows = (Object.entries(h.by_competitor) as [string, H2H][]).filter(([k]) => byKey[k]);
+  const decided = rows.filter(([, s]) => s.won + s.lost > 0);
+  const undecided = rows.filter(([, s]) => s.won + s.lost === 0);
+  const W = 640, H = 380, L = 48, R = 20, T = 30, B = 42;
+  const mxShare = Math.max(0.2, ...rows.map(([, s]) => s.share)) * 1.1;
+  const x = (v: number) => L + (v / mxShare) * (W - L - R), y = (v: number) => T + (1 - v) * (H - T - B);
+  const midX = x(mxShare / 2), midY = y(0.5);
+  return <div className="cv-tm">
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={tr("Threat matrix: share of our competitive deals across, our win rate up")}>
+      <rect x={L} y={midY} width={midX - L} height={H - B - midY} className="q-rare" />
+      <rect x={midX} y={midY} width={W - R - midX} height={H - B - midY} className="q-threat" />
+      <text x={W - R - 6} y={H - B - 8} textAnchor="end" className="ql threat">{tr("Met often, rarely beaten: the real threat")}</text>
+      <text x={W - R - 6} y={T - 14} textAnchor="end" className="ql">{tr("Met often, usually beaten")}</text>
+      <text x={L + 6} y={H - B - 8} className="ql">{tr("Met rarely, hard to beat")}</text>
+      <text x={L + 6} y={T - 14} className="ql">{tr("Met rarely, usually beaten")}</text>
+      <line x1={L} x2={W - R} y1={midY} y2={midY} className="mid" /><line x1={midX} x2={midX} y1={T} y2={H - B} className="mid" />
+      <line x1={L} x2={L} y1={T} y2={H - B} className="ax" /><line x1={L} x2={W - R} y1={H - B} y2={H - B} className="ax" />
+      {[0, 0.5, 1].map((v) => <text key={v} x={L - 6} y={y(v) + 4} textAnchor="end" className="tk">{Math.round(v * 100)}%</text>)}
+      {[0, mxShare / 2, mxShare].map((v, i) => <text key={i} x={x(v)} y={H - B + 16} textAnchor="middle" className="tk">{Math.round(v * 100)}%</text>)}
+      <text x={(L + W - R) / 2} y={H - 6} textAnchor="middle" className="axl">{tr("Share of our competitive deals they appear in")}</text>
+      <text transform={`translate(12 ${(T + H - B) / 2}) rotate(-90)`} textAnchor="middle" className="axl">{tr("Our win rate against them")}</text>
+      {decided.map(([k, s]) => { const n = s.won + s.lost, ok = n >= min, r = 5 + Math.sqrt(s.met) * 2.2, cx = x(s.share), cy = y(s.won / n);
+        const label = tr("{}: met in {} deals, won {} of {} decided", byKey[k].name, s.met, s.won, n);
+        return <g key={k} className={ok ? "ok" : "thin"}><title>{label}</title>
+          <circle cx={cx} cy={cy} r={r} /><text x={cx > W * 0.68 ? cx - r - 4 : cx + r + 4} y={cy + 4} textAnchor={cx > W * 0.68 ? "end" : "start"} className="nm">{byKey[k].name} <tspan className="n">n={n}</tspan></text></g>; })}
+    </svg>
+    <p className="xs muted">{tr("Hollow grey rings have fewer than {} decided deals: the position is a hint, not a finding. Circle size is how many deals we met them in.", min)}
+      {undecided.length > 0 && " " + tr("Met, no outcome yet: {}.", undecided.map(([k]) => byKey[k].name).join(", "))}</p>
+  </div>;
+}
+
+export function WinLossUnits({ d, byKey }: { d: any; byKey: Record<string, Comp> }) {
+  const rows = (Object.entries(d.headToHead.by_competitor) as [string, H2H][]).filter(([k]) => byKey[k]).sort((a, b) => b[1].met - a[1].met);
+  return <div className="cv-wl">
+    <div className="cv-keys" aria-hidden="true"><span><i className="cv-u won" />{tr("Won")}</span><span><i className="cv-u lost" />{tr("Lost")}</span><span><i className="cv-u open" />{tr("Open or not known")}</span></div>
+    {rows.map(([k, s]) => { const open = Math.max(0, s.met - s.won - s.lost);
+      return <div key={k} className="cv-wlr" role="img" aria-label={tr("{}: {} won, {} lost, {} open", byKey[k].name, s.won, s.lost, open)}>
+        <b className="small">{byKey[k].name}</b>
+        <span className="cv-us">{Array.from({ length: s.won }, (_, i) => <i key={`w${i}`} className="cv-u won" />)}{Array.from({ length: s.lost }, (_, i) => <i key={`l${i}`} className="cv-u lost" />)}{Array.from({ length: open }, (_, i) => <i key={`o${i}`} className="cv-u open" />)}</span>
+        <span className="xs muted">{s.won}–{s.lost}{open ? ` · ${tr("{} open", open)}` : ""}</span>
+      </div>; })}
+  </div>;
+}

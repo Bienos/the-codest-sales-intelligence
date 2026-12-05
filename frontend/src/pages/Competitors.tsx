@@ -8,7 +8,7 @@ import "../styles/competitors.css";
 import CompetitorClients from "./CompetitorClients";
 import CompetitorPressure from "./CompetitorPressure";
 import AiVisibility from "./AiVisibility";
-import { DealGaps, Duel, Momentum, ScoreGrid, StandGap, StandRanges, standTally, standVerdicts } from "./CompetitorVisuals";
+import { DealGaps, Duel, Momentum, ScoreGrid, StandGap, StandRanges, standTally, standVerdicts, ThreatMatrix, WinLossUnits } from "./CompetitorVisuals";
 
 /* Competitor tracker (docs/competitor-tracker.md). Everything here is read from /api/competitors: tiers, overlap scores and pattern counts are
    worked out by the server from the rows, so the page never shows a number the data does not support. Every value shows its source, its date
@@ -810,11 +810,15 @@ function HeadToHead({ d, byKey, reload }: Ctx) {
           <li><b>{tr("Name the competitor on a deal")}</b><span className="small">{tr("Below, or in a Pipedrive deal field once an administrator connects it (RI_PIPEDRIVE_COMPETITOR_FIELD).")}</span></li>
           <li><b>{tr("Mark who won")}</b><span className="small">{tr("Won and lost come from the deal's status in Pipedrive; add why we lost when we did.")}</span></li>
           <li><b>{tr("See your win rate against them")}</b><span className="small">{tr("After {} decided deals against a firm, its win rate and threat index appear here.", h.min_decided)}</span></li>
-        </ol></div> :
+        </ol></div> : <>
+        <div className="ct-two">
+          <div className="card"><h3 className="ct-h">{tr("Who actually threatens us")}</h3><ThreatMatrix d={d} byKey={byKey} /></div>
+          <div className="card"><h3 className="ct-h">{tr("Every deal, one square")}</h3><p className="xs muted">{tr("Sorted by how often we meet them. Counts, not percentages, so a small sample looks small.")}</p><WinLossUnits d={d} byKey={byKey} /></div>
+        </div>
         <div className="card flush"><div className="ct-scroll"><table className="ct-data"><thead><tr><th>{tr("Competitor")}</th><th>{tr("Deals met")}</th><th>{tr("Share of our deals")}</th><th>{tr("Won")}</th><th>{tr("Lost")}</th><th>{tr("Win rate")}</th><th>{tr("Threat index")}</th><th>{tr("Top lost reason")}</th><th>{tr("At your accounts")}</th><th>{tr("Public awards")}</th></tr></thead><tbody>
           {rows.map(([k, s]) => { const c = byKey[k]; return <tr key={k}><td><ProfileLink c={c} /></td><td className="num">{s.met}</td><td className="num">{Math.round(s.share * 100)}%</td><td className="num">{s.won}</td><td className="num">{s.lost}</td>
             <td className="num">{s.win_rate == null ? <span className="muted">{tr("Too few")}</span> : `${Math.round(s.win_rate * 100)}%`}</td><td className="num">{s.threat ?? "–"}</td><td>{s.top_lost_reason || "–"}</td><td className="num">{c.presence.accounts}</td><td className="num">{c.presence.awards}</td></tr>; })}
-        </tbody></table></div></div>}
+        </tbody></table></div></div></>}
       <p className="xs muted">{tr("Threat index is a firm's share of our competitive deals divided by our win rate against it: a firm we meet often and beat rarely scores high. Once there is enough data, tier 1 should follow this index.")}</p>
       {d.can?.record && <RecordDeals d={d} reload={reload} />}
     </section>
