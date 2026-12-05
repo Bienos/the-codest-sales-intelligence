@@ -126,11 +126,12 @@ def emit_officer_event(conn: Conn, document_id: str, *, replay: bool = False) ->
 
 
 def backfill_procurement_events(conn: Conn, limit: int = 300) -> int:
-    """Notices stored by a run that stopped before its events were made (rate limit, outage): make them now. Idempotent: events are keyed on the notice."""
+    """Notices stored by a run that stopped before its events were made (rate limit, outage): make them now. Idempotent: events are keyed on the notice.
+    events.notice_id is attrs->>'notice_id' stored (migration 0099): the anti-join is answered from its index without reading each event."""
     from ..ingest.process import finish_event
     n = 0
     for r in conn.execute("SELECT n.id FROM procurement_notices n WHERE n.status IN ('open','amended','awarded') AND NOT EXISTS "
-                          "(SELECT 1 FROM events e WHERE e.attrs->>'notice_id' = n.notice_id) ORDER BY n.published_at DESC NULLS LAST LIMIT %s", (limit,)).fetchall():
+                          "(SELECT 1 FROM events e WHERE e.notice_id = n.notice_id) ORDER BY n.published_at DESC NULLS LAST LIMIT %s", (limit,)).fetchall():
         eid = emit_procurement_events(conn, str(r["id"]), "new")
         if eid:
             finish_event(conn, eid)

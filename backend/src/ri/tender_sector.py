@@ -12,7 +12,8 @@ Decided by rules first, in this order (the first that applies wins):
   5. weaker hints (finance words, a fund, CPV 66 financial services, a company without a public or utility word in its name): not sure.
 A notice the rules are not sure about is summarised, and the model's answer (summary "buyer_sector") decides its sector. A notice the rules
 are sure is not ICP is never sent to the model. The rules are pure functions of the buyer name, the linked account and the CPV codes, and
-RULES_VERSION is part of the stored basis: raise it whenever a rule changes, and every open notice is reclassified on the next read.
+RULES_VERSION is stored on each classified notice (sector_rules): raise it whenever a rule changes, and every open notice is reclassified on the
+next read. A change to a notice or its account clears the version (triggers, migration 0099), so that notice is classified again.
 
 The list's buyer chips (GROUPS, icp_view at the end) put The Codest's ICP in its own words: banks first, then insurers, payments and fintech,
 lenders, pension funds and asset managers, and the institutions that run the financial markets (central banks, supervisors, exchanges);
@@ -300,23 +301,25 @@ BASIS_SQL = ("md5(concat_ws('|', %s::text, n.buyer_name, n.buyer_org_id::text, o
 
 
 def classify_open(conn: Any, *, limit: int = 5000) -> int:
-    """Classify every open notice whose stored sector is missing or out of date (normally none: one cheap query). Returns how many changed."""
+    """Classify every open notice not yet classified under the current rules (normally none: one indexed look-up). Returns how many changed.
+
+    A notice carries the rules version it was classified under (sector_rules); triggers clear it when anything the sector is made from changes
+    (migration 0099). Every open notice is classified, software work or not: before, the others stayed due and were checked on every call."""
     from .db import qa
-    from .tenders import open_relevant_sql
-    rel, args = open_relevant_sql("n")
     rows = qa(conn, f"""
         SELECT n.id, n.buyer_name, n.service_codes, n.summary->>'buyer_sector' AS model_sector,
                o.segment, o.list_icp_segment, o.list_eligibility, o.entity_type, {BASIS_SQL} AS basis
         FROM procurement_notices n LEFT JOIN organizations o ON o.id = n.buyer_org_id
-        WHERE {rel} AND n.sector_basis IS DISTINCT FROM {BASIS_SQL}
-        LIMIT %s""", [RULES_VERSION, *args, RULES_VERSION, limit])      # noqa: S608
+        WHERE n.status IN ('open', 'amended') AND (n.sector_rules IS NULL OR n.sector_rules < %s OR n.sector_rules > %s)
+          AND n.deadline_at > now()
+        LIMIT %s""", [RULES_VERSION, RULES_VERSION, RULES_VERSION, limit])      # noqa: S608
     for r in rows:
         s = classify(r["buyer_name"], segment=r["segment"], list_segment=r["list_icp_segment"], list_eligibility=r["list_eligibility"],
                      entity_type=r["entity_type"], cpv=r["service_codes"], model_sector=r["model_sector"])
         row = s.as_row()
         conn.execute("UPDATE procurement_notices SET buyer_sector=%(buyer_sector)s, buyer_kind=%(buyer_kind)s, buyer_public=%(buyer_public)s, "
-                     "sector_sure=%(sector_sure)s, sector_source=%(sector_source)s, sector_why=%(sector_why)s, sector_basis=%(basis)s WHERE id=%(id)s",
-                     {**row, "basis": r["basis"], "id": r["id"]})
+                     "sector_sure=%(sector_sure)s, sector_source=%(sector_source)s, sector_why=%(sector_why)s, sector_basis=%(basis)s, "
+                     "sector_rules=%(rules)s WHERE id=%(id)s", {**row, "basis": r["basis"], "rules": RULES_VERSION, "id": r["id"]})
     return len(rows)
 
 
