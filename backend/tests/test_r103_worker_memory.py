@@ -75,3 +75,24 @@ def test_a_job_that_used_its_attempts_is_not_taken_back_after_its_worker_dies(co
     assert row["status"] == "permanent_failed" and row["last_error_class"] == "timeout"
     assert conn.execute("select count(*) n from dead_letters where job_id=%s", (jid,)).fetchone()["n"] == 1
     assert queue.expire_exhausted(conn) == 0                                      # nothing left to expire
+
+
+def test_a_page_refused_for_size_is_listed_in_the_scan_notes(monkeypatch):
+    monkeypatch.setenv("RI_SCAN_MAX_BYTES", "1000000")
+    inner = _client(monkeypatch, lambda req: httpx.Response(200, content=b"y" * 2_000_000))
+    polite = account_scan.PoliteClient(inner, min_interval=0)
+    asyncio.run(account_scan._get_page(polite, account_scan.RobotsCache(), "https://huge.example.invalid/products.xml"))
+    assert "https://huge.example.invalid/products.xml" in polite.over_cap
+
+
+def test_the_self_test_flags_a_job_ended_because_its_worker_vanished(conn):
+    from ri import canary
+    assert "worker_lost_jobs" not in {b["code"] for b in canary.run_checks(conn)}
+    jid, _ = queue.enqueue(conn, "account_scan_background", {"organization_id": "00000000-0000-0000-0000-000000000001"}, max_attempts=1)
+    conn.commit()
+    assert queue.claim(conn, "w1", ["account_scan_background"])
+    conn.execute("update jobs set lease_expires_at = now() - interval '1 minute' where id=%s", (jid,))
+    conn.commit()
+    assert queue.expire_exhausted(conn) == 1
+    conn.commit()
+    assert "worker_lost_jobs" in {b["code"] for b in canary.run_checks(conn)}
