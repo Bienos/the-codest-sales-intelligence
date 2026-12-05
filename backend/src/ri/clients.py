@@ -19,7 +19,7 @@ from .db import Conn, qa
 
 ENDING_DAYS = 90
 NO_CONTACT_DAYS = 30
-FLAG_ORDER = ["ending_soon", "on_hold", "no_contact", "no_value", "end_assumed", "not_linked"]
+FLAG_ORDER = ["ending_soon", "champion_left", "on_hold", "no_contact", "no_value", "end_assumed", "not_linked"]
 
 
 def _engagements(conn: Conn, app_settings: Any, now: datetime) -> dict[str, Any]:
@@ -65,6 +65,9 @@ def book(conn: Conn, app_settings: Any, now: datetime | None = None) -> dict[str
         SELECT organization_id, count(*) AS n, max(created_at) AS latest, array_agg(DISTINCT rule_id) AS rules
         FROM signals WHERE organization_id = ANY(%s::uuid[]) AND status = 'active' GROUP BY 1""", (linked,))}
 
+    from .champions import left_clients
+    left = left_clients(conn, linked)                # past champions who have left the client: a risk on it (build 5)
+
     by: dict[Any, dict[str, Any]] = {}
     for kind, x in items:
         oid = org_of.get(int(x["crm_id"]))
@@ -99,6 +102,8 @@ def book(conn: Conn, app_settings: Any, now: datetime | None = None) -> dict[str
         flags = []
         if nearest and nearest <= today + timedelta(days=ENDING_DAYS):
             flags.append("ending_soon")
+        if left.get(c["account_id"] or ""):
+            flags.append("champion_left")
         if c["on_hold"]:
             flags.append("on_hold")
         if acts_on and (last is None or last < now - timedelta(days=NO_CONTACT_DAYS)):
@@ -116,7 +121,7 @@ def book(conn: Conn, app_settings: Any, now: datetime | None = None) -> dict[str
                     "next_step": a["next_due"].isoformat() if a.get("next_due") else None,
                     "hiring": {"n": int(j["n"]), "titles": list(j["titles"] or [])} if j else None,
                     "signals": {"n": int(sg["n"]), "latest": sg["latest"].isoformat(), "rules": sorted(r for r in sg["rules"] if r)} if sg else None,
-                    "flags": sorted(flags, key=FLAG_ORDER.index)})
+                    "champions_left": left.get(c["account_id"] or "", []), "flags": sorted(flags, key=FLAG_ORDER.index)})
     out.sort(key=lambda c: (-c["monthly"], c["name"] or ""))
     total = sum(c["monthly"] for c in out)
     for c in out:

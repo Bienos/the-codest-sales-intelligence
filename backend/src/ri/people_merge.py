@@ -28,7 +28,8 @@ ACTOR = "system:person-merge"
 
 # Tables that point at a person and simply follow them (no unique key on the person).
 _FOLLOW = ("lemlist_activities", "lemlist_replies", "lemlist_campaign_leads", "contact_interactions", "outbound_enrolments", "people_candidates",
-           "crm_persons", "access_routes", "outreach_drafts", "contact_candidates", "reply_labels", "research_conversations")
+           "crm_persons", "access_routes", "outreach_drafts", "contact_candidates", "reply_labels", "research_conversations",
+           "champion_checks")
 # Handled one by one below (a unique key on the person, or a cascade): employment, person_sources, person_emails, buyer_roles,
 # signal_campaign_members, pilot_people, person_profiles (the ghost's profile searched the wrong name: dropped with the ghost).
 HANDLED = frozenset(_FOLLOW) | {"employment", "person_sources", "person_emails", "buyer_roles", "signal_campaign_members", "pilot_people", "person_profiles"}
@@ -48,7 +49,7 @@ def merge_person(conn: Conn, keep_id: str, drop_id: str, *, reason: str = "same 
     if not keep or not drop:
         raise ValueError("both people must exist and not be erased")
     moved: dict[str, int] = {}
-    # never lose a do-not-contact mark or a recorded consent, and fill what the kept record lacks
+    # never lose a do-not-contact mark or a recorded consent, and fill what the kept record lacks (a seller's champion mark included)
     # (the folded record lets go of its LinkedIn address first: one profile, one record, also for the moment in between)
     d = q1(conn, "SELECT * FROM people WHERE id=%s", (drop_id,))
     conn.execute("UPDATE people SET linkedin_url=NULL WHERE id=%s", (drop_id,))
@@ -56,9 +57,14 @@ def merge_person(conn: Conn, keep_id: str, drop_id: str, *, reason: str = "same 
                  "suppression_reason = CASE WHEN suppressed THEN suppression_reason ELSE coalesce(%s, suppression_reason) END, "
                  "linkedin_url = coalesce(linkedin_url, %s), photo_url = coalesce(photo_url, %s), photo_checked_at = coalesce(photo_checked_at, %s), "
                  "email_consent_at = coalesce(email_consent_at, %s), email_consent_by = coalesce(email_consent_by, %s), "
-                 "email_consent_note = coalesce(email_consent_note, %s), created_at = least(created_at, %s) WHERE id=%s",
+                 "email_consent_note = coalesce(email_consent_note, %s), created_at = least(created_at, %s), "
+                 "champion_set_by = CASE WHEN champion_mark IS NULL THEN %s ELSE champion_set_by END, "
+                 "champion_set_at = CASE WHEN champion_mark IS NULL THEN %s ELSE champion_set_at END, "
+                 "champion_org_id = CASE WHEN champion_mark IS NULL THEN %s ELSE champion_org_id END, "
+                 "champion_mark = coalesce(champion_mark, %s), champion_checked_at = greatest(champion_checked_at, %s) WHERE id=%s",
                  (bool(d["suppressed"]), d["suppression_reason"], d["linkedin_url"], d["photo_url"], d["photo_checked_at"], d["email_consent_at"],
-                  d["email_consent_by"], d["email_consent_note"], d["created_at"], keep_id))
+                  d["email_consent_by"], d["email_consent_note"], d["created_at"], d["champion_set_by"], d["champion_set_at"], d["champion_org_id"],
+                  d["champion_mark"], d["champion_checked_at"], keep_id))
     # two real records of one human: the folded record's research profile is kept when the person has none (a ghost's searched the wrong
     # name and goes with it, as does a second profile of the same human)
     if keep_other_jobs and not q1(conn, "SELECT 1 FROM person_profiles WHERE person_id=%s", (keep_id,)):

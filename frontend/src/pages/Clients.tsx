@@ -15,7 +15,7 @@ export const IconClients = I(<><rect x="3" y="7" width="18" height="13" rx="2" /
 
 
 const FLAG: Record<string, { label: string; kind: string }> = {
-  ending_soon: { label: "Ends within 90 days", kind: "warn" }, on_hold: { label: "On hold", kind: "warn" }, no_contact: { label: "No contact for 30 days", kind: "warn" },
+  ending_soon: { label: "Ends within 90 days", kind: "warn" }, champion_left: { label: "A past champion has left", kind: "warn" }, on_hold: { label: "On hold", kind: "warn" }, no_contact: { label: "No contact for 30 days", kind: "warn" },
   no_value: { label: "Deal without a value", kind: "" }, end_assumed: { label: "End date assumed", kind: "" }, not_linked: { label: "Not linked to an account", kind: "" },
 };
 
@@ -78,9 +78,11 @@ export default function Clients() {
                   {c.open_roles.length > 0 && <><b>{tr("Open roles")}</b><ul>{c.open_roles.map((r: any) => <li key={r.crm_id}>{r.title}: {money(r.monthly)} {d.currency} {tr("a month")}{r.estimated ? ` (${tr("typical value")})` : ""}, {tr("from {}", fmtDate(r.start))}</li>)}</ul></>}
                   {c.on_hold.length > 0 && <><b>{tr("On hold")}</b><ul>{c.on_hold.map((r: any) => <li key={r.crm_id}>{r.title}{r.monthly ? `: ${money(r.monthly)} ${d.currency} ${tr("a month")}` : ""}</li>)}</ul></>}
                   {c.no_value.length > 0 && <><b>{tr("Deals without a value")}</b><ul>{c.no_value.map((r: any) => <li key={r.crm_id}>{r.title}{r.stage ? ` · ${r.stage}` : ""}</li>)}</ul></>}
+                  {c.champions_left?.length > 0 && <><b>{tr("Past champions who have left")}</b><ul>{c.champions_left.map((x: any) => <li key={x.person_id}>
+                    <Link to={`/people/${x.person_id}`}>{x.name}</Link>{x.now_at ? `: ${x.title ? tr("{} at {}", x.title, x.now_at) : tr("now at {}", x.now_at)}` : ""}</li>)}</ul></>}
                   {c.hiring && <><b>{tr("Hiring now")}</b><ul>{c.hiring.titles.map((t: string) => <li key={t}>{t}</li>)}</ul></>}
                   {c.signals && <p className="small">{tr("Latest buying signal {}", fmtDate(c.signals.latest))}{c.account_id && <> · <Link to={`/accounts/${c.account_id}`}>{tr("See them on the account")}</Link></>}</p>}
-                  {!c.work.length && !c.open_roles.length && !c.on_hold.length && !c.no_value.length && !c.hiring && !c.signals && <p className="small muted m-0">{tr("Nothing more recorded for this client.")}</p>}
+                  {!c.work.length && !c.open_roles.length && !c.on_hold.length && !c.no_value.length && !c.hiring && !c.signals && !c.champions_left?.length && <p className="small muted m-0">{tr("Nothing more recorded for this client.")}</p>}
                 </td></tr>}
               </Fragment>;
             })}</tbody>

@@ -495,6 +495,21 @@ def _follow_ups(conn: Conn, p: Principal, now: datetime) -> list[dict[str, Any]]
         ORDER BY max(la.happened_at) DESC LIMIT 20""", [list(FOLLOW_TYPES), now - timedelta(days=FOLLOW_DAYS), *args, list(STOP_TYPES)])  # noqa: S608
 
 
+def _champion_moves(conn: Conn, org_ids: list[str], now: datetime) -> list[dict[str, Any]]:
+    """Fresh REL-03 signals for a past champion (build 5) at the given target accounts; never a person who asked not to be contacted."""
+    if not org_ids:
+        return []
+    return qa(conn, """
+        SELECT s.id::text AS sid, s.organization_id::text AS oid, s.strength, e.summary, e.attrs, pe.full_name,
+               coalesce(e.event_at, e.pub_at, s.effective_from) AS happened
+        FROM signals s JOIN events e ON e.id = s.event_id AND e.subject_org_id = s.organization_id
+        JOIN people pe ON pe.id = (e.attrs->>'person_id')::uuid AND pe.erased_at IS NULL AND NOT pe.suppressed
+        WHERE s.rule_id = 'REL-03' AND s.status = 'active' AND (s.expires_at IS NULL OR s.expires_at > now())
+          AND e.lifecycle_status = 'active' AND (e.attrs->>'former_champion')::boolean
+          AND s.organization_id = ANY(%s::uuid[]) AND coalesce(e.event_at, e.pub_at, s.effective_from) BETWEEN %s AND %s
+        ORDER BY coalesce(e.event_at, e.pub_at, s.effective_from) DESC LIMIT 50""", (org_ids, now - timedelta(days=FRESH_DAYS), now))
+
+
 def _words(text: Any) -> set[str]:
     return {w for w in re.findall(r"[a-zà-ž]{2,}", str(text or "").lower()) if w not in _ROLE_STOP}
 
@@ -763,6 +778,26 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: An
         if isinstance(happened, datetime) and happened >= since:
             news.append({"key": key, "kind": item["kind"], "at": happened, "organization": item["organization"], "text": item["text"], "url": url})
 
+    # 3b. a past champion seen at a target account (REL-03 marked former_champion, build 5). The move comes from our own records (Pipedrive,
+    # a provider's people match), not a public page, so it is read here rather than with the checked signals. First in its tier, with the
+    # person and who on our side knew them; a company's other item (a tender closing) keeps the line too.
+    champions: dict[str, dict[str, Any]] = {}
+    for r in _champion_moves(conn, list(targets), now):
+        o = targets[r["oid"]]
+        a = r["attrs"] or {}
+        champions.setdefault(r["oid"], {"client": a.get("champion_client"), "from": a.get("champion_owner")})
+        url = _safe_url(a.get("evidence_url"))
+        age = (now - r["happened"]).days if isinstance(r["happened"], datetime) else None
+        item = {"key": f"signal:{r['oid']}:{r['sid']}", "kind": "signal", "organization": _org(o, contacts), "title": None, "text": _clean(r["summary"]),
+                "happened": r["happened"], "deadline": None, "days_left": None, "strength": int(r["strength"] or 3),
+                "source": {"name": _host(url) or "Pipedrive", "url": url}, "who": None, "opener": ANGLES.get("REL-03", DEFAULT_ANGLE), "opener_kind": "line",
+                "rule_id": "REL-03", "more": 0, "offer": for_rules(["REL-03"]), "champion": champions[r["oid"]],
+                "person": {"id": a.get("person_id"), "name": r["full_name"], "title": a.get("new_title")} if contacts else None}
+        with_news.add(r["oid"])
+        candidates.append({**item, "rank": (3, -99, _PRIORITY.get(o["list_priority"] or "", 9), age or 0, -(o["list_score"] or 0))})
+        if isinstance(r["happened"], datetime) and r["happened"] >= since:
+            news.append({"key": item["key"], "kind": "signal", "at": r["happened"], "organization": item["organization"], "text": item["text"], "url": url})
+
     # 4. the lead list's own research log
     since_day = since.date()
     for s in _list_signals(conn, targets, today):
@@ -815,6 +850,10 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: An
     # choose: most urgent first, one item per company, nothing the person put aside; at most TENDER_CAP tenders and FOLLOW_CAP
     # follow-ups in today's list, so fresh signals still show. Today's list holds DO_LIMIT items less those already dealt with today,
     # so it does not refill while the person works through it. What does not fit waits in `queue` in the same order.
+    for c in candidates:                        # a company with a past champion keeps the line on whichever item leads it
+        oid = (c.get("organization") or {}).get("id")
+        if oid in champions and not c.get("champion"):
+            c["champion"] = champions[oid]
     candidates.sort(key=lambda c: c["rank"])
     eligible: list[dict[str, Any]] = []
     companies: set[str] = set()

@@ -26,7 +26,7 @@ type Action = {
   happened?: string | null; deadline?: string | null; days_left?: number | null; strength: number;
   source?: { name: string | null; url: string | null } | null; who?: string | null; opener?: string | null; opener_kind?: "line" | "step";
   rule_id?: string | null; more?: number; person?: Person | null; engagement?: { opens: number; clicks: number } | null;
-  contacts: Contact[]; fit: Fit | null; regulation?: boolean; offer?: Offer;
+  contacts: Contact[]; fit: Fit | null; regulation?: boolean; offer?: Offer; champion?: { client: string | null; from: string | null };
   reply?: ReplyInfo | null;           // a reply item: what they wrote and whether it can be answered from here
   via?: Channel;                      // a reply item: where it came in (a Lemlist campaign, or straight to your Gmail)
   channels?: Channel[];               // ... and every channel the person answered in (one item per person)
@@ -665,6 +665,8 @@ function BriefPanel({ a, rank, total, slot, canCampaign, onMark, onBack }: { a: 
           {person && <ul className="td-people"><PersonLine c={person} /></ul>}
           {people.length > 0 && <ul className="td-people">{people.map((c, i) => <PersonLine key={c.id} c={c} tag={i === 0 && c.matches ? tr("Matches the role to ask for") : undefined} />)}</ul>}
           {a.who && <p className="td-ask">{tr("The research suggests asking for: {}", a.who)}</p>}
+          {a.champion && <p className="td-ask">{a.champion.client ? tr("A past champion of ours at {}.", a.champion.client) : tr("A past champion of ours.")}{" "}
+            {a.champion.from ? tr("Suggested: a personal note from {}, who knew them.", a.champion.from) : tr("Suggested: a personal note from whoever knew them.")}</p>}
           {!person && people.length === 0 && org && org.people != null && <p className="td-nobody">
             {tr("Nobody at {} is on file yet.", org.name)} <Link to={`/accounts/${org.id}?tab=people`}>{tr("Find people at {}", org.name)}</Link></p>}
           {!person && people.length === 0 && !org && <p className="td-nobody">{tr("A buyer we do not track as an account yet. The tender page names the contact.")}</p>}

@@ -82,6 +82,8 @@ class Settings:
     companies_house_api_key: str | None = field(default=None, repr=False)   # COMPANIES_HOUSE_API_KEY: free key; new technology leaders at UK accounts
     companies_house_daily_requests: int = 1000      # RI_COMPANIES_HOUSE_DAILY_REQUESTS: calls a day to Companies House (its own limit is 600 per 5 minutes)
     people_autosearch_per_day: int = 40             # RI_PEOPLE_AUTOSEARCH_PER_DAY: companies a day given a free Apollo people search (0 switches it off)
+    champion_recheck_enabled: bool = False          # RI_CHAMPION_RECHECK_ENABLED: monthly Apollo look-up of past champions' employers (off until counsel signs off)
+    champion_recheck_monthly_cap: float = 100.0     # RI_CHAMPION_RECHECK_MONTHLY_CAP: Apollo credits a month for that look-up
     exa_api_key: str | None = field(default=None, repr=False)
     elevenlabs_api_key: str | None = field(default=None, repr=False)     # the assistant's voice input: speech to text that detects the language
     anthropic_api_key: str | None = field(default=None, repr=False)
@@ -142,6 +144,8 @@ class Settings:
             companies_house_api_key=read_secret("COMPANIES_HOUSE_API_KEY"),
             companies_house_daily_requests=_i("RI_COMPANIES_HOUSE_DAILY_REQUESTS", 1000),
             people_autosearch_per_day=_i("RI_PEOPLE_AUTOSEARCH_PER_DAY", 40),
+            champion_recheck_enabled=(os.environ.get("RI_CHAMPION_RECHECK_ENABLED") or "").strip().lower() in ("1", "true", "yes", "on"),
+            champion_recheck_monthly_cap=_f("RI_CHAMPION_RECHECK_MONTHLY_CAP", 100.0),
             session_secret=read_secret("RI_SESSION_SECRET") or read_secret("RI_LINK_SECRET"),
             anthropic_model=os.environ.get("RI_ANTHROPIC_MODEL") or "claude-haiku-5-5",
             anthropic_research_model=os.environ.get("RI_RESEARCH_MODEL") or "claude-sonnet-5-5",

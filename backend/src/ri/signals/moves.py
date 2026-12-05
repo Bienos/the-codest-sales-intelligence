@@ -17,6 +17,9 @@ re-run adds nothing. The claim is structured: it names the record that showed th
 
 Exclusions the rule reads: ``contact_suppressed`` (the person asked not to be contacted) and ``new_role_no_delivery_influence`` (an
 intern, assistant or student title). The lane ``contact_moves`` runs it hourly.
+
+A past champion (``ri.champions``) is marked ``former_champion`` with the client they championed us at and the colleague who knew them;
+Today puts that signal first in its tier and suggests a personal note from that colleague.
 """
 from __future__ import annotations
 
@@ -78,6 +81,7 @@ def _known_via(conn: Conn, person_id: str) -> list[str]:
 def emit_contact_moves(conn: Conn, now: datetime | None = None) -> dict[str, int]:
     """Record one relationship_changed event per move and judge it by the rules (REL-03). Returns how many moves were seen, new events made
     and signals made."""
+    from ..champions import champion_of
     from ..events.store import add_claim, store_event
     from ..ingest.process import finish_event
     now = now or datetime.now(timezone.utc)
@@ -90,10 +94,16 @@ def emit_contact_moves(conn: Conn, now: datetime | None = None) -> dict[str, int
         names = {str(r["id"]): r["display_name"] for r in qa(conn, "SELECT id, display_name FROM organizations WHERE id = ANY(%s::uuid[])", ([new_org, old_org],))}
         title = (m["title"] or "").strip() or None
         where = f" as {title}" if title else ""
-        summary = f"{m['full_name']}, known to us from {names.get(old_org) or 'another company'}, now works at {names.get(new_org)}{where}."
+        champ = champion_of(conn, pid)               # a past champion (build 5): the client they championed us at, and who knew them
+        if champ and champ["client"]:
+            summary = f"{m['full_name']}, who championed our work at {champ['client']}, now works at {names.get(new_org)}{where}."
+        else:
+            summary = f"{m['full_name']}, known to us from {names.get(old_org) or 'another company'}, now works at {names.get(new_org)}{where}."
         attrs = {"change": "contact_new_role", "contact_known_in_crm": True, "new_org_in_icp": True, "contact_suppressed": bool(m["suppressed"]),
                  "new_role_no_delivery_influence": bool(title and NO_INFLUENCE.search(title)), "person_id": pid, "previous_org_id": old_org,
-                 "new_title": title, "known_via": _known_via(conn, pid), "basis": m["basis"], "evidence_url": m["evidence_url"], "source_tier": "internal"}
+                 "new_title": title, "known_via": _known_via(conn, pid), "basis": m["basis"], "evidence_url": m["evidence_url"], "source_tier": "internal",
+                 "former_champion": bool(champ), **({"champion_client": champ["client"], "champion_client_id": champ["client_id"],
+                                                      "champion_owner": champ["owner"], "champion_owner_email": champ["owner_email"]} if champ else {})}
         claim = add_claim(conn, subject=m["full_name"], predicate="works_at", obj={"organization_id": new_org, "title": title, "previous_organization_id": old_org,
                                                                                    "basis": m["basis"], "evidence_url": m["evidence_url"]},
                           doc_id=None, anchor=summary[:600], valid_from=m["observed_at"])

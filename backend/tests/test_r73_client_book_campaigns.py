@@ -50,6 +50,12 @@ def test_client_book_adds_contact_hiring_and_signals_for_linked_accounts(conn):
     assert bank["hiring"] == {"n": 1, "titles": ["Senior Java Developer"]}
     assert "no_contact" not in bank["flags"] and "not_linked" not in bank["flags"]
     assert "no_contact" in shop["flags"]                                                                # activities read, nothing logged for Shop
+    # a past champion at the client who now works somewhere else: a risk on the client (build 5)
+    other = account(conn, "Elsewhere")
+    pid = str(conn.execute("insert into people(full_name, champion_mark, champion_org_id) values ('Liv Berg', true, %s) returning id", (acc,)).fetchone()["id"])
+    conn.execute("insert into employment(person_id, organization_id, title, observed_at) values (%s,%s,'CTO',%s)", (pid, other, NOW - timedelta(days=5)))
+    bank = next(c for c in clients.book(conn, S, NOW)["clients"] if c["name"] == "Bank")
+    assert "champion_left" in bank["flags"] and [x["name"] for x in bank["champions_left"]] == ["Liv Berg"]
 
 
 # ------------------------------------------------------------------ campaign results

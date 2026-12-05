@@ -97,7 +97,7 @@ Status: **Have** = works today; **Part** = some of it; **Gap** = absent. "Build"
 
 Each spec says what a seller sees, how it works, what changes in the code, how it is tested and what "done" means. Migration numbers start at 0100 (main ends at 0099). Every new screen string goes through `tr()` with its Polish text in `frontend/src/locales/pl.json`, as the rest of the app does.
 
-Progress: builds 6, 2, 4, 1 and 3 are built (5 December 2026). Build 5 is next. The wording in `offers.yaml` still needs sales leadership's approval.
+Progress: builds 6, 2, 4, 1, 3 and 5 are built (5 December 2026). Batch 2 (builds 7–12) is next. The wording in `offers.yaml` still needs sales leadership's approval.
 
 ### Build 1. Every play carries an offer, an entry offer and an asset (built)
 **Deck:** "One asset, one problem, one offer. Consistency from first touch to proposal is what converts" (LG 17). "Where each offer enters the funnel" (GP 13). The three new offer types (AI 9).
@@ -262,7 +262,7 @@ Progress: builds 6, 2, 4, 1 and 3 are built (5 December 2026). Build 5 is next. 
 
 **Done when:** both pilots are pre-registered on the board before 11 Jan, and the first Monday row appears on 18 Jan.
 
-### Build 5. Champion moved: past champions, checked monthly
+### Build 5. Champion moved: past champions, checked monthly (built)
 **Deck:** "Champion job changes: past client engineering leaders joining peer firms in the same vertical and tech stack" (AI 13). Also card 8 in v2, one of the two pilots on 11 Jan.
 
 **Today.** REL-03 already fires when a known person (in Pipedrive or in a conversation) is seen at a new target account (`signals/moves.py`, hourly). Two gaps:
@@ -290,6 +290,14 @@ Progress: builds 6, 2, 4, 1 and 3 are built (5 December 2026). Build 5 is next. 
 - A suppressed or erased person is never looked up.
 
 **Done when:** the Champions view lists the card 8 pool with a "checked on" date, and at least one monthly re-check has run.
+
+**As built (5 December 2026).**
+- Migration 0103, not 0100: `crm_deals.person_crm_id` (the deal's contact, kept from the next Pipedrive sync on), `people.champion_mark` (true: marked; false: not a champion, which wins over Pipedrive; empty: as Pipedrive says) with the client, who set it and when, `people.champion_checked_at`, and `champion_checks` (one row per look-up). Erasing a person removes their look-ups and the mark.
+- The pool (`ri/champions.py`): the contact on a won or Active Delivery deal, anyone met on such a deal (a done activity), a deal's champion field when the name matches someone working at the client, a `buyer_roles` champion, and anyone a seller marks.
+- The monthly look-up uses Apollo's people match, 1 credit when found and 0 when not, under its own budget (`champion_recheck`, 100 credits a month by default). It runs with the scheduler, looks up only people not checked in 30 days, never a suppressed or erased person, and ships switched off (`RI_CHAMPION_RECHECK_ENABLED`, `RI_CHAMPION_RECHECK_MONTHLY_CAP`). A new employer becomes an employment row marked `provider_reported`, with the evidence, and `signals/moves.py` makes the REL-03.
+- REL-03 for a past champion carries `former_champion`, the client and the colleague who knew them. A job move from our own records has no word-for-word quote, so it never passed Buying signals' evidence check; Today reads champion moves directly instead, puts them first among fresh signals, suggests a personal note from that colleague, and keeps the line on a company's tender when that leads. The client book flags "A past champion has left" and lists them.
+- Accounts, Champions lists everyone with where they work now, when that was checked and the reasons; a seller with draft rights marks someone or takes them off.
+- **Not done:** the Clay run's 16 possible job moves (2–3 Dec) are not in the repository. Once the file is shared, they can be loaded as marks a seller confirms.
 
 ### Build 6. Plan backwards: a reverse funnel on the Forecast page (built)
 **Deck:**

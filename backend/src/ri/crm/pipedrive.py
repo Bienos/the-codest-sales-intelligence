@@ -289,19 +289,21 @@ def upsert_deal(conn: Conn, d: dict[str, Any], stages: dict[int, str] | None = N
     origin, channel = d.get("origin"), d.get("channel")
     conn.execute(
         "INSERT INTO crm_deals(crm_id, crm_org_id, title, owner_id, stage_id, stage_name, pipeline_id, status, value, currency, update_time, raw, synced_at, "
-        "add_time, stage_change_time, won_time, lost_time, lost_reason, expected_close_date, origin, channel) "
-        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,now(),%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (crm_id) DO UPDATE SET crm_org_id=EXCLUDED.crm_org_id, title=EXCLUDED.title, owner_id=EXCLUDED.owner_id, "
+        "add_time, stage_change_time, won_time, lost_time, lost_reason, expected_close_date, origin, channel, person_crm_id) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,now(),%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (crm_id) DO UPDATE SET crm_org_id=EXCLUDED.crm_org_id, title=EXCLUDED.title, owner_id=EXCLUDED.owner_id, "
         "stage_id=EXCLUDED.stage_id, stage_name=COALESCE(EXCLUDED.stage_name, crm_deals.stage_name), pipeline_id=COALESCE(EXCLUDED.pipeline_id, crm_deals.pipeline_id), "
         "status=EXCLUDED.status, value=EXCLUDED.value, currency=COALESCE(EXCLUDED.currency, crm_deals.currency), update_time=EXCLUDED.update_time, synced_at=now(), "
         "add_time=COALESCE(EXCLUDED.add_time, crm_deals.add_time), stage_change_time=COALESCE(EXCLUDED.stage_change_time, crm_deals.stage_change_time), "
         "won_time=CASE WHEN EXCLUDED.status='won' THEN COALESCE(EXCLUDED.won_time, crm_deals.won_time) END, "
         "lost_time=CASE WHEN EXCLUDED.status='lost' THEN COALESCE(EXCLUDED.lost_time, crm_deals.lost_time) END, "
         "lost_reason=CASE WHEN EXCLUDED.status='lost' THEN COALESCE(EXCLUDED.lost_reason, crm_deals.lost_reason) END, "
-        "expected_close_date=EXCLUDED.expected_close_date, origin=COALESCE(EXCLUDED.origin, crm_deals.origin), channel=COALESCE(EXCLUDED.channel, crm_deals.channel)",
+        "expected_close_date=EXCLUDED.expected_close_date, origin=COALESCE(EXCLUDED.origin, crm_deals.origin), channel=COALESCE(EXCLUDED.channel, crm_deals.channel), "
+        "person_crm_id=COALESCE(EXCLUDED.person_crm_id, crm_deals.person_crm_id)",
         (d["id"], d.get("org_id"), d.get("title") or "", d.get("owner_id"), d.get("stage_id"), stage_name, d.get("pipeline_id"),
          d.get("status"), d.get("value"), d.get("currency"), d.get("update_time"), jb({"id": d["id"]}),
          _ts(d.get("add_time")), _ts(d.get("stage_change_time")), _ts(d.get("won_time")), _ts(d.get("lost_time")), (d.get("lost_reason") or None),
-         _day(d.get("expected_close_date")), str(origin)[:80] if origin not in (None, "") else None, str(channel)[:80] if channel not in (None, "") else None))
+         _day(d.get("expected_close_date")), str(origin)[:80] if origin not in (None, "") else None, str(channel)[:80] if channel not in (None, "") else None,
+         _int(_ref(d.get("person_id")))))
     record_deal_change(conn, d, prev, source)
     from .fields import apply_deal_fields
     apply_deal_fields(conn, d)             # deal type, billing model, forecast category, start, duration, people, qualification, skills
