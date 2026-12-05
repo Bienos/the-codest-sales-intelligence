@@ -9,7 +9,7 @@ def test_the_list_is_scoped_and_a_seller_marks_someone_a_champion_or_not(conn, e
     c, h, o, p = env["c"], env["h"], env["o"], env["p"]
     r = c.get("/api/champions", headers=h("bdm")).json()
     assert r["items"] == [] and r["can_mark"] is True
-    assert r["recheck"] == {"enabled": False, "provider_ready": False, "cap": 100.0, "used": 0.0, "every_days": 30}   # ships switched off
+    assert r["recheck"] == {"enabled": False, "provider_ready": False, "provider": None, "unit": "credits", "cap": 100.0, "used": 0.0, "every_days": 30}   # ships switched off
     # mark Ada (at Kestrel Pay, open to everyone) and Fay (at Harbour Bank, another seller's account)
     assert c.put(f"/api/people/{p['ada']}/champion", json={"mark": True}, headers=h("bdm")).json()["client_org_id"] == o["open"]
     assert c.put(f"/api/people/{p['fay']}/champion", json={"mark": True}, headers=h("bdm")).status_code == 404     # not visible to this seller

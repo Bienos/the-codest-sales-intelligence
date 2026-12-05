@@ -43,9 +43,10 @@ export default function Champions() {
       <p className="sub">{tr("People who bought from us or championed a deal, where they work now and when that was last checked. When one moves to a target account, Today shows it first, with a note from the colleague who knew them.")}</p>
     </div>
     <p className={`ch-check${r.enabled ? "" : " is-off"}`} role="status">
-      {!r.enabled ? tr("The monthly check is switched off. Switched on, it looks up each past champion's current employer once a month, within {} Apollo credits a month. Until then, moves show when Pipedrive or a search records them.", number(r.cap))
-        : !r.provider_ready ? tr("The monthly check is switched on but has no Apollo key, so nothing is looked up.")
-        : tr("Checked once a month: {} of {} Apollo credits used this month.", number(r.used), number(r.cap))}
+      {!r.enabled ? tr("The monthly check is switched off. Switched on, it looks up each past champion's current employer once a month. Until then, moves show when Pipedrive or a search records them.")
+        : !r.provider_ready ? tr("The monthly check is switched on but has neither Exa with the AI key nor an Apollo key, so nothing is looked up.")
+        : r.provider === "exa" ? tr("Checked once a month by searching public profiles with Exa and reading them with Claude: ${} of ${} used this month.", r.used.toFixed(2), r.cap.toFixed(2))
+        : tr("Checked once a month with Apollo: {} of {} credits used this month.", number(r.used), number(r.cap))}
     </p>
     <div className="ch-bar">
       <div className="ch-filters" role="group" aria-label={tr("Show")}>
