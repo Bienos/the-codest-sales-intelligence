@@ -30,7 +30,6 @@ PL_AD = ("Super Sklep to sieć drogerii. Szukamy osoby na stanowisko Senior Prod
     ("You will work closely with our external development partner in Poland.", "external development partner"),
     ("Coordinate the delivery of features with our nearshore team.", "nearshore team"),
     ("Du steuerst unsere externen Dienstleister bei der Softwareentwicklung.", "externen Dienstleister"),
-    ("Manage relationships with third-party vendors for our e-commerce platform.", "third-party vendors"),
     ("You will collaborate with internal consultants and external implementation partners.", "external implementation partners"),
     ("Koordynacja podwykonawców przy wdrożeniu nowej platformy e-commerce.", "podwykonawców"),
 ])
@@ -49,10 +48,38 @@ def test_sentences_that_name_an_outside_engineering_partner(text, phrase):
     "Make it happen and work with it vendors.",
     "współpraca z podwykonawcami",                                                               # subcontractors, but not about software
     "Great benefits: pension, insurance.",
+    "Manage relationships with third-party vendors for our e-commerce platform.",               # "platform" alone is not about building software
     "",
 ])
 def test_sentences_that_do_not_count(text):
     assert vm.find(text) is None
+
+
+# The first justjoin.it read in production (5 Dec 2026): seven ads matched, three of them wrongly and one the other way round.
+@pytest.mark.parametrize("text,strength", [
+    ("Koordynacja prac dwóch zespołów realizowanych przez zewnętrznych dostawców IT, w tym planowanie, priorytetyzacja i monitorowanie realizacji zadań.",
+     "explicit"),                                                                                 # Medicover, Tech Lead: exactly what we look for
+    ("Współpraca z zespołami architektów, analityków, Data Engineerów i dostawców zewnętrznych przy wdrażaniu docelowych rozwiązań.", "context"),
+    ("Przejęcie repozytoriów kodu od dostawców zewnętrznych oraz ich standaryzacja in-house przy zachowaniu dobrych praktyk (Git, Docker, CI/CD)",
+     "insourcing"),                                                                               # Comarch: taking the code back from its suppliers
+    ("doświadczenia w zarządzaniu SLA, budżetem IT, ryzykiem operacyjnym oraz dostawcami zewnętrznymi", None),   # infrastructure suppliers
+    ("Developing and troubleshooting integrations between the gateway and internal applications or external vendors.", None),   # systems, not suppliers
+    ("W tej roli poprowadzisz złożone projekty, współpracując m.in.: z zespołami marketingu, sprzedaży, IT, techniki, obsługi klienta oraz partnerami zewnętrznymi.",
+     None),                                                                                       # business partners
+    ("Represent engineering in high-stakes technical decisions with external vendors, regulators, or enterprise architecture boards where relevant.", None),
+    ("We are bringing the development of our mobile app in-house from an external development partner.", "insourcing"),
+    ("Du übernimmst die Übernahme der Entwicklung von externen Dienstleistern ins eigene Team.", "insourcing"),
+])
+def test_first_production_read(text, strength):
+    hit = vm.find(text)
+    assert (hit or {}).get("strength") == strength
+    assert vm.buying(hit) == (strength in ("explicit", "context"))
+
+
+def test_an_ad_that_takes_the_work_in_house_wins_over_a_partner_mention():
+    ad = ("You will work with our external development partner on the checkout. "
+          "Over the next year you will lead taking the platform code in-house from the external development partner.")
+    assert vm.find(ad)["strength"] == "insourcing"
 
 
 def test_titles_and_employers():
@@ -112,6 +139,13 @@ def test_an_ad_naming_an_outside_partner_becomes_one_src10_signal(conn, org):
 
     ingest(conn, rec("1", "Senior Product Owner (k/m)"), org=org)                                   # read again: nothing new
     assert len(src10(conn)) == 1
+
+
+def test_an_ad_taking_the_work_in_house_is_kept_but_never_a_signal(conn, org):
+    ingest(conn, rec("9", "Senior Data Engineer", text="Przejęcie repozytoriów kodu od dostawców zewnętrznych oraz ich standaryzacja in-house."), org=org)
+    assert src10(conn) == []
+    assert q1(conn, "select vendor_mention from job_postings where job_id='9'")["vendor_mention"]["strength"] == "insourcing"
+    assert not q1(conn, "select 1 from events where event_type=%s", (vm.EVENT_TYPE,))
 
 
 def test_a_read_without_the_text_keeps_the_sentence_and_a_new_sentence_is_a_change(conn, org):

@@ -256,10 +256,10 @@ def process_document(conn: Conn, doc_id: str, extractor: EventExtractor, *, reso
         if ev.event_type == "job_mentions_external_vendor":
             # SRC-10 from a job page (found by the weekly search, or a careers page): the sentence must be on the page word for word and pass the
             # same word check as the job readers (signals.vendor_mention), and the advertiser must not be a supplier itself
-            from ..signals.vendor_mention import find as find_vendor, relevant_title, supplier_employer
+            from ..signals.vendor_mention import buying, find as find_vendor, relevant_title, supplier_employer
             quote = str(attrs.get("vendor_quote") or "")
             hit = find_vendor(quote) if quote and anchor_in_text(quote, text) else None
-            if not hit or not relevant_title(str(attrs.get("title") or "")) or supplier_employer(ev.subject_name):
+            if not buying(hit) or not relevant_title(str(attrs.get("title") or "")) or supplier_employer(ev.subject_name):
                 dropped_events += 1
                 continue
             attrs.update({"vendor_quote": quote[:600], "vendor_phrase": hit["phrase"], "vendor_lang": hit["lang"], "vendor_strength": hit["strength"]})
