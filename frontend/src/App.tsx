@@ -24,6 +24,9 @@ const CampaignDetail = lazy(() => import("./pages/Campaigns").then((m) => ({ def
 const CampaignList = lazy(() => import("./pages/Campaigns").then((m) => ({ default: m.CampaignList })));
 const NewCampaign = lazy(() => import("./pages/Campaigns").then((m) => ({ default: m.NewCampaign })));
 const Forecast = lazy(() => import("./pages/Forecast"));
+const PilotList = lazy(() => import("./pages/Pilots").then((m) => ({ default: m.PilotList })));
+const PilotForm = lazy(() => import("./pages/Pilots").then((m) => ({ default: m.PilotForm })));
+const PilotDetail = lazy(() => import("./pages/Pilots").then((m) => ({ default: m.PilotDetail })));
 const Clients = lazy(() => import("./pages/Clients"));
 const Renewals = lazy(() => import("./pages/Renewals"));
 const Competitors = lazy(() => import("./pages/Competitors"));
@@ -119,6 +122,10 @@ export default function App() {
           <Route path="/campaigns" element={<div className="page"><CampaignList /></div>} />
           <Route path="/campaigns/new" element={<div className="page"><NewCampaign /></div>} />
           <Route path="/campaigns/:id" element={<div className="page"><CampaignDetail key={loc.pathname} canDecide={can("approvals.decide")} /></div>} />
+          <Route path="/pilots" element={<div className="page">{can("draft.create") ? <PilotList /> : <Navigate to="/" replace />}</div>} />
+          <Route path="/pilots/new" element={<div className="page">{can("draft.create") ? <PilotForm key="new" /> : <Navigate to="/" replace />}</div>} />
+          <Route path="/pilots/:id" element={<div className="page">{can("draft.create") ? <PilotDetail key={loc.pathname} /> : <Navigate to="/" replace />}</div>} />
+          <Route path="/pilots/:id/edit" element={<div className="page">{can("draft.create") ? <PilotForm key={loc.pathname} /> : <Navigate to="/" replace />}</div>} />
           <Route path="/guide" element={<Guide can={can} />} />
           <Route path="/connections" element={<div className="page"><Connections /></div>} />
           <Route path="/assistant/:cid?" element={<div className="page page-wide"><Assistant email={me.email} /></div>} />

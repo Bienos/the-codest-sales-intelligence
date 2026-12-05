@@ -13,7 +13,7 @@ if (!TOKEN) { console.error("TOKEN is required (a dev token for an admin user)")
 const OUT = new URL("./out/", import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
 
-const ROUTES = ["/today", "/accounts", "/people", "/signals", "/feed", "/campaigns", "/campaigns/new", "/tenders", "/renewals", "/calendar",
+const ROUTES = ["/today", "/accounts", "/people", "/signals", "/feed", "/campaigns", "/campaigns/new", "/pilots", "/pilots/new", "/tenders", "/renewals", "/calendar",
   "/forecast", "/clients", "/competitors", "/assistant", "/guide", "/library", "/connections", "/search?q=bank",
   "/admin", "/admin/review", "/admin/sources", "/admin/team"];
 const VIEWS = { desktop: { viewport: { width: 1440, height: 900 } }, phone: { ...devices["iPhone 13"] } };

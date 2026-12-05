@@ -181,6 +181,16 @@ def main(argv: list[str] | None = None) -> int:
             except Exception as exc:  # noqa: BLE001  (the self-test must never stop scheduling)
                 conn.rollback()
                 res["canary_error"] = f"{type(exc).__name__}: {exc}"[:200]
+            try:      # pilot board: the frozen Monday rows, and this week's in Slack when a webhook is set
+                from datetime import datetime, timezone
+                from .pilots import weekly_step as pilot_weekly_step
+                from .notify.digest import SlackWebhookSink
+                res.update(pilot_weekly_step(conn, datetime.now(timezone.utc), slack=SlackWebhookSink(s.slack_webhook_url) if s.slack_webhook_url else None,
+                                             base_url=s.public_url))
+                conn.commit()
+            except Exception as exc:  # noqa: BLE001  (never stops scheduling)
+                conn.rollback()
+                res["pilot_weeks_error"] = f"{type(exc).__name__}: {exc}"[:200]
             try:      # Monday competitor digest to Slack and/or email; once per recipient per week
                 from .competitor_digest import email_sink, weekly_step as competitor_digest_step
                 from .notify.digest import SlackWebhookSink
