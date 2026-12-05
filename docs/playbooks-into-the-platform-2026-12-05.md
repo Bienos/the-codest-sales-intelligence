@@ -97,7 +97,7 @@ Status: **Have** = works today; **Part** = some of it; **Gap** = absent. "Build"
 
 Each spec says what a seller sees, how it works, what changes in the code, how it is tested and what "done" means. Migration numbers start at 0100 (main ends at 0099). Every new screen string goes through `tr()` with its Polish text in `frontend/src/locales/pl.json`, as the rest of the app does.
 
-Progress: builds 6, 2, 4, 1, 3, 5, 7, 8, 9, 10, 11 and 12 are built (5 December 2026). Batch 3 (13 to 16) is next. The wording in `offers.yaml` still needs sales leadership's approval.
+Progress: builds 6, 2, 4, 1, 3, 5, 7, 8, 9, 10, 11, 12 and 14 are built (5 December 2026); 14 is empty until marketing adds case studies. The wording in `offers.yaml` still needs sales leadership's approval.
 
 ### Build 1. Every play carries an offer, an entry offer and an asset (built)
 **Deck:** "One asset, one problem, one offer. Consistency from first touch to proposal is what converts" (LG 17). "Where each offer enters the funnel" (GP 13). The three new offer types (AI 9).
@@ -361,9 +361,12 @@ Sized and ordered. Each gets a full spec like those above when Batch 1 is merged
 | # | Build | Deck | Waits on |
 |---|---|---|---|
 | 13 | **Growth board for clients (the 3×3 matrix).** Protect, Expand and Advocacy against Market, Client and Internal. Market is filled from our signals (funding, hiring, new leaders); Client from Pipedrive (end dates, no contact, a champion who left: build 5); Internal from a short note the account owner keeps (delivery gaps, tech debt). Suggestions go to the account owner, never as outreach (v2 A6) | AI 12 | Phase 2 of v2; client owners named |
-| 14 | **Proof library matched to the prospect.** A screen for the existing `proof_assets` table, indexed by sector, size, named system and trigger. The company page then shows the two best-matched proofs. Wording only from `brand_claims.yaml`; client names only where cleared | LG 9, GP 20, v2 A3 | Marketing supplies case studies |
+| 14 | **Proof library matched to the prospect** (built, empty). A screen for the existing `proof_assets` table, indexed by sector, size, named system and trigger. The company page then shows the two best-matched proofs. Wording only from `brand_claims.yaml`; client names only where cleared | LG 9, GP 20, v2 A3 | Marketing supplies case studies |
 | 15 | **AI-search visibility, checked quarterly.** A fixed set of about 30 buyer questions (for example, "nearshore engineering partners for banks in DACH") put to Claude with web search, and to Perplexity if we add a key, several times each. The check records whether we are named, our position, which rivals are named and which pages are cited, and adds the result to the competitor tracker. Answers change almost every run, so we report how often we are named, not our rank. With Claude Haiku and web search, at about $0.02–0.05 a question, 30 questions × 10 runs is about $6–15 a quarter (9.4) | AI 4–5 | Your OK on a small quarterly spend |
 | 16 | **ICP status badges and the 60/40 split.** Each segment shows focus now, build next, research only or strategic track, with filters, and a view of prospecting time against the 60/40 split (GP 10) | GP 10 | Decision 7 |
+
+**As built.**
+- **Build 14, proof library.** Migration 0109 adds to `proof_assets` the segments (ICP keys), size bands (under 1,000, 1,000 to 4,999, 5,000+), named systems, signal rules, claim ids, an internal note and who changed it when. `ri/proof_library.py` matches; `api/proof_library.py` serves Outreach, Proof library (filters by segment, size, system, signal and words) and lets marketing (proof.manage) add, edit and withdraw. Wording for prospects comes only from `brand_claims.yaml` by claim id; a claim never allowed in drafts cannot be attached, one needing clearance shows that. The company page's "Proof that fits" shows the two best: 3 points per signal answered (at most two), 2 per named system shared with the findings behind its signals (at most two), 2 for the segment, 1 for the size; size alone never matches, restricted and withdrawn proofs are never matched, a cleared proof wins a tie. The client is named to sellers only when cleared for clients. It ships empty.
 
 ---
 

@@ -392,8 +392,10 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
             icp["subsidiary_of"] = parent
             icp["subsidiary"] = bool(parent) or o.get("entity_type") == "subsidiary"
             from ..journey import journey_for
+            from ..proof_library import match as proof_match
             return {"account": dict(o, id=str(o["id"])), "tier": tiers_for(conn, [str(o["id"])]).get(str(o["id"])), "icp": icp,
                     "journey": journey_for(conn, [str(o["id"])], now).get(str(o["id"])),
+                    "proofs": proof_match(conn, str(o["id"]), now=now),
                     "competitor_cases": competitor_cases_for(conn, oid) if p.can("competitors.read") else [], "list_profile": list_profile, "list_signals": list_signals, "buying_signal": lead, "score": score, "crm": crm, "ownership_verified": bool(crm and crm["owner_id"]), "source_rows": sources,
                     "opportunities": opportunities, "why_now": why, "signal_story": story, "initiatives": [dict(i, id=str(i["id"])) for i in inits], "signals": signals, "suppliers": suppliers,
                     "routes": routes, "buyers": buyers, "coverage": coverage, "source_coverage_note": "Only source families listed above are monitored; missing families mean visibility unknown, not 'no activity'."}
@@ -673,6 +675,7 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
     from .champions import register as register_champions; register_champions(app)       # noqa: E702  (past champions and where they work now)
     from .offer_matrix import register as register_offer_matrix; register_offer_matrix(app)       # noqa: E702  (candidate offers scored by several people)
     from .meeting_kits import register as register_meeting_kits; register_meeting_kits(app)       # noqa: E702  (meeting kit: readiness, invite, consent, drafts after the call)
+    from .proof_library import register as register_proof_library; register_proof_library(app)       # noqa: E702  (case studies by segment, size, system and signal)
     from .trust import register as register_trust; register_trust(app)                   # noqa: E702  (data trust, /healthz/freshness)
     from .competitors_api import register as register_competitors; register_competitors(app)      # noqa: E702  (competitor tracker: profiles, moves, where we meet them)
     from .oauth import register as register_oauth; register_oauth(app)      # noqa: E702  (sign-in for people's own Claude / ChatGPT: OAuth 2.1 + client registration)
