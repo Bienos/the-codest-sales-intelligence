@@ -151,7 +151,7 @@ _COUNTRY = [
     ("DE", r"germany|deutschland|berlin|münchen|munich|hamburg|frankfurt|köln|koeln|cologne|düsseldorf|dusseldorf|stuttgart|leipzig|dresden|hannover|hanover|"
            r"nürnberg|nuremberg|bremen|essen|dortmund|bonn|mannheim|karlsruhe|kassel|augsburg|freiburg|mainz|wiesbaden|aachen|potsdam|bielefeld|bochum|"
            r"münster|ratingen|heidelberg|darmstadt|regensburg|ulm|eschborn|homeoffice"),
-    ("GB", r"united kingdom|uk|england|scotland|wales|northern ireland|london|manchester|edinburgh|glasgow|cardiff|belfast|bristol|birmingham|leeds|"
+    ("GB", r"united kingdom|uk|england|scotland|(?<!new south )wales|northern ireland|london|manchester|edinburgh|glasgow|cardiff|belfast|bristol|birmingham|leeds|"
            r"cambridge|oxford|milton keynes|bath|woking|reading"),
     ("PL", r"poland|polska|warsaw|warszawa|kraków|krakow|wrocław|wroclaw|gdańsk|gdansk|poznań|poznan|łódź|lodz"),
     ("SE", r"sweden|sverige|stockholm|göteborg|gothenburg|malmö|malmo"),
@@ -164,7 +164,7 @@ _ELSEWHERE = re.compile(r"\b(france|paris|lyon|toulouse|bordeaux|nantes|lille|ma
                         r"rotterdam|utrecht|eindhoven|den haag|the hague|groningen|delft|spain|españa|madrid|barcelona|portugal|lisbon|lisboa|ireland|dublin|"
                         r"belgium|brussels|bruxelles|italy|italia|milan|milano|united states|usa|new york|san francisco|canada|toronto|india|bangalore|"
                         r"singapore|dubai|czech|prague|praha|romania|bucharest|hungary|budapest|greece|athens|estonia|tallinn|lithuania|vilnius|latvia|riga|"
-                        r"australia|sydney|melbourne|japan|tokyo|hong kong|china|shanghai|brazil|são paulo|mexico|israel|tel aviv|south africa)\b", re.I)
+                        r"australia|new south wales|sydney|melbourne|japan|tokyo|hong kong|china|shanghai|brazil|são paulo|mexico|israel|tel aviv|south africa)\b", re.I)
 
 
 def country_of(location: str | None) -> str | None:
@@ -318,6 +318,54 @@ def remote_scope(location: str | None) -> str:
     if not loc or _OPEN_SCOPE.search(loc):
         return "open"
     return "other" if (country_of(loc) == "other" or _ELSEWHERE_REMOTE.search(loc)) else "open"
+
+
+# Places in the rest of Europe and in the US (our secondary markets, ``ri.market.SECONDARY``), and places clearly outside both, as job ads
+# write them ("SG - Singapore", "IND-BLR-...", "AU: Sydney", "São Paulo, SP, Brazil"). Names shared with places elsewhere (Perth, Georgia,
+# Santiago, León, Valencia) are left out on purpose: an ad they would misplace stays "unknown" and is kept.
+_SECONDARY_PLACE = re.compile(
+    r"\b(europe\w*|emea|eu|eea|france|paris|lyon|toulouse|bordeaux|nantes|lille|marseille|strasbourg|rennes|île-de-france|idf|bois-colombes|"
+    r"netherlands|nederland|amsterdam|rotterdam|utrecht|eindhoven|den haag|the hague|groningen|delft|enschede|belgique|spain|españa|madrid|barcelona|"
+    r"málaga|malaga|portugal|lisbon|lisboa|porto|ireland|dublin|cork|galway|belgium|brussels|bruxelles|antwerp|ghent|luxembourg|italy|italia|"
+    r"milan|milano|rome|roma|turin|torino|czech\w*|prague|praha|brno|slovakia|bratislava|romania|bucharest|cluj\w*|iași|iasi|hungary|budapest|"
+    r"greece|athens|bulgaria|sofia|plovdiv|serbia|belgrade|novi sad|croatia|zagreb|slovenia|ljubljana|bosnia|sarajevo|north macedonia|skopje|"
+    r"mkd|albania|tirana|montenegro|kosovo|pristina|cyprus|nicosia|limassol|malta|estonia|tallinn|tartu|latvia|riga|lithuania|vilnius|kaunas|"
+    r"iceland|reykjavik|reykjavík|ukraine|kyiv|kiev|lviv|moldova|chișinău|chisinau|armenia|yerevan|turkey|türkiye|istanbul|ankara|"
+    r"us|u\.s\.|usa|united states|north america|americas|new york|nyc|ny|san francisco|sf|bay area|seattle|chicago|austin|boston|denver|"
+    r"los angeles|san diego|san jose|redwood city|palo alto|menlo park|mountain view|sunnyvale|raleigh|atlanta|miami|dallas|houston|"
+    r"phoenix|portland|salt lake city|minneapolis|philadelphia|pittsburgh|detroit|charlotte|nashville|washington,? d\.?c\.?)\b", re.I)
+_OTHER_PLACE = re.compile(
+    r"\b(india|ind|bangalore|bengaluru|blr|hyderabad|mumbai|pune|chennai|noida|gurugram|gurgaon|delhi|new delhi|kolkata|ahmedabad|"
+    r"singapore|sg|malaysia|kuala lumpur|cyberjaya|penang|indonesia|jakarta|philippines|manila|vietnam|ho chi minh|hanoi|thailand|bangkok|"
+    r"china|shanghai|beijing|shenzhen|hong kong|taiwan|taipei|japan|tokyo|osaka|south korea|korea|seoul|kr|australia|au|new south wales|nsw|sydney|melbourne|"
+    r"brisbane|new zealand|auckland|canada|toronto|vancouver|montreal|montréal|ottawa|calgary|brazil|brasil|são paulo|sao paulo|"
+    r"rio de janeiro|blumenau|belo horizonte|curitiba|mexico|méxico|mexico city|guadalajara|monterrey|argentina|buenos aires|colombia|"
+    r"bogotá|bogota|medellín|medellin|chile|peru|lima|uruguay|montevideo|costa rica|latam|latin america|apac|asia|israel|tel aviv|herzliya|"
+    r"south africa|cape town|johannesburg|nigeria|lagos|kenya|nairobi|egypt|cairo|morocco|casablanca|uae|dubai|abu dhabi|saudi arabia|riyadh|qatar|doha|"
+    r"pakistan|karachi|lahore|bangladesh|dhaka|sri lanka|colombo|middle east|africa)\b", re.I)
+
+
+def location_tier(location: str | None) -> str:
+    """Where a job ad's free-text location puts the role, in the words of ``ri.market.tier_for``: 'core' when it names one of our main
+    markets, 'secondary' for the rest of Europe or the US, 'other' when it names only places outside both, 'unknown' when it names none
+    (remote, "2 Locations", N/A). An ad that names a market of ours anywhere counts as that market."""
+    loc = re.sub(r"\s+", " ", location or "").strip()
+    if markets_in(loc):
+        return "core"
+    if _SECONDARY_PLACE.search(loc):
+        return "secondary"
+    return "other" if _OTHER_PLACE.search(loc) else "unknown"
+
+
+# The version of the place lists above. Raise it whenever one changes: the clean-up step (``ri.signals.hiring.stamp_job_market``) then works
+# out every stored job event's market again and re-judges the live signals of any event whose market moved. 2: "Wales" no longer matches
+# "New South Wales" (5 Dec 2026, an Australian ad read as one in the UK).
+PLACES_VERSION = "2"
+
+
+def market_attrs(location: str | None) -> dict[str, str]:
+    """What a job event stores about its market: the tier, and the version of the place lists that gave it."""
+    return {"job_market": location_tier(location), "job_market_v": PLACES_VERSION}
 
 
 def screen_remote_job(employer: str, title: str, text: str, location: str | None, n: dict[str, int]) -> bool:

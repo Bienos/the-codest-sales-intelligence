@@ -283,7 +283,7 @@ def _endpoint_tool(app: FastAPI, name: str, title: str, path: str, description: 
 
 
 ACCOUNT_SECTIONS = ("research", "people", "relationship", "conversations", "tenders", "vendors", "solutions", "deadlines", "briefs", "campaigns",
-                    "context", "contacts-plan", "endpoints")
+                    "context", "contacts-plan", "endpoints", "committee")
 PERSON_SECTIONS = ("profile", "brief", "conversations", "email-thread")
 
 ID_ROUTES = (("/accounts/", "account"), ("/people/", "person"), ("/opportunities/", "opportunity"), ("/campaigns/", "campaign"), ("/knowledge/", "kb"))

@@ -10,6 +10,7 @@ import { countryName, staffCount } from "./targetMarket";
 import { ICP_FIT, ICP_ROLE, ICP_SECTORS, ICP_SEGMENTS, icpSegmentName } from "./icp";
 import { Conversations } from "./Connections";
 import { AccountDeadlines } from "./Calendar";
+import { CommitteePanel, CommitteeWarnings, ROLE_SOURCE } from "./AccountCommittee";
 import { LemlistLine } from "../components/LemlistStatus";
 import { AccountTier, Badge, Err, humanize, Skeleton, reloadPage, safeHref, Tabs, TIER, useLogo } from "../components/ui";
 import "../styles/account.css";
@@ -891,7 +892,7 @@ function Coverage({ people }: { people: any[] }) {
   })}</ul>;
 }
 
-function KeyPeople({ people, goto, canSee }: { people: any[] | null; goto: (t: Tab) => void; canSee: boolean }) {
+function KeyPeople({ people, committee, goto, canSee }: { people: any[] | null; committee?: any; goto: (t: Tab) => void; canSee: boolean }) {
   if (!canSee) return null;
   const live = (people ?? []).filter((p) => !p.suppressed);
   return <section className="ac-panel kp" aria-labelledby="kp-h">
@@ -901,6 +902,7 @@ function KeyPeople({ people, goto, canSee }: { people: any[] | null; goto: (t: T
       <p className="small">{tr("No people recorded at this company yet.")}</p>
       <button type="button" onClick={() => goto("people")}>{tr("Find decision makers")}</button></> : <>
       <Coverage people={people} />
+      <CommitteeWarnings c={committee} compact />
       <ul className="kp-list">{live.slice(0, 5).map((p) => <li key={p.id}>
         <Avatar name={p.name} committee={p.committee} size="sm" photo={p.photo_url} />
         <div className="kp-who"><Link to={`/people/${p.id}`}>{p.name}</Link><span>{p.title || tr("Role not recorded")}</span></div>
@@ -916,7 +918,7 @@ function fitPoints(a: any, lp: Record<string, string>, c: any): { points: any[];
   return c?.icp_points?.length ? { points: c.icp_points, fromRecords: false } : { points: recordFit(a, lp), fromRecords: true };
 }
 
-function Overview({ d, research, rel, orgId, me, canRun, startResearch, researchBusy, researchErr, reloadRel, onOwner, goto, people, fit, scanBusy, runScan, solutions, solutionsErr, vendors, startVendors, vendorsBusy, vendorsErr }: any) {
+function Overview({ d, research, rel, orgId, me, canRun, startResearch, researchBusy, researchErr, reloadRel, onOwner, goto, people, committee, fit, scanBusy, runScan, solutions, solutionsErr, vendors, startVendors, vendorsBusy, vendorsErr }: any) {
   const lp: Record<string, string> = d.list_profile ?? {};
   const c = research?.profile?.content;
   const why = d.why_now ?? {};
@@ -947,7 +949,7 @@ function Overview({ d, research, rel, orgId, me, canRun, startResearch, research
         {c?.open_questions?.length > 0 && <Part title="Still to find out" purpose="Questions to answer in the first call." id="sec-q"><ul className="tight m-0">{c.open_questions.map((q: string, i: number) => <li key={i}>{q}</li>)}</ul></Part>}
       </div>
       <aside className="ac-rail" aria-label={tr("People, relationship and research")}>
-        <KeyPeople people={people} goto={goto} canSee={me.permissions.includes("contacts.read")} />
+        <KeyPeople people={people} committee={committee} goto={goto} canSee={me.permissions.includes("contacts.read")} />
         <Conversations scope="account" id={orgId} name={d.account.display_name} />
         <RelationshipPanel rel={rel} orgId={orgId} onSaved={reloadRel} onOwner={onOwner} />
         <AccountDeadlines orgId={orgId} />
@@ -1069,7 +1071,7 @@ function PersonCard({ p }: { p: any }) {
       {prio && <span className={`ac-tag ${prio.toLowerCase()}`} title={tr("Contact priority on your lead list")}>{prio}</span>}
     </div>
     {(seniority || ll.committee_role || ICP_ROLE[p.icp_role]) && <div className="ac-tags">
-      {ICP_ROLE[p.icp_role] && <span className="ac-tag icp-role" title={tr("Part in the buying committee (ICP map), read from the job title")}>
+      {ICP_ROLE[p.icp_role] && <span className="ac-tag icp-role" title={`${tr("Part in the buying committee")}: ${tr(ROLE_SOURCE[p.role_source] ?? "from the job title")}`}>
         <b aria-hidden="true">{p.icp_role}</b>{tr(ICP_ROLE[p.icp_role])}</span>}
       {seniority && <span className="ac-tag">{tr(seniority)}</span>}
       {ll.committee_role && <span className="ac-tag">{tr(ll.committee_role)}</span>}
@@ -1088,7 +1090,8 @@ function PersonCard({ p }: { p: any }) {
   </li>;
 }
 
-function PeopleTab({ orgId, company, me, people, err, reload }: { orgId: string; company: string; me: { permissions: string[] }; people: any[] | null; err: unknown; reload: () => void }) {
+function PeopleTab({ orgId, company, me, people, err, reload, committee, onCommittee }: { orgId: string; company: string; me: { permissions: string[] }; people: any[] | null; err: unknown;
+  reload: () => void; committee: any; onCommittee: () => void }) {
   const [filter, setFilter] = useState("all");
   if (!me.permissions.includes("contacts.read")) return <div className="empty">{tr("Your role cannot see contact details.")}</div>;
   if (err) return <Err e={err} onRetry={reload} />;
@@ -1097,6 +1100,7 @@ function PeopleTab({ orgId, company, me, people, err, reload }: { orgId: string;
   const gaps = COMMITTEE_ORDER.filter((k) => !people.some((p) => group(p.committee) === k && !p.suppressed));
   return <>
     <FindPeople orgId={orgId} company={company} onAdded={reload} />
+    <CommitteePanel c={committee} orgId={orgId} onChanged={onCommittee} />
     {people.length === 0 ? <div className="empty"><b>{tr("No people recorded yet")}</b>{tr("Use “Find decision makers” above, or import the lead list.")}</div> : <>
       <div className="pp-bar">
         <Coverage people={people} />
@@ -1612,8 +1616,14 @@ export function Account({ me }: { me: { permissions: string[] } }) {
   const canPeople = me.permissions.includes("contacts.read");
   const [people, setPeople] = useState<any[] | null>(null);
   const [peopleErr, setPeopleErr] = useState<unknown>(null);
-  const loadPeople = () => { if (canPeople) api(`/api/accounts/${id}/people`).then((r) => { setPeople(r.items); setPeopleErr(null); }).catch(setPeopleErr); };
-  useEffect(() => { setPeople(null); loadPeople(); }, [id]);
+  const [committee, setCommittee] = useState<any>(null);
+  const loadCommittee = () => { if (canPeople) api(`/api/accounts/${id}/committee`).then(setCommittee).catch(() => setCommittee(null)); };
+  const loadPeople = () => { if (canPeople) { api(`/api/accounts/${id}/people`).then((r) => { setPeople(r.items); setPeopleErr(null); }).catch(setPeopleErr); loadCommittee(); } };
+  useEffect(() => { setPeople(null); setCommittee(null); loadPeople(); }, [id]);
+  const committeeChanged = () => {       // a hold changes the tier in the header too
+    loadCommittee();
+    api(`/api/accounts/${id}?target=true`).then((data) => setD((cur: any) => (cur?.account.id === data.account.id ? data : cur))).catch(() => undefined);
+  };
   const [camps, setCamps] = useState<any>({ items: [] });
   const loadCamps = () => api(`/api/accounts/${id}/campaigns`).then(setCamps).catch(() => setCamps({ items: [] }));
   useEffect(() => { loadCamps(); }, [id]);
@@ -1724,10 +1734,11 @@ export function Account({ me }: { me: { permissions: string[] } }) {
       <Tabs items={[{ key: "overview", label: tr("Overview") }, { key: "people", label: <>{tr("People")}{canPeople && <span className="tabn">{number(peopleCount)}</span>}</> },
         { key: "activity", label: <><span className="t-long">{tr("Findings & tenders")}</span><span className="t-short">{tr("Findings")}</span></> }, { key: "outreach", label: tr("Outreach") }]} value={tab} onChange={(k) => goto(k as Tab)} label={tr("Company sections")}>
         {tab === "overview" && <Overview d={d} research={research} rel={rel} orgId={a.id} me={me} canRun={canScan} startResearch={startResearch} researchBusy={researchBusy}
-          researchErr={researchErr} reloadRel={loadRel} onOwner={(owner: any) => setRel({ ...rel, owner })} goto={goto} people={canPeople ? people : null} fit={fit}
+          researchErr={researchErr} reloadRel={loadRel} onOwner={(owner: any) => setRel({ ...rel, owner })} goto={goto} people={canPeople ? people : null} committee={canPeople ? committee : null} fit={fit}
           scanBusy={scan.busy} runScan={runScan} solutions={solutions} solutionsErr={solutionsErr}
           vendors={vendors} startVendors={startVendors} vendorsBusy={vendorsBusy} vendorsErr={vendorsErr} />}
-        {tab === "people" && <PeopleTab orgId={a.id} company={a.display_name} me={me} people={people} err={peopleErr} reload={() => { loadPeople(); loadRel(); }} />}
+        {tab === "people" && <PeopleTab orgId={a.id} company={a.display_name} me={me} people={people} err={peopleErr} reload={() => { loadPeople(); loadRel(); }}
+          committee={committee} onCommittee={committeeChanged} />}
         {tab === "activity" && <Activity d={d} eps={eps} watch={watch} sub={sub} setSub={setSub} params={params} sigNames={sigNames} canScan={canScan} scanBusy={scan.busy} runScan={runScan} />}
         {tab === "outreach" && <CampaignTab camps={camps} canDraft={me.permissions.includes("draft.create")} orgId={a.id} make={makeCampaign} decide={decideCampaign} />}
       </Tabs>

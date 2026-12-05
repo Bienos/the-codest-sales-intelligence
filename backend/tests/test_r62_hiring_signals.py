@@ -72,6 +72,67 @@ def test_the_lane_turns_long_open_and_reposted_roles_into_signals_once(conn, org
     assert again["hard_to_fill_events"] == 0 and len(signals(conn, "CAP-03")) == 3                        # one event per ad, ever
 
 
+def test_customer_facing_and_off_market_roles_are_not_hard_to_fill(conn, org):
+    """Hand-check of 5 Dec 2026: value, implementation and professional-services "engineers" are customer-facing work, and a role based only
+    outside the UK, DACH, the Nordics, Poland, the rest of Europe and the US is not one we would fill. A US or remote role is kept."""
+    where = {"1": "Oslo, Norway", "2": "London", "3": "United States", "4": "TCMi - Bengaluru", "5": "US - Seattle", "6": "Remote", "7": "Toronto"}
+    ad(conn, org, "1", "Senior Java Engineer", posted_days=60)
+    ad(conn, org, "2", "Lead Value Engineer", posted_days=60)
+    ad(conn, org, "3", "Integration Engineer, Professional Services", posted_days=60)
+    ad(conn, org, "4", "Site Reliability Engineer", posted_days=60)
+    ad(conn, org, "5", "Staff Software Engineer", posted_days=60)
+    ad(conn, org, "6", "Platform Engineer", posted_days=60)
+    ad(conn, org, "7", "Backend / API Engineer", posted_days=60)
+    for job_id, loc in where.items():
+        conn.execute("update job_postings set location=%s where job_id=%s", (loc, job_id))
+    conn.commit()
+    hiring.emit_hard_to_fill(conn, NOW)
+    got = {s["attrs"]["job_id"]: s["attrs"]["job_market"] for s in signals(conn, "CAP-03")}
+    assert got == {"1": "core", "5": "secondary", "6": "unknown"}
+
+
+def test_every_job_rule_and_the_lane_leave_out_the_same_titles_and_markets():
+    from ri.signals.engine import load_rules
+    job_rules = [r for r in load_rules() if set(r["required_event_types"]) & set(hiring.JOB_EVENT_TYPES)]
+    assert {r["id"] for r in job_rules} == {"CAP-01", "CAP-02", "CAP-03", "CAP-04", "CAP-05", "CAP-06"}
+    for rule in job_rules:
+        words = {w for ex in rule["exclusions"] if ex.get("attr") == "title" for w in ex["contains_any"]}
+        assert set(hiring.EARLY_CAREER) <= words, rule["id"]
+        assert set(hiring.NOT_ENGINEERING) <= words, rule["id"]
+        assert {"attr": "job_market", "eq": "other"} in rule["exclusions"], rule["id"]
+        assert rule.get("recheck_older_versions") is True, rule["id"]      # signals made before these lists are judged again
+    cap03 = next(r for r in job_rules if r["id"] == "CAP-03")
+    assert set(hiring.TALENT_POOL) <= {w for ex in cap03["exclusions"] if ex.get("attr") == "title" for w in ex["contains_any"]}
+
+
+def test_new_job_ads_store_their_market(conn, org):
+    from ri.sources.jobs_market import PLACES_VERSION
+    places = ("London", "Bengaluru, India", "Remote", "AU: New South Wales Remote Worker")
+    rows = {loc: ad(conn, org, loc, "Senior Java Engineer", posted_days=3) for loc in places}
+    for loc, rid in rows.items():
+        conn.execute("update job_postings set location=%s where id=%s", (loc, rid))
+    conn.commit()
+    markets = {}
+    for loc, rid in rows.items():
+        eid = emit_job_event(conn, rid, "new", now=NOW)
+        a = q1(conn, "select attrs from events where id=%s", (eid,))["attrs"]
+        assert a["job_market_v"] == PLACES_VERSION                          # so a later correction of the place lists finds it
+        markets[loc] = a["job_market"]
+    assert markets == {"London": "core", "Bengaluru, India": "other", "Remote": "unknown", "AU: New South Wales Remote Worker": "other"}
+
+
+def test_new_south_wales_is_australia_not_wales():
+    """5 Dec 2026: an Australian ad ("AU: New South Wales Remote Worker") was read as one in the UK, because "Wales" is on the UK list."""
+    from ri.geo import places_named
+    from ri.sources.jobs_market import country_of, location_tier, markets_in
+    for loc in ("AU: New South Wales Remote Worker", "Sydney, New South Wales, Australia", "North Sydney, NSW, Australia", "New South Wales"):
+        assert location_tier(loc) == "other", loc
+    assert markets_in("Sydney, New South Wales") == [] and country_of("Sydney, New South Wales") == "other"
+    assert location_tier("Cardiff, Wales") == "core" and location_tier("Wales, United Kingdom") == "core" and markets_in("Swansea, Wales") == ["GB"]
+    assert location_tier("London or Sydney, New South Wales") == "core"           # an ad that also names a market of ours counts as that market
+    assert places_named("a bank in New South Wales") == {"AU"} and places_named("a building society in Wales") == {"GB"}
+
+
 def test_a_closed_role_ends_its_hard_to_fill_signal(conn, org):
     rid = ad(conn, org, "1", "Senior Java Engineer", posted_days=70)
     conn.commit()

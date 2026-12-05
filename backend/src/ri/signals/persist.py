@@ -7,7 +7,7 @@ from typing import Any
 
 from ..db import Conn, jb, q1, qa
 from ..events.origin import independent_group_count
-from .engine import EvalEvent, evaluate, load_rules
+from .engine import UNDATED_OK, UNDATED_OK_PREFIXES, EvalEvent, evaluate, gate, load_rules
 
 LEGACY_FIELDS = ("grp", "signal", "strength", "fresh_for_days", "window_note", "how_to_spot", "who_to_contact",
                  "check_it_is_real", "pairs_best_with", "stop_effect")
@@ -210,6 +210,97 @@ def backfill_new_rules(conn: Conn, now: datetime | None = None, limit: int = 300
             more = True
             break
     return {"events_judged": judged, "signals_made": made, "more": int(more)}
+
+
+# job events given their market in one run of the clean-up step
+STAMP_BATCH = 5000
+# what a newer version of a rule may say about a signal of an older one, for it to be superseded: the rule no longer matches the event
+_REJUDGE_TRACES = {"positive_pattern_not_matched", "excluded", "event_date_unknown", "no_fit"}
+
+
+def _row_event(r: dict[str, Any]) -> EvalEvent:
+    attrs = dict(r["attrs"] or {})
+    return EvalEvent(event_type=r["event_type"], attrs=attrs, summary=r["summary"] or "", pub_at=r["pub_at"], event_at=r["event_at"],
+                     verification_status=r["verification_status"], subject_org_id=str(r["subject_org_id"]) if r["subject_org_id"] else None,
+                     source_tier=attrs.get("source_tier"), other_roles=[str(o.get("role", "")).lower() for o in (r["other_entity_roles"] or [])],
+                     id=str(r["event_id"]))
+
+
+def _supersede(conn: Conn, r: dict[str, Any], trace: str, by: str | None) -> None:
+    conn.execute("UPDATE signals SET status='superseded' WHERE id=%s AND status='active'", (r["id"],))
+    conn.execute("INSERT INTO audit_events(actor, operation, record_type, record_id, detail) VALUES ('scheduler','signal_superseded','signal',%s,%s)",
+                 (str(r["id"]), jb({"rule_id": r["rule_id"], "rule_version": r["rule_version"], "trace": trace, "judged_by": by,
+                                    "event_id": str(r["event_id"])})))
+
+
+def recheck_active(conn: Conn, now: datetime | None = None, limit: int = 500) -> dict[str, int]:
+    """Active signals made before today's checks existed are judged by them, and those the checks would not make now are superseded
+    (kept, with an ``audit_events`` row ``signal_superseded`` naming the reason; never deleted). Two passes:
+      * the gate every buying signal passes (``engine.gate``): news with no date of its own, and events the fit check found no work in.
+        The fit check often answers after the signal was made, so this also catches a "none" that arrives later;
+      * rules marked ``recheck_older_versions``: a signal of an earlier version is judged by the active version, and superseded when that
+        version would not match the event (a signal it still matches is left as it is). The event is then marked in attrs.rules_judged
+        with the rule and version (as ``backfill_new_rules`` does), so it is judged once per version. A cluster signal (CAP-01, CAP-04) is
+        judged on the ad that completed its cluster, as if the cluster were still complete: it is superseded only when that ad itself no
+        longer counts (outside our markets, not engineering we could fill). Its other ads are not counted again, since some have closed since.
+    Job events are first given their market by today's place lists (``hiring.stamp_job_market``). When an event's market moves (a place
+    list was corrected), every live signal on it of a rule marked ``recheck_older_versions`` is judged by the active version, whatever
+    version made it, and superseded the same way.
+    Only candidates are read (by SQL), so a run with nothing to do is a few small queries. The scheduler lane ``signals_rechecked`` runs it
+    daily, again at once while work is left (``more``)."""
+    from .hiring import stamp_job_market
+    now = now or datetime.now(timezone.utc)
+    stamped, moved = stamp_job_market(conn, limit=STAMP_BATCH)
+    cols = ("s.id, s.rule_id, s.rule_version, s.event_id, e.event_type, e.attrs, e.summary, e.pub_at, e.event_at, e.verification_status, "
+            "e.subject_org_id, e.other_entity_roles")
+    gated = rejudged = 0
+    exempt = list(UNDATED_OK)
+    prefixes = [f"{p}%" for p in UNDATED_OK_PREFIXES]
+    for r in qa(conn, f"SELECT {cols} FROM signals s JOIN events e ON e.id=s.event_id WHERE s.status='active' AND ("     # noqa: S608 - fixed SQL
+                      "(e.event_at IS NULL AND e.pub_at IS NULL AND NOT e.event_type = ANY(%s) AND NOT e.event_type LIKE ANY(%s)) "
+                      "OR e.attrs #>> '{fit,level}' = 'none') ORDER BY s.created_at LIMIT %s", (exempt, prefixes, limit)):
+        trace = gate(_row_event(r))
+        if trace:
+            _supersede(conn, r, trace, None)
+            gated += 1
+    more = gated >= limit or stamped >= STAMP_BATCH
+    rechecked = qa(conn, "SELECT rule_id, version, definition FROM signal_rule_versions WHERE status='active' AND definition ? 'recheck_older_versions' "
+                         "AND (definition->>'recheck_older_versions')::boolean ORDER BY rule_id")
+    if moved:
+        current = {v["rule_id"]: v for v in rechecked if v["definition"]["kind"] in ("signal", "cluster")}
+        for r in qa(conn, f"SELECT {cols} FROM signals s JOIN events e ON e.id=s.event_id WHERE s.status='active' AND s.event_id = ANY(%s::uuid[]) "  # noqa: S608
+                          "ORDER BY s.created_at", (moved,)):
+            v = current.get(r["rule_id"])
+            if v is None:
+                continue
+            rule = v["definition"]
+            m, trace = evaluate(rule, _row_event(r), now, cluster_count=rule["cluster"]["min_count"] if rule["kind"] == "cluster" else None)
+            if m is None and trace in _REJUDGE_TRACES:
+                _supersede(conn, r, trace, f"{v['rule_id']}@{v['version']}")
+                rejudged += 1
+    judged = 0
+    for v in rechecked:
+        rule = v["definition"]
+        if rule["kind"] not in ("signal", "cluster"):
+            continue
+        complete = rule["cluster"]["min_count"] if rule["kind"] == "cluster" else None
+        mark = f"{v['rule_id']}@{v['version']}"
+        rows = qa(conn, f"SELECT {cols} FROM signals s JOIN events e ON e.id=s.event_id WHERE s.status='active' AND s.rule_id=%s "   # noqa: S608
+                        "AND s.rule_version<>%s AND NOT coalesce(e.attrs->'rules_judged', '[]'::jsonb) ? %s ORDER BY s.created_at LIMIT %s",
+                  (v["rule_id"], v["version"], mark, limit - judged))
+        for r in rows:
+            m, trace = evaluate(rule, _row_event(r), now, cluster_count=complete)
+            if m is None and trace in _REJUDGE_TRACES:
+                _supersede(conn, r, trace, mark)
+                rejudged += 1
+            conn.execute("UPDATE events SET attrs = jsonb_set(attrs, '{rules_judged}', coalesce(attrs->'rules_judged', '[]'::jsonb) || to_jsonb(%s::text)) "
+                         "WHERE id=%s AND NOT coalesce(attrs->'rules_judged', '[]'::jsonb) ? %s", (mark, r["event_id"], mark))
+            judged += 1
+        if judged >= limit:
+            more = True
+            break
+    return {"signals_superseded_gate": gated, "signals_superseded_rejudged": rejudged, "older_versions_judged": judged,
+            "job_markets_stamped": stamped, "job_markets_moved": len(moved), "more": int(more)}
 
 
 def _date_windows(node: dict[str, Any]) -> list[tuple[str, int, int]]:

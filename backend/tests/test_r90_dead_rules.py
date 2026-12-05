@@ -38,10 +38,12 @@ def bank(conn, name="Kestrel Bank", domain="kestrelbank.example", eligible=True)
     return oid
 
 
-def doc(conn, source_id, url, text, meta=None):
+def doc(conn, source_id, url, text, meta=None, published_days_ago=2):
+    """A page with its own publication date: news with no date of its own never becomes a signal (engine.gate)."""
     return str(conn.execute(
-        "insert into source_documents(source_id, external_id, version_key, canonical_url, title, content_hash, change_status, content_text, raw_meta) "
-        "values (%s,%s,'v1',%s,'t','h','new',%s,%s) returning id", (source_id, url, url, text, jb(meta or {}))).fetchone()["id"])
+        "insert into source_documents(source_id, external_id, version_key, canonical_url, title, published_at, content_hash, change_status, content_text, raw_meta) "
+        "values (%s,%s,'v1',%s,'t',%s,'h','new',%s,%s) returning id",
+        (source_id, url, url, NOW - timedelta(days=published_days_ago), text, jb(meta or {}))).fetchone()["id"])
 
 
 def signals(conn, rule):

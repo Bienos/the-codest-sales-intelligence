@@ -800,16 +800,17 @@ def _fit_why(evs: list[Ev], service: str) -> str:
     return f"{lead}. Backed by {backed}."
 
 
-def _lens_group(title: str | None, lead: dict[str, str], seniority: str | None) -> str:
+def _lens_group(title: str | None, lead: dict[str, str], seniority: str | None, by_hand: str | None = None) -> str:
     from .api.profiles import committee_group
-    return committee_group(title, seniority, lead.get("persona"), lead.get("committee_role"))
+    return committee_group(title, seniority, lead.get("persona"), lead.get("committee_role"), by_hand)
 
 
 def person_brief(conn: Conn, person_id: str) -> dict[str, Any]:
     """A sales brief for one person: how they are likely to look at us, the best fit for them, openers from dated evidence, questions for
     their role, what we know (with sources), what we still need to find out, and what to avoid. The caller checks visibility."""
     today = datetime.now(timezone.utc).date()
-    pe = q1(conn, "SELECT id, full_name, linkedin_url, work_email IS NOT NULL AS has_email, suppressed, suppression_reason FROM people WHERE id=%s AND erased_at IS NULL", (person_id,))
+    pe = q1(conn, "SELECT id, full_name, linkedin_url, work_email IS NOT NULL AS has_email, suppressed, suppression_reason, committee_role_override "
+                  "FROM people WHERE id=%s AND erased_at IS NULL", (person_id,))
     if not pe:
         raise LookupError("person not found")
     job = q1(conn, "SELECT e.title, e.organization_id::text AS org, e.valid_from, o.display_name, o.employees_estimate, o.employees_uncertain FROM employment e "
@@ -824,7 +825,7 @@ def person_brief(conn: Conn, person_id: str) -> dict[str, Any]:
     title = (job or {}).get("title") or cur.get("title") or lead.get("title")
     from .api.profiles import title_seniority
     seniority = lead.get("seniority") or title_seniority(title)
-    group = _lens_group(title, lead, seniority)
+    group = _lens_group(title, lead, seniority, pe["committee_role_override"])
     company, ranked, gathered = _solution(conn, job["org"]) if job else ({"services": [], "best": None, "why_now": None, "watch_outs": [], "unknowns": []}, [], None)
     evidence_of = {r["service"]: r["evidence"] for r in ranked}
 

@@ -356,8 +356,11 @@ def persona_titles(segment_text: str | None, *, employees: int | None = None, co
 
 
 # ------------------------------------------------------------------------------------------------ the buying committee
-# C champion, E economic buyer, G gatekeeper, V validator (the map's letters).
-COMMITTEE = {"C": "Champion", "E": "Economic buyer", "G": "Gatekeeper", "V": "Validator"}
+# C champion, E economic buyer, G gatekeeper, V validator (the map's letters), and I influencer: the engineers, architects and team leads who
+# shape the choice without owning the problem or the budget. One classifier for the whole platform (committee_role below): the company
+# page's lanes, the people lists' colour groups (api/profiles.committee_group) and the hypothesis roles (BUYER_ROLE_LETTER) all read it.
+COMMITTEE = {"C": "Champion", "E": "Economic buyer", "G": "Gatekeeper", "V": "Validator", "I": "Influencer"}
+LETTERS = tuple(COMMITTEE)
 CHAMPION_TITLES: dict[str, tuple[str, ...]] = {
     "fs": ("CTO", "VP Engineering", "Head of Product", "Head of Data", "Head of AI"),
     "commerce": ("CTO", "VP Engineering", "Head of E-commerce", "Head of Digital"),
@@ -377,23 +380,107 @@ COMMITTEE_BY_SEGMENT: dict[str, dict[str, tuple[str, ...]]] = {
     "banks": {"C": ("CTO / VP Engineering", "Head of Integrations / Implementation"), "E": ("CFO / CEO",), "G": ("Procurement / IT vendor management",),
               "V": ("Security lead", "Domain compliance owner")},
 }
-_G = re.compile(r"procure|purchas|sourcing|supplier|vendor manag|category manag|contracts? (manager|management|lead)|legal|counsel|lawyer|"
-                r"\b(head of|director of|vp) finance\b|finance (director|manager|controller)|controller", re.I)
-_V = re.compile(r"\bsecurity\b|cyber|\bciso\b|compliance|\brisk\b|\bpci\b|data protection|\bdpo\b|privacy|audit|governance|regulatory|clinical|medical device", re.I)
+# Titles in English, German, Polish and the Nordic languages (docs/playbooks-into-the-platform-2026-12-05.md, 9.5). Local words match as parts of
+# words, so German compounds (Einkaufsleiter, Informationssicherheit) and Polish endings (dyrektora, zakupów) are caught.
+_G = re.compile(r"procure|purchas|sourcing|supplier|vendor manag|vendor risk|category manag|contracts? (manager|management|lead)|legal|counsel|lawyer|"
+                r"\b(head of|director of|vp) finance\b|finance (director|manager|controller)|controller|controlling|third[- ]party risk|\btprm\b|outsourcing|"
+                r"einkauf|eink[aä]uf|beschaffung|lieferant|auslagerung|syndikus|justiziar|rechtsabteilung|jurist|"          # DE
+                r"ink[oö]p|upphandl|innkj[oø]p|indk[oø]b|hankin|"                                                            # SV, NO, DA, FI
+                r"zakup|kupiec|radca prawny|prawnik|dzia[łl] prawny", re.I)                                                   # PL
+_V = re.compile(r"\bsecurity\b|cyber|\bciso\b|compliance|\brisk\b|\bpci\b|data protection|\bdpo\b|privacy|audit|governance|regulatory|clinical|medical device|"
+                r"sicherheit|datenschutz|revision\b|risiko|"                                                                   # DE
+                r"s[aä]kerhet|dataskydd|sikkerhet|personvern|sikkerhed|tietoturva|tietosuoja|riski|"                           # SV, NO, DA, FI
+                r"bezpiecze[nń]stw|ochrony danych|\biod\b|zgodno[sś]ci|audyt|ryzyk", re.I)                                    # PL
 _E = re.compile(r"\b(cfo|ceo|coo|chief (financial|executive|operating|commercial|revenue) officer|managing director|founder|co-founder|(?<!vice )(?<!vice-)president|"
-                r"general manager|chair\w*|vorstand\w*|gesch[aä]ftsf[uü]hr\w*|prezes|vd|verkst[aä]llande)\b", re.I)
-_C = re.compile(r"\b(cto|cio|cpo|cdo|chief (technology|information|product|digital|data|ai|architect)\w*|engineering|engineer|technolog\w*|tech|product|platform|"
-                r"integration\w*|implementation|delivery|data|ai|machine learning|architect\w*|e-?commerce|digital|development|software|it|programme|program)\b", re.I)
+                r"general manager|chair\w*|vorstand\w*|gesch[aä]ftsf[uü]hr\w*|prokurist\w*|inhaber\w*|vd|verkst[aä]llande\w*|daglig leder|"
+                r"adm(inistrerende|\.)? direkt[oø]r|toimitusjohtaja|dyrektor generaln\w*|dyrektor finansow\w*)\b|prezes|cz[łl]on\w* zarz[aą]du|finanzvorstand", re.I)
+# technical work: with a leadership word the person owns the problem (C), without one they shape the choice (I)
+_TECH = re.compile(r"\b(cto|cio|cpo|cdo|cdto|chief (technology|information|product|digital|data|ai|architect)\w*|engineering|engineer\w*|technolog\w*|tech|"
+                   r"product|platform|integration\w*|implementation|delivery|data|ai|ml|machine learning|architect\w*|e-?commerce|digital|development|software|"
+                   r"it|programme|program|devops|cloud|infrastructure|qa|quality assurance|test\w*|mobile|frontend|backend|full[- ]?stack|scrum|agile)\b|"
+                   r"entwickl|informatik|\bedv\b|digitali|technik|"                                                              # DE
+                   r"utveckl|utvikl|udvikl|teknik|teknolog|tietohallinto|tietotekniikka|ohjelmisto|kehity|kehitt|"                # SV, NO, DA, FI
+                   r"rozw[oó]j|rozwoju|oprogramowani|informatyk|cyfryzac|cyfrow|technologi|programist|in[zż]ynier|architekt|arkitekt|arkkitehti", re.I)
+_TECH_HEAD = re.compile(r"\b(cto|cio|cpo|cdo|cdto|chief (technology|information|product|digital|data|ai|architect)\w*)\b", re.I)
+_TEAM_LEAD = re.compile(r"\b(tech(nical)? lead|team ?lead\w*|lead (software |backend |frontend |data )?(engineer|developer|architect)|squad lead|chapter lead|"
+                        r"teamleiter\w*|teamleder|teaml[eä]dare|tiiminvet[aä]j[aä]|kierownik zespo[łl]u|lider zespo[łl]u)\b", re.I)
+_LEAD = re.compile(r"\b(chief|vp|vice[- ]president|svp|evp|head|director|directeur|direktor|dyrektor\w*|founder)\b|"
+                   r"\b(engineering|development|software|it|technology|platform|data|delivery|infrastructure|qa|test|digital|e-?commerce|integration|"
+                   r"implementation|devops|cloud|programme|program) (manager|lead)\b|\bmanager,? (of )?(engineering|software|development|it|technology|platform|data|delivery)\b|"
+                   r"leiter|leder\b|chef|sjef|p[aä][aä]llikk[oö]|johtaja|kierownik", re.I)
+_IC = re.compile(r"\b(engineer\w*|developer|programmer|architect|analyst|scrum master|agile coach|tester)\b|entwickler|utvecklare|utvikler|udvikler|"
+                 r"kehitt[aä]j[aä]|programist|in[zż]ynier|analityk", re.I)
+# a persona ("Engineering Leadership", "C-Level Technology") is read more narrowly than a title: "Payments & digital" is a business owner
+_PERSONA_TECH = re.compile(r"engineer|technolog|technical|architect|develop|software|platform|delivery|\bit\b|data|\bai\b|cloud|devops|infrastructure|\bqa\b|test", re.I)
+_TOP = re.compile(r"\b(chief|c[a-z]o|ciso|president|vice[- ]president|vp|svp|evp|board|executive director|vorstand\w*)\b", re.I)
+TOP_SENIORITY = ("Executive", "C-level", "VP")
+LEAD_SENIORITY = (*TOP_SENIORITY, "Director / Head", "Head / Director", "Manager", "Manager / Lead")
+# what the lead list's research wrote in its committee-role column, read in the same order (gatekeepers and validators first)
+_LISTED = (("G", re.compile(r"procure|gatekeep|purchas|legal|vendor", re.I)), ("V", re.compile(r"validat|security|risk|compliance", re.I)),
+           ("E", re.compile(r"economic|budget|decision[- ]?maker|sign[- ]off", re.I)),
+           ("C", re.compile(r"champion|sponsor|problem owner|programme owner|program owner", re.I)),
+           ("I", re.compile(r"influenc|evaluator|end[- ]user", re.I)))
+# the roles a hypothesis names (buyer_roles.role) on the same letters
+BUYER_ROLE_LETTER = {"champion": "C", "problem_owner": "C", "programme_owner": "C", "technical_sponsor": "C", "economic_buyer": "E",
+                     "procurement_owner": "G", "risk_security": "V", "technical_evaluator": "I", "prime_partner": None}
 
 
-def committee_role(title: str | None) -> str | None:
-    """C, E, G or V for a job title (gatekeepers and validators first: a security engineer validates, a procurement director gatekeeps)."""
-    t = title or ""
-    if not t.strip():
+def listed_role(text: str | None) -> str | None:
+    """The letter for what a lead list or a researcher wrote ("Economic buyer", "Technical sponsor candidate"), or None."""
+    t = (text or "").strip()
+    if not t:
         return None
-    for letter, rx in (("G", _G), ("V", _V), ("E", _E), ("C", _C)):
+    return next((letter for letter, rx in _LISTED if rx.search(t)), None)
+
+
+def _from_title(t: str, seniority: str | None) -> str | None:
+    for letter, rx in (("G", _G), ("V", _V), ("E", _E)):
         if rx.search(t):
             return letter
+    if _TEAM_LEAD.search(t):
+        return "I"
+    if _TECH.search(t):
+        return "C" if (_TECH_HEAD.search(t) or _LEAD.search(t) or seniority in TOP_SENIORITY) else "I"
+    if _IC.search(t):
+        return "I"
     return None
+
+
+def committee_role(title: str | None, seniority: str | None = None, listed: str | None = None, persona: str | None = None) -> str | None:
+    """C, E, G, V or I. What the lead list's research wrote wins over the title; then the title (gatekeepers and validators first: a
+    security engineer validates, a procurement director gatekeeps; then the top of the company; then technical people, who own the problem
+    when they lead (Head of Engineering, Leiter Softwareentwicklung) and shape the choice when they do not (engineers, architects, team leads));
+    then the persona; then anyone else at the top is an economic buyer. A role set by hand on the person's page comes before all of this
+    (see api/profiles.py)."""
+    got = listed_role(listed)
+    if got:
+        return got
+    t = (title or "").strip()
+    if t:
+        got = _from_title(t, seniority)
+        if got:
+            return got
+    per = (persona or "").strip()
+    if per:
+        if _G.search(per):
+            return "G"
+        if _PERSONA_TECH.search(per):
+            return "C" if (_LEAD.search(t) or seniority in LEAD_SENIORITY) else "I"
+    if (t and _TOP.search(t)) or seniority in TOP_SENIORITY:
+        return "E"
+    return None
+
+
+def committee_group(letter: str | None, title: str | None = None, seniority: str | None = None) -> str:
+    """The colour group the people lists use (decision, technical, procurement, influencer), from the letter: so a person's lane and colour
+    always agree. Someone at the top who owns the problem (a CTO) or validates (a CISO) also decides."""
+    top = bool((title and _TOP.search(title)) or seniority in TOP_SENIORITY)
+    if letter == "G":
+        return "procurement"
+    if letter == "E" or (letter in ("C", "V") and top):
+        return "decision"
+    if letter in ("C", "V"):
+        return "technical"
+    return "influencer"
 
 

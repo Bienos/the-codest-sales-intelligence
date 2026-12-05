@@ -5,6 +5,7 @@ Every hit still goes through the normal pipeline (quote-anchored extraction, ver
 """
 from __future__ import annotations
 
+import os
 import re
 from html.parser import HTMLParser
 from typing import Any
@@ -662,12 +663,21 @@ class HostPacer:
 SHARED_PACER = HostPacer()
 
 
+def scan_max_bytes() -> int:
+    """Most bytes of one page, feed or sitemap a scan reads (``RI_SCAN_MAX_BYTES``, default 8 MB; pages are cut to ``MAX_BYTES`` = 2 MB anyway)."""
+    try:
+        return max(1_000_000, int(os.environ.get("RI_SCAN_MAX_BYTES", 8_000_000)))
+    except (TypeError, ValueError):
+        return 8_000_000
+
+
 class PoliteClient:
     """At most one request per ``min_interval`` seconds to the same host (a company's site, a job board's interface), across every scan the
     worker runs at once (``SHARED_PACER``). Wraps the safe client; everything else passes through unchanged."""
 
     def __init__(self, inner, min_interval: float = 1.0, pacer: HostPacer | None = None):
         self.inner, self.min_interval, self.pacer = inner, min_interval, pacer or SHARED_PACER
+        self.over_cap: list[str] = []                 # addresses refused for being past the size cap during this scan (listed in its notes)
 
     async def get(self, url: str, **kw):
         import asyncio
@@ -675,7 +685,15 @@ class PoliteClient:
         wait = self.pacer.reserve(host, self.min_interval)
         if wait > 0:
             await asyncio.sleep(wait)
-        return await self.inner.get(url, **kw)
+        if getattr(self.inner, "caps_response_size", False):
+            kw.setdefault("max_bytes", scan_max_bytes())          # a page or sitemap past the cap is "cannot be read", never held whole in memory
+        try:
+            return await self.inner.get(url, **kw)
+        except Exception as exc:  # noqa: BLE001 - only noted, then raised again for the caller to treat as any unreadable page
+            from .safe import ResponseTooLarge
+            if isinstance(exc, ResponseTooLarge):
+                self.over_cap.append(url)
+            raise
 
     def __getattr__(self, name):
         return getattr(self.inner, name)
@@ -968,6 +986,9 @@ def run_scan(conn, org_id: str, *, client: httpx.AsyncClient, extractor=None, re
         outcome = "partially_checked"
     else:
         outcome = "ok"
+    over = list(getattr(client, "over_cap", None) or [])
+    if over:                                          # visible per scan, so how often the cap bites can be counted: notes ILIKE '%size cap%'
+        notes.append(f"{len(over)} page(s) past the {scan_max_bytes() // 1_000_000} MB size cap were not read: " + ", ".join(over[:3]))
     out: dict[str, Any] = {"status": outcome, "endpoints": len(queue), "scanned": scanned, "paused": skipped,
                            "documents": len(res.new_doc_ids) + len(res.changed_doc_ids), "job_changes": len(res.structured_changes), "notes": notes}
     if res.new_doc_ids or res.changed_doc_ids or res.structured_changes:
