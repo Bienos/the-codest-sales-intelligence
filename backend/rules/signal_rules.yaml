@@ -3,6 +3,9 @@
 # defined_not_activated and cannot fire until a detector + fixtures (>=3 pos, >=3 neg, >=2 ambiguous, >=1 expiry) exist.
 # Predicate leaves: {attr: <name>, <op>: <value>}   ops: eq in not_in gte lte exists is_true is_false contains_any days_since_in
 # Special attrs: summary, event_type, other_roles (roles of other named entities), employment_type, tech_keywords ...
+# weak_alone: true marks a signal that counts only as a second signal (Growth Playbook 11: funding with no roadmap, generic product or AI
+# news with no named owner, cost or annual-report priorities with no owner, a fit with no trigger). An account whose every live signal is
+# weak_alone stays in band "watch", never warm or hot (ri/scoring.py). It is read from this file, so it changes no rule version.
 rules:
   - id: SRC-01
     version: 1.0.0
@@ -416,6 +419,7 @@ rules:
     exclusions: []
     demand_tier: D4
     strength: 1
+    weak_alone: true
     min_verification: verified
     expiry: {mode: days, days: 90}
     reason_code: funding_for_build
@@ -506,6 +510,7 @@ rules:
     exclusions: []
     demand_tier: D4
     strength: 2
+    weak_alone: true
     min_verification: verified
     expiry: {mode: days, days: 90}
     reason_code: new_product_line
@@ -524,6 +529,7 @@ rules:
     exclusions: []
     demand_tier: D4
     strength: 1
+    weak_alone: true
     min_verification: verified
     expiry: {mode: days, days: 90}
     reason_code: partnership_with_scope
@@ -542,6 +548,7 @@ rules:
     exclusions: []
     demand_tier: D4
     strength: 1
+    weak_alone: true
     min_verification: verified
     expiry: {mode: days, days: 180}
     reason_code: cost_programme_with_tech_scope
@@ -776,6 +783,7 @@ rules:
     exclusions: []
     demand_tier: D4
     strength: 1
+    weak_alone: true
     min_verification: verified
     expiry: {mode: date_field_window, field: case_date, days: 730}     # two years from the page's date: the rule for calling a supplier current
     reason_code: known_outsourcer
