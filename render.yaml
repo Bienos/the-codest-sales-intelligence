@@ -25,7 +25,7 @@ services:
     region: frankfurt
     dockerfilePath: ./Dockerfile
     healthCheckPath: /readyz
-    autoDeploy: false          # deploy deliberately, not on every push
+    autoDeploy: true           # as set in Render: every merge to main deploys the API; its start runs `ri.cli migrate`
     envVars: &common
       - {key: RI_ENV, value: production}
       - {key: RI_CRM_WRITES_ENABLED, value: "false"}
@@ -62,7 +62,7 @@ services:
     region: frankfurt
     dockerfilePath: ./Dockerfile
     dockerCommand: python -m ri.cli worker
-    autoDeploy: false
+    autoDeploy: false          # deployed by hand once the API is live, so the worker never starts before a new migration has run
     envVars: *common
   - type: cron
     name: ri-scheduler
@@ -71,4 +71,5 @@ services:
     dockerfilePath: ./Dockerfile
     dockerCommand: python -m ri.cli schedule
     schedule: "*/5 * * * *"
+    autoDeploy: true           # as set in Render
     envVars: *common

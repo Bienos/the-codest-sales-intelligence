@@ -145,9 +145,10 @@ def test_do_today_is_ranked_one_per_company_with_a_reason_and_a_next_step(world)
 
 
 def test_new_since_the_last_visit_and_the_glance_numbers(world, conn):
+    asked = datetime.now(timezone.utc)                      # the brief's own clock, not the module's: a long suite can reach this test late
     b = _brief(world)
     assert b["last_visit"] is None                          # first visit: the last 7 days
-    assert abs(datetime.fromisoformat(b["since"]) - (NOW - timedelta(days=7))) < timedelta(minutes=5)
+    assert abs(datetime.fromisoformat(b["since"]) - (asked - timedelta(days=7))) < timedelta(minutes=1)
     # news that is also on today's list says so, so the page can jump to it instead of repeating it
     listed = {a["key"] for a in b["actions"]}
     assert listed & {n["key"] for n in b["new"]}
