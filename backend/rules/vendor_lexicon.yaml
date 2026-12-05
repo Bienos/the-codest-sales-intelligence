@@ -251,6 +251,33 @@ vendors:
   - {name: Infinum, category: engineering_partner}
   - {name: Mindera, category: engineering_partner}
   - {name: HTEC, category: engineering_partner, aliases: [HTEC Group]}
+  - {name: Deviniti, category: engineering_partner}
+  - {name: Itexus, category: engineering_partner}
+  - {name: ITMAGINATION, category: engineering_partner, aliases: [ITMagination]}
+  - {name: Darize, category: staffing_msp, aliases: [7N Group, Globeteam]}
+  - {name: Scalo, category: engineering_partner, aliases: [Scalosoft]}
+  - {name: Andersen Lab, category: engineering_partner, aliases: [Andersenlab]}
+  - {name: Innowise, category: engineering_partner}
+  - {name: Geniusee, category: engineering_partner}
+  - {name: SoftwareMill, category: engineering_partner, aliases: [VirtusLab]}
+  - {name: Clurgo, category: engineering_partner}
+  - {name: Grape Up, category: engineering_partner}
+  - {name: Decerto, category: engineering_partner}
+  - {name: Profil Software, category: engineering_partner}
+  - {name: Pretius, category: engineering_partner}
+  - {name: BlueSoft, category: engineering_partner}
+  - {name: Startup House, category: engineering_partner, aliases: [Startup Development House]}
+  - {name: Zühlke, category: engineering_partner, aliases: [Zuhlke, Zuehlke]}
+  - {name: Euvic, category: engineering_partner}
+  - {name: Vstorm, category: engineering_partner}
+  - {name: deepsense.ai, category: engineering_partner}
+  - {name: Objectivity, category: engineering_partner}
+  - {name: RST Software, category: engineering_partner}
+  - {name: nomtek, category: engineering_partner}
+  - {name: j-labs, category: engineering_partner}
+  - {name: SoftKraft, category: engineering_partner}
+  - {name: ARDURA Consulting, category: engineering_partner, aliases: [Ardura]}
+  - {name: Bright Inventions, category: engineering_partner}
   # ---- staffing and contingent labour
   - {name: Hays, category: staffing_msp}
   - {name: Randstad, category: staffing_msp, aliases: [Randstad Sourceright]}

@@ -44,6 +44,8 @@ How analyst firms compare IT services providers, and what we can copy from publi
 
 ## 4. Who we track
 
+Update, 5 Dec 2026: the seed now holds 79 firms. Thirty-one were added (21 Polish, 10 from elsewhere in Europe) and Deviniti entered tier 1; see `docs/competitor-tab-research-2026-12-05.md` section 6. The table below is the original November list.
+
 The seed holds 36 firms: 24 Polish, 4 Ukrainian-born and 8 from elsewhere in Europe. Tiers today:
 
 | Tier | Rule | Firms (seed) |
