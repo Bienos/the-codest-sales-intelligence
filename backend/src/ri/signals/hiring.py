@@ -24,10 +24,10 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from ..db import Conn, qa
+from ..db import Conn, jb, qa
 from ..events.classify import engineering_relevant
 from ..events.store import add_claim, store_event
-from ..sources.jobs_market import location_tier
+from ..sources.jobs_market import PLACES_VERSION, location_tier, market_attrs
 
 OPEN_DAYS = 30
 EVERGREEN_DAYS = 365
@@ -116,7 +116,7 @@ def emit_hard_to_fill(conn: Conn, now: datetime | None = None, limit: int = 200)
                   else f"ogłoszenie otwarte od {j['days_open']} dni")
         name = j["employer_name"] or j["board"]
         attrs = {"provider": j["provider"], "board": j["board"], "job_id": j["job_id"], "title": j["title"], "team": j["team"], "location": j["location"],
-                 "job_market": location_tier(j["location"]),
+                 **market_attrs(j["location"]),
                  "employment_type": j["employment_type"], "tech_keywords": list(j["tech_keywords"] or []), "job_url": j["url"], "open_status": "open",
                  "days_open": j["days_open"], "reposted": j["reposted"],
                  "previous_closed_at": j["previous_closed_at"].isoformat() if j["previous_closed_at"] else None,
@@ -139,13 +139,18 @@ def emit_hard_to_fill(conn: Conn, now: datetime | None = None, limit: int = 200)
     return {"hard_to_fill_events": events, "hard_to_fill_signals": signals, "hard_to_fill_more": int(len(found) >= limit)}
 
 
-def stamp_job_market(conn: Conn, limit: int = 5000) -> int:
-    """Job events made before ``job_market`` was stored (new ads and hard-to-fill roles) get it from their location, so the job rules can
-    judge them again (``ri.signals.persist.recheck_active``) and count them in clusters. Only events that lack it are read, so after the
+def stamp_job_market(conn: Conn, limit: int = 5000) -> tuple[int, list[str]]:
+    """Job events (new ads and hard-to-fill roles) whose ``job_market`` is missing, or was worked out by an older version of the place lists
+    (``jobs_market.PLACES_VERSION``), get it from their location again, so the job rules judge them by today's lists
+    (``ri.signals.persist.recheck_active``) and count them in clusters. Returns how many were stamped, and the ids of events that had a
+    market and now have another: their live signals are judged again. Only events stamped by an older version are read, so after the
     first run this reads nothing. Events from news articles carry no location and read 'unknown', which no rule leaves out."""
-    n = 0
-    for e in qa(conn, "SELECT id, attrs->>'location' AS location FROM events WHERE event_type = ANY(%s) AND NOT attrs ? 'job_market' "
-                      "ORDER BY first_observed_at DESC LIMIT %s", (list(JOB_EVENT_TYPES), limit)):
-        conn.execute("UPDATE events SET attrs = attrs || jsonb_build_object('job_market', %s::text) WHERE id=%s", (location_tier(e["location"]), e["id"]))
+    n, moved = 0, []
+    for e in qa(conn, "SELECT id, attrs->>'location' AS location, attrs->>'job_market' AS market FROM events WHERE event_type = ANY(%s) "
+                      "AND coalesce(attrs->>'job_market_v', '') <> %s ORDER BY first_observed_at DESC LIMIT %s", (list(JOB_EVENT_TYPES), PLACES_VERSION, limit)):
+        stamp = market_attrs(e["location"])
+        conn.execute("UPDATE events SET attrs = attrs || %s WHERE id=%s", (jb(stamp), e["id"]))
+        if e["market"] is not None and e["market"] != stamp["job_market"]:
+            moved.append(str(e["id"]))
         n += 1
-    return n
+    return n, moved
