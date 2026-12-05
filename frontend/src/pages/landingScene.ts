@@ -1,7 +1,7 @@
 /* The story on the landing page (pages/Landing.tsx): the particle field behind it, the labelled layer over the field, and the
    scroll choreography around them.
    One funnel told in five shapes with the same points throughout (landingField.ts): a globe of market signals (4 812), the quoted
-   ones on a ring (proof, 1 403), seven programmes (context, 212), the seven gates (selection, 64) and the Revenue Intelligence mark
+   ones on a ring (proof, 1 403), seven programmes (context, 212), the seven gates (selection, 64) and the Sales OS mark
    (the next step). Each shape forms while its chapter scrolls in; the chapter's number counts down from the one before.
    The points are drawn in a worker on an OffscreenCanvas when the browser can, so the page's own work cannot make them stutter;
    otherwise with WebGL2 on the page, and without WebGL2 on a 2D canvas with fewer points (?lp-render=worker|gl|2d forces one).

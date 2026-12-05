@@ -5,7 +5,7 @@
      1 proof      the quoted ones settle as beads on a ring; the rest fall through it and fade
      2 context    seven programmes, each a knot of the signals about one company
      3 selection  the knots stream down through seven gates; stopped points lose their colour and fall away, passers turn pink
-     4 action     what passed condenses into the pink square of the Revenue Intelligence mark
+     4 action     what passed condenses into the pink square of the Sales OS mark
    Everything here is a pure function of a point's seeds, the scroll stage (0..4) and the time, so the worker that draws the
    points, the overlay that labels a few of them and the 2D fallback agree without passing positions around. The GLSL in
    landingGL.ts mirrors place() line by line: change one, change the other. */

@@ -66,7 +66,7 @@ export function startMark(cv: HTMLCanvasElement | null): () => void {
       }
       c.fill();
     }
-    // viewfinder corners on the halo once it has formed: the Revenue Intelligence motif
+    // viewfinder corners on the halo once it has formed: the Sales OS motif
     const ck = sm((done - .6) / .4);
     if (ck > 0) {
       const arm = 16, x0 = cx - hx - 22, x1 = cx + hx + 22, y0 = cy - hy - 22, y1 = cy + hy + 22;

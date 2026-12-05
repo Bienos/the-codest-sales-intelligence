@@ -72,7 +72,7 @@ def weekly_review_step(conn: Conn, settings: Any, now: datetime | None = None, s
     out: dict[str, Any] = {"precision_flagged": len(rv["flagged"])}
     if rv["flagged"] and sink is not None:
         try:
-            sink.send(None, "Revenue Intelligence weekly review: sellers are dismissing these signal rules more than 60% of the time: " + ", ".join(rv["flagged"]) + ". Open Administration, Rules, Precision to look at the reasons.")
+            sink.send(None, "Sales OS weekly review: sellers are dismissing these signal rules more than 60% of the time: " + ", ".join(rv["flagged"]) + ". Open Administration, Rules, Precision to look at the reasons.")
             out["precision_alerted"] = True
         except Exception as exc:  # noqa: BLE001
             out["precision_alert_error"] = type(exc).__name__
