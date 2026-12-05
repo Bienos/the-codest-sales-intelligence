@@ -33,9 +33,9 @@ def live_counts(conn: Conn, p: Principal) -> dict[str, int]:
 SCAN_EVENT_TYPES = frozenset({
     "engineering_job_opened", "contractor_job_opened", "job_hard_to_fill", "programme_announced", "vendor_selected", "implementation_launched",
     "product_launch", "market_launch", "technology_leader_appointed", "funding_announced", "acquisition_announced", "licence_granted",
-    "integration_release", "cost_programme", "supplier_panel_opened", "procurement_published", "programme_delayed", "supplier_exit"})
+    "integration_release", "cost_programme", "supplier_panel_opened", "procurement_published", "programme_delayed", "supplier_exit", "job_mentions_external_vendor"})
 SOURCE_EVENT_TYPES = frozenset({"procurement_published", "procurement_amended", "procurement_awarded", "relationship_changed", "competitor_client_case",
-                                "competitor_in_trouble", "regulatory_change", "supplier_exit"})
+                                "competitor_in_trouble", "regulatory_change", "supplier_exit", "job_mentions_external_vendor"})
 COLLECTORS = ("sources", "scan", "search", "registry")
 QUIET_DAYS = 60                  # an active core rule with no finding in this many days is shown as "Not found in 60 days"
 FOUND_DAYS = 30

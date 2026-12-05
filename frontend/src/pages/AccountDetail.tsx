@@ -1121,22 +1121,38 @@ function PeopleTab({ orgId, company, me, people, err, reload }: { orgId: string;
 /* ------------------------------------------------------------------ outreach (drafts and the Lemlist panel) */
 function SendPanel({ draft, orgId, can }: { draft: any; orgId: string; can: boolean }) {
   const [plan, setPlan] = useState<any>(null); const [sel, setSel] = useState<string[]>([]); const [en, setEn] = useState<any>({ items: [] });
-  const [msg, setMsg] = useState(""); const [err, setErr] = useState<unknown>(null);
+  const [msg, setMsg] = useState(""); const [err, setErr] = useState<unknown>(null); const [why, setWhy] = useState("");
   const load = () => { api(`/api/accounts/${orgId}/contacts-plan`).then(setPlan).catch(() => setPlan(null)); api(`/api/campaigns/${draft.id}/enrolments`).then(setEn).catch(() => undefined); };
   useEffect(load, [draft.id]);
   if (!plan) return null;
   const ready = en.outbound_enabled === true && en.lemlist_configured === true;
+  const crm = plan.crm ?? {};
+  const held: any[] = plan.crm_held ?? [];
   const unavailable = [
-    [plan.manual_review, tr("need manual review")], [plan.no_email, tr("without an email")], [plan.suppressed, tr("suppressed or opted out")],
-    [plan.already_enrolled ?? 0, tr("already enrolled")],
+    [plan.manual_review, tr("need manual review")], [plan.no_email, tr("without an email")], [plan.invalid_email ?? 0, tr("with an invalid address")],
+    [plan.suppressed, tr("suppressed or opted out")],
+    [plan.already_enrolled ?? 0, tr("already enrolled")], [held.length, tr("held for their Pipedrive owner")],
   ].filter(([count]) => Number(count) > 0).map(([count, reason]) => `${count} ${reason}`);
   const toggle = (id: string) => setSel((x) => x.includes(id) ? x.filter((i) => i !== id) : [...x, id]);
+  // the open-deal block: the account's Pipedrive owner may release it for a cold sequence (logged; it ends when the account changes owner)
+  const release = async () => { setErr(null); setMsg(""); try { await post(`/api/accounts/${orgId}/cold-email-release`, { reason: why }); setWhy(""); setMsg(tr("Released. A cold sequence can run here while you own the account in Pipedrive.")); load(); } catch (e) { setErr(e); } };
+  const takeBack = async () => { setErr(null); setMsg(""); try { await api(`/api/accounts/${orgId}/cold-email-release`, { method: "DELETE" }); setMsg(tr("Release taken back. The open-deal block applies again.")); load(); } catch (e) { setErr(e); } };
   const request = async () => { setErr(null); setMsg(""); try { const r = await post(`/api/campaigns/${draft.id}/enrol`, { person_ids: sel }); setMsg(tr("Approval requested for {} {}. A colleague approves it under Administration, Approvals.", r.contacts, r.contacts === 1 ? tr("contact") : tr("contacts"))); setSel([]); load(); } catch (e) { setErr(e); } };
   return (
     <div className="card mt-3">
       <div className="row spread"><b>{tr("Prepare a Lemlist campaign")}</b>{typeof en.lemlist_configured === "boolean" && <Badge kind={ready ? "ok" : "warn"}>{ready ? tr("Ready for approval") : tr("Lemlist setup required")}</Badge>}</div>
       <p className="small muted mt-1 mb-2">{tr("Everyone with an email address can be added when the email rules of the company's country allow it. We build the campaign in Lemlist but do not launch it: a person presses Launch there.") + " "}
         {en.outbound_enabled === false && tr("Sending is switched off for now.") + " "}{en.lemlist_configured === false && tr("Lemlist is not connected yet.")}</p>
+      {crm.blocker && <div className="callout warn small mb-2" role="note">
+        <p className="m-0"><b>{crm.blocker.code === "open_deal" ? tr("Blocked: this account has an open deal in Pipedrive") : tr("Blocked: another seller owns this account in Pipedrive")}</b></p>
+        <p className="mt-1 mb-1">{crm.blocker.code !== "open_deal" ? tr("Route it to the account's owner in Pipedrive.")
+          : crm.can_release ? tr("You own it in Pipedrive. If a cold sequence is right here, you can release the account. The release is logged and ends if the account moves to another owner.")
+          : tr("No cold sequence while a deal is open. Only the account's owner in Pipedrive can release it.")}</p>
+        {crm.can_release && <div className="row gap-2"><input type="text" maxLength={500} value={why} aria-label={tr("Why a cold sequence is right here (optional)")} placeholder={tr("Why a cold sequence is right here (optional)")} onChange={(e) => setWhy(e.target.value)} />
+          <button type="button" className="primary" onClick={release}>{tr("Release for a cold sequence")}</button></div>}
+      </div>}
+      {crm.release && <p className="small muted">{crm.release.in_force ? tr("Released for a cold sequence by {} on {}.", crm.release.by, fmtDate(crm.release.at)) : tr("A release by {} on {} has lapsed: the account has a new owner in Pipedrive.", crm.release.by, fmtDate(crm.release.at))}
+        {crm.release.reason ? ` ${tr("Reason:")} ${crm.release.reason}` : ""}{crm.can_revoke && <> <button type="button" className="linkish" onClick={takeBack}>{tr("Take back")}</button></>}</p>}
       {plan.eligible.length === 0 && <p className="small">{tr("No contacts are eligible for this campaign.")}</p>}
       {plan.eligible.map((c: any) => <label key={c.id} className="row small gap-2 mb-1 ac-pick"><input type="checkbox" checked={sel.includes(c.id)} onChange={() => toggle(c.id)} disabled={!can || !ready} /><span>{c.name}{c.title ? `, ${c.title}` : ""}</span>
         <EmailMark has /></label>)}
@@ -1146,7 +1162,14 @@ function SendPanel({ draft, orgId, can }: { draft: any; orgId: string; can: bool
         <p className="mt-1 mb-1">{getLanguage() === "pl" ? plan.email_rule?.note_pl ?? plan.email_rule?.note : plan.email_rule?.note} {getLanguage() === "pl" ? plan.email_rule?.instead_pl : plan.email_rule?.instead}</p>
         <ul className="tight m-0">{plan.consent_needed.map((c: any) => <li key={c.id}><Link to={`/people/${c.id}`}>{c.name}</Link>{c.title ? `, ${c.title}` : ""}</li>)}</ul>
       </div>}
-      {can && <button className="primary" disabled={!ready || sel.length === 0} onClick={request}>{tr("Ask for approval to add") + " "}{sel.length || ""}</button>}
+      {held.length > 0 && <div className="callout warn small mb-2" role="note">
+        <p className="m-0"><b>{tr("Held for their Pipedrive owner")}</b></p>
+        <p className="mt-1 mb-1">{tr("The lead database says these people belong to a seller in Pipedrive. Only that seller can add them to a sequence.")}</p>
+        <ul className="tight m-0">{held.map((c: any) => <li key={c.id}><Link to={`/people/${c.id}`}>{c.name}</Link>{c.title ? `, ${c.title}` : ""}{": "}
+          {!c.owner ? tr("no owner named, ask RevOps") : c.owner_inactive ? tr("owner {}, no longer active in Pipedrive: ask RevOps for the new owner", c.owner)
+            : c.owner_unmatched ? tr("owner {}, not matched to a Pipedrive user: fix the name in the lead database", c.owner) : tr("owner {}", c.owner)}</li>)}</ul>
+      </div>}
+      {can && <button className="primary" disabled={!ready || sel.length === 0 || !!crm.blocker} onClick={request}>{tr("Ask for approval to add") + " "}{sel.length || ""}</button>}
       {msg && <div className="okmsg mt-2" role="status">{msg}</div>}<Err e={err} />
       {en.items.length > 0 && <div className="table-wrap mt-3" tabIndex={0} role="region" aria-label={tr("Contact, status and last activity")}><table><thead><tr><th>{tr("Contact")}</th><th>{tr("Status")}</th><th>{tr("Last activity")}</th></tr></thead><tbody>{en.items.map((x: any) => <tr key={x.id}><td>{x.full_name ?? tr("Contact")}</td><td><Badge kind={x.status === "interested" ? "ok" : x.status === "unsubscribed" || x.status === "bounced" ? "bad" : "info"}>{humanize(x.status)}</Badge></td><td>{x.last_event_at ? fmtDateTime(x.last_event_at) : tr("No reply yet")}</td></tr>)}</tbody></table></div>}
     </div>

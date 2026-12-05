@@ -163,7 +163,7 @@ def expire_on_job_closed(conn: Conn, job_event_id: str) -> int:
         return 0
     a = ev["attrs"]
     return conn.execute(
-        "UPDATE signals s SET status='expired' FROM events e WHERE e.id=s.event_id AND s.status='active' AND s.rule_id IN ('CAP-02','CAP-03','CAP-05','CAP-06') "
+        "UPDATE signals s SET status='expired' FROM events e WHERE e.id=s.event_id AND s.status='active' AND s.rule_id IN ('CAP-02','CAP-03','CAP-05','CAP-06','SRC-10') "
         "AND e.attrs->>'provider'=%s AND e.attrs->>'board'=%s AND e.attrs->>'job_id'=%s", (a.get("provider"), a.get("board"), a.get("job_id"))).rowcount
 
 

@@ -19,7 +19,7 @@ def _seed_competitors(conn) -> dict[str, int]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="ri")
-    ap.add_argument("cmd", choices=["migrate", "seed", "import-sheets", "import-dry-run", "sync-crm", "backfill-deal-history", "repair-lemlist-people", "fold-linkedin-duplicates", "schedule", "worker", "digest", "serve"])
+    ap.add_argument("cmd", choices=["migrate", "seed", "import-sheets", "import-dry-run", "sync-crm", "backfill-deal-history", "repair-lemlist-people", "fold-linkedin-duplicates", "sheet-writeback", "schedule", "worker", "digest", "serve"])
     ap.add_argument("arg", nargs="?")
     a = ap.parse_args(argv)
     s = Settings.from_env(require_auth=(a.cmd == "serve"))      # only the web app handles logins; worker/scheduler/migrate must not need them
@@ -127,13 +127,29 @@ def main(argv: list[str] | None = None) -> int:
 
             from .people_merge import repair_lemlist_people
             print(json.dumps(repair_lemlist_people(conn, dry_run=(a.arg or "") == "dry-run"), indent=2, default=str))
+        elif a.cmd == "sheet-writeback":     # what the hourly write-back would write; "write" writes, and only with RI_SHEET_WRITES_ENABLED=true
+            import json
+
+            from .sheets.client import ConnectorBlocked
+            from .sheets.writeback import GoogleSheetsWriter, run as writeback
+            write = (a.arg or "") == "write"
+            if write and not s.sheet_writes_enabled:
+                print("refused: RI_SHEET_WRITES_ENABLED is not true", file=sys.stderr)
+                return 2
+            try:
+                res = writeback(conn, GoogleSheetsWriter(s.google_credentials_file, credentials_json=s.google_service_account_json), write=write, actor="cli")
+            except ConnectorBlocked as exc:
+                print(f"blocked: {exc}", file=sys.stderr)
+                return 2
+            conn.commit()
+            print(json.dumps(res, indent=2, default=str))
         elif a.cmd == "fold-linkedin-duplicates":   # what `migrate` does after the migrations; "dry-run" only counts
             import json
 
             from .people_merge import one_record_per_profile
             print(json.dumps(one_record_per_profile(conn, dry_run=(a.arg or "") == "dry-run"), indent=2, default=str))
         elif a.cmd == "schedule":
-            from .scheduler import crm_sync_step, exa_budget_set, lemlist_sync_step, run_maintenance, schedule_due
+            from .scheduler import crm_sync_step, exa_budget_set, lemlist_sync_step, run_maintenance, schedule_due, sheet_writeback_step
             from .heartbeat import beat
             from .scheduler import schedule_discovery
             res = {"enqueued": schedule_due(conn), "discovery": schedule_discovery(conn, enabled=exa_budget_set(conn)), **run_maintenance(conn)}
@@ -145,6 +161,7 @@ def main(argv: list[str] | None = None) -> int:
                 res["company_facts_error"] = f"{type(exc).__name__}: {exc}"[:200]
             res.update(crm_sync_step(conn, s))
             res.update(lemlist_sync_step(conn, s))
+            res.update(sheet_writeback_step(conn, s))
             conn.commit()
             try:      # once a day: the open pipeline as it stands, and the day's forecast (scored later against what closed)
                 from .forecast.service import daily_step

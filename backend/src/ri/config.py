@@ -51,6 +51,7 @@ class Settings:
     # Hard safety switches. Production writes are OFF unless explicitly enabled per system.
     crm_writes_enabled: bool = False
     outbound_enabled: bool = False
+    sheet_writes_enabled: bool = False          # Lemlist outcomes written back to the Global lead database (sheets/writeback.py); off = report only
     paid_enrichment_enabled: bool = False
     apollo_credits_per_reveal: float | None = None             # unknown price means no paid reveal can be approved
     # Budgets (EUR-agnostic "units"; provider rates are NOT assumed - see docs/14)
@@ -119,6 +120,7 @@ class Settings:
             database_url=os.environ.get("DATABASE_URL", cls.database_url),
             crm_writes_enabled=_b("RI_CRM_WRITES_ENABLED"),
             outbound_enabled=_b("RI_OUTBOUND_ENABLED"),
+            sheet_writes_enabled=_b("RI_SHEET_WRITES_ENABLED"),
             paid_enrichment_enabled=_b("RI_PAID_ENRICHMENT_ENABLED"),
             apollo_credits_per_reveal=float(os.environ["RI_APOLLO_CREDITS_PER_REVEAL"]) if os.environ.get("RI_APOLLO_CREDITS_PER_REVEAL") else None,
             default_monthly_provider_budget=_f("RI_DEFAULT_MONTHLY_PROVIDER_BUDGET", 0.0),

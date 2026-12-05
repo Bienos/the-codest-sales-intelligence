@@ -86,24 +86,29 @@ def upsert_notice(conn: Conn, source_id: str, rec: dict[str, Any], doc_id: str, 
 
 
 def upsert_job(conn: Conn, rec: dict[str, Any], org_id: str | None, now) -> tuple[str, str]:
-    cur = q1(conn, "SELECT id, open_status, title, employment_type FROM job_postings WHERE provider=%s AND board=%s AND job_id=%s",
+    """``vendor_mention`` (rule SRC-10) is the one sentence naming an outside engineering partner; a read that could not see the ad's text
+    (None) keeps the sentence already stored. An open ad whose sentence appears for the first time reports the change "vendor"."""
+    vm = rec.get("vendor_mention")
+    cur = q1(conn, "SELECT id, open_status, title, employment_type, vendor_mention IS NOT NULL AS had_vendor FROM job_postings WHERE provider=%s AND board=%s AND job_id=%s",
              (rec["provider"], rec["board"], rec["job_id"]))
     if not cur:
         row = conn.execute(
             "INSERT INTO job_postings(provider, board, job_id, organization_id, employer_name, title, team, location, employment_type, posted_at, "
-            "updated_at_source, open_status, url, tech_keywords, last_seen_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'open',%s,%s,%s) RETURNING id",
+            "updated_at_source, open_status, url, tech_keywords, last_seen_at, vendor_mention) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'open',%s,%s,%s,%s) RETURNING id",
             (rec["provider"], rec["board"], rec["job_id"], org_id, rec.get("employer_name"), rec["title"], rec.get("team"), rec.get("location"),
-             rec["employment_type"], rec.get("posted_at"), rec.get("updated_at_source"), rec.get("url"), rec.get("tech_keywords") or [], now)).fetchone()
+             rec["employment_type"], rec.get("posted_at"), rec.get("updated_at_source"), rec.get("url"), rec.get("tech_keywords") or [], now, jb(vm) if vm else None)).fetchone()
         return str(row["id"]), "new"  # type: ignore[index]
     change = "unchanged"
     if cur["open_status"] != "open":
         change = "reopened"
     elif (rec["title"], rec["employment_type"]) != (cur["title"], cur["employment_type"]):
         change = "changed"
+    elif vm and not cur["had_vendor"]:
+        change = "vendor"
     conn.execute("UPDATE job_postings SET title=%s, team=%s, location=%s, employment_type=%s, updated_at_source=%s, open_status='open', closed_at=NULL, "
-                 "url=%s, tech_keywords=%s, last_seen_at=%s WHERE id=%s",
+                 "url=%s, tech_keywords=%s, last_seen_at=%s, vendor_mention=COALESCE(%s, vendor_mention) WHERE id=%s",
                  (rec["title"], rec.get("team"), rec.get("location"), rec["employment_type"], rec.get("updated_at_source"), rec.get("url"),
-                  rec.get("tech_keywords") or [], now, cur["id"]))
+                  rec.get("tech_keywords") or [], now, jb(vm) if vm else None, cur["id"]))
     return str(cur["id"]), change
 
 
