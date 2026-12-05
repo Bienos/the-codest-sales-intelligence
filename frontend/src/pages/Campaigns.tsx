@@ -490,7 +490,9 @@ const PERSON_STATE: Record<string, [string, string]> = {
   replied: ["Replied", "ok"], interested: ["Interested", "ok"], not_interested: ["Not interested", ""], bounced: ["Bounced", "bad"], unsubscribed: ["Opted out", "bad"],
   skipped_in_lemlist: ["Skipped: already in another Lemlist campaign", ""], failed: ["Not added", "bad"],
 };
-const PLACEHOLDERS: [string, string][] = [["{{firstName}}", "first name"], ["{{companyName}}", "company name"], ["{{signalHook}}", "the company's news"], ["{{signalAngle}}", "why that news matters"]];
+const PLACEHOLDERS: [string, string][] = [["{{firstName}}", "first name"], ["{{companyName}}", "company name"], ["{{signalHook}}", "the company's news"], ["{{signalAngle}}", "why that news matters"],
+  ["{{signalTopic}}", "the topic, for the subject"], ["{{signalQuestion}}", "a question about that kind of work"], ["{{signalFollowUp}}", "the second email's point"],
+  ["{{signalScope}}", "what an evidence review would look at"]];
 
 export function CampaignDetail({ canDecide }: { canDecide: boolean }) {
   const { id } = useParams();
