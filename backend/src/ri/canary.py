@@ -39,6 +39,8 @@ def run_checks(conn: Conn) -> list[dict[str, str]]:
     check("no_active_rules", rules > 0, "No signal rule is active.")
     dl = q1(conn, "SELECT count(*) AS n FROM dead_letters WHERE replayed_at IS NULL AND created_at > now() - interval '24 hours'")["n"]  # type: ignore[index]
     check("dead_letters", dl <= 20, f"{dl} jobs failed for good in the last 24 hours.")
+    lost = q1(conn, "SELECT count(*) AS n FROM dead_letters WHERE error LIKE 'worker lost while running%%' AND created_at > now() - interval '24 hours'")["n"]  # type: ignore[index]
+    check("worker_lost_jobs", not lost, f"{lost} job(s) were ended because the worker vanished while running them (likely out of memory) in the last 24 hours. Look at the worker's events on Render.")
     billing = q1(conn, "SELECT count(*) AS n FROM jobs WHERE last_error_class='provider_billing' AND status IN ('retryable_failed','permanent_failed') AND updated_at > now() - interval '12 hours'")["n"]  # type: ignore[index]
     legacy = q1(conn, "SELECT count(*) AS n FROM dead_letters WHERE replayed_at IS NULL AND error ILIKE '%%credit balance%%' AND created_at > now() - interval '7 days'")["n"]  # type: ignore[index]
     check("provider_billing", not (billing or legacy), "A provider account is out of credit (Anthropic: 'credit balance is too low'). Reading and extraction are stalled until it is topped up; failed work retries by itself or can be replayed.")

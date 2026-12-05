@@ -677,6 +677,7 @@ class PoliteClient:
 
     def __init__(self, inner, min_interval: float = 1.0, pacer: HostPacer | None = None):
         self.inner, self.min_interval, self.pacer = inner, min_interval, pacer or SHARED_PACER
+        self.over_cap: list[str] = []                 # addresses refused for being past the size cap during this scan (listed in its notes)
 
     async def get(self, url: str, **kw):
         import asyncio
@@ -686,7 +687,13 @@ class PoliteClient:
             await asyncio.sleep(wait)
         if getattr(self.inner, "caps_response_size", False):
             kw.setdefault("max_bytes", scan_max_bytes())          # a page or sitemap past the cap is "cannot be read", never held whole in memory
-        return await self.inner.get(url, **kw)
+        try:
+            return await self.inner.get(url, **kw)
+        except Exception as exc:  # noqa: BLE001 - only noted, then raised again for the caller to treat as any unreadable page
+            from .safe import ResponseTooLarge
+            if isinstance(exc, ResponseTooLarge):
+                self.over_cap.append(url)
+            raise
 
     def __getattr__(self, name):
         return getattr(self.inner, name)
@@ -979,6 +986,9 @@ def run_scan(conn, org_id: str, *, client: httpx.AsyncClient, extractor=None, re
         outcome = "partially_checked"
     else:
         outcome = "ok"
+    over = list(getattr(client, "over_cap", None) or [])
+    if over:                                          # visible per scan, so how often the cap bites can be counted: notes ILIKE '%size cap%'
+        notes.append(f"{len(over)} page(s) past the {scan_max_bytes() // 1_000_000} MB size cap were not read: " + ", ".join(over[:3]))
     out: dict[str, Any] = {"status": outcome, "endpoints": len(queue), "scanned": scanned, "paused": skipped,
                            "documents": len(res.new_doc_ids) + len(res.changed_doc_ids), "job_changes": len(res.structured_changes), "notes": notes}
     if res.new_doc_ids or res.changed_doc_ids or res.structured_changes:
