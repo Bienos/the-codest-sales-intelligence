@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { setToken, signedInBefore, startSession } from "../api";
 import { LanguageSwitcher, getLanguage, tr, useLanguage } from "../locale";
-import { startMark, startScene } from "./landingScene";
 
 /** The Codest's official logo, unchanged; on this light page it is shown black (styled in landing.css), as thecodest.co does on white. */
 const CodestLogo = ({ className }: { className: string }) => <img className={className} src="/brand/logo-white.svg" alt="The Codest" width={144} height={36} />;
@@ -105,8 +104,16 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
   }, [panel]);
   const root = useRef<HTMLDivElement>(null);
   const mark = useRef<HTMLCanvasElement>(null);
-  // started again when the language changes, so the labels drawn on the globe follow it
-  useEffect(() => { if (!root.current) return; const a = startScene(root.current), b = startMark(mark.current); return () => { a(); b(); }; }, [lang]);
+  // The story's graphics load after the page has painted, so the headline is never waiting for them. Started again when the
+  // language changes, so the labels drawn on the globe follow it.
+  useEffect(() => {
+    let stop = () => {}, live = true;
+    import("./landingScene").then(({ startScene, startMark }) => {
+      if (!live || !root.current) return;
+      const a = startScene(root.current), b = startMark(mark.current); stop = () => { a(); b(); };
+    }).catch((e) => console.error("landing scene", e));
+    return () => { live = false; stop(); };
+  }, [lang]);
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => { const on = () => setScrolled(window.scrollY > 8); on(); window.addEventListener("scroll", on, { passive: true }); return () => window.removeEventListener("scroll", on); }, []);
   const sign = { cfg, ready, err, signing, onDone };
@@ -120,7 +127,9 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
       <nav className="lp-prog" id="lp-prog" aria-hidden="true">{["Signals", "Proof", "Context", "Selection", "Action"].map((l, i) => <i key={l} className={i ? undefined : "lp-on"} data-l={`0${i} · ${tr(l)}`} />)}</nav>
 
       <div className="lp-scrolly" id="lp-scrolly">
-        <div className="lp-field" aria-hidden="true"><canvas id="lp-cv" /></div>
+        <div className="lp-field" aria-hidden="true">
+          <div className="lp-legend"><span><i className="lp-lg-p" />{tr("Tenders")} <b data-n="318">318</b></span><span><i className="lp-lg-l" />{tr("Hiring · funding · leadership")} <b data-n="1341">1 341</b></span><span><i className="lp-lg-i" />{tr("Market events")} <b data-n="4812">4 812</b></span></div>
+        </div>
         <div className="lp-chapters">
           <section className="lp-ch lp-hero lp-gut" id="signin">
             <span className="lp-mono"><span className="lp-dot" />The Codest Revenue Intelligence</span>

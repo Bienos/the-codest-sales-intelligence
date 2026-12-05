@@ -420,3 +420,32 @@
 @keyframes lp-flow{to{stroke-dashoffset:-12}}
 @keyframes lp-sheen{0%{transform:translateX(-100%)}35%,100%{transform:translateX(100%)}}
 .lp.lp-js .lp-b.lp-vis:hover{transition-delay:0s}
+
+/* ---------- the story's graphics (landingScene.ts, landingField.ts, landingOverlay.ts) ----------
+   Two canvases in .lp-field, made by the script: the points (#lp-cv, drawn in a worker where it can be) and the labels (#lp-ov).
+   On a phone the hero globe fades out as the headline scrolls away (--fade). */
+.lp .lp-field canvas { opacity: var(--fade, 1); }
+/* what the coloured dots are, under the globe; placed by the script */
+.lp .lp-legend { position: absolute; left: 0; top: 0; display: flex; gap: 24px; white-space: nowrap; visibility: hidden; font: 500 10.5px/1 "JetBrains Mono", ui-monospace, monospace;
+  letter-spacing: .1em; text-transform: uppercase; color: rgba(13,18,76,.66); font-feature-settings: "zero", "tnum"; }
+.lp.lp-js .lp-legend { visibility: visible; }
+.lp .lp-legend span { display: inline-flex; align-items: center; gap: 9px; }
+.lp .lp-legend b { font-weight: 500; color: var(--navy); }
+/* the signal dot: a dot in a thin ring, as on the globe and in the cards */
+.lp .lp-legend i { width: 6px; height: 6px; border-radius: 50%; background: var(--navy); box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 3.5px rgba(13,18,76,.3); }
+.lp .lp-legend i.lp-lg-p { background: var(--pink); box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 3.5px rgba(242,9,110,.45), 0 0 10px 2px rgba(242,9,110,.35); }
+.lp .lp-legend i.lp-lg-l { background: #8A60DE; box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 3.5px rgba(138,96,222,.45); }
+@media (max-width: 900px) { .lp .lp-legend { display: none; } }
+/* where the browser can tie an animation to the scroll, the chapters rise and recede in CSS (as the script does with --v
+   elsewhere): dim until a chapter nears the middle of the screen, lit when it is centred, dim again as it leaves */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .lp.lp-js .lp-chapters > .lp-ch:not(.lp-hero) { view-timeline: --lp-ch block; }
+    .lp.lp-js .lp-chapters > .lp-ch:not(.lp-hero) .lp-card { animation: lp-chv linear both; animation-timeline: --lp-ch; }
+    .lp.lp-js .lp-chapters > .lp-ch:not(.lp-hero) .lp-card > * { animation: lp-chl linear both; animation-timeline: --lp-ch; }
+    .lp.lp-js .lp-chapters > .lp-ch:not(.lp-hero) .lp-card::before { animation: lp-chr linear both; animation-timeline: --lp-ch; }
+  }
+}
+@keyframes lp-chv { 0%, 19% { opacity: .06; transform: translateY(40px); } 50% { opacity: 1; transform: none; } 81%, 100% { opacity: .06; transform: translateY(40px); } }
+@keyframes lp-chl { 0%, 19% { transform: translateY(var(--d, 0px)); } 50% { transform: none; } 81%, 100% { transform: translateY(var(--d, 0px)); } }
+@keyframes lp-chr { 0%, 19% { transform: scaleY(0); } 50% { transform: scaleY(1); } 81%, 100% { transform: scaleY(0); } }
