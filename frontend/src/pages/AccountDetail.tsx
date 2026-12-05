@@ -14,6 +14,7 @@ import { AccountDeadlines } from "./Calendar";
 import { CommitteePanel, CommitteeWarnings, ROLE_SOURCE } from "./AccountCommittee";
 import { JourneyPanel } from "./AccountJourney";
 import { ProofFits } from "./ProofLibrary";
+import { ClientGrowth } from "./GrowthBoard";
 import { LemlistLine } from "../components/LemlistStatus";
 import { AccountTier, Badge, Err, humanize, Skeleton, reloadPage, safeHref, Tabs, TIER, useLogo } from "../components/ui";
 import "../styles/account.css";
@@ -938,6 +939,7 @@ function Overview({ d, research, rel, orgId, me, canRun, startResearch, research
     <WhyNow d={d} people={people} canPeople={me.permissions.includes("contacts.read")} canDraft={me.permissions.includes("draft.create")} canScan={canRun}
       scanBusy={scanBusy} runScan={runScan} goto={goto} />
     <JourneyPanel key={orgId} initial={d.journey ?? null} orgId={orgId} canEdit={me.permissions.includes("research.request")} />
+    <ClientGrowth key={orgId} orgId={orgId} />
     <ProofFits proofs={d.proofs} />
     <StoryTimeline story={d.signal_story} company={d.account.display_name} people={people} canPeople={me.permissions.includes("contacts.read")} onPeople={() => goto("people")} />
     {showState && <ResearchState r={research} kind="company" name={d.account.display_name} canRun={canRun} start={startResearch} busy={researchBusy} err={researchErr} />}

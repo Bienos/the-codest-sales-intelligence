@@ -33,6 +33,7 @@ const MeetingKitDetail = lazy(() => import("./pages/MeetingKits").then((m) => ({
 const Champions = lazy(() => import("./pages/Champions"));
 const OfferMatrix = lazy(() => import("./pages/OfferMatrix"));
 const ProofLibrary = lazy(() => import("./pages/ProofLibrary"));
+const GrowthBoard = lazy(() => import("./pages/GrowthBoard"));
 const ResearchHome = lazy(() => import("./pages/Research").then((m) => ({ default: m.ResearchHome })));
 const ResearchForm = lazy(() => import("./pages/Research").then((m) => ({ default: m.ResearchForm })));
 const ResearchDetail = lazy(() => import("./pages/Research").then((m) => ({ default: m.ResearchDetail })));
@@ -125,6 +126,7 @@ export default function App() {
           <Route path="/calendar" element={<div className="page"><Calendar /></div>} />
           <Route path="/forecast" element={<div className="page">{can("forecast.read") ? <Forecast canManage={can("forecast.manage")} /> : <Navigate to="/" replace />}</div>} />
           <Route path="/clients" element={<div className="page">{can("forecast.read") ? <Clients /> : <Navigate to="/" replace />}</div>} />
+          <Route path="/growth" element={<div className="page">{can("accounts.read") ? <GrowthBoard /> : <Navigate to="/" replace />}</div>} />
           <Route path="/competitors" element={<Navigate to="/competitors/briefing" replace />} />
           <Route path="/competitors/:view/:key?" element={<div className="page"><Competitors canCampaign={can("draft.create")} /></div>} />
           <Route path="/people" element={<div className="page"><People /></div>} />

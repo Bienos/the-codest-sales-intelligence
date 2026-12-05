@@ -46,7 +46,7 @@ def book(conn: Conn, app_settings: Any, now: datetime | None = None) -> dict[str
     org_of = {r["crm_id"]: r["crm_org_id"] for r in qa(conn, "SELECT crm_id, crm_org_id FROM crm_deals WHERE crm_id = ANY(%s)", (deal_ids,))}
     org_ids = sorted({o for o in org_of.values() if o is not None})
     orgs = {r["crm_id"]: r for r in qa(conn, """
-        SELECT c.crm_id, c.name, c.owner_name, c.organization_id, c.contract_end, c.fte_now, o.display_name AS account_name
+        SELECT c.crm_id, c.name, c.owner_name, c.owner_id, c.organization_id, c.contract_end, c.fte_now, o.display_name AS account_name
         FROM crm_organizations c LEFT JOIN organizations o ON o.id = c.organization_id WHERE c.crm_id = ANY(%s)""", (org_ids,))}
 
     acts_on = bool(qa(conn, "SELECT 1 FROM sync_state WHERE system='pipedrive' AND entity='activities' AND watermark IS NOT NULL"))
@@ -73,7 +73,7 @@ def book(conn: Conn, app_settings: Any, now: datetime | None = None) -> dict[str
         oid = org_of.get(int(x["crm_id"]))
         o = orgs.get(oid) or {}
         c = by.setdefault(oid if oid is not None else f"deal:{x['crm_id']}", {
-            "crm_org_id": oid, "name": o.get("name") or x.get("org") or x.get("title"), "owner": o.get("owner_name"),
+            "crm_org_id": oid, "name": o.get("name") or x.get("org") or x.get("title"), "owner": o.get("owner_name"), "owner_id": o.get("owner_id"),
             "account_id": str(o["organization_id"]) if o.get("organization_id") else None, "contract_end": o["contract_end"].isoformat() if o.get("contract_end") else None,
             "fte_recorded": float(o["fte_now"]) if o.get("fte_now") is not None else None,
             "monthly": 0.0, "fte": 0.0, "work": [], "open_roles": [], "on_hold": [], "no_value": [], "ends": []})

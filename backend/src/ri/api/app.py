@@ -676,6 +676,7 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
     from .offer_matrix import register as register_offer_matrix; register_offer_matrix(app)       # noqa: E702  (candidate offers scored by several people)
     from .meeting_kits import register as register_meeting_kits; register_meeting_kits(app)       # noqa: E702  (meeting kit: readiness, invite, consent, drafts after the call)
     from .proof_library import register as register_proof_library; register_proof_library(app)       # noqa: E702  (case studies by segment, size, system and signal)
+    from .growth import register as register_growth; register_growth(app)       # noqa: E702  (growth board for clients: the 3x3 matrix)
     from .trust import register as register_trust; register_trust(app)                   # noqa: E702  (data trust, /healthz/freshness)
     from .competitors_api import register as register_competitors; register_competitors(app)      # noqa: E702  (competitor tracker: profiles, moves, where we meet them)
     from .oauth import register as register_oauth; register_oauth(app)      # noqa: E702  (sign-in for people's own Claude / ChatGPT: OAuth 2.1 + client registration)
