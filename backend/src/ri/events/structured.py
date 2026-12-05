@@ -8,6 +8,7 @@ from typing import Any
 from ..db import Conn, q1
 from .classify import engineering_relevant, services_relevant
 from .store import add_claim, store_event
+from ..sources.jobs_market import location_tier
 
 _EVENT_FOR_STATUS = {"open": "procurement_published", "amended": "procurement_amended", "awarded": "procurement_awarded"}
 
@@ -78,6 +79,7 @@ def emit_job_event(conn: Conn, job_row_id: str, change: str, *, now: datetime | 
         return None
     age = (now - j["posted_at"]).days if j["posted_at"] else None
     attrs = {"provider": j["provider"], "board": j["board"], "job_id": j["job_id"], "title": j["title"], "team": j["team"], "location": j["location"],
+             "job_market": location_tier(j["location"]),       # the job rules leave out roles based only outside our markets ('other')
              "employment_type": j["employment_type"], "tech_keywords": list(j["tech_keywords"] or []), "posting_age_days": age,
              "job_url": j["url"], "open_status": j["open_status"], "source_tier": "S2", "agency_eligibility": "unknown"}   # role != supplier eligibility
     role = employer_role(j["employer_name"])

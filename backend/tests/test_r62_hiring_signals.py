@@ -91,12 +91,30 @@ def test_customer_facing_and_off_market_roles_are_not_hard_to_fill(conn, org):
     assert got == {"1": "core", "5": "secondary", "6": "unknown"}
 
 
-def test_the_rule_and_the_lane_leave_out_the_same_titles():
+def test_every_job_rule_and_the_lane_leave_out_the_same_titles_and_markets():
     from ri.signals.engine import load_rules
-    cap03 = next(r for r in load_rules() if r["id"] == "CAP-03")
-    words = {w for ex in cap03["exclusions"] if ex.get("attr") == "title" for w in ex["contains_any"]}
-    assert set(hiring.NOT_ENGINEERING) <= words
-    assert {"attr": "job_market", "eq": "other"} in cap03["exclusions"]
+    job_rules = [r for r in load_rules() if set(r["required_event_types"]) & set(hiring.JOB_EVENT_TYPES)]
+    assert {r["id"] for r in job_rules} == {"CAP-01", "CAP-02", "CAP-03", "CAP-04", "CAP-05", "CAP-06"}
+    for rule in job_rules:
+        words = {w for ex in rule["exclusions"] if ex.get("attr") == "title" for w in ex["contains_any"]}
+        assert set(hiring.EARLY_CAREER) <= words, rule["id"]
+        assert set(hiring.NOT_ENGINEERING) <= words, rule["id"]
+        assert {"attr": "job_market", "eq": "other"} in rule["exclusions"], rule["id"]
+        assert rule.get("recheck_older_versions") is True, rule["id"]      # signals made before these lists are judged again
+    cap03 = next(r for r in job_rules if r["id"] == "CAP-03")
+    assert set(hiring.TALENT_POOL) <= {w for ex in cap03["exclusions"] if ex.get("attr") == "title" for w in ex["contains_any"]}
+
+
+def test_new_job_ads_store_their_market(conn, org):
+    rows = {loc: ad(conn, org, loc, "Senior Java Engineer", posted_days=3) for loc in ("London", "Bengaluru, India", "Remote")}
+    for loc, rid in rows.items():
+        conn.execute("update job_postings set location=%s where id=%s", (loc, rid))
+    conn.commit()
+    markets = {}
+    for loc, rid in rows.items():
+        eid = emit_job_event(conn, rid, "new", now=NOW)
+        markets[loc] = q1(conn, "select attrs->>'job_market' m from events where id=%s", (eid,))["m"]
+    assert markets == {"London": "core", "Bengaluru, India": "other", "Remote": "unknown"}
 
 
 def test_a_closed_role_ends_its_hard_to_fill_signal(conn, org):

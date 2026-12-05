@@ -76,6 +76,11 @@
     - {kind: ambiguous, name: unverified, top: {verified: false}, expect: none}
     - {kind: ambiguous, name: aggregator_job_board, top: {source_tier: S4}, expect: none, trace: source_tier_not_allowed}
     - {kind: expiry, name: older_than_45_days, top: {days_ago: 50}, expect: none, trace: expired}
+    - {kind: negative, name: role_outside_our_markets, set: {job_market: other}, expect: none, trace: excluded}
+    - {kind: negative, name: solutions_engineer_is_pre_sales, set: {title: Senior Solutions Engineer}, expect: none, trace: excluded}
+    - {kind: negative, name: apprenticeship, set: {title: Ausbildung Fachinformatiker für Anwendungsentwicklung (m/w/d)}, expect: none, trace: excluded}
+    - {kind: positive, name: us_role_is_secondary_market, set: {job_market: secondary}, expect: match}
+    - {kind: ambiguous, name: remote_role_location_unknown, set: {job_market: unknown}, expect: match}
 - rule: CAP-02
   base: {event_type: contractor_job_opened, source_tier: S2, days_ago: 5, attrs: {title: Contract Kafka Engineer, employment_type: contract, tech_keywords: [kafka], open_status: open}}
   cases:
@@ -88,6 +93,8 @@
     - {kind: ambiguous, name: unverified, top: {verified: false}, expect: none}
     - {kind: ambiguous, name: role_already_closed, set: {open_status: closed}, expect: none}
     - {kind: expiry, name: older_than_30_days, top: {days_ago: 40}, expect: none, trace: expired}
+    - {kind: negative, name: contract_role_outside_our_markets, set: {job_market: other}, expect: none, trace: excluded}
+    - {kind: negative, name: interim_implementation_engineer, set: {title: Interim Implementation Engineer}, expect: none, trace: excluded}
 - rule: CAP-03
   base: {event_type: job_hard_to_fill, source_tier: S2, days_ago: 2, attrs: {title: Senior Java Engineer (m/w/d), open_status: open, days_open: 75, reposted: false}}
   cases:
@@ -108,6 +115,9 @@
     - {kind: negative, name: role_outside_our_markets, set: {job_market: other}, expect: none, trace: excluded}
     - {kind: positive, name: us_role_is_secondary_market, set: {job_market: secondary}, expect: match}
     - {kind: ambiguous, name: remote_role_location_unknown, set: {job_market: unknown}, expect: match}
+    - {kind: negative, name: dual_study_place, set: {title: Dualer Student Software Engineering (B. Eng.) (m/w/d) 2027}, expect: none, trace: excluded}
+    - {kind: negative, name: legal_engineer, set: {title: Legal Engineer}, expect: none, trace: excluded}
+    - {kind: positive, name: internal_tools_is_not_intern, set: {title: Internal Tools Engineer}, expect: match}
 - rule: CAP-04
   base: {event_type: engineering_job_opened, source_tier: S2, days_ago: 5, cluster_count: 2, attrs: {title: Backend Engineer, team: Payments, open_status: open, tech_keywords: [java, kafka]}}
   cases:
@@ -122,6 +132,8 @@
     - {kind: ambiguous, name: unverified, top: {verified: false}, expect: none}
     - {kind: ambiguous, name: internship_in_python, set: {title: Python Intern}, expect: none, trace: excluded}
     - {kind: expiry, name: older_than_45_days, top: {days_ago: 50}, expect: none, trace: expired}
+    - {kind: negative, name: java_role_outside_our_markets, set: {job_market: other}, expect: none, trace: excluded}
+    - {kind: negative, name: python_sales_engineer, set: {title: Python Sales Engineer}, expect: none, trace: excluded}
 - rule: CAP-05
   base: {event_type: engineering_job_opened, source_tier: S2, days_ago: 5, attrs: {title: LLM Platform Engineer, tech_keywords: [llm], open_status: open}}
   cases:
@@ -146,13 +158,23 @@
     - {kind: ambiguous, name: ai_traineeship, set: {title: DTNL / DTUK - AI Engineer Traineeship}, expect: none, trace: excluded}
     - {kind: ambiguous, name: brand_name_ending_in_ai_is_not_ai, set: {title: "Senior Software Engineer, BrazeAI", tech_keywords: [llm]}, expect: none, trace: positive_pattern_not_matched}
     - {kind: expiry, name: older_than_60_days, top: {days_ago: 70}, expect: none, trace: expired}
+    - {kind: negative, name: ai_role_outside_our_markets, set: {job_market: other}, expect: none, trace: excluded}
+    - {kind: positive, name: ai_role_in_our_markets, set: {job_market: core}, expect: match}
 - rule: CAP-06
   base: {event_type: engineering_job_opened, source_tier: S2, days_ago: 5, attrs: {title: Test Automation Engineer, open_status: open, tech_keywords: [playwright]}}
   cases:
     - {kind: positive, name: test_automation_engineer, expect: match, tier: D3}
     - {kind: positive, name: site_reliability_engineer, set: {title: Site Reliability Engineer, tech_keywords: [kubernetes]}, expect: match}
     - {kind: positive, name: sdet_contract, top: {event_type: contractor_job_opened}, set: {title: SDET (contract), tech_keywords: []}, expect: match}
-    - {kind: positive, name: selenium_in_keywords, set: {title: Software Engineer in Test, tech_keywords: [selenium]}, expect: match}
+    - {kind: positive, name: software_engineer_in_test, set: {title: Software Engineer in Test, tech_keywords: [selenium]}, expect: match}
+    - {kind: positive, name: reliability_engineer, set: {title: Senior Reliability Engineer, tech_keywords: []}, expect: match}
+    - {kind: positive, name: qa_lead, set: {title: QA Lead - Data Platform, tech_keywords: []}, expect: match}
+    - {kind: positive, name: german_qa_title, set: {title: Softwaretester (m/w/d), tech_keywords: []}, expect: match}
+    - {kind: negative, name: java_engineer_mentions_selenium, set: {title: Software Engineer Java Backend, tech_keywords: [java, selenium]}, expect: none, trace: positive_pattern_not_matched}
+    - {kind: negative, name: platform_engineer_mentions_sre, set: {title: Staff Software Engineer - Platform, tech_keywords: [aws, sre]}, expect: none, trace: positive_pattern_not_matched}
+    - {kind: negative, name: react_engineer_mentions_playwright, set: {title: Software Engineer - React / Typescript, tech_keywords: [playwright, react]}, expect: none, trace: positive_pattern_not_matched}
+    - {kind: negative, name: qa_role_outside_our_markets, set: {job_market: other}, expect: none, trace: excluded}
+    - {kind: ambiguous, name: student_qa_tester, set: {title: Working Student QA Tester}, expect: none, trace: excluded}
     - {kind: negative, name: product_manager, set: {title: Product Manager, tech_keywords: []}, expect: none, trace: positive_pattern_not_matched}
     - {kind: negative, name: manual_tester, set: {title: Manual Tester, tech_keywords: []}, expect: none, trace: excluded}
     - {kind: negative, name: role_closed, set: {open_status: closed}, expect: none, trace: positive_pattern_not_matched}

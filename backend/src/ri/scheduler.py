@@ -121,7 +121,7 @@ LANES: tuple[Lane, ...] = (
     Lane("signals_rechecked", "Signals today's checks would not make",
          "Every hour, supersedes active buying signals that today's checks would not make: news with no date of its own, findings the fit check "
          "found no work of ours in (it often answers after the signal was made), and signals of an earlier rule version that the rule's current "
-         "version no longer matches (CAP-03 and CAP-05). Each one is kept, with an audit record of the reason; nothing is deleted.", HOUR, can_pause=True),
+         "version no longer matches (the job rules, CAP-01 to CAP-06). Each one is kept, with an audit record of the reason; nothing is deleted.", HOUR, can_pause=True),
     Lane("new_rules_backfilled", "New rules on stored findings",
          "When a signal rule is switched on, judges the findings stored before it by that rule once (for example pre-tender notices for SRC-07).", HOUR),
     Lane("date_windows", "Signals that start on a later day",

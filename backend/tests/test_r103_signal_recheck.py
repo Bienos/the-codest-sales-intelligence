@@ -111,7 +111,7 @@ def test_recheck_supersedes_what_todays_checks_would_not_make_and_keeps_the_rest
     out = recheck_active(conn, NOW)
     conn.commit()
     assert out["signals_superseded_gate"] == 2 and out["signals_superseded_rejudged"] == 3 and out["more"] == 0
-    assert out["job_markets_stamped"] == 4 and out["older_versions_judged"] == 6
+    assert out["job_markets_stamped"] == 7 and out["older_versions_judged"] == 6     # every job event gets its market, new ads as well
     assert {k: status(conn, v) for k, v in gone.items()} == {k: "superseded" for k in gone}
     assert {k: status(conn, v) for k, v in keep.items()} == {k: "active" for k in keep}
 
@@ -125,6 +125,36 @@ def test_recheck_supersedes_what_todays_checks_would_not_make_and_keeps_the_rest
 
     again = recheck_active(conn, NOW)                       # each event is judged once per rule version: nothing is read again
     assert again == {"signals_superseded_gate": 0, "signals_superseded_rejudged": 0, "older_versions_judged": 0, "job_markets_stamped": 0, "more": 0}
+
+
+def test_recheck_judges_every_job_rule_clusters_included(conn, org):
+    """The other job rules, after the same hand-check: CAP-06 1.0.0 fired on a keyword in the ad's text, a CAP-01 cluster was completed by
+    an ad in India, a CAP-02 contract was legal work. A cluster is judged on the ad that completed it, as if the cluster were still complete."""
+    ad = {"open_status": "open", "location": "London"}
+    gone, keep = {}, {}
+    gone["cap06_keyword_only"] = signal(conn, org, event(conn, org, "a", "engineering_job_opened",
+                                                        {**ad, "title": "Senior Java Software Engineer", "tech_keywords": ["java", "selenium"]}, days_ago=5), "CAP-06", "1.0.0")
+    keep["cap06_sdet"] = signal(conn, org, event(conn, org, "b", "engineering_job_opened", {**ad, "title": "SDET", "tech_keywords": ["selenium"]}, days_ago=5),
+                                "CAP-06", "1.0.0")
+    gone["cap01_cluster_in_india"] = signal(conn, org, event(conn, org, "c", "engineering_job_opened",
+                                                            {**ad, "title": "Backend Engineer", "team": "Payments", "location": "Hyderabad, India"}, days_ago=5),
+                                            "CAP-01", "1.0.0")
+    keep["cap04_cluster_in_berlin"] = signal(conn, org, event(conn, org, "d", "engineering_job_opened",
+                                                             {**ad, "title": "Senior Python Engineer", "tech_keywords": ["python"], "location": "Berlin, Germany"},
+                                                             days_ago=5), "CAP-04", "1.0.0")
+    gone["cap02_legal_engineer"] = signal(conn, org, event(conn, org, "e", "contractor_job_opened",
+                                                          {**ad, "title": "Legal Engineer (contract)", "employment_type": "contract", "tech_keywords": ["python"]},
+                                                          days_ago=5), "CAP-02", "1.0.0")
+    conn.commit()
+
+    out = recheck_active(conn, NOW)
+    conn.commit()
+    assert out["job_markets_stamped"] == 5 and out["older_versions_judged"] == 5 and out["signals_superseded_rejudged"] == 3
+    assert {k: status(conn, v) for k, v in gone.items()} == {k: "superseded" for k in gone}
+    assert {k: status(conn, v) for k, v in keep.items()} == {k: "active" for k in keep}
+    trace = {r["record_id"]: r["detail"]["trace"] for r in qa(conn, "select record_id, detail from audit_events where operation='signal_superseded'")}
+    assert trace == {gone["cap06_keyword_only"]: "positive_pattern_not_matched", gone["cap01_cluster_in_india"]: "excluded",
+                     gone["cap02_legal_engineer"]: "excluded"}
 
 
 def test_recheck_stops_at_its_batch_and_says_there_is_more(conn, org):
