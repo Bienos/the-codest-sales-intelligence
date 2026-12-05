@@ -242,6 +242,42 @@
     - {kind: ambiguous, name: role_without_delivery_influence, set: {new_role_no_delivery_influence: true}, expect: none, trace: excluded}
     - {kind: ambiguous, name: contact_suppressed, set: {contact_suppressed: true}, expect: none, trace: excluded}
     - {kind: expiry, name: older_than_180_days, top: {days_ago: 200}, expect: none, trace: expired}
+- rule: REL-07
+  base: {event_type: first_party_engagement, source_tier: internal, days_ago: 2, attrs: {engagement: asked_us, contact_suppressed: false}}
+  cases:
+    - {kind: positive, name: deal_entered_webform_mql, expect: match, tier: D2}
+    - {kind: positive, name: same_day, top: {days_ago: 0}, expect: match}
+    - {kind: positive, name: no_person_on_the_deal, set: {person_id: null}, expect: match}
+    - {kind: negative, name: an_interested_reply_instead, set: {engagement: replied_interested}, expect: none}
+    - {kind: negative, name: a_download_instead, set: {engagement: downloaded}, expect: none}
+    - {kind: negative, name: public_source, top: {source_tier: S3}, expect: none, trace: source_tier_not_allowed}
+    - {kind: ambiguous, name: person_asked_not_to_be_contacted, set: {contact_suppressed: true}, expect: none, trace: excluded}
+    - {kind: ambiguous, name: unverified, top: {verified: false}, expect: none}
+    - {kind: expiry, name: older_than_7_days, top: {days_ago: 9}, expect: none, trace: expired}
+- rule: REL-02
+  base: {event_type: first_party_engagement, source_tier: internal, days_ago: 3, attrs: {engagement: replied_interested, contact_suppressed: false, labelled_by: sorter}}
+  cases:
+    - {kind: positive, name: reply_labelled_interested, expect: match, tier: D4}
+    - {kind: positive, name: lemlist_interested_flag, set: {labelled_by: lemlist}, expect: match}
+    - {kind: positive, name: labelled_by_a_person, set: {labelled_by: person}, expect: match}
+    - {kind: negative, name: asked_us_instead, set: {engagement: asked_us}, expect: none}
+    - {kind: negative, name: engagement_missing, drop: [engagement], expect: none}
+    - {kind: negative, name: other_event_type, top: {event_type: relationship_changed}, expect: none, trace: event_type_not_applicable}
+    - {kind: ambiguous, name: person_asked_not_to_be_contacted, set: {contact_suppressed: true}, expect: none, trace: excluded}
+    - {kind: ambiguous, name: unverified, top: {verified: false}, expect: none}
+    - {kind: expiry, name: older_than_14_days, top: {days_ago: 16}, expect: none, trace: expired}
+- rule: REL-01
+  base: {event_type: first_party_engagement, source_tier: internal, days_ago: 5, attrs: {engagement: downloaded, contact_suppressed: false, person_no_influence: false}}
+  cases:
+    - {kind: positive, name: report_form_lead, expect: match, tier: D4}
+    - {kind: positive, name: no_title_known, drop: [person_no_influence], expect: match}
+    - {kind: positive, name: four_weeks_ago, top: {days_ago: 28}, expect: match}
+    - {kind: negative, name: asked_us_instead, set: {engagement: asked_us}, expect: none}
+    - {kind: negative, name: reply_instead, set: {engagement: replied_interested}, expect: none}
+    - {kind: negative, name: public_source, top: {source_tier: S2}, expect: none, trace: source_tier_not_allowed}
+    - {kind: ambiguous, name: intern_or_student, set: {person_no_influence: true}, expect: none, trace: excluded}
+    - {kind: ambiguous, name: person_asked_not_to_be_contacted, set: {contact_suppressed: true}, expect: none, trace: excluded}
+    - {kind: expiry, name: older_than_30_days, top: {days_ago: 32}, expect: none, trace: expired}
 - rule: NEG-03
   base: {event_type: vendor_selected, source_tier: S3, days_ago: 30, attrs: {outsourcing_contract_covers_scope: true}}
   cases:

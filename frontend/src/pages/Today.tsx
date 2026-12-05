@@ -33,6 +33,7 @@ type Action = {
   channels?: Channel[];               // ... and every channel the person answered in (one item per person)
   gmail?: GmailReply | null;          // a reply to your Gmail: its subject, Gmail's short preview and the thread to open
   revive?: { said_at: string; revive_on: string; said: string | null } | null;   // a follow-up: they said "not now" and named today
+  asked?: { stage: string | null; deal: string | null } | null;                   // a signal: they wrote to us (a Pipedrive deal entered Webform MQL)
 };
 type Channel = "gmail" | "lemlist";
 type GmailReply = { subject: string | null; snippet: string | null; url: string | null };
@@ -173,11 +174,13 @@ function whyLong(a: Action): string {
   if (w === "follow_up" && a.revive) return tr("Asked us to come back now");
   if (w === "follow_up") return a.engagement?.clicks ? tr("Clicked your email {}", ago(a.happened)) : tr("Opened your email {} times", a.engagement?.opens ?? 2);
   if (a.regulation) return a.days_left == null ? tr("Legal deadline") : tr("Legal deadline in {} days", a.days_left);
+  if (a.asked) return tr("Wrote to us {}", ago(a.happened));
   return w === "strong" ? tr("Strong signal, {}", ago(a.happened)) : tr("New signal, {}", ago(a.happened));
 }
 /** One plain sentence: why this item is on today's list. */
 function whyReason(a: Action): string {
   if (a.regulation) return tr("A law gives them a fixed date for this work. Ask whether it is covered.");
+  if (a.asked) return tr("They contacted us themselves. Answer today: how fast we answer matters most here.");
   switch (whyOf(a)) {
     case "reply": return a.via === "gmail" ? tr("They wrote to your Gmail. Replies go cold fast, so they come first.")
       : tr("They answered our email. Replies go cold fast, so they come first.");
@@ -205,12 +208,13 @@ function rowLine(a: Action): string {
   }
   if (a.kind === "follow_up" && a.person && a.revive) return tr("{} said not now on {} and named this time.", a.person.name, day(a.revive.said_at, { day: "numeric", month: "long" }));
   if (a.kind === "follow_up" && a.person) return tr("{} opened our email but has not answered.", a.person.name);
+  if (a.asked) return a.person ? tr("{} wrote to us. In Pipedrive: {}.", a.person.name, a.asked.stage ?? "") : tr("Someone wrote to us. In Pipedrive: {}.", a.asked.stage ?? "");
   return (a.kind === "tender" ? a.title : a.text ?? a.title ?? "")?.replace(/[.\s]+$/, "") ?? "";
 }
 /** Who to talk to, on a list row: the person who wrote back, else the best match we hold, else the honest "nobody yet". */
 function rowWho(a: Action): string {
   const c = a.person ?? a.contacts[0];
-  if (c) return a.kind === "reply" || a.kind === "follow_up" ? c.name : tr("Ask for {}", c.name);
+  if (c) return a.kind === "reply" || a.kind === "follow_up" || (a.asked && a.person) ? c.name : tr("Ask for {}", c.name);
   return a.organization ? tr("No contacts yet") : tr("The tender page names the contact");
 }
 
@@ -236,6 +240,8 @@ function primary(a: Action): { label: string; to?: string; href?: string } {
   const org = a.organization;
   if (a.kind === "reply" && a.person) return { label: tr("Answer {}", firstName(a.person.name)), to: `/people/${a.person.id}` };
   if (a.kind === "follow_up" && a.person) return { label: tr("Follow up with {}", firstName(a.person.name)), to: `/people/${a.person.id}` };
+  if (a.asked && a.person) return { label: tr("Answer {}", firstName(a.person.name)), to: `/people/${a.person.id}` };
+  if (a.asked && safeHref(a.source?.url)) return { label: tr("Open the deal in Pipedrive"), href: safeHref(a.source?.url)! };
   if (a.kind === "tender") {
     const href = safeHref(a.source?.url);
     if (href) return { label: tr("Open the tender"), href };
@@ -492,7 +498,7 @@ function Row({ a, rank, selected, onSelect }: { a: Action; rank: number; selecte
       <span className="td-row-main">
         <span className="td-row-name">{nameOf(a)} <AccountTier t={a.organization?.tier} /></span>
         <span className="td-row-why">
-          <Chip w={w}>{a.regulation ? tr("Legal deadline") : tr(WHY_SHORT[w])}</Chip>
+          <Chip w={w}>{a.regulation ? tr("Legal deadline") : a.asked ? tr("Wrote to us") : tr(WHY_SHORT[w])}</Chip>
           {a.kind === "reply" && a.via === "gmail" && <span className="td-via">{tr("Gmail")}</span>}
           <span className={`td-row-cue${soon ? " is-soon" : ""}`}>{cue(a)}</span>
         </span>
@@ -549,13 +555,15 @@ function BriefPanel({ a, rank, total, slot, canCampaign, canNote, onMark, onBack
   const people = person ? [] : a.contacts;
   const more: { label: string; to?: string; href?: string; onPick?: () => void }[] = [];
   if (org && go.to !== `/accounts/${org.id}`) more.push({ label: tr("Open the company page"), to: `/accounts/${org.id}` });
-  if (src && go.href !== src) more.push({ label: tr("Read the source"), href: src, onPick: opened });
+  if (src && go.href !== src) more.push({ label: a.asked ? tr("Open the deal in Pipedrive") : tr("Read the source"), href: src, onPick: opened });
   if (org && (a.contacts.length > 0 || person)) more.push({ label: tr("Everyone we know at {}", org.name), to: `/accounts/${org.id}?tab=people` });
-  if (canCampaign && a.rule_id) more.push({ label: tr("Start a campaign about this"), to: `/campaigns/new?rules=${a.rule_id}` });
+  if (canCampaign && a.rule_id && !a.asked) more.push({ label: tr("Start a campaign about this"), to: `/campaigns/new?rules=${a.rule_id}` });
   if (a.kind === "tender") more.push({ label: tr("All open tenders"), to: "/tenders" });
   else if (a.regulation) more.push({ label: tr("All regulatory deadlines"), to: "/calendar" });
-  else if (a.kind === "signal") more.push({ label: tr("All buying signals"), to: "/signals" });
-  const text = a.kind === "reply" && a.person
+  else if (a.kind === "signal" && !a.asked) more.push({ label: tr("All buying signals"), to: "/signals" });
+  const text = a.asked
+    ? tr("{} wrote to us. In Pipedrive the deal is now at {}.", a.person?.name ?? tr("Someone at {}", name), a.asked.stage ?? "")
+    : a.kind === "reply" && a.person
     ? tr("{} answered our email from the campaign “{}”.", a.person.name, a.title ?? "")
     : a.kind === "follow_up" && a.person && a.revive
       ? [tr("{} answered our email from the campaign “{}” on {} and asked us to come back later.", a.person.name, a.title ?? "", day(a.revive.said_at, { day: "numeric", month: "long" })),
@@ -686,7 +694,7 @@ function BriefPanel({ a, rank, total, slot, canCampaign, canNote, onMark, onBack
             <h3>{a.opener_kind === "step" ? tr("Suggested next step") : tr("Opening line")}</h3>
             {a.opener_kind !== "step" && <CopyButton text={a.opener} />}
           </div>
-          <p>{a.opener}</p>
+          <p>{a.asked ? tr(a.opener) : a.opener}</p>
         </section>}
       </div>
     </div>

@@ -47,7 +47,7 @@ def problems() -> list[str]:
             out.append(f"{pid}: style {p.get('style')!r} is not one of {sorted(o['styles'])}")
         if p.get("stage") not in o["stages"]:
             out.append(f"{pid}: stage {p.get('stage')!r} is not one of {o['stages']}")
-        for r in (p.get("triggers") or {}).get("rules") or []:
+        for r in [*((p.get("triggers") or {}).get("rules") or []), *((p.get("triggers") or {}).get("engagement") or [])]:
             if r not in rules:
                 out.append(f"{pid}: trigger rule {r} is not in signal_rules.yaml")
     for e in o["entry_offers"].values():

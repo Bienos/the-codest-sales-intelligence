@@ -274,6 +274,8 @@ table.audience td { white-space: normal; overflow-wrap: anywhere; }
 .main p.offer-line span:not(:last-child)::after { content: "·"; margin: 0 6px; color: var(--muted); }
 .main p.offer-line b { font-size: var(--fs-xs); font-weight: 700; color: var(--muted); margin-right: 3px; }
 .main p.offer-line.is-unset { color: var(--muted); font-style: italic; }
+.main p.offer-line span.offer-line-warm { font-weight: 600; white-space: normal; }
+.main p.offer-line span.offer-line-warm::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--dot-ok); margin-right: 5px; vertical-align: 1px; }
 @media (max-width: 700px) {
   .main p.offer-line { display: grid; gap: 2px; }
   .main p.offer-line span { white-space: normal; }

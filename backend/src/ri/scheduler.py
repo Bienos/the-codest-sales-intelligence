@@ -117,6 +117,11 @@ LANES: tuple[Lane, ...] = (
     Lane("contact_moves", "Known contacts at new companies",
          "Every hour, finds people we know from Pipedrive or past conversations who now work at a target account and turns each move into a REL-03 signal.",
          HOUR, can_pause=True, main=True),
+    Lane("engagement_signals", "People who know us engaging",
+         "Every hour, turns engagement we already hold into signals: a Pipedrive deal entering Webform MQL (they wrote to us, REL-07), a reply "
+         "labelled interested (REL-02), and a lead from a report download or webinar once its Pipedrive lead source is named in "
+         "RI_DOWNLOAD_LEAD_SOURCES (REL-01, off until then). No website tracking.",
+         HOUR, can_pause=True, main=True),
     Lane("heat_snapshot", "Daily heat of each company",
          "Once a day, stores each target company's heat (0 to 100) as Who is lighting up works it out, so the page can show the change over "
          "14 days, who is rising and who is going cold. Keeps 180 days.", HOUR, can_pause=True),
@@ -547,6 +552,8 @@ def run_maintenance(conn: Conn, now: datetime | None = None) -> dict:
     step("crm_relationships", lambda: fill_from_pipedrive(conn, now))
     from .signals.moves import emit_contact_moves
     step("contact_moves", lambda: emit_contact_moves(conn, now))
+    from .signals.engagement import emit_engagement
+    step("engagement_signals", lambda: emit_engagement(conn, now))
     from .heat_history import snapshot as heat_snapshot
     step("heat_snapshot", lambda: heat_snapshot(conn, now))      # hourly look, once a day: a second run the same day does nothing
     step("degraded_sources", lambda: evaluate_staleness(conn, now_fn=lambda: now))

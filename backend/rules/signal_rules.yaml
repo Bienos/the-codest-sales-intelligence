@@ -347,6 +347,63 @@ rules:
     related_play: SP-10
     buyer_roles: [former_champion]
     negative_rules: [NEG-11, NEG-12]
+  # They already know us (build 10): engagement from data we hold, never person-level website tracking. One first_party_engagement event per
+  # engagement (ri.signals.engagement). Their play is SP-12, Engaged and triggered: with a core signal at the company it takes that signal's
+  # offer (buyer/plays.select_play, Today); on its own the offer line says it comes from the signal it is seen with.
+  - id: REL-07
+    version: 1.0.0
+    status: active
+    kind: signal
+    required_event_types: [first_party_engagement]
+    source_tiers: [internal]
+    required_fields: []
+    match: {all: [{attr: engagement, eq: asked_us}]}
+    exclusions: [{attr: contact_suppressed, is_true: true}]
+    demand_tier: D2
+    strength: 3
+    min_verification: verified
+    expiry: {mode: days, days: 7}
+    reason_code: inbound_inquiry
+    commercial_questions: ["What exactly did they ask for, and by when?", "Is the person who wrote a buyer, or passing it on?"]
+    related_play: SP-12
+    buyer_roles: []
+    negative_rules: []
+  - id: REL-02
+    version: 1.0.0
+    status: active
+    kind: signal
+    required_event_types: [first_party_engagement]
+    source_tiers: [internal]
+    required_fields: []
+    match: {all: [{attr: engagement, eq: replied_interested}]}
+    exclusions: [{attr: contact_suppressed, is_true: true}]
+    demand_tier: D4
+    strength: 2
+    min_verification: verified
+    expiry: {mode: days, days: 14}
+    reason_code: replied_with_interest
+    commercial_questions: ["What in our email were they interested in?", "Is there a project behind the interest, or only curiosity?"]
+    related_play: SP-12
+    buyer_roles: []
+    negative_rules: []
+  - id: REL-01
+    version: 1.0.0
+    status: active
+    kind: signal
+    required_event_types: [first_party_engagement]
+    source_tiers: [internal]
+    required_fields: []
+    match: {all: [{attr: engagement, eq: downloaded}]}
+    exclusions: [{attr: contact_suppressed, is_true: true}, {attr: person_no_influence, is_true: true}]
+    demand_tier: D4
+    strength: 3
+    min_verification: verified
+    expiry: {mode: days, days: 30}
+    reason_code: downloaded_or_attended
+    commercial_questions: ["Which topic did they come for?", "Does the person who downloaded have a say in delivery?"]
+    related_play: SP-12
+    buyer_roles: []
+    negative_rules: []
   # ---------------------------------------------------------------- negatives
   - id: COM-01
     version: 1.0.0

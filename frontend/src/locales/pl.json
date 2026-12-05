@@ -8191,5 +8191,19 @@
   "Mark as sent again": "Oznacz jako wysłaną ponownie",
   "Mark the agenda as sent": "Oznacz agendę jako wysłaną",
   "How do I prepare a meeting with a prospect?": "Jak przygotować spotkanie z potencjalnym klientem?",
-  "Open Outreach, Meeting kit and plan it: the company, the problem in their words, who attends and the agenda. The checklist says what is missing before the technical team is booked, including sending the agenda a day ahead. Copy the invite into your calendar invite: it carries the agenda and the note on recording. At the start of the call, ask whether everyone agrees to the recording and note the answer. Afterwards, pick the Bluedot meeting or paste your notes and press \"Draft the follow-up and the outline\". Read both drafts, fix what the brand check flags and send them yourself.": "Otwórz Kontakt handlowy, Zestaw spotkania i zaplanuj je: firmę, problem ich słowami, uczestników i agendę. Lista kontrolna pokazuje, czego brakuje, zanim zarezerwujesz zespół techniczny, w tym wysłania agendy dzień wcześniej. Skopiuj zaproszenie do zaproszenia w kalendarzu: zawiera agendę i informację o nagrywaniu. Na początku rozmowy zapytaj, czy wszyscy zgadzają się na nagrywanie, i zapisz odpowiedź. Po rozmowie wybierz spotkanie z Bluedot albo wklej notatki i naciśnij „Przygotuj szkic wiadomości i zarysu oferty”. Przeczytaj oba szkice, popraw to, co wskazało sprawdzenie marki, i wyślij je samodzielnie."
+  "Open Outreach, Meeting kit and plan it: the company, the problem in their words, who attends and the agenda. The checklist says what is missing before the technical team is booked, including sending the agenda a day ahead. Copy the invite into your calendar invite: it carries the agenda and the note on recording. At the start of the call, ask whether everyone agrees to the recording and note the answer. Afterwards, pick the Bluedot meeting or paste your notes and press \"Draft the follow-up and the outline\". Read both drafts, fix what the brand check flags and send them yourself.": "Otwórz Kontakt handlowy, Zestaw spotkania i zaplanuj je: firmę, problem ich słowami, uczestników i agendę. Lista kontrolna pokazuje, czego brakuje, zanim zarezerwujesz zespół techniczny, w tym wysłania agendy dzień wcześniej. Skopiuj zaproszenie do zaproszenia w kalendarzu: zawiera agendę i informację o nagrywaniu. Na początku rozmowy zapytaj, czy wszyscy zgadzają się na nagrywanie, i zapisz odpowiedź. Po rozmowie wybierz spotkanie z Bluedot albo wklej notatki i naciśnij „Przygotuj szkic wiadomości i zarysu oferty”. Przeczytaj oba szkice, popraw to, co wskazało sprawdzenie marki, i wyślij je samodzielnie.",
+  "Wrote to us": "Napisali do nas",
+  "Wrote to us {}": "Napisali do nas {}",
+  "They contacted us themselves. Answer today: how fast we answer matters most here.": "Sami się do nas zgłosili. Odpowiedz dziś: tu najbardziej liczy się szybkość odpowiedzi.",
+  "{} wrote to us. In Pipedrive: {}.": "{} napisał(a) do nas. W Pipedrive: {}.",
+  "Someone wrote to us. In Pipedrive: {}.": "Ktoś do nas napisał. W Pipedrive: {}.",
+  "Open the deal in Pipedrive": "Otwórz szansę w Pipedrive",
+  "{} wrote to us. In Pipedrive the deal is now at {}.": "{} napisał(a) do nas. W Pipedrive szansa jest teraz na etapie {}.",
+  "Someone at {}": "Ktoś z {}",
+  "Answer what they asked today, then suggest a short call. A fast answer matters most here.": "Odpowiedz dziś na to, o co pytają, a potem zaproponuj krótką rozmowę. Tu najbardziej liczy się szybka odpowiedź.",
+  "The offer of the play {}": "Oferta ze scenariusza {}",
+  "They engaged with us, so an offer email is fine": "Byli z nami w kontakcie, więc e-mail z ofertą jest na miejscu",
+  "They wrote to us themselves. How fast we answer matters most.": "Sami do nas napisali. Najbardziej liczy się szybkość odpowiedzi.",
+  "They answered our email with interest, so a call is the natural next step.": "Odpowiedzieli na nasz e-mail z zainteresowaniem, więc naturalnym krokiem jest rozmowa.",
+  "They took our report or came to our event, so they know the topic matters to them.": "Pobrali nasz raport lub byli na naszym wydarzeniu, więc wiedzą, że temat jest dla nich ważny."
 }

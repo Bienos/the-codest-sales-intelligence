@@ -522,6 +522,44 @@ def _revivals(conn: Conn, p: Principal, now: datetime) -> list[dict[str, Any]]:
         ) x ORDER BY revive_on DESC LIMIT 20""", [today, today - timedelta(days=REVIVE_DAYS), *args, list(STOP_TYPES)])   # noqa: S608
 
 
+ASKED_RANK = 0.5        # they wrote to us (REL-07, build 10): right behind replies, before close deadlines
+ASKED_STEP = "Answer what they asked today, then suggest a short call. A fast answer matters most here."
+
+
+def _asked_us(conn: Conn, p: Principal, targets: dict[str, dict[str, Any]], now: datetime) -> list[dict[str, Any]]:
+    """Active REL-07 signals (a Pipedrive deal entering Webform MQL): for the deal's Pipedrive owner, and for anyone whose target account it is.
+    Never a person who asked not to be contacted, and only companies the reader may see."""
+    where, params = org_scope_sql(p, "s.organization_id")
+    return qa(conn, f"""
+        SELECT s.id::text AS sid, s.organization_id::text AS oid, s.strength, e.summary, e.attrs, pe.full_name,
+               coalesce(e.event_at, e.pub_at, s.effective_from) AS happened
+        FROM signals s JOIN events e ON e.id = s.event_id AND e.subject_org_id = s.organization_id
+        LEFT JOIN people pe ON pe.id = (e.attrs->>'person_id')::uuid AND pe.erased_at IS NULL
+        WHERE s.rule_id = 'REL-07' AND s.status = 'active' AND (s.expires_at IS NULL OR s.expires_at > now()) AND e.lifecycle_status = 'active'
+          AND NOT coalesce(pe.suppressed, false) AND ({where})
+          AND (s.organization_id = ANY(%s::uuid[]) OR ((e.attrs->>'deal_owner_id') IS NOT NULL AND (e.attrs->>'deal_owner_id')::bigint = %s))
+        ORDER BY coalesce(e.event_at, e.pub_at, s.effective_from) DESC LIMIT 30""",          # noqa: S608
+              [*params, list(targets), p.pipedrive_user_id or -1])
+
+
+def _engaged_offers(conn: Conn, items: list[dict[str, Any]]) -> None:
+    """SP-12, Engaged and triggered (build 10): where someone at the company engaged with us lately (REL-01, 02 or 07), a core signal's offer
+    becomes SP-12's, keeping the core play's offer and first step and allowing the offer email. Not for a tender or a prime route."""
+    from ..buyer.plays import ENGAGEMENT_RULES, engaged_offer
+    oids = list({a["organization"]["id"] for a in items if a.get("organization") and (a.get("offer") or {}).get("play_id")})
+    if not oids:
+        return
+    engaged = {r["oid"] for r in qa(conn, "SELECT DISTINCT organization_id::text AS oid FROM signals WHERE organization_id = ANY(%s::uuid[]) "
+                                          "AND rule_id = ANY(%s) AND status='active' AND (expires_at IS NULL OR expires_at > now())",
+                                    (oids, list(ENGAGEMENT_RULES)))}
+    for a in items:
+        o = a.get("offer") or {}
+        if a.get("organization") and a["organization"]["id"] in engaged and o.get("play_id") not in (None, "SP-08", "SP-09", "SP-12"):
+            sp12 = engaged_offer(o["play_id"])
+            if sp12 and sp12.get("live"):
+                a["offer"] = sp12
+
+
 def _champion_moves(conn: Conn, org_ids: list[str], now: datetime) -> list[dict[str, Any]]:
     """Fresh REL-03 signals for a past champion (build 5) at the given target accounts; never a person who asked not to be contacted."""
     if not org_ids:
@@ -840,6 +878,24 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: An
         if isinstance(r["happened"], datetime) and r["happened"] >= since:
             news.append({"key": item["key"], "kind": "signal", "at": r["happened"], "organization": item["organization"], "text": item["text"], "url": url})
 
+    # 3c. they wrote to us (REL-07, build 10): a Pipedrive deal entered Webform MQL. Our own record, so read here like 3b; right behind replies.
+    domain = getattr(settings, "pipedrive_domain", None)
+    for r in _asked_us(conn, p, targets, now):
+        o = targets.get(r["oid"]) or q1(conn, "SELECT id::text AS id, display_name AS name, country_code AS country, logo_url, list_priority, list_score, "
+                                              "relationship, 0 AS people, 0 AS people_with_email FROM organizations WHERE id=%s", (r["oid"],))
+        a = r["attrs"] or {}
+        url = f"https://{domain}.pipedrive.com/deal/{int(a['deal_id'])}" if domain and a.get("deal_id") else None
+        item = {"key": f"signal:{r['oid']}:{r['sid']}", "kind": "signal", "organization": _org(o, contacts), "title": a.get("deal_title"),
+                "text": _clean(r["summary"]), "happened": r["happened"], "deadline": None, "days_left": None, "strength": int(r["strength"] or 3),
+                "source": {"name": "Pipedrive", "url": url}, "who": None, "opener": ASKED_STEP, "opener_kind": "step", "rule_id": "REL-07", "more": 0,
+                "asked": {"stage": a.get("stage"), "deal": a.get("deal_title")},
+                "person": {"id": a.get("person_id"), "name": r["full_name"], "title": a.get("person_title")} if contacts and r["full_name"] else None}
+        with_news.add(r["oid"])
+        happened = r["happened"].timestamp() if isinstance(r["happened"], datetime) else 0
+        candidates.append({**item, "rank": (ASKED_RANK, -happened)})
+        if isinstance(r["happened"], datetime) and r["happened"] >= since:
+            news.append({"key": item["key"], "kind": "signal", "at": r["happened"], "organization": item["organization"], "text": item["text"], "url": url})
+
     # 4. the lead list's own research log
     since_day = since.date()
     for s in _list_signals(conn, targets, today):
@@ -933,6 +989,7 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: An
         oid = (a.get("organization") or {}).get("id")
         a["contacts"] = people.get(oid, {}).get("people", []) if oid else []
         a["fit"] = fits.get(oid) if oid else None
+    _engaged_offers(conn, listed)
 
     where = {**{a["key"]: "next" for a in queue}, **{a["key"]: "today" for a in actions}}
     campaigns = [{"key": f"campaign:{c['id']}", "kind": "campaign", "at": c["at"], "campaign": {"id": c["id"], "name": c["name"], "people": int(c["people"])}}

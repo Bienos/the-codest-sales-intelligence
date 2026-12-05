@@ -6,7 +6,7 @@ import { tr } from "../locale";
 
 type Named = { id: string; name: string; derived?: boolean; price?: string; scope?: string; what?: string; problem?: string; stage?: string } | null;
 export type Offer = { play_id: string; play: string; offer: Named; entry_offer: Named; asset: Named; style: { id: string; name: string } | null;
-  stage?: string; live?: boolean; set: boolean } | null;
+  stage?: string; live?: boolean; set: boolean; offer_email?: boolean; core_play?: { id: string; name: string } } | null;
 
 // Offer names are ours and stay in English; the rest is translated.
 const name = (x: Named, translate: boolean) => (x ? (translate || x.derived ? tr(x.name) : x.name) : tr("not set"));
@@ -21,5 +21,7 @@ export function OfferLine({ o, className = "" }: { o: Offer | undefined; classNa
     [tr("Asset"), name(o.asset, true), o.asset?.problem ? tr(o.asset.problem) : undefined],
     [tr("Style"), o.style ? tr(o.style.name) : tr("not set"), undefined]];
   return <p className={`offer-line ${className}`} aria-label={tr("What to offer, from the play {}", `${o.play_id} ${tr(o.play)}`)}>
-    {parts.map(([k, v, hint]) => <span key={k} title={hint}><b>{k}</b> {v}</span>)}</p>;
+    {parts.map(([k, v, hint]) => <span key={k} title={hint}><b>{k}</b> {v}</span>)}
+    {o.offer_email && <span className="offer-line-warm" title={o.core_play ? tr("The offer of the play {}", tr(o.core_play.name)) : undefined}>
+      {tr("They engaged with us, so an offer email is fine")}</span>}</p>;
 }

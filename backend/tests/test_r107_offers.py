@@ -61,4 +61,6 @@ def test_fit_and_plays_carry_the_block():
     assert (ai["offer"]["name"], ai["entry_offer"]["name"], ai["asset"]["name"]) == ("AI Solutions & Integration", "Rapid AI Prototyping", "AI Banking Report 2027")
     tender = offers.offer_line("SP-09")
     assert tender["offer"]["derived"] and tender["entry_offer"] is None and tender["asset"]["id"] == "supplier_pack"
-    assert offers.offer_line("SP-12")["live"] is False and offers.offer_line("SP-01")["live"] is True
+    assert offers.offer_line("SP-12")["live"] is True and offers.offer_line("SP-01")["live"] is True      # SP-12 went live with build 10
+    engaged = offers.for_rules(["REL-07"])
+    assert engaged["play_id"] == "SP-12" and engaged["offer"]["derived"]   # on its own: the offer of the signal it comes with
