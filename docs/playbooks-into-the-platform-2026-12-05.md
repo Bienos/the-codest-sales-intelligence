@@ -97,7 +97,7 @@ Status: **Have** = works today; **Part** = some of it; **Gap** = absent. "Build"
 
 Each spec says what a seller sees, how it works, what changes in the code, how it is tested and what "done" means. Migration numbers start at 0100 (main ends at 0099). Every new screen string goes through `tr()` with its Polish text in `frontend/src/locales/pl.json`, as the rest of the app does.
 
-Progress: builds 6, 2, 4 and 1 are built (5 December 2026). Builds 3 and 5 are next. The wording in `offers.yaml` still needs sales leadership's approval.
+Progress: builds 6, 2, 4, 1 and 3 are built (5 December 2026). Build 5 is next. The wording in `offers.yaml` still needs sales leadership's approval.
 
 ### Build 1. Every play carries an offer, an entry offer and an asset (built)
 **Deck:** "One asset, one problem, one offer. Consistency from first touch to proposal is what converts" (LG 17). "Where each offer enters the funnel" (GP 13). The three new offer types (AI 9).
@@ -173,7 +173,7 @@ Progress: builds 6, 2, 4 and 1 are built (5 December 2026). Builds 3 and 5 are n
 
 **Done when:** the pilot accounts (card 1 has 211) show lanes and warnings, and a seller can correct a role in two clicks.
 
-### Build 3. Research and interview log, with a roll-up by audience group
+### Build 3. Research and interview log, with a roll-up by audience group (built)
 **Deck:**
 - "Ask four questions before writing the offer" (LG 11).
 - "A real reply writes the offer for you" (LG 12).
@@ -192,7 +192,7 @@ Progress: builds 6, 2, 4 and 1 are built (5 December 2026). Builds 3 and 5 are n
 - **Optional, per conversation: "Send to Pipedrive as a note."** This creates an ordinary two-person approval (`kind='crm_write'`), so Decision 10 holds.
 
 **How it works.**
-- **Migration 0101:**
+- **Migration 0102:**
   - `research_scripts`: kind (market research, win, loss, pilot research), audience group, ordered questions, version;
   - `research_conversations`: script, person, organisation, optional Pipedrive deal ID, channel (LinkedIn, call, email, meeting), held at, interviewer, status (planned, held, declined), link to a Bluedot meeting record;
   - `research_answers`: conversation, question key, text, tags, quote flag.
@@ -248,7 +248,7 @@ Progress: builds 6, 2, 4 and 1 are built (5 December 2026). Builds 3 and 5 are n
 - **The verdict:** a manager records graduate, rewrite once or drop. Graduating does **not** switch on automatic sending. Decision 3 still decides that, play by play, in the week of 22 Feb.
 
 **How it works.**
-- **Migration 0102:** `pilots` (fields above, gate thresholds as JSON with the v2 defaults, status, verdict), plus `pilot_weeks` (a frozen Monday snapshot, so the figures a decision was made on never move later).
+- **Migration 0101:** `pilots` (fields above, gate thresholds as JSON with the v2 defaults, status, verdict), plus `pilot_weeks` (a frozen Monday snapshot, so the figures a decision was made on never move later).
 - **Figures** reuse `campaign_results.py`'s counting: people, not events; opens never count.
 - **"Positive"** is lemlist's interested flag, plus a person's own mark on a reply, until the reply sorter (Batch 2) takes over.
 - **Meetings held** come from `contact_interactions` (channel `meeting`, from Bluedot) and Pipedrive meeting activities with pool people after their first email.

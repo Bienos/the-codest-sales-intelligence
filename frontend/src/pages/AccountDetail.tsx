@@ -9,6 +9,7 @@ import { SignalsCellView } from "../components/PersonSignals";
 import { countryName, staffCount } from "./targetMarket";
 import { ICP_FIT, ICP_ROLE, ICP_SECTORS, ICP_SEGMENTS, icpSegmentName } from "./icp";
 import { Conversations } from "./Connections";
+import { ResearchLog } from "../components/ResearchLog";
 import { AccountDeadlines } from "./Calendar";
 import { CommitteePanel, CommitteeWarnings, ROLE_SOURCE } from "./AccountCommittee";
 import { LemlistLine } from "../components/LemlistStatus";
@@ -951,6 +952,7 @@ function Overview({ d, research, rel, orgId, me, canRun, startResearch, research
       <aside className="ac-rail" aria-label={tr("People, relationship and research")}>
         <KeyPeople people={people} committee={committee} goto={goto} canSee={me.permissions.includes("contacts.read")} />
         <Conversations scope="account" id={orgId} name={d.account.display_name} />
+        {me.permissions.includes("draft.create") && <ResearchLog scope="org" id={orgId} name={d.account.display_name} />}
         <RelationshipPanel rel={rel} orgId={orgId} onSaved={reloadRel} onOwner={onOwner} />
         <AccountDeadlines orgId={orgId} />
         <ResearchPanel r={research} canRun={false} start={startResearch} busy={researchBusy} err={researchErr} />
