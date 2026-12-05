@@ -7588,5 +7588,9 @@
   "SIGNALS": "SYGNAŁY",
   "PASSED ALL SEVEN": "PRZESZŁY WSZYSTKIE SIEDEM",
   "Proof": "Dowód",
-  "Selection": "Selekcja"
+  "Selection": "Selekcja",
+  "every signal ends at one place": "każdy sygnał kończy się w jednym miejscu",
+  "New CTO": "Nowy CTO",
+  "Vendor change": "Zmiana dostawcy",
+  "Regulator": "Regulator"
 }
