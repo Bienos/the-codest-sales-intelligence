@@ -6,7 +6,7 @@
    most stopped on the way (selection, 64); and what passes becomes the Revenue Intelligence mark, one pink square in a
    viewfinder (the next step). The text beside each shape reveals with the scroll and its number counts down from the last one.
    It also reveals the feature cards below as they come into view.
-   startMark: pixels that gather into The Codest mark at the end of the page.
+   startMark: The Codest logo at the end of the page, with signals drifting in and fading into it.
    Both return a cleanup function; all numbers and names they draw are examples. */
 import { tr } from "../locale";
 
@@ -263,34 +263,35 @@ export function startScene(root: HTMLElement): () => void {
 
 export function startMark(cv: HTMLCanvasElement | null): () => void {
 
-  if(!cv)return function(){};var ctx=cv.getContext('2d'),W,H,dpr,g=6,P=[],still=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var mx=-1e4,my=-1e4,on=false,seen=false,alive=true,raf=0;
+  // The Codest logo at the end of the page, unchanged (the official file); example signals drift in from the edges and fade
+  // into it, and it glows softly each time one lands. Paused while off screen; with reduced motion only the logo is drawn.
+  if(!cv)return function(){};var ctx=cv.getContext('2d'),W,H,dpr,still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var on=false,alive=true,raf=0,logo=new Image(),ready=false,LA=144/36;logo.onload=function(){ready=true};logo.src='/brand/logo-white.svg';
+  var LAB=[[tr('Tender'),tr('London'),0],[tr('Hiring'),tr('Warsaw'),1],[tr('New CTO'),'Oslo',3],[tr('Vendor change'),tr('Vienna'),2],[tr('Tender'),'Berlin',0],[tr('Hiring'),tr('Stockholm'),1],[tr('Regulator'),tr('Zurich'),3],[tr('Funding'),'Bergen',2]];
+  var COLS=['242,9,110','138,79,224','184,125,255','255,122,180'],chips=[],dust=[],k=0,next=0,glow=0,T0=performance.now();
+  function sm(x){x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)}
+  function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
   function build(){dpr=Math.min(2,devicePixelRatio||1);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
-    g=Math.max(5,Math.round(W/72));var S=W*.62,ox=(W-S)/2,oy=(H-S)/2-H*.03,u=S/72,T=[];
-    // the viewfinder corners (navy on white is lost on navy here, so they glow purple) and the pink square in the middle
-    function seg(x1,y1,x2,y2){var n=Math.max(2,Math.round(Math.hypot(x2-x1,y2-y1)*u/(g*.75)));for(var k=0;k<=n;k++)T.push([ox+(x1+(x2-x1)*k/n)*u,oy+(y1+(y2-y1)*k/n)*u,1])}
-    seg(8,23,8,8);seg(8,8,23,8);seg(49,8,64,8);seg(64,8,64,23);seg(64,49,64,64);seg(64,64,49,64);seg(23,64,8,64);seg(8,64,8,49);
-    for(var x=26;x<=46;x+=g/u)for(var y=26;y<=46;y+=g/u)T.push([ox+x*u,oy+y*u,0]);
-    P=T.map(function(t,i){var a=Math.random()*6.283,r=W*(.5+Math.random()*.5);return{tx:t[0],ty:t[1],k:t[2],x:W/2+Math.cos(a)*r,y:H/2+Math.sin(a)*r,sx:W*(.08+Math.random()*.84),sy:H*(.06+Math.random()*.8),d:Math.random()}});
-    for(var n=0;n<260;n++){var a=Math.random()*6.283,r=W*(.25+Math.random()*.4);P.push({tx:W/2+Math.cos(a)*r,ty:H/2+Math.sin(a)*r,k:2,x:Math.random()*W,y:Math.random()*H,d:Math.random()})} // noise that never joins
-  }
-  var T0=performance.now();
-  function frame(now){var t=(now-T0)/1000,cyc=still?3:t%9,form=cyc<1.6?0:1;
+    dust=[];for(var n=0;n<120;n++)dust.push({x:Math.random()*W,y:Math.random()*H,d:Math.random()});chips=[];if(still)draw(0)}
+  function spawn(t,lw,lh){var a=Math.random()*6.283,L=LAB[k++%LAB.length],ex=Math.cos(a),ey=Math.sin(a);
+    chips.push({x0:W/2+ex*(W/2-70),y0:H/2+ey*(H/2-40),x1:W/2+ex*lw*.78,y1:H/2+ey*lh*1.1,b:(Math.random()-.5)*120,t0:t,dur:3.6+Math.random()*1.4,L:L})}
+  function draw(t){var cx=W/2,cy=H/2,lw=Math.min(W*.66,330),lh=lw/LA;
+    if(!still&&t>next){spawn(t,lw,lh);next=t+.9+Math.random()*.7}
     ctx.clearRect(0,0,W,H);
-    for(var i=0;i<P.length;i++){var p=P[i],tx=p.tx,ty=p.ty;
-      if(p.k<2&&!form){tx=p.sx+Math.sin(t*.8+p.d*30)*10;ty=p.sy+Math.cos(t*.7+p.d*30)*10}
-      if(p.k===2){tx+=Math.sin(t*.7+p.d*20)*14;ty+=Math.cos(t*.6+p.d*20)*14}
-      var dx=p.x-mx,dy=p.y-my,dd=Math.sqrt(dx*dx+dy*dy);if(dd<70){tx+=dx/dd*(70-dd)*.9;ty+=dy/dd*(70-dd)*.9}
-      var e=still?1:(.07+p.d*.06);p.x+=(tx-p.x)*e;p.y+=(ty-p.y)*e;
-      var sh=form&&p.k===0?.88+.12*Math.sin(t*3-(p.tx+p.ty)*.03):1;
-      ctx.fillStyle=p.k===0?'rgba(242,9,110,'+sh+')':p.k===1?'rgba(255,255,255,.95)':'rgba(158,162,214,.35)';
-      var z=p.k===2?1.6:Math.max(2.6,g*.62);ctx.fillRect(p.x-z/2,p.y-z/2,z,z)}
-    if(on&&alive)raf=requestAnimationFrame(frame)}
-  function mv(e){var r=cv.getBoundingClientRect();mx=e.clientX-r.left;my=e.clientY-r.top}function lv(){mx=my=-1e4}
-  cv.addEventListener('pointermove',mv);cv.addEventListener('pointerleave',lv);
-  // the first time it comes into view the cycle starts from the scattered pixels, so the mark is seen forming
-  var io=new IntersectionObserver(function(es){var v=es[0].isIntersecting;if(v&&!seen){seen=true;T0=performance.now()}if(v&&!on){on=true;raf=requestAnimationFrame(frame)}on=v},{threshold:.35});io.observe(cv);
+    dust.forEach(function(p){ctx.fillStyle='rgba(158,162,214,.3)';ctx.fillRect(p.x+Math.sin(t*.5+p.d*20)*10,p.y+Math.cos(t*.4+p.d*20)*10,1.5,1.5)});
+    glow*=.96;var g=ctx.createRadialGradient(cx,cy,0,cx,cy,lw*.75);g.addColorStop(0,'rgba(242,9,110,'+(.1+.3*glow)+')');g.addColorStop(.5,'rgba(184,125,255,'+(.06+.1*glow)+')');g.addColorStop(1,'rgba(242,9,110,0)');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+    ctx.font='600 12px "Inter Tight",sans-serif';
+    chips=chips.filter(function(ch){var u=(t-ch.t0)/ch.dur;if(u>=1){glow=Math.min(1,glow+.5);return false}
+      var e=u*u*(3-2*u),mx=(ch.x0+ch.x1)/2+ch.b,my=(ch.y0+ch.y1)/2-ch.b*.4,x=(1-e)*(1-e)*ch.x0+2*(1-e)*e*mx+e*e*ch.x1,y=(1-e)*(1-e)*ch.y0+2*(1-e)*e*my+e*e*ch.y1;
+      var sc=1-sm((u-.5)/.5)*.7,a=sm(u/.15)*(1-sm((u-.62)/.38)),txt=ch.L[0]+' · '+ch.L[1],tw=ctx.measureText(txt).width+24;
+      x=Math.max(tw*sc/2+4,Math.min(W-tw*sc/2-4,x));     // never cut by the edge of the canvas
+      ctx.save();ctx.translate(x,y);ctx.scale(sc,sc);ctx.fillStyle='rgba(255,255,255,'+(.1*a)+')';rr(-tw/2,-12,tw,24,12);ctx.fill();ctx.strokeStyle='rgba(255,255,255,'+(.22*a)+')';ctx.lineWidth=1;ctx.stroke();
+      ctx.fillStyle='rgba('+COLS[ch.L[2]]+','+a+')';ctx.fillRect(-tw/2+10,-3,6,6);ctx.fillStyle='rgba(255,255,255,'+(.92*a)+')';ctx.fillText(txt,-tw/2+20,4);ctx.restore();return true});
+    if(ready)ctx.drawImage(logo,cx-lw/2,cy-lh/2,lw,lh)}
+  function frame(now){draw((now-T0)/1000);if(on&&alive&&!still)raf=requestAnimationFrame(frame)}
+  logo.addEventListener('load',function(){if(still)draw(0)});
+  var io=new IntersectionObserver(function(es){var v=es[0].isIntersecting;if(v&&!on){on=true;raf=requestAnimationFrame(frame)}on=v});io.observe(cv);
   addEventListener('resize',build);build();
-  return function(){alive=false;cancelAnimationFrame(raf);io.disconnect();removeEventListener('resize',build);cv.removeEventListener('pointermove',mv);cv.removeEventListener('pointerleave',lv)};
+  return function(){alive=false;cancelAnimationFrame(raf);io.disconnect();removeEventListener('resize',build)};
 
 }

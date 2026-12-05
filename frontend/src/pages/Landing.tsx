@@ -195,7 +195,7 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
         <h2 className="lp-serif">{tr("Your next move")} <em>{tr("is already waiting.")}</em></h2>
         <SignIn {...sign} theme="outline" />
         <div className="lp-note">{tr("Internal tool of The Codest. Sign in with your work Google account.")}</div>
-      </div><div className="lp-mk"><canvas ref={mark} aria-hidden="true" /><span className="lp-mono lp-mk-c">{tr("4 812 signals → 1 move")}</span></div></div></section>
+      </div><div className="lp-mk"><canvas ref={mark} aria-hidden="true" /><span className="lp-mono lp-mk-c">{tr("every signal ends at one place")}</span></div></div></section>
 
       {panel && <div className="lp-panel-bg" onClick={(e) => { if (e.target === e.currentTarget) setPanel(false); }}>
         <div className="lp-panel" role="dialog" aria-modal="true" aria-labelledby="lp-panel-h" tabIndex={-1} ref={panelRef}>
