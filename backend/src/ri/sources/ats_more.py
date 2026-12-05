@@ -40,7 +40,8 @@ from urllib.parse import quote, urljoin, urlparse
 import httpx
 from defusedxml import ElementTree as SafeET
 
-from ..events.classify import engineering_relevant
+from ..events.classify import engineering_relevant  # noqa: F401  (kept for importers)
+from ..signals.vendor_mention import relevant_title
 from .ats import _AtsBase, classify_employment, tech_keywords
 from .base import ConnectorError, FetchBatch, HealthCheck, NotFound, PolicyBlocked, RateLimited, RawItem, SchemaDrift, ServerError, TransientError
 from .http import RATE_LIMIT_DEFAULT_WAIT, RATE_LIMIT_MAX_WAIT, UA, classify, request_json_patient, transport_error
@@ -457,7 +458,7 @@ class WorkdayConnector(_MoreBase):
         detail_stop = False
         for path, p in seen.items():
             title = (p.get("title") or "").strip()
-            if not title or not engineering_relevant(title):
+            if not title or not relevant_title(title):     # engineering roles, and roles that manage delivery (rule SRC-10)
                 continue
             jid = workday_job_id(path)
             if jid in used_ids:

@@ -695,3 +695,25 @@ rules:
     commercial_questions: ["Is that supplier still delivering for them, and on what work?", "Do they want a second supplier or a fallback for that work while the supplier sorts itself out?"]
     related_play: SP-01
     buyer_roles: [technical_sponsor, delivery_director]
+  - id: SRC-10
+    version: 1.0.0
+    status: active
+    kind: signal
+    # The company's own job ad says the team works with an outside engineering partner, vendor, software house or nearshore team: it already buys
+    # outsourced engineering, and the person hired will manage (and judge) that supplier. Made from stored ads by ri/signals/vendor_mention.py (the
+    # job readers keep the one sentence that names the partner), or by extraction from a job page found by the weekly web search
+    # (ri/discovery/vendor_job_search.py). Engineering roles and roles that manage delivery (product owner, delivery manager, scrum master...).
+    required_event_types: [job_mentions_external_vendor]
+    source_tiers: [S2]
+    required_fields: [title, vendor_quote]
+    match: {all: [{attr: vendor_quote, exists: true}, {attr: open_status, not_in: [closed]}]}
+    exclusions: [{attr: title, contains_any: [intern, internship, working student, werkstudent, trainee, praktikum, staż, stażysta, talent pool, open application]}]
+    demand_tier: D3
+    strength: 2
+    min_verification: verified
+    expiry: {mode: vacancy_closure, days: 90}
+    reason_code: ad_names_outside_engineering_partner
+    commercial_questions: ["Who is the outside partner today, what do they build, and is that contract up for review?", "Where is the current partner stretched (skills, capacity, speed), and would a second supplier help the new hire?"]
+    related_play: SP-01
+    buyer_roles: [delivery_director, engineering_manager]
+    negative_rules: [NEG-02]

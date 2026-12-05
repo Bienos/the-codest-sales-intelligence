@@ -23,6 +23,8 @@ def build_plans(path: Path = PATH) -> list[SearchPlan]:
     langs = cfg.get("local_languages") or {}
     for t in cfg["themes"]:
         for g, geo in (cfg["geographies"] | (t.get("extra_geographies") or {})).items():
+            if t.get("only_geographies") and g not in t["only_geographies"]:
+                continue
             out.append(SearchPlan(t["rule"], t["id"], g, "en", "news_and_press", int(t["recency_days"]), t["query"].format(geo=geo)))
         for g, q in (t.get("local") or {}).items():            # the same theme in the market's own language
             if g in cfg["geographies"]:

@@ -20,7 +20,7 @@ A buying-signal view that shows, by sector, which signals are firing and which c
 | Programmes and delivery | PRG | Is a dated programme or launch under strain? | 3. Product, delivery and roadmap | PRG-01, 03 to 09, 13, 14, 16 |
 | Stack and modernisation | TEC | Is the technology forcing work? | 4. Technology stack | PRG-02, 10, 11, 12, 15 shown here |
 | Regulation and compliance | REG | Does a rule force work by a date? | 5. Regulatory and compliance | REG-01 to REG-03 |
-| Buying routes and suppliers | SRC | Is there a way in, or a supplier in motion? | 6. Dissatisfaction with an outsourcer | SRC-01 to SRC-09 |
+| Buying routes and suppliers | SRC | Is there a way in, or a supplier in motion? | 6. Dissatisfaction with an outsourcer | SRC-01 to SRC-10 |
 | Relationships and moments | REL | Do they know us, or will we meet? | 6. Events and relationships | REL-01 to REL-07 |
 | Reasons to wait | NEG | Should we hold back? | none | NEG-01 to NEG-12 |
 
@@ -113,7 +113,7 @@ Status: **Live** = an active rule today; **Backlog** = proposed in the earlier d
 | SRC-06 | Contract engineers requested (MSP/VMS) | SRC | Trigger | 3 | 21 d | Live | Manual |
 | SRC-08 | Client of a rival | SRC | Fit | 1 | 24 months | Live | Competitor case studies |
 | SRC-09 | Their supplier in trouble | SRC | Trigger | 2 | 120 d | Live | Competitor moves × their clients |
-| SRC-10 | Unhappy with their outsourcer (public) | SRC | Trigger | 3 | 90 d | New | Leader posts, press, reviews, contract changes |
+| SRC-10 | Job ad names an outside engineering partner (added 4 Dec 2026) | SRC | Trigger | 2 | Until the ad closes, 90 d at most | Live | Job readers keep the one sentence naming the partner; justjoin.it for our accounts; weekly search on Polish, German and UK job boards |
 | REL-03 | Known contact in a new role | REL | Trigger | 3 | 180 d | Live | CRM, mail, profiles |
 | REL-06 | Lost deal, new trigger | REL | Trigger | 2 | 90 d | Backlog (A5) | CRM × signals |
 | REL-02 | Replied or engaged | REL | Engagement | 2 | 14 d | Backlog (A6) | lemlist |
@@ -141,7 +141,8 @@ Each new signal passes the five tests in `docs/buying-signals-expansion.md` §5 
 | TEC-02 Stack change detected | A stack decision was just made | Marketing tags | [HG Insights (vendor)](https://hginsights.com/blog/how-to-accelerate-deals-with-technographic-intent-triggers/) |
 | REG-04 Accessibility gap | The Act has applied since 28 Jun 2025; Carrefour was ordered to comply on 4 Jun 2026 (the Auchan case was dismissed and is under appeal); 95.9% of top home pages fail automated checks | Microenterprises are exempt | [Directive 2019/882](https://eur-lex.europa.eu/eli/dir/2019/882/oj), [WebAIM Million](https://webaim.org/projects/million), [enforcement tracker](https://accessmandate.com/eaa-enforcement-tracker/) |
 | COM-09 Public grant | Funded, time-boxed projects where outside services are often eligible costs | Research-only grants | [PARP list](https://www.parp.gov.pl/storage/grants/documents/743/18112026Sciezka-SMART-1_2026---Aktualizacja-nr-1-listy-ocenionych-projektow-Etap-2.pdf), [Gateway to Research API](https://gtr.ukri.org/find-research-and-innovation/getting-started-with-the-gtr-api), [Kohesio](https://kohesio.ec.europa.eu/en/faq) |
-| SRC-10 Unhappy with their outsourcer | They are already looking | Generic complaints | judgement |
+| "Unhappy with their outsourcer" (planned as SRC-10, merged into SRC-09; the ID now belongs to the job-ad rule above) | They are already looking | Generic complaints | judgement |
+| SRC-10 Job ad names an outside engineering partner | Their own words prove they already pay for outside engineering, and the person hired will manage (and judge) that supplier | A staffing firm, consultancy or software house advertising for a client; the partner may be under a long contract | the ad itself |
 | MAN-06 Sourcing manager hired | Banks rarely tender in public; this is a proxy for a private review | Routine vendor admin | judgement (as in the 29 Nov doc, gap 10) |
 | REL-08 Site visits | Buyers make first contact about 59% of the way through, so their own research is the first visible step | Partners, job seekers | [6sense 2026](https://6sense.com/buyer-experience-report-2026) |
 
@@ -243,7 +244,7 @@ Every signal was checked for two things: evidence that it predicts buying (A = m
 
 **Cut (10):** CAP-11 freelance platforms (no usable source; terms), CAP-13 employee reviews (Glassdoor and Kununu terms ban scraping), COM-07 partnership, COM-11 IPO, MAN-05 reorganisation, PRG-18 roadmap slip, PRG-20 maintenance drift, TEC-03 new subdomain (certificates renew every 90 days: noise), TEC-04 open-source shift, REG-09 data residency (not observable).
 
-**Merged (19):** CAP-04→CAP-01 (stack match becomes a weight), PRG-10→CAP-05, MAN-02/03/07→MAN-01, MAN-04→COM-10, PRG-17→COM-06, PRG-21→PRG-19, PRG-03/02/11→PRG-01·04·06·08, TEC-05→PRG-12, PRG-15→SRC-05, REG-03/06/07→REG-01, REG-10→REG-02, SRC-10→SRC-09, REL-10→REL-04.
+**Merged (19):** CAP-04→CAP-01 (stack match becomes a weight), PRG-10→CAP-05, MAN-02/03/07→MAN-01, MAN-04→COM-10, PRG-17→COM-06, PRG-21→PRG-19, PRG-03/02/11→PRG-01·04·06·08, TEC-05→PRG-12, PRG-15→SRC-05, REG-03/06/07→REG-01, REG-10→REG-02, "unhappy with their outsourcer" (then SRC-10)→SRC-09, REL-10→REL-04.
 
 ## 11. Verified signals found, 1 Sep – 30 Nov 2026
 

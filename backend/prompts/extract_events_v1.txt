@@ -27,6 +27,10 @@ RULES
   copied exactly as the document states it; leave it out when the document states none, never build or guess one),
   dedup_key (short canonical key of the fact).
 - Use supplier_exit when a named supplier of the subject leaves, is replaced, or its contract ends or is not renewed (name the supplier in other_entities with its role); say nothing about a replacement unless the text names one. A supplier that is only mentioned, or a new supplier being chosen, is not a supplier_exit.
+- Use job_mentions_external_vendor for a JOB ADVERT in which the hiring company says its team works with, or the role will manage, an external
+  software development partner, vendor, software house, outsourced or nearshore team. subject_name = the hiring company (never a staffing agency
+  or the partner). attrs: title (the job title exactly as written), vendor_quote (the one sentence naming the partner, VERBATIM from the document).
+  Do not use it when the advertiser is itself a software house, consultancy or staffing firm, or when the sentence is about the candidate's past jobs.
 - Use market_launch for a new country or market launch, licence_granted for a new regulatory licence, cost_programme for a cost or efficiency programme with a technology element.
 - PRIVATE BUYER RFP: when this is a public page from the buying company and the page explicitly invites submissions for
   software engineering, include the verbatim `deadline_quote` (including the deadline with date, time and explicit UTC offset),

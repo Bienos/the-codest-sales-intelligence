@@ -64,6 +64,7 @@ const WHY_RULE: Record<string, string> = {
   "SRC-05": "A platform was chosen, and the integration work around it still needs a team.",
   "SRC-07": "They have announced that they plan to buy this software work. We can talk to them before the tender is written.",
   "SRC-09": "One of their suppliers, a competitor of ours, is in trouble. A client re-checks its supplier at such a time, so a second supplier gets a hearing. Background only: never name the competitor or its trouble.",
+  "SRC-10": "Their own job ad says the team works with an outside engineering partner, so they already buy outsourced engineering. The person they hire will manage that partner: offer a second or better supplier.",
   "SRC-08": "Another engineering firm shows them as a client, so they already buy outsourced engineering. This is background for the conversation: never name the competitor.",
   "SRC-06": "They asked for contract engineers, so they are short of people on a named system.",
   "CAP-01": "They are hiring several engineers for one platform. A team extension can start sooner than hiring.",

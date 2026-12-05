@@ -718,7 +718,7 @@ def _purpose_of(operation: str) -> tuple[str, str]:
 # ====================================================================== data health: every source and every automatic lane on one page
 
 # Job boards report findings through their own records (a job finding carries the provider, not a stored page).
-JOB_PROVIDER_SOURCE = {"arbeitnow": "jobs-arbeitnow-de", "jobtech": "jobs-jobtech-se", "greenhouse": "ats-greenhouse", "lever": "ats-lever",
+JOB_PROVIDER_SOURCE = {"justjoin": "jobs-justjoin-pl", "arbeitnow": "jobs-arbeitnow-de", "jobtech": "jobs-jobtech-se", "greenhouse": "ats-greenhouse", "lever": "ats-lever",
                        "ashby": "ats-ashby", "smartrecruiters": "ats-smartrecruiters", "workday": "ats-workday", "personio": "ats-personio",
                        "teamtailor": "ats-teamtailor", "recruitee": "ats-recruitee", "workable": "ats-workable",
                        "jobicy": "jobs-jobicy-remote", "remoteok": "jobs-remoteok"}

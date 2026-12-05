@@ -898,6 +898,10 @@ def run_scan(conn, org_id: str, *, client: httpx.AsyncClient, extractor=None, re
                         ids.add(d.structured["job_id"])
                         seen += 1
                         if ch in ("new", "reopened") and not page_items.counts_as_new(first, d.structured.get("posted_at"), now):
+                            if d.structured.get("vendor_mention"):
+                                # an open ad that says the team works with an outside engineering partner is still worth knowing (SRC-10),
+                                # however old: only that event, never "a new role"
+                                res.structured_changes.append(("job", jid, "vendor"))
                             continue            # the board's first read: an advert older than 30 days (or undated) is the baseline, not news
                         if ch != "unchanged":
                             res.structured_changes.append(("job", jid, ch))

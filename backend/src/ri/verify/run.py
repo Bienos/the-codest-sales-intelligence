@@ -38,6 +38,9 @@ def classify_source(conn: Conn, url: str, org_id: str | None) -> str:
             return {"S1": "verify-official-page", "S2": "verify-company-page", "S3": "verify-vendor-page"}.get(r["source_tier"], SOURCE_ID)
     if host.endswith(_OFFICIAL_SUFFIX):
         return "verify-official-page"
+    from ..signals.vendor_mention import JOB_BOARDS
+    if any(_under(host, b) for boards in JOB_BOARDS.values() for b in boards):
+        return "verify-company-page"            # a job ad on a job board is written by the employer: its own words (SRC-10)
     if org_id:
         o = q1(conn, "SELECT canonical_domain FROM organizations WHERE id=%s", (org_id,))
         if o and _under(host, o["canonical_domain"]):

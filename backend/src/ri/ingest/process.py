@@ -55,6 +55,14 @@ def process_run(conn: Conn, res: RunResult, *, extractor: EventExtractor | None 
             summary["events_created"] += 1
             r = finish_event(conn, eid, recheck=recheck, now=now)
             summary["signals"] += len(r["signals"]); summary["negatives"] += len(r["negatives"])
+        if kind == "job" and change != "closed":
+            # the ad also says the team works with an outside engineering partner (rule SRC-10): its own event, once per ad
+            from ..signals.vendor_mention import emit as emit_vendor_job
+            vid = emit_vendor_job(conn, rid, now=now, replay=replay)
+            if vid:
+                summary["events_created"] += 1
+                r = finish_event(conn, vid, recheck=recheck, now=now)
+                summary["signals"] += len(r["signals"]); summary["negatives"] += len(r["negatives"])
     if extractor is None:
         # no model available right now (no key, or blocked): queue the new text so a later run reads it instead of losing it
         for doc_id in [*res.new_doc_ids, *res.changed_doc_ids]:

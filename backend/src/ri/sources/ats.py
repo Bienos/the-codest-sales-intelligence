@@ -39,6 +39,12 @@ def classify_employment(commitment: str | None, title: str, body: str = "") -> s
 _GO_LANG = re.compile(r"\b(go(?:lang)?\s*(?:/|,|\)|\(|developer|engineer|backend|services?|microservices?|programming)|\((?:go|golang)\)|(?:python|java|kotlin|rust)\s*(?:,|/)\s*go\b)", re.I)
 
 
+def vendor_mention_in(text: str | None) -> dict[str, Any] | None:
+    """The one sentence of an ad that names an outside engineering partner (rule SRC-10), or None. Only that sentence is kept, never the ad."""
+    from ..signals.vendor_mention import find
+    return find(text)
+
+
 def tech_keywords(text: str) -> list[str]:
     t = text.lower()
     found = {k for k in _TECH if re.search(rf"(?<![a-z0-9]){re.escape(k)}(?![a-z0-9])", t)}
@@ -84,7 +90,8 @@ class _AtsBase:
         rec = {"provider": self.provider, "board": self.board, "job_id": item.external_id, "employer_name": self.employer_name,
                "title": j["_title"], "team": j.get("_team"), "location": j.get("_location"),
                "employment_type": j["_employment"], "posted_at": j.get("_posted"), "updated_at_source": j.get("_updated"),
-               "url": j.get("_url"), "tech_keywords": j.get("_tech", []), "open_status": "open"}
+               "url": j.get("_url"), "tech_keywords": j.get("_tech", []), "open_status": "open",
+               "vendor_mention": vendor_mention_in(j.get("_desc"))}
         vkey = sha(item.external_id, j.get("_updated"), j["_title"], j["_employment"])
         return SourceDocumentDraft(item.external_id, vkey, j.get("_url"), j["_title"], j.get("_posted"), None,
                                    excerpt(j.get("_desc")), structured=rec, kind="job_posting")
@@ -175,13 +182,13 @@ class SmartRecruitersConnector(_AtsBase):
             if off + 100 >= total or not data["content"]:
                 break
         self.complete = len(rows) >= total
-        from ..events.classify import engineering_relevant
+        from ..signals.vendor_mention import relevant_title
         details = 0
         out = []
         for p in rows:
             title = p.get("name") or ""
             desc = ""
-            if engineering_relevant(title) and details < self.DETAIL_CAP:
+            if relevant_title(title) and details < self.DETAIL_CAP:
                 details += 1
                 try:
                     d = await request_json(self.client, "GET", f"{base}/{p['id']}")
