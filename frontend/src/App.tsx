@@ -28,6 +28,7 @@ const PilotList = lazy(() => import("./pages/Pilots").then((m) => ({ default: m.
 const PilotForm = lazy(() => import("./pages/Pilots").then((m) => ({ default: m.PilotForm })));
 const PilotDetail = lazy(() => import("./pages/Pilots").then((m) => ({ default: m.PilotDetail })));
 const Champions = lazy(() => import("./pages/Champions"));
+const OfferMatrix = lazy(() => import("./pages/OfferMatrix"));
 const ResearchHome = lazy(() => import("./pages/Research").then((m) => ({ default: m.ResearchHome })));
 const ResearchForm = lazy(() => import("./pages/Research").then((m) => ({ default: m.ResearchForm })));
 const ResearchDetail = lazy(() => import("./pages/Research").then((m) => ({ default: m.ResearchDetail })));
@@ -131,6 +132,7 @@ export default function App() {
           <Route path="/pilots/new" element={<div className="page">{can("draft.create") ? <PilotForm key="new" /> : <Navigate to="/" replace />}</div>} />
           <Route path="/pilots/:id" element={<div className="page">{can("draft.create") ? <PilotDetail key={loc.pathname} /> : <Navigate to="/" replace />}</div>} />
           <Route path="/pilots/:id/edit" element={<div className="page">{can("draft.create") ? <PilotForm key={loc.pathname} /> : <Navigate to="/" replace />}</div>} />
+          <Route path="/offer-matrix" element={<div className="page">{can("draft.create") ? <OfferMatrix /> : <Navigate to="/" replace />}</div>} />
           <Route path="/champions" element={<div className="page">{can("contacts.read") ? <Champions /> : <Navigate to="/" replace />}</div>} />
           <Route path="/research" element={<div className="page">{can("draft.create") ? <ResearchHome /> : <Navigate to="/" replace />}</div>} />
           <Route path="/research/new" element={<div className="page">{can("draft.create") ? <ResearchForm key={loc.pathname + loc.search} /> : <Navigate to="/" replace />}</div>} />

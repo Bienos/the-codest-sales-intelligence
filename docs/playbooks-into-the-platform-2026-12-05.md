@@ -97,7 +97,7 @@ Status: **Have** = works today; **Part** = some of it; **Gap** = absent. "Build"
 
 Each spec says what a seller sees, how it works, what changes in the code, how it is tested and what "done" means. Migration numbers start at 0100 (main ends at 0099). Every new screen string goes through `tr()` with its Polish text in `frontend/src/locales/pl.json`, as the rest of the app does.
 
-Progress: builds 6, 2, 4, 1, 3 and 5 are built (5 December 2026). Batch 2 (builds 7–12) is next. The wording in `offers.yaml` still needs sales leadership's approval.
+Progress: builds 6, 2, 4, 1, 3, 5 and 7 are built (5 December 2026). Build 8 is next. The wording in `offers.yaml` still needs sales leadership's approval.
 
 ### Build 1. Every play carries an offer, an entry offer and an asset (built)
 **Deck:** "One asset, one problem, one offer. Consistency from first touch to proposal is what converts" (LG 17). "Where each offer enters the funnel" (GP 13). The three new offer types (AI 9).
@@ -339,12 +339,15 @@ Sized and ordered. Each gets a full spec like those above when Batch 1 is merged
 
 | # | Build | Deck | What it does | Size |
 |---|---|---|---|---|
-| 7 | **Offer matrix** | LG 13–14 | Candidate offers scored 1–5 on dream outcome, likelihood, time delay, client effort, USP strength and strategic fit, by several people. Averages and spread are shown, each score is linked to the research quotes behind it, and the strategic filter (LG 13) comes first. It feeds the entry-offer workshop, Decision 14 | Small |
+| 7 | **Offer matrix** (built) | LG 13–14 | Candidate offers scored 1–5 on dream outcome, likelihood, time delay, client effort, USP strength and strategic fit, by several people. Averages and spread are shown, each score is linked to the research quotes behind it, and the strategic filter (LG 13) comes first. It feeds the entry-offer workshop, Decision 14 | Small |
 | 8 | **Reply sorter: yes, no, unsure** | AI 7 | Every lemlist reply gets one label: interested, not now, no, wrong person, out of office or unsure. A few words plus Claude Haiku decide it, and a person can change it. "Interested" and "unsure" go to the top of Today for the owner. "Not now" gets a revive date (v2 O7). The Pipedrive note goes through approval (Decision 10). lemlist's own guide recommends exactly this: a model run on each first reply. Its out-of-office detection does not reach the API, so the sorter catches out-of-office itself (9.3). It sorts by what the reply asks for, never by emotion | Medium |
 | 9 | **Meeting kit** | AI 10–11, GP 24 | (a) **Technical-call readiness:** the problem, the buyer and attendees, and an agenda shared in advance, before the technical team is booked. (b) **Invite text** with the 30-minute agenda and the plain recording-consent note from AI 11. (c) **Recording consent noted on the meeting.** (d) **After the call,** two separate drafts from the Bluedot summary: a follow-up email and a proposal outline. They follow AI 10's two-agent idea (one extracts challenge, solution, scope and USP; one formats to our deck rules) and are checked by `brand_check`. The owner reviews everything; nothing is sent. The consent wording follows the clearest regulator guidance (Spain's AEPD, Apr 2026): tell everyone before the call, ask each time, say how long it is kept, and make "no" a real option. Check Bluedot's terms on training with our recordings (9.6) | Medium |
 | 10 | **Engagement signals from data we already hold** | AI 6, GP 14 | REL-07 "asked us": a deal entering Pipedrive's Webform MQL stage. REL-02 "replied or engaged": an interested reply. REL-01 "downloaded or attended": imported from wherever report-form leads land (section 8, question 4). This turns on SP-12, Engaged and triggered. No person-level website tracking | Small–medium |
 | 11 | **Journey stage per account, with the next move** | LG 4, LG 6, LG 16, AI 3 | Awareness (in our ICP, no engagement), Interest (engaged), Decision (SQL or an open deal), Growth (client) and Advocacy (a client giving a reference or intro). Each is worked out from data we hold, and each stage names the decks' next move: TOFU content and LinkedIn, MOFU nurture with a count toward 10–14 touches (one-to-many included, v2 6.3), BOFU the offer email | Small |
 | 12 | **"Weak on their own"** | GP 11 | Funding with no roadmap, size alone, generic AI news with no named owner, and annual-report priorities with no owner count only as a second signal: alone they reach "watch", never "now". A rule attribute is added; the locked rule names are untouched | Small |
+
+**As built.**
+- **Build 7, offer matrix.** Migration 0104: `offer_candidates` and `offer_scores` (one row per candidate, person and criterion, with the cited research answers). Outreach, Offer matrix. Time to result and client effort are scored so that 5 is better, so the value is a plain average. Anyone who drafts can add and score; who added a candidate, or sales leadership, renames it or takes it off.
 
 ---
 
