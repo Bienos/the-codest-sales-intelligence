@@ -289,6 +289,7 @@ const FAQ: [string, string][] = [
   ["Why is a company I know missing?", "Either nothing new has happened there, or it is outside our ICP. Search for it in the menu, or paste a story the app missed on All findings."],
   ["What if a website blocks the app?", "It skips that page. It never logs in or gets round a block. Administration shows which sources are working."],
   ["What does it cost?", "Very little, and every paid service has a hard monthly limit. When a limit is reached, paid calls stop until next month."],
+  ["How many people do we need to contact to win a client?", "Open Forecast, Plan backwards, and type the clients a quarter needs. It works back through our own stage rates to the deals each stage must see, the people outbound has to contact and the latest date to start, with a range that is wide when a rate rests on few deals. The sales decks' benchmarks sit beside our rates for comparison only."],
 ];
 
 /* ------------------------------------------------------------------ the page */
