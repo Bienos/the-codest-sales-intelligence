@@ -36,8 +36,6 @@ def test_a_past_champion_at_a_target_leads_its_company_on_today_with_who_should_
     assert C.champion_of(conn, pid)["client"] == "Acme Insurance"
     assert emit_contact_moves(conn, NOW)["move_signals"] == 2
     conn.commit()
-    print("DBG", conn.execute("select s.status, s.verification_status sv, s.strength, s.demand_tier, s.expires_at, e.verification_status ev, e.lifecycle_status, e.lane, e.is_historical_replay, coalesce(e.event_at, e.pub_at, s.effective_from) happened, s.evidence_claim_ids from signals s join events e on e.id=s.event_id where s.rule_id='REL-03'").fetchall())
-    print("DBG2", conn.execute("select c.status, c.anchor_verified, c.claim_kind, c.object_json, c.source_document_id, c.valid_to from claims c where c.id in (select unnest(evidence_claim_ids) from signals where rule_id='REL-03')").fetchall())
     b = _brief(world)
     [item] = [a for a in b["actions"] + (b["queue"] if isinstance(b["queue"], list) else []) if (a.get("organization") or {}).get("id") == kestrel]
     assert item["rule_id"] == "REL-03" and "championed our work at Acme Insurance" in item["text"]
