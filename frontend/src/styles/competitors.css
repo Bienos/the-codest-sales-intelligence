@@ -629,3 +629,10 @@ button.ct-chip:hover { border-color: var(--navy); }
 .cv-u { display: inline-block; width: 12px; height: 12px; vertical-align: -1px; margin-right: 4px; }
 .cv-us .cv-u { margin: 0; }
 .cv-u.won { background: var(--purple); } .cv-u.lost { background: var(--pink); } .cv-u.open { box-shadow: inset 0 0 0 1.5px #b7b9cc; }
+
+/* quarterly movers: map trails, profile chip, briefing card */
+.ct-chart .trail line { stroke: #8a8ca6; stroke-width: 1.5; stroke-dasharray: 4 3; }
+.ct-chart .trail circle { fill: none; stroke: #8a8ca6; stroke-width: 1.5; stroke-dasharray: 3 2; }
+.ct-ghost { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1.5px dashed #8a8ca6; margin-right: 6px; vertical-align: -1px; }
+.ct-chip.ct-mover { background: #fff4e0; color: #7a4b00; }
+.ct-movers { margin-bottom: 18px; }

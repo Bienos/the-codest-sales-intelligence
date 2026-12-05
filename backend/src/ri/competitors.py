@@ -447,6 +447,7 @@ def tracker(conn: Conn, scope_sql: str = "TRUE", scope_args: list[Any] | None = 
                 why = f"Overlap {o['total']} of 100 (buyers {o['buyers']}/30, way of selling {o['selling']}/30, markets {o['markets']}/20, size {o['size']}/20)."
             c["tierWhy"] = f"{fit} {why}".strip()
     us["tier"] = 0
+    _attach_history(conn, [us, *comps])
     per: dict[str, dict[str, Any]] = {}
     for w in qa(conn, "SELECT competitor_key, check_name, last_run_at, last_error FROM competitor_watch WHERE competitor_key <> '_all'"):
         per.setdefault(w["competitor_key"], {})[w["check_name"]] = {"at": w["last_run_at"].isoformat() if w["last_run_at"] else None, "error": w["last_error"]}
@@ -482,6 +483,61 @@ def tracker(conn: Conn, scope_sql: str = "TRUE", scope_args: list[Any] | None = 
             "deals": market.get("deals") or [], "rates": market.get("rates") or [], "method": docs.get("method") or {}, "headToHead": h2h,
             "measures": measure_stats([c["score"] for c in comps if c["tier"] == 1]), "proofLabels": dict(PROOF), "regulatoryLabels": {k: label for k, label, _ in REGULATORY},
             "watch": watch_status(conn)}, lang)
+
+
+# ------------------------------------------------------------------ quarterly snapshots: who moved since last quarter
+MOVER_OVERLAP = 10              # an overlap change this large (out of 100) counts as a move
+MOVER_POS = 1.5                 # so does a shift this large on either map axis (0 to 10)
+
+
+def quarter_of(when: Any) -> str:
+    return f"{when.year}-Q{(when.month - 1) // 3 + 1}"
+
+
+def snapshot(conn: Conn, now: Any) -> dict[str, int]:
+    """Store this quarter's tier, overlap, map position and scorecard for every tracked firm and for us, once. Later runs in the same
+    quarter add nothing; a firm added mid-quarter is caught by the next run."""
+    qtr = quarter_of(now)
+    have = {r["competitor_key"] for r in qa(conn, "SELECT competitor_key FROM competitor_snapshots WHERE quarter=%s", [qtr])}
+    keys = {r["key"] for r in qa(conn, "SELECT key FROM competitors WHERE retired_at IS NULL")}
+    if not keys - have:
+        return {"taken": 0}
+    d = tracker(conn)
+    if d.get("empty"):
+        return {"taken": 0}
+    n = 0
+    for c in [d["us"], *d["competitors"]]:
+        if c["key"] in have:
+            continue
+        pos = c.get("pos") or {}
+        clamp = (lambda v: None if v is None else max(0.0, min(10.0, float(v))))
+        n += conn.execute("INSERT INTO competitor_snapshots(competitor_key, quarter, tier, overlap, pos_x, pos_y, score) VALUES (%s,%s,%s,%s,%s,%s,%s) "
+                          "ON CONFLICT DO NOTHING", [c["key"], qtr, c.get("tier", 0), (c.get("overlap") or {}).get("total"),
+                                                     clamp(pos.get("x")), clamp(pos.get("y")), jb(c.get("score") or {})]).rowcount
+    return {"taken": n}
+
+
+def _attach_history(conn: Conn, firms: list[dict[str, Any]]) -> None:
+    """Each firm gets its quarterly history and, when it differs enough from the last snapshot of an earlier quarter, a `mover` note."""
+    from datetime import date
+    now_q = quarter_of(date.today())
+    hist: dict[str, list[dict[str, Any]]] = {}
+    for r in qa(conn, "SELECT competitor_key, quarter, tier, overlap, pos_x, pos_y FROM competitor_snapshots ORDER BY quarter"):
+        hist.setdefault(r["competitor_key"], []).append({"quarter": r["quarter"], "tier": r["tier"], "overlap": r["overlap"], "x": r["pos_x"], "y": r["pos_y"]})
+    for c in firms:
+        h = hist.get(c["key"], [])
+        c["history"] = h
+        prev = next((x for x in reversed(h) if x["quarter"] < now_q), None)
+        c["mover"] = None
+        if not prev:
+            continue
+        pos = c.get("pos") or {}
+        d_over = None if prev["overlap"] is None or not c.get("overlap") else c["overlap"]["total"] - prev["overlap"]
+        shift = max(abs((pos.get("x") or 0) - (prev["x"] or 0)), abs((pos.get("y") or 0) - (prev["y"] or 0))) if prev["x"] is not None else 0
+        tier_moved = prev["tier"] != c.get("tier")
+        if tier_moved or (d_over is not None and abs(d_over) >= MOVER_OVERLAP) or shift >= MOVER_POS:
+            c["mover"] = {"since": prev["quarter"], "tierFrom": prev["tier"] if tier_moved else None, "overlap": d_over,
+                          "from": {"x": prev["x"], "y": prev["y"]} if shift >= MOVER_POS else None}
 
 
 # ------------------------------------------------------------------ changes people make

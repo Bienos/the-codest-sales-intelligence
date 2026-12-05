@@ -44,6 +44,12 @@ function fmtD(d?: string | null): string {
 }
 function host(u?: string) { try { return new URL(u || "").hostname.replace(/^www\./, ""); } catch { return ""; } }
 
+function moverText(c: Comp): string {
+  const m = c.mover; if (!m) return "";
+  const bits = [m.tierFrom != null ? tr("tier {} to tier {}", m.tierFrom, c.tier) : "", m.overlap ? tr("overlap {}{}", m.overlap > 0 ? "+" : "", m.overlap) : "", m.from ? tr("moved on the map") : ""].filter(Boolean);
+  return tr("Since {}: {}", m.since, bits.join(", "));
+}
+const MoverChip = ({ c }: { c: Comp }) => (c.mover ? <span className="ct-chip ct-mover" title={moverText(c)}>{tr("Moved")} <span className="xs">· {moverText(c)}</span></span> : null);
 const Grade = ({ g }: { g?: string }) => (g ? <i className={`ct-gr ${g}`} title={tr(GRADE[g] || g)} aria-label={tr(GRADE[g] || g)} /> : null);
 function Src({ f, asOf }: { f: any; asOf: string }) {
   if (!f) return null;
@@ -241,10 +247,14 @@ function Briefing({ d, asOf }: Ctx) {
   const quarters = [3, 2, 1, 0].map((q) => moves12.filter((m: any) => m.impact === 3 && Math.floor((monthsOld(m.date, asOf) ?? 99) / 3) === q).length);
   const qTop = Math.max(1, ...quarters);
   const rival = t1[0];
+  const movers = d.competitors.filter((c: Comp) => c.mover).sort((a: Comp, b: Comp) => a.tier - b.tier);
   return (
     <section className="ct-view">
       {summary.length > 0 && <p className="ct-verdict-line">{summary.map((x) => <span key={x.cls} className={`v-${x.cls}`}>
         {x.cls === "ahead" ? tr("Ahead on {}.", x.n.join(", ")) : x.cls === "level" ? tr("Level on {}.", x.n.join(", ")) : tr("Behind on {}.", x.n.join(", "))} </span>)}</p>}
+      {movers.length > 0 && <div className="card ct-movers"><h3 className="ct-h">{tr("Who moved since last quarter")}</h3>
+        <ul className="ct-ul small">{movers.map((c: Comp) => <li key={c.key}><ProfileLink c={c} />: {moverText(c)}</li>)}</ul>
+        <p className="xs muted">{tr("Against the stored snapshot of an earlier quarter: a tier change, an overlap change of 10 or more, or a clear move on the map. The Landscape map draws the trail.")}</p></div>}
       <div className="ct-kpis ct-kpis2">
         <div className="ct-kpi2"><span className="ct-label">{tr("Firms tracked")}</span><b>{d.competitors.length}</b>
           <span className="ct-split" role="img" aria-label={tr("{} in tier 1, {} in tier 2, {} in tier 3", tiers[0], tiers[1], tiers[2])}>
@@ -357,7 +367,8 @@ function Landscape({ d, all, asOf }: Ctx) {
       <div className="card">
         <h3 className="ct-h">{tr("Positioning map")}</h3>
         <div className="ct-keys"><span><i className="ct-dot o-PL" />{tr("Poland")}</span><span><i className="ct-dot o-UA" />{tr("Ukraine")}</span><span><i className="ct-dot o-EU" />{tr("Rest of Europe")}</span>
-          <span><i className="ct-us" />The Codest</span><span>{tr("Mark size: headcount (under 250, 250 to 999, 1,000 to 4,999, 5,000+)")}</span></div>
+          <span><i className="ct-us" />The Codest</span><span>{tr("Mark size: headcount (under 250, 250 to 999, 1,000 to 4,999, 5,000+)")}</span>
+          {d.competitors.some((c: Comp) => c.mover?.from) && <span><i className="ct-ghost" />{tr("Dashed ring: where it sat last quarter")}</span>}</div>
         <p className="xs muted ct-maphint">{tr("Swipe sideways to see the whole map, or open it as a table below.")}</p>
         <div className="ct-chart"><div className="inner">
           <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={tr("Positioning map of tracked competitors")}>
@@ -371,6 +382,8 @@ function Landscape({ d, all, asOf }: Ctx) {
             <text x={L + pw / 2} y={T + ph + 44} textAnchor="middle" className="ql">{tr("Who they sell to →")}</text>
             <text transform={`translate(16 ${T + ph / 2}) rotate(-90)`} textAnchor="middle" className="ql">{tr("What they sell →")}</text>
             <text x={L - 8} y={T + ph} textAnchor="end">{tr("People")}</text><text x={L - 8} y={T + 10} textAnchor="end">{tr("Outcomes")}</text>
+            {pts.filter(({ c }) => c.mover?.from && vis(c)).map(({ c, x, y, r }) => { const fx = X(c.mover.from.x), fy = Y(c.mover.from.y);
+              return <g key={`tr-${c.key}`} className="trail"><title>{`${c.name}: ${moverText(c)}`}</title><line x1={fx} y1={fy} x2={x} y2={y} /><circle cx={fx} cy={fy} r={r} /></g>; })}
             {pts.map(({ c, x, y, r }) => { const f = vis(c) ? "" : " fade"; const fill = `var(--ct-${String(c.origin).toLowerCase()})`;
               return <g key={c.key} className={f}>
                 {c.tier === 0 ? <><circle className="ring" cx={x} cy={y} r={r + 5} /><circle className="pt" cx={x} cy={y} r={r} fill="var(--pink)" /></>
@@ -380,7 +393,7 @@ function Landscape({ d, all, asOf }: Ctx) {
                 <circle className="hit" cx={x} cy={y} r={Math.max(13, r + 4)} tabIndex={0} role="img" aria-label={c.name} onMouseEnter={() => setTip({ c, x, y })} onFocus={() => setTip({ c, x, y })}
                   onMouseLeave={() => setTip(null)} onBlur={() => setTip(null)} onClick={() => c.tier !== 0 && nav(`/competitors/profile/${c.key}`)} onKeyDown={(e) => { if (e.key === "Enter" && c.tier !== 0) nav(`/competitors/profile/${c.key}`); }} />
               </g>; })}
-            {pts.filter(({ c }) => ((c.tier === 1 || names) && vis(c)) || c.tier === 0).map(({ c, x, y, r }) => { const right = x > W - R - 150; const dx = (c.tier === 0 ? r + 9 : r + 5);
+            {pts.filter(({ c }) => ((c.tier === 1 || names || c.mover?.from) && vis(c)) || c.tier === 0).map(({ c, x, y, r }) => { const right = x > W - R - 150; const dx = (c.tier === 0 ? r + 9 : r + 5);
               return <text key={c.key} className={`nm${c.tier === 0 ? " us" : ""}${c.tier > 1 ? " minor" : ""}`} x={right ? x - dx : x + dx} y={y + 4} textAnchor={right ? "end" : "start"}>{c.name}</text>; })}
           </svg>
           {tip && <div className="ct-tip" style={{ left: `${(tip.x / W) * 100}%`, top: `${(tip.y / H) * 100}%` }}><b>{tip.c.name}</b>{tr(ORIGIN[tip.c.origin])} · {tr(TIER[tip.c.tier])}<br />
@@ -546,7 +559,7 @@ function Profile({ c, d, asOf, reload, fresh, refreshFresh }: { c: Comp; d: any;
     <div className="ct-stack">
       <div className="card">
         <div className="ct-phead"><div>
-          <div className="ct-row">{c.tier === 0 ? <span className="ct-chip">{tr("Us")}</span> : <TierChip c={c} />}<span className="ct-chip dim"><Dot c={c} /> {tr(ORIGIN[c.origin])}</span>{c.archetype && <span className="ct-chip dim">{c.archetype}</span>}</div>
+          <div className="ct-row">{c.tier === 0 ? <span className="ct-chip">{tr("Us")}</span> : <TierChip c={c} />}<span className="ct-chip dim"><Dot c={c} /> {tr(ORIGIN[c.origin])}</span>{c.archetype && <span className="ct-chip dim">{c.archetype}</span>}<MoverChip c={c} /></div>
           <h2>{c.name}</h2>
           <p className="small"><a href={c.url} target="_blank" rel="noopener noreferrer">{host(c.url)}</a> · {c.hq}{c.founded ? ` · ${tr("founded")} ${c.founded}` : ""}</p>
         </div>{c.overlap && <div className="ct-score"><span className="ct-label">{tr("Overlap with us")}</span><b>{c.overlap.total}</b><span className="xs muted">{tr("out of 100")}</span></div>}</div>
