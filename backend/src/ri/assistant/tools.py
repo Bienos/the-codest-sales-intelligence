@@ -3,7 +3,9 @@ and the in-app assistant, so both see exactly the same things.
 
 Every tool reads the app's OWN API, in process, as the person who is asking: the same endpoints the pages use, with the same permission
 checks and the same row scope (a BDM's assistant sees a BDM's accounts, never more). Nothing here writes anything: the internal token only
-opens GET requests (see api/auth.py). The tool list and each tool's parameters are taken from the routes themselves, so they stay in step
+opens GET requests (see api/auth.py). The one exception is the in-app assistant's campaign tools (`preview_campaign`, `create_campaign`):
+they may prepare a DRAFT signal campaign, through api/auth.INTERNAL_WRITES, which sends nothing and still needs a second person's approval.
+Those tools are never offered to an outside assistant (MCP). The tool list and each tool's parameters are taken from the routes themselves, so they stay in step
 with the code: a new GET endpoint is reachable through `api_get` at once, with its parameters described from its own signature."""
 from __future__ import annotations
 
@@ -68,6 +70,11 @@ class ReadCache:
             self._bytes += len(raw)
             while self._bytes > self.max_bytes and self._items:
                 self._drop(next(iter(self._items)))
+
+    def clear(self) -> None:
+        with self._lock:
+            self._items.clear()
+            self._bytes = 0
 
     def _drop(self, key: tuple) -> None:
         old = self._items.pop(key, None)
@@ -220,6 +227,32 @@ class ToolContext:
         cache.put(key, r.content)
         return data
 
+    @property
+    def can_write(self) -> bool:
+        """Only the in-app assistant prepares drafts; an outside assistant (MCP) only ever reads."""
+        return self.via == "in-app"
+
+    async def post(self, path: str, body: dict[str, Any]) -> Any:
+        """One of the draft-only changes in api/auth.INTERNAL_WRITES, as the person asking. Never cached; clears this app's read memory after,
+        so the next read shows the new draft."""
+        from ..api.auth import INTERNAL_WRITES
+        if not self.can_write or ("POST", path) not in INTERNAL_WRITES:
+            raise ToolError("this assistant can only read here; changes are made in the app")
+        self.calls.append(path)
+        token = issue_internal(self.app.state.internal_key, self.principal.email, self.via, writes=True)
+        transport = httpx.ASGITransport(app=self.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://ri.internal", timeout=180) as c:
+            r = await c.post(path, json=body, headers={"Authorization": f"Bearer {token}"})
+        if r.status_code in (401, 403):
+            raise ToolError(_detail(r) or "not allowed")
+        if r.status_code == 422:
+            raise ToolError("the choices were not accepted: " + (_detail(r) or r.text[:500]))
+        if r.status_code >= 400:
+            raise ToolError(f"the app answered {r.status_code}: {_detail(r) or 'error'}")
+        if path != "/api/signal-campaigns/preview":
+            read_cache(self.app).clear()
+        return r.json()
+
     def link(self, path: str) -> str:
         return self.base_url.rstrip("/") + path
 
@@ -243,10 +276,12 @@ class Tool:
     input_schema: dict[str, Any]
     handler: Handler
     perm: str | None = None           # hidden from people without it (the endpoint would refuse anyway)
+    writes: bool = False              # prepares a draft: offered to the in-app assistant only
 
     def spec(self) -> dict[str, Any]:
         return {"name": self.name, "title": self.title, "description": self.description, "inputSchema": self.input_schema,
-                "annotations": {"title": self.title, "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}}
+                "annotations": {"title": self.title, "readOnlyHint": not self.writes, "destructiveHint": False, "idempotentHint": not self.writes,
+                                "openWorldHint": False}}
 
 
 def _schema_for(ep: Endpoint, rename: dict[str, str] | None = None, skip: tuple[str, ...] = ()) -> dict[str, Any]:
@@ -421,6 +456,79 @@ def build_tools(app: FastAPI) -> dict[str, Tool]:
     add(_endpoint_tool(app, "competitors", "Competitors", "/api/competitors", "The competitor tracker: every competitor's profile, scorecard, recent moves and where we meet them."))
     add(_endpoint_tool(app, "competitor_deals", "Deals against competitors", "/api/competitors/deals", "Deals where we met a competitor, and how they went."))
 
+    # ---- signal campaigns: what can become a campaign, what the list would be, and (in-app only, after a yes) the draft itself
+    add(_endpoint_tool(app, "campaign_signals", "Signals for a campaign", "/api/signal-campaigns/options",
+                       "Every buying signal that can start a campaign: what it means, how many companies show it now, how many of those have "
+                       "someone with an email address (reachable_accounts), the evidence grade and the play. Use it to pick rule ids for "
+                       "preview_campaign. `target=true` counts only the target market (private financial companies)."))
+    add(_endpoint_tool(app, "list_campaigns", "Campaigns", "/api/signal-campaigns",
+                       "The signal campaigns: name, signals, stage (draft, approval, in Lemlist, running, done) and results."))
+
+    recipe = {
+        "rule_ids": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 8,
+                     "description": "Signal rule ids from campaign_signals, e.g. ['CAP-01'] or ['CAP-05', 'COM-06']"},
+        "match": {"type": "string", "enum": ["any", "all"], "default": "any",
+                  "description": "'any': a company with one of the signals is enough. 'all': it must show every one of rule_ids (a stronger, smaller list)"},
+        "any_rule_ids": {"type": "array", "items": {"type": "string"}, "maxItems": 8,
+                         "description": "With match 'all' only: the company must also show at least one of these"},
+        "days": {"type": "integer", "minimum": 7, "maximum": 365, "default": 90, "description": "How recent the signal must be, in days"},
+        "region": {"type": "string", "enum": ["", "uk", "dach", "nordics", "poland", "europe", "us", "other"], "default": "",
+                   "description": "Limit to one market; empty for all"},
+        "per_account": {"type": "integer", "minimum": 1, "maximum": 5, "default": 2, "description": "People to write to at each company"},
+    }
+
+    def _body(args: dict[str, Any], *, with_name: bool = False) -> dict[str, Any]:
+        rules = [str(r).strip().upper() for r in (args.get("rule_ids") or []) if str(r).strip()]
+        if not rules:
+            raise ToolError("pick at least one signal (rule_ids, from campaign_signals)")
+        body: dict[str, Any] = {"rule_ids": rules, "match": args.get("match") or "any", "days": int(args.get("days") or 90),
+                                "region": args.get("region") or "", "per_account": int(args.get("per_account") or 2),
+                                "any_rule_ids": [str(r).strip().upper() for r in (args.get("any_rule_ids") or []) if str(r).strip()]}
+        if with_name and str(args.get("name") or "").strip():
+            body["name"] = str(args["name"]).strip()[:120]
+        return body
+
+    async def preview_campaign(ctx: ToolContext, args: dict[str, Any]) -> Any:
+        if not ctx.can_write:
+            raise ToolError("campaigns are prepared in the app (Outreach, Campaigns, New campaign)")
+        data = await ctx.post("/api/signal-campaigns/preview", _body(args))
+        items = data.get("items") or []
+        companies = [{"company": i.get("company"), "account": ctx.link(f"/accounts/{i['organization_id']}") if i.get("organization_id") else None,
+                      "country": i.get("country"), "signal": (i.get("signal") or {}).get("name"), "when": (i.get("signal") or {}).get("date"),
+                      "what_happened": (i.get("signal") or {}).get("summary"), "source": (i.get("signal") or {}).get("source_url"),
+                      "opening_line": i.get("hook"), "people": [f"{x.get('name')} ({x.get('title')})" for x in i.get("people") or []],
+                      "left_out_because": i.get("reason")} for i in items[:25]]
+        return {"saved": False, "companies_matching": data.get("companies"), "companies_with_someone_to_write_to": data.get("reachable"),
+                "people_who_would_get_it": data.get("people"), "companies_left_out": data.get("left_out"),
+                "people_already_in_a_campaign": data.get("people_in_campaign"), "list_capped": data.get("capped"),
+                "plays": data.get("plays"), "first_email": data.get("draft"), "companies": companies,
+                "more_companies_not_shown": max(0, len(items) - 25),
+                "next": "Show the person this list and the first email, and ask whether to prepare the draft. Only call create_campaign after a clear yes."}
+    add(Tool("preview_campaign", "Preview a campaign",
+             "The list a signal campaign would start with, without saving anything: which companies show the signal, who there would get the "
+             "email, who is left out and why, and the first email drafted for the first company. Always run this and show the result before "
+             "create_campaign.", {"type": "object", "properties": recipe, "required": ["rule_ids"], "additionalProperties": False},
+             preview_campaign, "draft.create", writes=True))
+
+    async def create_campaign(ctx: ToolContext, args: dict[str, Any]) -> Any:
+        if not ctx.can_write:
+            raise ToolError("campaigns are prepared in the app (Outreach, Campaigns, New campaign)")
+        if args.get("confirmed") is not True:
+            raise ToolError("show the preview first and ask the person; call again with confirmed=true only after they said yes")
+        data = await ctx.post("/api/signal-campaigns", _body(args, with_name=True))
+        cid = data.get("id")
+        return {"created": "draft", "campaign": ctx.link(f"/campaigns/{cid}") if cid else None, "id": cid,
+                "numbers": {k: v for k, v in data.items() if k != "id"},
+                "what_happens_next": "Nothing is sent. The person checks the people and the emails on the campaign page, asks for approval, "
+                                     "a second person approves, and it is created in Lemlist, where someone presses Launch."}
+    add(Tool("create_campaign", "Prepare a campaign draft",
+             "Save a signal campaign as a DRAFT with the same choices as preview_campaign. It sends nothing: the person reviews it in the app, "
+             "a second person approves it, and only then does it go to Lemlist. Call only after you showed preview_campaign's result in this "
+             "conversation and the person clearly agreed, and pass confirmed=true.",
+             {"type": "object", "properties": {**recipe, "name": {"type": "string", "maxLength": 120, "description": "Optional campaign name"},
+                                               "confirmed": {"type": "boolean", "description": "true only after the person said yes to the preview"}},
+              "required": ["rule_ids", "confirmed"], "additionalProperties": False}, create_campaign, "draft.create", writes=True))
+
     async def list_endpoints(ctx: ToolContext, args: dict[str, Any]) -> Any:
         word = str(args.get("filter") or "").lower()
         rows = []
@@ -453,14 +561,15 @@ def build_tools(app: FastAPI) -> dict[str, Tool]:
     return tools
 
 
-def tools_for(app: FastAPI, p: Principal) -> list[Tool]:
-    return [t for t in build_tools(app).values() if not t.perm or p.can(t.perm)]
+def tools_for(app: FastAPI, p: Principal, via: str = "mcp") -> list[Tool]:
+    """The tools this person may use through this assistant. Draft-preparing tools are for the in-app assistant only."""
+    return [t for t in build_tools(app).values() if (not t.perm or p.can(t.perm)) and (not t.writes or via == "in-app")]
 
 
 async def call_tool(ctx: ToolContext, name: str, args: dict[str, Any]) -> tuple[str, bool]:
     """Run one tool. Returns (text for the model, is_error). Never raises for a tool-level problem."""
     t = build_tools(ctx.app).get(name)
-    if t is None or (t.perm and not ctx.principal.can(t.perm)):
+    if t is None or (t.perm and not ctx.principal.can(t.perm)) or (t.writes and not ctx.can_write):
         return f"unknown tool {name}", True
     if not isinstance(args, dict):
         return "arguments must be an object", True
@@ -473,6 +582,6 @@ async def call_tool(ctx: ToolContext, name: str, args: dict[str, Any]) -> tuple[
 
 INSTRUCTIONS = (
     "You are connected to The Codest Sales OS app (a software house's sales intelligence: accounts, buying signals, people, campaigns, "
-    "tenders, renewals, the revenue forecast and competitors). Every tool is read-only and answers as the signed-in person, with their role and "
+    "tenders, renewals, the revenue forecast and competitors). The tools read and answer as the signed-in person, with their role and "
     "account visibility. Start with `search` for names and keywords, `today` for what to do now, or `list_endpoints` when unsure. Quote numbers and "
     "dates as the tools give them, say when something is not in the data, and link to the app page (the `page` or `url` fields) for the records you mention.")

@@ -156,7 +156,7 @@ def register(app: FastAPI) -> None:
                 "voice": "server" if st.elevenlabs_api_key else "browser",
                 "personal_key": {"saved": bool(row), "usable": has_personal, "hint": row["hint"] if row else None, "saved_at": row["created_at"] if row else None},
                 "company": {"configured": company, "tokens_left": left if company else 0, "cap": cap}, "vault_ready": vault.available(st.vault_key),
-                "tools": [{"name": t.name, "title": t.title} for t in T.tools_for(request.app, p)], "mcp_url": issuer(request) + "/mcp"}
+                "tools": [{"name": t.name, "title": t.title} for t in T.tools_for(request.app, p, "in-app")], "mcp_url": issuer(request) + "/mcp"}
 
     @app.get("/api/assistant/conversations")
     def conversations(request: Request, q: str | None = None, p: Principal = Depends(principal_dep)):

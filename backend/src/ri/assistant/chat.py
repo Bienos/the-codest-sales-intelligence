@@ -196,7 +196,20 @@ def system_prompt(ctx: T.ToolContext, lang: str) -> str:
             "and link outside sources with their https address.\n"
             "- Quote numbers and dates exactly as the tools give them. Never invent records, numbers or contacts: if the tools do not show it, "
             "say so plainly and suggest where in the app to look.\n"
-            "- You can only read; if asked to change something, say where in the app the person can do it.\n"
+            "- You read everything. The one thing you can prepare is a signal campaign draft (below). For any other change, say where in the "
+            "app the person can make it.\n"
+            "\nCAMPAIGNS FROM BUYING SIGNALS\n"
+            "- When the person wants to write to companies that show a signal ('start a campaign for companies hiring AI engineers', 'email "
+            "everyone with a new product launch in the UK'), pick the signals with `campaign_signals` (prefer signals with reachable companies "
+            "and a good evidence grade), then run `preview_campaign`.\n"
+            "- Show the preview in a few lines: how many companies and people it reaches, the best three or four companies with what happened "
+            "and who would get the email, who is left out and why, and the first email. Then ask one question, whether to prepare the draft.\n"
+            "- Call `create_campaign` with confirmed=true only after a clear yes in this conversation, with exactly the choices you previewed. "
+            "If the person changes the choices, preview again first.\n"
+            "- After it is created, link the campaign page and say plainly that nothing is sent. They check people and emails there, ask for "
+            "approval, a second person approves, and it goes to Lemlist, where someone presses Launch.\n"
+            "- If a signal reaches few companies, suggest a wider window, another market or a related signal. If a list is mostly weak "
+            "signals (for example a role that has been open a long time), say so and suggest pairing it with a stronger one using match 'all'.\n"
             "- The person may attach files: a screenshot (an email, a LinkedIn profile, a CRM screen), a photo of a business card, a PDF "
             "(a tender, an RFP, a proposal, a contract) or a text file. Read them carefully, say briefly what you see, then connect them to "
             "the app: look up the companies and people they name and say what we already know and what to do next. Say plainly when "
@@ -275,7 +288,7 @@ def _estimate(convo: list[dict[str, Any]]) -> float:
 async def run(ctx: T.ToolContext, st: Settings, db: Any, messages: list[dict[str, Any]], *, api_key: str, personal: bool,
               lang: str = "en", post: Poster | None = None, choice: str | None = None) -> AsyncIterator[dict[str, Any]]:
     model = (CHOICES[choice][0] if choice in CHOICES else personal_model()) if personal else company_model(st)
-    tools = T.tools_for(ctx.app, ctx.principal)
+    tools = T.tools_for(ctx.app, ctx.principal, ctx.via)
     tool_defs: list[dict[str, Any]] = [{"name": t.name, "description": t.description, "input_schema": t.input_schema} for t in tools]
     if tool_defs:
         tool_defs[-1] = {**tool_defs[-1], "cache_control": {"type": "ephemeral"}}       # tools and system prompt are the same every call: cache them

@@ -144,13 +144,19 @@ def make_dev_token(secret: str, email: str, ttl: int = 3600, **claims: Any) -> s
 
 INTERNAL_PREFIX = "ri-internal."
 INTERNAL_TTL_SECONDS = 300
+# The only changes an assistant may make, and only the in-app one (a token issued with writes=True). Both stop at a draft: a draft campaign
+# sends nothing, still needs a second person's approval, and is launched by hand in Lemlist. Everything else stays read-only.
+INTERNAL_WRITES = frozenset({("POST", "/api/signal-campaigns/preview"), ("POST", "/api/signal-campaigns")})
 
 
-def issue_internal(key: bytes, email: str, via: str) -> str:
+def issue_internal(key: bytes, email: str, via: str, writes: bool = False) -> str:
     """A short-lived token the assistant tools use to read the app's own API AS an already-authenticated person (same role, same row scope).
-    Signed with a key that exists only in this process's memory: it cannot be minted outside the running server and never leaves it."""
-    tok = jwt.encode({"email": email, "typ": "internal", "via": via, "exp": int(time.time()) + INTERNAL_TTL_SECONDS}, key, algorithm="HS256")
-    return INTERNAL_PREFIX + tok
+    Signed with a key that exists only in this process's memory: it cannot be minted outside the running server and never leaves it.
+    `writes` also opens the few draft-only changes in INTERNAL_WRITES; it is only ever set for the in-app assistant."""
+    claims: dict[str, Any] = {"email": email, "typ": "internal", "via": via, "exp": int(time.time()) + INTERNAL_TTL_SECONDS}
+    if writes:
+        claims["writes"] = True
+    return INTERNAL_PREFIX + jwt.encode(claims, key, algorithm="HS256")
 
 
 def internal_email(request: Request, token: str) -> str | None:
@@ -163,8 +169,9 @@ def internal_email(request: Request, token: str) -> str | None:
         raise HTTPException(401, "invalid or expired internal token") from exc
     if claims.get("typ") != "internal":
         raise HTTPException(401, "invalid internal token")
-    if request.method != "GET":          # the assistants only ever read: no change, no session swap, no export through this door
-        raise HTTPException(403, "the assistant can only read")
+    if request.method != "GET":          # the assistants read; the in-app one may also prepare a draft campaign, and nothing else
+        if not (claims.get("writes") is True and (request.method, request.url.path) in INTERNAL_WRITES):
+            raise HTTPException(403, "the assistant can only read")
     return str(claims["email"]).lower()
 
 
