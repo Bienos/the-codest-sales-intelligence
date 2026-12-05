@@ -118,6 +118,10 @@ LANES: tuple[Lane, ...] = (
          "14 days, who is rising and who is going cold. Keeps 180 days.", HOUR, can_pause=True),
     Lane("degraded_sources", "Late sources", "Marks a source that missed its scheduled reads as late."),
     Lane("expiry", "Signal expiry", "Ends buying signals whose time window has passed."),
+    Lane("signals_rechecked", "Signals today's checks would not make",
+         "Every hour, supersedes active buying signals that today's checks would not make: news with no date of its own, findings the fit check "
+         "found no work of ours in (it often answers after the signal was made), and signals of an earlier rule version that the rule's current "
+         "version no longer matches (CAP-03 and CAP-05). Each one is kept, with an audit record of the reason; nothing is deleted.", HOUR, can_pause=True),
     Lane("new_rules_backfilled", "New rules on stored findings",
          "When a signal rule is switched on, judges the findings stored before it by that rule once (for example pre-tender notices for SRC-07).", HOUR),
     Lane("date_windows", "Signals that start on a later day",
@@ -198,7 +202,7 @@ def _figures(r: Any) -> dict[str, Any]:
 
 PREFIXED_LANES = ("account_match", "candidates", "candidates_qualified", "market_search", "signal_coverage", "source_autopause", "exa_followup", "scan_rotation",
                   "freshness", "dead_letters_replayed", "new_rules_backfilled", "competitor_trouble", "people_autosearch", "date_windows",
-                  "heat_snapshot")         # lanes whose result figures are named for the lane in the scheduler's output ("scan_rotation_queued"), so they cannot clash with another step's
+                  "heat_snapshot", "signals_rechecked")         # lanes whose result figures are named for the lane in the scheduler's output ("scan_rotation_queued"), so they cannot clash with another step's
 MORE_WORK = "system:more-work"      # a slow lane that stopped at its batch limit runs again at the next tick, not an hour later
 
 
@@ -541,6 +545,8 @@ def run_maintenance(conn: Conn, now: datetime | None = None) -> dict:
     step("heat_snapshot", lambda: heat_snapshot(conn, now))      # hourly look, once a day: a second run the same day does nothing
     step("degraded_sources", lambda: evaluate_staleness(conn, now_fn=lambda: now))
     step("expiry", lambda: sweep_expiry(conn, now))
+    from .signals.persist import recheck_active
+    step("signals_rechecked", lambda: recheck_active(conn, now), more=lambda r: bool((r or {}).get("more")))
     from .signals.persist import backfill_new_rules
     step("new_rules_backfilled", lambda: backfill_new_rules(conn, now), more=lambda r: bool((r or {}).get("more")))
     from .signals.persist import judge_date_windows

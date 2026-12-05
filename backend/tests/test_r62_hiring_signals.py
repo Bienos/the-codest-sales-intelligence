@@ -72,6 +72,33 @@ def test_the_lane_turns_long_open_and_reposted_roles_into_signals_once(conn, org
     assert again["hard_to_fill_events"] == 0 and len(signals(conn, "CAP-03")) == 3                        # one event per ad, ever
 
 
+def test_customer_facing_and_off_market_roles_are_not_hard_to_fill(conn, org):
+    """Hand-check of 5 Dec 2026: value, implementation and professional-services "engineers" are customer-facing work, and a role based only
+    outside the UK, DACH, the Nordics, Poland, the rest of Europe and the US is not one we would fill. A US or remote role is kept."""
+    where = {"1": "Oslo, Norway", "2": "London", "3": "United States", "4": "TCMi - Bengaluru", "5": "US - Seattle", "6": "Remote", "7": "Toronto"}
+    ad(conn, org, "1", "Senior Java Engineer", posted_days=60)
+    ad(conn, org, "2", "Lead Value Engineer", posted_days=60)
+    ad(conn, org, "3", "Integration Engineer, Professional Services", posted_days=60)
+    ad(conn, org, "4", "Site Reliability Engineer", posted_days=60)
+    ad(conn, org, "5", "Staff Software Engineer", posted_days=60)
+    ad(conn, org, "6", "Platform Engineer", posted_days=60)
+    ad(conn, org, "7", "Backend / API Engineer", posted_days=60)
+    for job_id, loc in where.items():
+        conn.execute("update job_postings set location=%s where job_id=%s", (loc, job_id))
+    conn.commit()
+    hiring.emit_hard_to_fill(conn, NOW)
+    got = {s["attrs"]["job_id"]: s["attrs"]["job_market"] for s in signals(conn, "CAP-03")}
+    assert got == {"1": "core", "5": "secondary", "6": "unknown"}
+
+
+def test_the_rule_and_the_lane_leave_out_the_same_titles():
+    from ri.signals.engine import load_rules
+    cap03 = next(r for r in load_rules() if r["id"] == "CAP-03")
+    words = {w for ex in cap03["exclusions"] if ex.get("attr") == "title" for w in ex["contains_any"]}
+    assert set(hiring.NOT_ENGINEERING) <= words
+    assert {"attr": "job_market", "eq": "other"} in cap03["exclusions"]
+
+
 def test_a_closed_role_ends_its_hard_to_fill_signal(conn, org):
     rid = ad(conn, org, "1", "Senior Java Engineer", posted_days=70)
     conn.commit()
