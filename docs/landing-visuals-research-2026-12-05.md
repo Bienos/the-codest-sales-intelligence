@@ -42,7 +42,7 @@ Same session, same machine: headless Chromium, software rasterisation (SwiftShad
 | Script on the first view, gzipped | 1 file, 83 KB | 3 files, 106 KB (the main bundle is 76 KB; the scene and worker load afterwards) |
 | First contentful paint, production build, 4x CPU (median of 5) | 164 ms | 164 ms |
 | Fonts | 10 files, 1 135 KB | unchanged (see 0.3) |
-| Images | logo SVG 16 KB | + one 50 KB WebP of the Today screen, loaded lazily near the end of the cards |
+| Images | logo SVG 16 KB | unchanged (the Today screenshot card was added, then removed) |
 
 Note on the worker row: the CPU throttle slows the page's own thread. The worker and the software WebGL most likely run unthrottled,
 so read those figures as "keeps up on this machine", not as a mid-range-laptop result. The page thread no longer draws the field,
@@ -54,6 +54,10 @@ hero's token field. In that build the worker starts under the CSP, `?lp-render=g
 a still frame. None of these showed a page or console error.
 
 ### 0.2 What changed
+
+Later on 5 December, after review, the hero went back to the original globe (a Fibonacci sphere of typed signal squares, latitudes,
+scan band, tags, flares and pulses), now drawn by the WebGL renderer, with meridians, a little depth, signals that arrive with a
+flash, and hover labels. The map globe and its land mask were removed.
 
 - **Renderer (4.2).** WebGL2 points, one draw call, in a same-origin module worker through `transferControlToOffscreen()`
   (`landingField.worker.ts`, `landingGL.ts`).
@@ -90,8 +94,8 @@ a still frame. None of these showed a page or console error.
     - Market re-ranks between quarters.
   - Company initials and signal dots follow the app's own marks.
   - Cards rise in with `animation-timeline: view()` where supported, with an IntersectionObserver elsewhere.
-  - A wide card shows the real Today screen with example data, in English or Polish to match the page. Its browser frame tilts flat
-    as it scrolls in (desktop, motion allowed).
+  - A wide card showed the real Today screen with example data. It was removed later the same day: the shot read as an empty app
+    (a bare sidebar, zeros, a sparse calendar), so the cards end with 06 · Market again.
 - **Share card.** `og-image.jpg` is now a frame of the real hero (see 0.4).
 
 ### 0.3 Not done, or done differently
@@ -111,8 +115,6 @@ on :5173 (`npm run dev`) unless noted.
 
 | Asset | How |
 |---|---|
-| Globe land mask (`landingGeo.ts`) | `npm i --no-save world-atlas@2 topojson-client@3 && node mask.mjs > rle.txt`, then paste the string (no server needed) |
-| Today screen (`public/landing/today*.webp`) | `node today-shot.mjs /tmp/today.png en && python3 webp.py /tmp/today.png ../../../frontend/public/landing/today`, and the same with `pl` and `…/today-pl` |
 | Share card (`public/og-image.jpg`) | `node og.mjs ../../../frontend/public/og-image.jpg`, then raise `?v=` on `og:image` and `twitter:image` in `frontend/index.html` |
 | Before/after frame rates | `node compare.mjs <origin> [worker\|gl\|2d]` |
 | Contact sheets | `node shots.mjs <dir>` |
