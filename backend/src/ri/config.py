@@ -82,8 +82,9 @@ class Settings:
     companies_house_api_key: str | None = field(default=None, repr=False)   # COMPANIES_HOUSE_API_KEY: free key; new technology leaders at UK accounts
     companies_house_daily_requests: int = 1000      # RI_COMPANIES_HOUSE_DAILY_REQUESTS: calls a day to Companies House (its own limit is 600 per 5 minutes)
     people_autosearch_per_day: int = 40             # RI_PEOPLE_AUTOSEARCH_PER_DAY: companies a day given a free Apollo people search (0 switches it off)
-    champion_recheck_enabled: bool = False          # RI_CHAMPION_RECHECK_ENABLED: monthly Apollo look-up of past champions' employers (off until counsel signs off)
-    champion_recheck_monthly_cap: float = 100.0     # RI_CHAMPION_RECHECK_MONTHLY_CAP: Apollo credits a month for that look-up
+    champion_recheck_enabled: bool = False          # RI_CHAMPION_RECHECK_ENABLED: look-up of past champions' employers every 30 days (Exa and Claude, else Apollo)
+    champion_recheck_monthly_cap: float = 100.0     # RI_CHAMPION_RECHECK_MONTHLY_CAP: Apollo credits a month for that look-up (the Apollo fallback)
+    champion_recheck_monthly_cap_usd: float = 3.0   # RI_CHAMPION_RECHECK_MONTHLY_CAP_USD: dollars a month for the Exa and Claude look-up
     ai_visibility_enabled: bool = False             # RI_AI_VISIBILITY_ENABLED: the quarterly AI-search check (build 15; off until the spend is approved)
     ai_visibility_runs: int = 10                    # RI_AI_VISIBILITY_RUNS: how many times each question is asked per check
     recording_retention_days: int = 0               # RI_RECORDING_RETENTION_DAYS: how long call recordings and transcripts are kept, said in the invite (0: not set)
@@ -152,6 +153,7 @@ class Settings:
             ai_visibility_runs=max(1, min(20, int(os.environ.get("RI_AI_VISIBILITY_RUNS") or 10))),
             champion_recheck_enabled=(os.environ.get("RI_CHAMPION_RECHECK_ENABLED") or "").strip().lower() in ("1", "true", "yes", "on"),
             champion_recheck_monthly_cap=_f("RI_CHAMPION_RECHECK_MONTHLY_CAP", 100.0),
+            champion_recheck_monthly_cap_usd=_f("RI_CHAMPION_RECHECK_MONTHLY_CAP_USD", 3.0),
             recording_retention_days=_i("RI_RECORDING_RETENTION_DAYS", 0),
             note_taker_no_training=(os.environ.get("RI_NOTE_TAKER_NO_TRAINING") or "").strip().lower() in ("1", "true", "yes", "on"),
             session_secret=read_secret("RI_SESSION_SECRET") or read_secret("RI_LINK_SECRET"),
