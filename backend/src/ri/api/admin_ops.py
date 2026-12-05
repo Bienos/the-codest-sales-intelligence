@@ -273,10 +273,12 @@ PURPOSES: dict[str, tuple[str, str]] = {
     "extract": ("reading", "Reading pages"), "search": ("web_search", "Web search"), "tender_summary": ("tenders", "Tender summaries"),
     "account_profile": ("company", "Company research"), "vendor_intel": ("vendors", "Supplier research"), "account_brief": ("company", "Company research"), "person_profile": ("person", "Person research"),
     "people_search": ("find_people", "Finding people"), "assess_fit": ("fit", "Fit reasons"), "campaign_draft": ("emails", "Email drafts"),
+    "meeting_notes": ("meetings", "Meeting drafts"), "meeting_drafts": ("meetings", "Meeting drafts"),
     "identity_match": ("matching", "Company matching"),
 }
 USEFUL_LABEL = {"reading": "findings", "web_search": "pages found", "tenders": "summaries", "company": "profiles", "vendors": "supplier pictures", "person": "profiles", "find_people": "people found",
-                "fit": "findings explained", "emails": "drafts", "matching": "companies matched"}
+                "fit": "findings explained", "emails": "drafts", "matching": "companies matched",
+                "meetings": "meeting drafts"}
 
 
 def _useful(conn: Conn, start: datetime) -> dict[str, int | None]:
@@ -290,6 +292,7 @@ def _useful(conn: Conn, start: datetime) -> dict[str, int | None]:
         "fit": "SELECT coalesce(sum((result->>'assessed')::int),0) AS n FROM jobs WHERE kind='assess_fit' AND status='completed' AND updated_at >= %(s)s",
         "emails": "SELECT count(*) AS n FROM campaign_drafts WHERE status <> 'failed' AND finished_at >= %(s)s",
         "matching": "SELECT count(*) AS n FROM identity_reviews WHERE resolved_by='auto' AND resolved_at >= %(s)s",
+        "meetings": "SELECT count(*) AS n FROM meeting_kits WHERE drafts_status='ready' AND drafted_at >= %(s)s",
     }
     out: dict[str, int | None] = {}
     for k, sql in queries.items():

@@ -31,8 +31,9 @@ _FOLLOW = ("lemlist_activities", "lemlist_replies", "lemlist_campaign_leads", "c
            "crm_persons", "access_routes", "outreach_drafts", "contact_candidates", "reply_labels", "research_conversations",
            "champion_checks")
 # Handled one by one below (a unique key on the person, or a cascade): employment, person_sources, person_emails, buyer_roles,
-# signal_campaign_members, pilot_people, person_profiles (the ghost's profile searched the wrong name: dropped with the ghost).
-HANDLED = frozenset(_FOLLOW) | {"employment", "person_sources", "person_emails", "buyer_roles", "signal_campaign_members", "pilot_people", "person_profiles"}
+# signal_campaign_members, pilot_people, meeting_kit_people, person_profiles (the ghost's profile searched the wrong name: dropped with the ghost).
+HANDLED = frozenset(_FOLLOW) | {"employment", "person_sources", "person_emails", "buyer_roles", "signal_campaign_members", "pilot_people", "person_profiles",
+                                "meeting_kit_people"}
 
 
 def merge_person(conn: Conn, keep_id: str, drop_id: str, *, reason: str = "same Lemlist contact", keep_other_jobs: bool = False) -> dict[str, int]:
@@ -93,7 +94,13 @@ def merge_person(conn: Conn, keep_id: str, drop_id: str, *, reason: str = "same 
         "WHERE o.person_id=%s AND o.pilot_id=m.pilot_id)", (keep_id, drop_id, keep_id)).rowcount
     conn.execute("DELETE FROM buyer_roles WHERE person_id=%s", (drop_id,))                  # the duplicates the unique keys left behind
     conn.execute("DELETE FROM signal_campaign_members WHERE person_id=%s", (drop_id,))
+    moved["meeting_kit_people"] = conn.execute(
+        "UPDATE meeting_kit_people m SET person_id=%s WHERE m.person_id=%s AND NOT EXISTS (SELECT 1 FROM meeting_kit_people o "
+        "WHERE o.person_id=%s AND o.kit_id=m.kit_id)", (keep_id, drop_id, keep_id)).rowcount
+    conn.execute("UPDATE meeting_kit_people k SET is_buyer = k.is_buyer OR d.is_buyer FROM meeting_kit_people d "
+                 "WHERE d.person_id=%s AND k.person_id=%s AND d.kit_id=k.kit_id", (drop_id, keep_id))
     conn.execute("DELETE FROM pilot_people WHERE person_id=%s", (drop_id,))
+    conn.execute("DELETE FROM meeting_kit_people WHERE person_id=%s", (drop_id,))      # before the ghost is deleted, so its erasure trigger finds no kit
     # where they work: never two rows at the same company; what the ghost knew (a title) fills a gap, else the person's own rows stand
     conn.execute("UPDATE employment k SET title=coalesce(nullif(btrim(k.title), ''), d.title), buyer_lane=coalesce(k.buyer_lane, d.buyer_lane) "
                  "FROM employment d WHERE d.person_id=%s AND k.person_id=%s AND d.organization_id=k.organization_id", (drop_id, keep_id))

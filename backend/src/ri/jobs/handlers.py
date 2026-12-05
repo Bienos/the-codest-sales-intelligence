@@ -489,13 +489,20 @@ def _admin_ops_jobs() -> dict[str, Callable[[Conn, dict], dict]]:
         return sort_replies(conn, job)
 
     reply_sort.own_transactions = True  # type: ignore[attr-defined]
+
+    def meeting_drafts(conn: Conn, job: dict[str, Any]) -> dict[str, Any]:
+        from ..meeting_kit import run_job as draft_meeting          # build 9: the follow-up email and the proposal outline from a meeting summary
+        return draft_meeting(conn, job)
+
+    meeting_drafts.own_transactions = True  # type: ignore[attr-defined]
     gmail_sync.own_transactions = True  # type: ignore[attr-defined]
     lemlist_user_sync.own_transactions = True  # type: ignore[attr-defined]
     identity_autoresolve.own_transactions = True  # type: ignore[attr-defined]
     sources_validate_daily.own_transactions = True  # type: ignore[attr-defined]
     from ..enrichment import people_autosearch       # free Apollo people search for accounts with a core signal (never a reveal)
     return {"identity_autoresolve": identity_autoresolve, "sources_validate_daily": sources_validate_daily, "gmail_sync": gmail_sync, "lemlist_user_sync": lemlist_user_sync,
-            people_autosearch.KIND: people_autosearch.job, "reply_sort": reply_sort}
+            people_autosearch.KIND: people_autosearch.job, "reply_sort": reply_sort,
+            "meeting_drafts": meeting_drafts}
 
 
 __all__ = ["build_handlers", "ConnectorError"]

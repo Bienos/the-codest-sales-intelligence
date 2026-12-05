@@ -68,6 +68,7 @@ export function sections(can: (p: string) => boolean, n: Counts | null = null): 
       { to: "/campaigns", label: "Campaigns", show: can("draft.create"), on: (p, s) => starts("/campaigns")(p) && !results(p, s) },
       { to: "/campaigns?view=results", label: "Results", show: can("draft.create"), on: results },
       { to: "/pilots", label: "Pilots", show: can("draft.create"), on: starts("/pilots") },
+      { to: "/meetings", label: "Meeting kit", show: can("draft.create"), on: starts("/meetings") },
       { to: "/offer-matrix", label: "Offer matrix", show: can("draft.create"), on: starts("/offer-matrix") }] },
     { key: "tenders", label: "Tenders and deadlines", icon: "tenders", count: n?.tenders, tabs: [
       { to: "/tenders", label: "Open tenders", show: can("today.read") || can("explorer.read"), on: starts("/tenders"), count: n?.tenders },

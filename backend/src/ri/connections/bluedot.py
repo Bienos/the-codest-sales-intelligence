@@ -276,13 +276,15 @@ def people_of(value: Any, depth: int = 0) -> list[str]:
     return list(dict.fromkeys(out))[:MAX_ATTENDEES]
 
 
-def parse_meeting(d: dict[str, Any]) -> dict[str, Any]:
-    """The meeting's fields; anything not found is None (attendees: an empty list)."""
+def parse_meeting(d: dict[str, Any], *, summary_limit: int | None = GIST_CHARS) -> dict[str, Any]:
+    """The meeting's fields; anything not found is None (attendees: an empty list). The summary is cut to `summary_limit` characters
+    (None: whole; the meeting kit drafts from the whole summary)."""
     all_dicts, cache = _dicts(d), {}
     scope = _scope(all_dicts, cache)
     mid = _pick(ID_SPECIFIC, scope, all_dicts, _id_of, cache) or _pick(ID_GENERIC, scope, all_dicts, _id_of, cache)
     attendees = _pick(ATTENDEES, scope, all_dicts, lambda v: people_of(v) or None, cache) or []
-    return {"id": mid, "title": _pick(TITLE, scope, all_dicts, _title_of, cache), "summary": trim_text(_pick(SUMMARY, scope, all_dicts, text_of, cache)),
+    summary = _pick(SUMMARY, scope, all_dicts, text_of, cache)
+    return {"id": mid, "title": _pick(TITLE, scope, all_dicts, _title_of, cache), "summary": trim_text(summary, summary_limit) if summary_limit else summary,
             "start": _pick(START, scope, all_dicts, when_of, cache), "attendees": attendees, "url": _pick(URL, scope, all_dicts, safe_url, cache)}
 
 

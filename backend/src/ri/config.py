@@ -84,6 +84,8 @@ class Settings:
     people_autosearch_per_day: int = 40             # RI_PEOPLE_AUTOSEARCH_PER_DAY: companies a day given a free Apollo people search (0 switches it off)
     champion_recheck_enabled: bool = False          # RI_CHAMPION_RECHECK_ENABLED: monthly Apollo look-up of past champions' employers (off until counsel signs off)
     champion_recheck_monthly_cap: float = 100.0     # RI_CHAMPION_RECHECK_MONTHLY_CAP: Apollo credits a month for that look-up
+    recording_retention_days: int = 0               # RI_RECORDING_RETENTION_DAYS: how long call recordings and transcripts are kept, said in the invite (0: not set)
+    note_taker_no_training: bool = False            # RI_NOTE_TAKER_NO_TRAINING: the note-taker's terms say it does not train on our recordings (checked by a person)
     exa_api_key: str | None = field(default=None, repr=False)
     elevenlabs_api_key: str | None = field(default=None, repr=False)     # the assistant's voice input: speech to text that detects the language
     anthropic_api_key: str | None = field(default=None, repr=False)
@@ -146,6 +148,8 @@ class Settings:
             people_autosearch_per_day=_i("RI_PEOPLE_AUTOSEARCH_PER_DAY", 40),
             champion_recheck_enabled=(os.environ.get("RI_CHAMPION_RECHECK_ENABLED") or "").strip().lower() in ("1", "true", "yes", "on"),
             champion_recheck_monthly_cap=_f("RI_CHAMPION_RECHECK_MONTHLY_CAP", 100.0),
+            recording_retention_days=_i("RI_RECORDING_RETENTION_DAYS", 0),
+            note_taker_no_training=(os.environ.get("RI_NOTE_TAKER_NO_TRAINING") or "").strip().lower() in ("1", "true", "yes", "on"),
             session_secret=read_secret("RI_SESSION_SECRET") or read_secret("RI_LINK_SECRET"),
             anthropic_model=os.environ.get("RI_ANTHROPIC_MODEL") or "claude-haiku-5-5",
             anthropic_research_model=os.environ.get("RI_RESEARCH_MODEL") or "claude-sonnet-5-5",

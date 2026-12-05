@@ -27,6 +27,9 @@ const Forecast = lazy(() => import("./pages/Forecast"));
 const PilotList = lazy(() => import("./pages/Pilots").then((m) => ({ default: m.PilotList })));
 const PilotForm = lazy(() => import("./pages/Pilots").then((m) => ({ default: m.PilotForm })));
 const PilotDetail = lazy(() => import("./pages/Pilots").then((m) => ({ default: m.PilotDetail })));
+const MeetingKitList = lazy(() => import("./pages/MeetingKits").then((m) => ({ default: m.MeetingKitList })));
+const MeetingKitForm = lazy(() => import("./pages/MeetingKits").then((m) => ({ default: m.MeetingKitForm })));
+const MeetingKitDetail = lazy(() => import("./pages/MeetingKits").then((m) => ({ default: m.MeetingKitDetail })));
 const Champions = lazy(() => import("./pages/Champions"));
 const OfferMatrix = lazy(() => import("./pages/OfferMatrix"));
 const ResearchHome = lazy(() => import("./pages/Research").then((m) => ({ default: m.ResearchHome })));
@@ -132,6 +135,10 @@ export default function App() {
           <Route path="/pilots/new" element={<div className="page">{can("draft.create") ? <PilotForm key="new" /> : <Navigate to="/" replace />}</div>} />
           <Route path="/pilots/:id" element={<div className="page">{can("draft.create") ? <PilotDetail key={loc.pathname} /> : <Navigate to="/" replace />}</div>} />
           <Route path="/pilots/:id/edit" element={<div className="page">{can("draft.create") ? <PilotForm key={loc.pathname} /> : <Navigate to="/" replace />}</div>} />
+          <Route path="/meetings" element={<div className="page">{can("draft.create") ? <MeetingKitList /> : <Navigate to="/" replace />}</div>} />
+          <Route path="/meetings/new" element={<div className="page">{can("draft.create") ? <MeetingKitForm key="new" /> : <Navigate to="/" replace />}</div>} />
+          <Route path="/meetings/:id" element={<div className="page">{can("draft.create") ? <MeetingKitDetail key={loc.pathname} /> : <Navigate to="/" replace />}</div>} />
+          <Route path="/meetings/:id/edit" element={<div className="page">{can("draft.create") ? <MeetingKitForm key={loc.pathname} /> : <Navigate to="/" replace />}</div>} />
           <Route path="/offer-matrix" element={<div className="page">{can("draft.create") ? <OfferMatrix /> : <Navigate to="/" replace />}</div>} />
           <Route path="/champions" element={<div className="page">{can("contacts.read") ? <Champions /> : <Navigate to="/" replace />}</div>} />
           <Route path="/research" element={<div className="page">{can("draft.create") ? <ResearchHome /> : <Navigate to="/" replace />}</div>} />

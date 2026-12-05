@@ -266,7 +266,8 @@ def main(argv: list[str] | None = None) -> int:
             # lanes: what a person is waiting for runs on its own worker; the check of companies' own pages has its own threads (page-watch);
             # scheduled reading and maintenance run on the background lane, which never takes a page check (feeds and syncs are never held up)
             INTERACTIVE = ["account_scan", "verify_url", "sheet_import_xlsx", "sheet_sync", "sources_validate_all", "evaluate_event", "add_company", "account_brief", "campaign_draft",
-                           "account_profile", "vendor_intel", "person_profile", "people_search", "competitor_refresh"]
+                           "account_profile", "vendor_intel", "person_profile", "people_search", "competitor_refresh",
+                           "meeting_drafts"]
             from .sources.scan_rotation import PAGE_WATCH_KINDS, page_watch_threads
             PAGE_WATCH = list(PAGE_WATCH_KINDS)          # a person's "Check pages now" first, then the rotation (and a new company's first look)
             can = {"exa": bool(s.exa_api_key and s.exa_monthly_cap_usd > 0), "ai": bool(s.anthropic_api_key), "vault": bool(s.vault_key),
