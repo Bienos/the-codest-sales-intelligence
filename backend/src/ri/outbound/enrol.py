@@ -31,8 +31,9 @@ RANK = {"pushed": 0, "replied": 1, "not_interested": 2, "interested": 3, "bounce
 
 
 def plan_contacts(conn: Conn, org_id: str, *, resume_draft: str | None = None, requester_crm_user: int | None = None) -> dict[str, Any]:
-    """Who at this company can be emailed, and why not for the rest. The country rule (rules/email_rules.yaml) is applied last: someone with a
-    usable address in a country where cold email needs consent, and no consent recorded, is listed under `consent_needed`, never `eligible`.
+    """Who at this company can be emailed, and why not for the rest. The email rules (rules/email_rules.yaml) are applied last: someone with a
+    usable address in a country where cold email needs consent, or with only a personal mailbox (Gmail and the like), and no consent recorded,
+    is listed under `consent_needed` with the reason, never `eligible`.
     Someone the lead database hands to Pipedrive is listed under `crm_held` unless the requester is their Pipedrive owner (crm_hold)."""
     # one row per person: someone with two roles at the company (a promotion, a second record) is one contact, with the current role
     rows = qa(conn, """SELECT * FROM (
@@ -107,7 +108,7 @@ def request_enrolment(conn: Conn, draft_id: str, person_ids: list[str], *, by: s
     if not chosen:
         held = [c for c in plan["consent_needed"] if c["id"] in set(person_ids)]
         if held:
-            raise appr.ApprovalError(email_rules.blocked_reason(plan["email_rule"], len(held)))
+            raise appr.ApprovalError(email_rules.blocked_reason(plan["email_rule"], len(held), sum(c["reason"] == "personal_mailbox" for c in held)))
         crm_held = [c for c in plan["crm_held"] if c["id"] in set(person_ids)]
         if crm_held:
             raise appr.ApprovalError(crm_held[0]["reason"] if len(crm_held) == 1 else

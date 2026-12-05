@@ -9,6 +9,7 @@
 #   consent_personal  consent is needed for a personal address (firstname.lastname@...); a generic role address (info@, sales@...) may be
 #                     emailed with an opt-out
 # A country that is not listed, and a company with no country, is "not checked": nobody there is emailed until the country is added here.
+# A personal mailbox (personal_domains, at the end) is never cold emailed, in any country, unless the person's consent is recorded.
 instead: "Use LinkedIn, an introduction, an event or a phone call, or record the person's consent on their page."
 instead_pl: "Użyj LinkedIn, przedstawienia przez kogoś, wydarzenia lub telefonu albo zapisz zgodę tej osoby na jej stronie."
 countries:
@@ -84,3 +85,13 @@ countries:
     sources: [https://res.cloudinary.com/fieldfisher/image/upload/v1706627634/PDFs/EU_e-marketing_requirements_-_January_2024_lqpl6s.pdf]
 # Local parts that mark a generic role address (compared without case, before the @).
 generic_local_parts: [info, contact, hello, sales, office, kontakt, biuro, post, mail, enquiries, inquiries, team, admin, procurement, purchasing, einkauf, zakupy, inkop, innkjop]
+# Personal mailboxes: free and internet-provider addresses that belong to a private person, not a company. Nobody at one of these is cold
+# emailed, whatever the country, unless the person's consent is recorded on their page. Decision 16 of the 4 Dec 2026 research plan,
+# decided 5 Dec 2026, until counsel says otherwise. Exact domains only, compared without case. Leave out a domain a company also uses for
+# its own staff (telia.com, sky.com, zoho.com and the like): those staff have work addresses there.
+personal_domains: [
+  gmail.com, googlemail.com, outlook.com, outlook.de, hotmail.com, hotmail.co.uk, hotmail.de, hotmail.se, hotmail.fr, live.com, live.co.uk,
+  live.se, msn.com, yahoo.com, yahoo.co.uk, yahoo.de, yahoo.fr, ymail.com, rocketmail.com, aol.com, icloud.com, me.com, mac.com,
+  proton.me, protonmail.com, pm.me, tutanota.com, gmx.de, gmx.net, gmx.at, gmx.ch, gmx.com, web.de, t-online.de, freenet.de, mail.com,
+  btinternet.com, bluewin.ch, online.no, wp.pl, onet.pl, op.pl, o2.pl, interia.pl, poczta.fm, tlen.pl, gazeta.pl, orange.fr, free.fr,
+  laposte.net, libero.it, seznam.cz, yandex.ru, yandex.com, ya.ru, mail.ru, inbox.ru, list.ru, bk.ru]
