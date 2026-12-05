@@ -117,7 +117,7 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
         <div className="lp-logo"><CodestLogo className="lp-logo-img" /><small>Revenue Intelligence</small></div>
         <div className="lp-nav-r"><LanguageSwitcher /><button type="button" className="lp-pill" onClick={() => setPanel(true)} aria-haspopup="dialog" aria-expanded={panel}><span className="lp-dot" />{tr("Sign in")}</button></div>
       </header>
-      <nav className="lp-prog" id="lp-prog" aria-hidden="true"><i className="lp-on" /><i /><i /><i /><i /></nav>
+      <nav className="lp-prog" id="lp-prog" aria-hidden="true">{["Signals", "Proof", "Context", "Selection", "Action"].map((l, i) => <i key={l} className={i ? undefined : "lp-on"} data-l={`0${i} · ${tr(l)}`} />)}</nav>
 
       <div className="lp-scrolly" id="lp-scrolly">
         <div className="lp-field" aria-hidden="true"><canvas id="lp-cv" /></div>
@@ -130,7 +130,7 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
             <div className="lp-note">{tr("For everyone at The Codest: sign in with your work Google account.")}</div>
             <div className="lp-feed" aria-label={tr("Example signals")}>
               <div><i /><span><b>Example Bank AG</b> {tr("selected a core banking vendor")}</span><em>NEWSROOM</em></div>
-              <div><i /><span><b>Example Pay AS</b> {tr("Series B, EUR 40 million")}</span><em>FUNDING</em></div>
+              <div><i /><span><b>Example Insurance SE</b> {tr("appointed a new CTO")}</span><em>LEADERSHIP</em></div>
             </div>
           </section>
           {GATES.map((g, i) => (
@@ -155,39 +155,39 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
       </div>
 
       <section className="lp-bento-sec lp-gut">
-        <div className="lp-sec-h"><span className="lp-mono">{tr("What you can do")}</span><h2 className="lp-serif">{tr("From the first signal")} <em>{tr("to the signature.")}</em></h2><p>{tr("Six places where the sales team spends its day. Each one shows facts, not hunches.")}</p></div>
+        <div className="lp-sec-h lp-rv"><span className="lp-mono">{tr("What you can do")}</span><h2 className="lp-serif">{tr("From the first signal")} <em>{tr("to the signature.")}</em></h2><p>{tr("Six places where the sales team spends its day. Each one shows facts, not hunches.")}</p></div>
         <div className="lp-bento lp-bx2">
-          <article className="lp-b lp-w4 lp-dark"><span className="lp-mono">01 · Today</span>
+          <article className="lp-b lp-w4 lp-dark lp-rv" style={{ ["--i" as any]: 0 }}><span className="lp-mono">01 · Today</span>
             <div className="lp-fv lp-fv-today"><div className="lp-on"><i /><b>Example Bank AG</b><em>{tr("reply")}</em></div><div><i /><b>Example Pay AS</b><em>{tr("tender · Fri")}</em></div><div><i /><b>Example Insurance</b><em>{tr("new CTO")}</em></div></div>
             <h3 className="lp-serif">{tr("Your day")} <em>{tr("in one list")}</em></h3><p>{tr("In the morning you see what matters most: who replied, which deadline is closing and which new signal is strongest.")}</p></article>
-          <article className="lp-b lp-w2"><span className="lp-mono">{tr("02 · Accounts")}</span>
+          <article className="lp-b lp-w2 lp-rv" style={{ ["--i" as any]: 1 }}><span className="lp-mono">{tr("02 · Accounts")}</span>
             <div className="lp-fv lp-fv-acc"><div><b>Example Bank AG</b><span className="lp-t lp-p">{tr("Tender")}</span></div><div><b>Example Pay AS</b><span className="lp-t lp-f">{tr("Funding")}</span></div><div><b>Example Fintech</b><span className="lp-t lp-r">{tr("Hiring")}</span></div></div>
             <h3 className="lp-serif">{getLanguage() === "pl" ? <>Kto <em>właśnie</em> kupuje</> : <>Who is buying <em>right now</em></>}</h3><p>{tr("What changed at each client. Always with a quote from the source.")}</p></article>
-          <article className="lp-b lp-w2"><span className="lp-mono">{tr("03 · Campaigns")}</span>
+          <article className="lp-b lp-w2 lp-rv" style={{ ["--i" as any]: 0 }}><span className="lp-mono">{tr("03 · Campaigns")}</span>
             <div className="lp-fv lp-fv-fun">
-              <div style={{ ["--w" as any]: "100%" }}><span>{tr("Sent")}</span><b>120</b></div><div style={{ ["--w" as any]: "62%" }}><span>{tr("Opened")}</span><b>74</b></div>
-              <div style={{ ["--w" as any]: "30%" }}><span>{tr("Replies")}</span><b>18</b></div><div className="lp-pk" style={{ ["--w" as any]: "26%" }}><span>{tr("Meetings")}</span><b>6</b></div></div>
+              <div style={{ ["--w" as any]: "100%" }}><span>{tr("Sent")}</span><b data-n="120">120</b></div><div style={{ ["--w" as any]: "62%" }}><span>{tr("Opened")}</span><b data-n="74">74</b></div>
+              <div style={{ ["--w" as any]: "30%" }}><span>{tr("Replies")}</span><b data-n="18">18</b></div><div className="lp-pk" style={{ ["--w" as any]: "26%" }}><span>{tr("Meetings")}</span><b data-n="6">6</b></div></div>
             <h3 className="lp-serif">{tr("Messages that")} <em>{tr("have a reason")}</em></h3><p>{tr("A signal turns into a campaign. You see opens, replies and meetings.")}</p></article>
-          <article className="lp-b lp-w2"><span className="lp-mono">{tr("04 · Deadlines")}</span>
+          <article className="lp-b lp-w2 lp-rv" style={{ ["--i" as any]: 1 }}><span className="lp-mono">{tr("04 · Deadlines")}</span>
             <div className="lp-fv lp-fv-cal">
               <div className="lp-dn">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => <span key={d}>{tr(d)}</span>)}</div>
-              <div className="lp-dd">{Array.from({ length: 14 }, (_, i) => i + 1).map((d) => <span key={d} className={d === 4 ? "lp-due" : d === 12 ? "lp-soon" : d % 7 === 6 || d % 7 === 0 ? "lp-we" : ""}>{d}</span>)}</div>
+              <div className="lp-dd">{Array.from({ length: 14 }, (_, i) => i + 1).map((d) => <span key={d} style={{ ["--i" as any]: d }} className={d === 4 ? "lp-due" : d === 12 ? "lp-soon" : d % 7 === 6 || d % 7 === 0 ? "lp-we" : ""}>{d}</span>)}</div>
               <small><i className="lp-due" />{tr("tender · Example Agency")} <i className="lp-soon" />{tr("renewal")}</small></div>
             <h3 className="lp-serif">{tr("No tender")} <em>{tr("slips past")}</em></h3><p>{tr("Tenders and contract renewals in one calendar.")}</p></article>
-          <article className="lp-b lp-w2"><span className="lp-mono">05 · Revenue</span>
+          <article className="lp-b lp-w2 lp-rv" style={{ ["--i" as any]: 2 }}><span className="lp-mono">05 · Revenue</span>
             <div className="lp-fv lp-fv-line"><svg viewBox="0 0 300 110" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="lp-lg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#B87DFF" stopOpacity=".45" /><stop offset="1" stopColor="#B87DFF" stopOpacity="0" /></linearGradient></defs>
-              <path d="M0 92 C40 88 60 74 100 76 S160 56 190 50 L190 110 L0 110Z" fill="url(#lp-lg)" />
-              <path d="M0 92 C40 88 60 74 100 76 S160 56 190 50" fill="none" stroke="#0D124C" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
-              <path d="M190 50 C230 40 260 30 300 22" fill="none" stroke="#F2096E" strokeWidth="2.5" strokeDasharray="6 6" vectorEffect="non-scaling-stroke" />
+              <path className="lp-ar" d="M0 92 C40 88 60 74 100 76 S160 56 190 50 L190 110 L0 110Z" fill="url(#lp-lg)" />
+              <path className="lp-ln" pathLength={1} d="M0 92 C40 88 60 74 100 76 S160 56 190 50" fill="none" stroke="#0D124C" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+              <path className="lp-fc" d="M190 50 C230 40 260 30 300 22" fill="none" stroke="#F2096E" strokeWidth="2.5" strokeDasharray="6 6" vectorEffect="non-scaling-stroke" />
               <line x1="190" x2="190" y1="10" y2="110" stroke="#0D124C" strokeOpacity=".2" vectorEffect="non-scaling-stroke" /></svg>
               <span className="lp-lb lp-l1">{tr("facts")}</span><span className="lp-lb lp-l2">{tr("today")}</span><span className="lp-lb lp-l3">{tr("forecast")}</span></div>
             <h3 className="lp-serif">{tr("Facts from the funnel,")} <em>{tr("forecast apart")}</em></h3><p>{tr("Open deals, wins and losses from Pipedrive, plus the client book.")}</p></article>
-          <article className="lp-b lp-w6"><span className="lp-mono">{tr("06 · Market")}</span>
+          <article className="lp-b lp-w6 lp-rv" style={{ ["--i" as any]: 0 }}><span className="lp-mono">{tr("06 · Market")}</span>
             <div className="lp-fv lp-fv-comp">
-              <div style={{ ["--w" as any]: "86%" }}><span>Example Rival A</span><i /><b>86</b></div>
-              <div className="lp-us" style={{ ["--w" as any]: "64%" }}><span>The Codest</span><i /><b>64</b></div>
-              <div style={{ ["--w" as any]: "41%" }}><span>Example Rival B</span><i /><b>41</b></div></div>
-            <h3 className="lp-serif">{tr("Where we")} <em>{tr("win")}</em>{tr(", and where we don't")}</h3><p>{tr("Who else shows up at our clients, how often, and where we are ahead.")}</p></article>
+              <div style={{ ["--w" as any]: "86%" }}><span>Example Rival A</span><i /><b data-n="86">86</b></div>
+              <div className="lp-us" style={{ ["--w" as any]: "64%" }}><span>The Codest</span><i /><b data-n="64">64</b></div>
+              <div style={{ ["--w" as any]: "41%" }}><span>Example Rival B</span><i /><b data-n="41">41</b></div></div>
+            <div className="lp-b-txt"><h3 className="lp-serif">{tr("Where we")} <em>{tr("win")}</em>{tr(", and where we don't")}</h3><p>{tr("Who else shows up at our clients, how often, and where we are ahead.")}</p></div></article>
         </div>
       </section>
 
