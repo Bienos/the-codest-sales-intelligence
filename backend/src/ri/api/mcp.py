@@ -82,7 +82,7 @@ def register(app: FastAPI) -> None:
             version = asked if asked in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0]
             return JSONResponse({"jsonrpc": "2.0", "id": mid, "result": {
                 "protocolVersion": version, "capabilities": {"tools": {"listChanged": False}}, "serverInfo": SERVER_INFO,
-                "instructions": T.INSTRUCTIONS + f" You are signed in as {principal.email} ({principal.role})."}})
+                "instructions": T.INSTRUCTIONS + " Every tool here is read-only." + f" You are signed in as {principal.email} ({principal.role})."}})
         if method == "ping":
             return JSONResponse({"jsonrpc": "2.0", "id": mid, "result": {}})
         if method == "tools/list":

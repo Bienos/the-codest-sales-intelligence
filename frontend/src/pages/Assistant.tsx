@@ -29,10 +29,10 @@ const SUGGESTIONS = [
   "Which of my accounts have the strongest buying signals this month?",
   "Summarise everything we know about our biggest open opportunity.",
   "Which open tenders fit us best right now?",
-  "How does the revenue forecast look for the next three months?",
+  "Start a campaign for companies with the strongest buying signals this month.",
   "Where did we meet competitors in deals, and how did it go?",
 ];
-const SUG_KIND = ["Today", "Signals", "Deals", "Tenders", "Forecast", "Competitors"];
+const SUG_KIND = ["Today", "Signals", "Deals", "Tenders", "Campaigns", "Competitors"];
 
 /* the single conversation older versions of this page kept in the browser: moved to the server once, then removed here */
 const legacyKey = (email: string) => `ri_assistant_${email}`;
