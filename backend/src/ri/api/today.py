@@ -495,6 +495,33 @@ def _follow_ups(conn: Conn, p: Principal, now: datetime) -> list[dict[str, Any]]
         ORDER BY max(la.happened_at) DESC LIMIT 20""", [list(FOLLOW_TYPES), now - timedelta(days=FOLLOW_DAYS), *args, list(STOP_TYPES)])  # noqa: S608
 
 
+# where a sorted reply goes on the list (build 8): interested, unsure and not yet sorted stay first; out of office and "not now" leave it
+# ("not now" comes back on its revive date, below)
+REPLY_RANK = {"wrong_person": 2.5, "no": 4.8}
+REVIVE_DAYS = 14         # a "not now" reply stays on the list this long after its revive date, unless done or answered
+
+
+def _revivals(conn: Conn, p: Principal, now: datetime) -> list[dict[str, Any]]:
+    """Replies labelled "not now" whose revive date has come (build 8), for people who have not written again and to whom nobody has
+    written since that date. One per person, newest revive date first."""
+    where, args = org_scope_sql(p, "em.organization_id")
+    today = now.date()
+    return qa(conn, f"""
+        SELECT * FROM (
+          SELECT DISTINCT ON (pe.id) pe.id::text AS person_id, pe.full_name, la.campaign_name, la.happened_at AS at, rl.revive_on,
+                 em.organization_id::text AS oid, em.title, left(la.body_text, 300) AS said
+          FROM reply_labels rl JOIN lemlist_activities la ON la.id = rl.activity_id
+          JOIN people pe ON pe.id = la.person_id AND pe.erased_at IS NULL AND NOT pe.suppressed
+          JOIN LATERAL (SELECT e.organization_id, e.title FROM employment e WHERE e.person_id = pe.id
+                        ORDER BY (e.valid_to IS NULL) DESC, e.organization_id LIMIT 1) em ON TRUE
+          WHERE rl.label = 'not_now' AND rl.revive_on <= %s AND rl.revive_on > %s AND ({where})
+            AND NOT EXISTS (SELECT 1 FROM lemlist_activities x WHERE x.person_id = pe.id AND x.type = ANY(%s) AND x.happened_at > la.happened_at)
+            AND NOT EXISTS (SELECT 1 FROM contact_interactions ci WHERE ci.person_id = pe.id AND ci.channel = 'email' AND ci.direction = 'out'
+                            AND ci.occurred_at >= rl.revive_on)
+          ORDER BY pe.id, rl.revive_on DESC
+        ) x ORDER BY revive_on DESC LIMIT 20""", [today, today - timedelta(days=REVIVE_DAYS), *args, list(STOP_TYPES)])   # noqa: S608
+
+
 def _champion_moves(conn: Conn, org_ids: list[str], now: datetime) -> list[dict[str, Any]]:
     """Fresh REL-03 signals for a past champion (build 5) at the given target accounts; never a person who asked not to be contacted."""
     if not org_ids:
@@ -684,6 +711,10 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: An
         # replies to our campaigns (Lemlist) and emails contacts at target accounts wrote straight to this person's Gmail: one per person
         replies = _merge_replies(_replies(conn, p, reply_since), [g for g in _gmail_replies(conn, p, reply_since) if g["oid"] in targets])
         said = latest_replies(conn, [r["person_id"] for r in replies if r["via"] == "lemlist"])     # what they wrote, and whether it can be answered from here
+        from ..reply_sorter import labels_for
+        sorted_as = labels_for(conn, [v["activity_id"] for v in said.values()])                  # what each reply asks for (build 8)
+        for v in said.values():
+            v["label"] = sorted_as.get(v["activity_id"])
         handled = _answers(conn, p, replies)                                # answered since, in Gmail, from here or in Lemlist
         reopened = _reopened(conn, p, [f"reply:{r['person_id']}:{r['at']:%Y%m%d}" for r in replies])
         marked = {d["key"] for d in done_today}
@@ -709,7 +740,9 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: An
                                        "logo_url": org.get("logo_url"), "label": org.get("name") or r["full_name"], "at": ans["at"],
                                        "answer": {**ans, "person": r["full_name"]}})
             elif r["at"] >= now - timedelta(days=REPLY_DAYS):
-                candidates.append({**item, "rank": (0, -r["at"].timestamp())})
+                lab = ((item["reply"] or {}).get("label") or {}).get("label")
+                if lab not in ("out_of_office", "not_now"):        # away, or back on the list on its revive date
+                    candidates.append({**item, "rank": (REPLY_RANK.get(lab, 0), -r["at"].timestamp())})
             if r["at"] >= since:
                 news.append({"key": key, "kind": "reply", "at": r["at"], "organization": item["organization"], "person": item["person"],
                              "text": item["title"], "via": r["via"]})
@@ -722,6 +755,15 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: An
                                "person": {"id": r["person_id"], "name": r["full_name"], "title": r["title"]},
                                "engagement": {"opens": int(r["opens"]), "clicks": int(r["clicks"])},
                                "rank": (3.5, -r["at"].timestamp())})
+        # people who said "not now" and named a time that has come: try again (build 8)
+        for r in _revivals(conn, p, now):
+            o = targets.get(r["oid"]) if r["oid"] else None
+            candidates.append({"key": f"revive:{r['person_id']}:{r['revive_on']:%Y%m%d}", "kind": "follow_up", "organization": _org(o, contacts),
+                               "title": r["campaign_name"], "text": None, "happened": r["at"], "strength": 2,
+                               "person": {"id": r["person_id"], "name": r["full_name"], "title": r["title"]},
+                               "revive": {"said_at": r["at"], "revive_on": r["revive_on"], "said": _clean(r["said"]) or None},
+                               # they asked us to come back today: warmer than news, behind replies and close deadlines
+                               "rank": (2.4, -r["at"].timestamp())})
 
     # 2. official tenders from ICP buyers
     tenders, tender_count = _tenders(conn, p)

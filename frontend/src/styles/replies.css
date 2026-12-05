@@ -241,3 +241,17 @@ button.rp-discard:hover { background: none; color: var(--navy); }
 .es-paste:focus-visible { outline: 3px solid var(--navy); outline-offset: 1px; }
 .es-info { color: var(--navy); }
 .rp-fmt { margin: 0 14px; padding: 4px 0 0; color: var(--muted); font-size: var(--fs-xs); line-height: 1.45; }
+
+/* ---------------------------------------------------------------- what a reply asks for (the reply sorter, build 8) */
+.rs-sort { display: grid; gap: 6px; margin: 6px 0 10px; padding: 10px 12px; border-left: 3px solid var(--line); background: var(--tint-1); }
+.rs-sort-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.rs-sort-pick { display: inline-flex; align-items: center; gap: 8px; font: 600 var(--fs-sm)/1.2 var(--font-body); }
+.rs-sort-pick select { min-height: 40px; min-width: 160px; }
+.rs-sort-why { color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; min-width: 0; overflow-wrap: anywhere; }
+.rs-sort-pd { justify-self: start; display: inline-flex; align-items: center; min-height: 40px; }
+.rs-sort-note { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.rs-sort-note .pl-field { flex: 1 1 240px; min-width: 0; }
+@media (max-width: 560px) {
+  .rs-sort-pick { flex-wrap: wrap; width: 100%; }
+  .rs-sort-pick select { flex: 1 1 100%; }
+}

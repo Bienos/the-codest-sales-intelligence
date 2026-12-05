@@ -60,6 +60,10 @@ LANES: tuple[Lane, ...] = (
     Lane("renewals_rechecked", "Re-judge stored awards", "Applies the current relevance rule to awards stored under an older one. Does nothing when all are current."),
     Lane("identity_auto_queued", "Automatic company matching", "At most once an hour, queues the matcher while company names from the workbooks wait for a decision.", 900, can_pause=True, main=True,
          queues="identity_autoresolve"),
+    Lane("reply_sorter", "Reply sorter",
+         "At most once an hour, queues the sorter that labels new replies to our campaigns: interested, not now, no, wrong person, out of office "
+         "or unsure. Fixed rules first, then Claude Haiku when the AI key is set. A person's own label is never changed.", 900, can_pause=True, main=True,
+         queues="reply_sort"),
     Lane("source_check_queued", "Weekly test of every source", "Once a week, queues the server test that switches safe public sources on by themselves.", WEEK, can_pause=True, main=True,
          queues="sources_validate_daily"),
     Lane("source_autopause", "Pause news feeds that bring nothing",
@@ -507,6 +511,8 @@ def run_maintenance(conn: Conn, now: datetime | None = None) -> dict:
     step("renewals_rechecked", lambda: recheck_awards_if_needed(conn), more=lambda n: int(n or 0) >= 4000)
     from .identity.auto import schedule as schedule_identity_auto
     step("identity_auto_queued", lambda: schedule_identity_auto(conn, now))      # hourly while company matches wait for an automatic look
+    from .reply_sorter import schedule as schedule_reply_sort
+    step("reply_sorter", lambda: schedule_reply_sort(conn, now))                  # hourly while replies wait for a label
     from .sources.autovalidate import schedule as schedule_source_check
     step("source_check_queued", lambda: schedule_source_check(conn, now))        # once a day: test every source, switch on the safe ones that pass
     from .source_yield import run_daily as pause_idle_feeds

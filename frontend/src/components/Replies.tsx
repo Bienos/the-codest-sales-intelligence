@@ -15,7 +15,9 @@ export type ReplyInfo = {
   activity_id: string; at: string | null; campaign: string | null; subject: string | null; text: string | null; text_state: TextState;
   lemlist_url: string | null; sender: { name: string | null; email: string } | null; blocked: string | null; to?: Who;
   answered: { status: string; at: string; by: string } | null;
+  label?: ReplyLabel | null;          // what the reply asks for (the reply sorter, or a person): on Today
 };
+import type { ReplyLabel } from "./ReplySort";
 type Config = { sending_on: boolean; lemlist_connected: boolean; may_send: boolean };
 type Engagement = { opens: number; last_open: string | null; clicks: number; last_click: string | null; bounces: number; last_bounce: string | null };
 /** One email of the thread. `via`: a campaign email, an answer sent in the Lemlist inbox, or an answer sent from this app. `step` counts from 1. */

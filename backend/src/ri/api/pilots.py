@@ -12,7 +12,7 @@ from typing import Any, Literal
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from .. import pilots as P
+from .. import approvals as appr, pilots as P
 from ..access import Principal, org_scope_sql
 from ..audit import audit
 from ..buyer.plays import catalogue
@@ -44,6 +44,10 @@ class PilotIn(BaseModel):
 class VerdictIn(BaseModel):
     verdict: Literal["graduate", "rewrite", "drop"] | None
     note: str | None = Field(default=None, max_length=2000)
+
+
+class ReplyNoteIn(BaseModel):
+    justification: str = Field(min_length=1, max_length=500)
 
 
 class SpamIn(BaseModel):
@@ -283,22 +287,58 @@ def register(app: FastAPI) -> None:
         if not p.can("contacts.read"):
             raise HTTPException(403, "forbidden")
         with tx(request) as conn:
-            a = q1(conn, "SELECT id, person_id::text AS pid, type FROM lemlist_activities WHERE id=%s", (activity_id[:200],))
+            a = q1(conn, "SELECT id, person_id::text AS pid, type, body_text FROM lemlist_activities WHERE id=%s", (activity_id[:200],))
             if not a:
                 raise HTTPException(404, "not found")
             if a["pid"]:
                 _visible_person(conn, p, a["pid"])
             before = q1(conn, "SELECT label, source FROM reply_labels WHERE activity_id=%s", (a["id"],))
+            revive = None
+            if body.label == "not_now":       # the date given, else the one the reply names, else 90 days on (build 8)
+                from ..reply_sorter import revive_date
+                revive = body.revive_on or revive_date(a["body_text"] or "", datetime.now(timezone.utc).date())
             if body.label is None:
                 conn.execute("DELETE FROM reply_labels WHERE activity_id=%s", (a["id"],))
             else:
                 conn.execute("""
-                    INSERT INTO reply_labels(activity_id, person_id, label, source, set_by, set_at, revive_on) VALUES (%s,%s,%s,'person',%s,now(),%s)
+                    INSERT INTO reply_labels(activity_id, person_id, label, source, set_by, set_at, revive_on, note) VALUES (%s,%s,%s,'person',%s,now(),%s,NULL)
                     ON CONFLICT (activity_id) DO UPDATE SET label=excluded.label, source='person', set_by=excluded.set_by, set_at=now(),
-                        revive_on=excluded.revive_on""", (a["id"], a["pid"], body.label, p.email, body.revive_on if body.label == "not_now" else None))
+                        revive_on=excluded.revive_on, note=NULL""", (a["id"], a["pid"], body.label, p.email, revive))
             audit(conn, actor=p.email, operation="reply_labelled", record_type="lemlist_activity", record_id=a["id"],
-                  detail={"from": (before or {}).get("label"), "to": body.label})
-            return {"label": body.label}
+                  detail={"from": (before or {}).get("label"), "to": body.label, "from_source": (before or {}).get("source")})
+            return {"label": body.label, "revive_on": revive}
+
+    @app.post("/api/replies/{activity_id}/pipedrive-note")
+    def reply_note(activity_id: str, body: ReplyNoteIn, request: Request, p: Principal = Depends(require("crm.propose"))):
+        """A note on the company in Pipedrive with the reply, its label and its words: proposed, and written only once approved (Decision 10)."""
+        from ..outbound.replies import _ACT_COLS, words
+        from ..reply_sorter import TYPES, labels_for, note_text
+        if not p.can("contacts.read"):
+            raise HTTPException(403, "forbidden")
+        settings = request.app.state.settings
+        with tx(request) as conn:
+            a = q1(conn, f"SELECT {_ACT_COLS}, pe.full_name FROM lemlist_activities la JOIN people pe ON pe.id = la.person_id "     # noqa: S608
+                         "WHERE la.id = %s AND la.type = ANY(%s)", (activity_id[:200], list(TYPES)))
+            if not a:
+                raise HTTPException(404, "not found")
+            v = _visible_person(conn, p, str(a["person_id"]))
+            crm = q1(conn, "SELECT crm_id, owner_id FROM crm_organizations WHERE organization_id=%s AND link_status='linked'", (v["organization_id"],))
+            if not crm:
+                raise HTTPException(409, "This company is not linked to Pipedrive. Link it first.")
+            if crm["owner_id"] and p.pipedrive_user_id != crm["owner_id"] and p.role != "sales_manager":
+                raise HTTPException(403, "This account is owned by another seller: route it to the owner.")
+            payload: dict[str, Any] = {"content": note_text({**a, "text": words(a)}, labels_for(conn, [a["id"]]).get(a["id"]), person=a["full_name"])}
+            cp = q1(conn, "SELECT crm_id FROM crm_persons WHERE person_id=%s AND NOT suppressed ORDER BY synced_at DESC LIMIT 1", (a["person_id"],))
+            if cp:
+                payload["person_id"] = cp["crm_id"]
+            try:
+                r = appr.request(conn, kind="crm_write", target_system="pipedrive", target_id=str(crm["crm_id"]), operation="add_note", payload=payload,
+                                 requested_by=p.email, justification=body.justification.strip(),
+                                 idempotency_key=f"reply-note:{a['id']}:{appr.payload_hash(payload)[:16]}", ttl_hours=settings.approval_ttl_hours)
+            except appr.ApprovalError as exc:
+                raise HTTPException(409, str(exc)) from None
+            return {"approval_id": str(r["id"]), "status": r["status"],
+                    "diff": {"target": f"Pipedrive organisation {crm['crm_id']}", "operation": "add_note", "payload": payload}}
 
 
 def _replies(conn, p: Principal, r: dict[str, Any], now: datetime) -> list[dict[str, Any]]:
