@@ -2,6 +2,7 @@ import { counted, number, tr } from "../locale";
 import { useEffect, useId, useState } from "react";
 import { ReactNode } from "react";
 import { fmtDate, trackSourceOpened } from "../api";
+import { SalesOsWordmark } from "./SalesOsWordmark";
 
 const I = (d: ReactNode) => (p: { className?: string }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="square" strokeLinejoin="miter" aria-hidden="true" className={p.className}>{d}</svg>
@@ -305,7 +306,7 @@ export function Brand({ sub = true }: { sub?: boolean }) {
                          style={loaded ? undefined : { position: "absolute", width: 1, height: 1, opacity: 0 }}
                          onLoad={() => setLoaded(true)} onError={() => { setLoaded(false); setStage(stage + 1); }} />}
       {!loaded && <div className="brand-row"><span className="brand-mark" /><div className="brand-name">The Codest</div></div>}
-      {sub && <div className="brand-sub mt-0">{tr("Sales OS")}</div>}
+      {sub && <SalesOsWordmark className="brand-product" />}
     </div>
   );
 }

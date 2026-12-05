@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { setToken, signedInBefore, startSession } from "../api";
 import { LanguageSwitcher, getLanguage, tr, useLanguage } from "../locale";
+import { SalesOsWordmark } from "../components/SalesOsWordmark";
 
 /** The Codest's official logo, unchanged; on this light page it is shown black (styled in landing.css), as thecodest.co does on white. */
 const CodestLogo = ({ className }: { className: string }) => <img className={className} src="/brand/logo-white.svg" alt="The Codest" width={144} height={36} />;
@@ -121,7 +122,7 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
     <div className="lp" ref={root}>
       <div className="lp-sky" aria-hidden="true" />
       <header className={`lp-nav lp-gut${scrolled ? " lp-scrolled" : ""}`}>
-        <div className="lp-logo"><CodestLogo className="lp-logo-img" /><small>Sales OS</small></div>
+        <div className="lp-logo"><CodestLogo className="lp-logo-img" /><SalesOsWordmark className="lp-logo-product" /></div>
         <div className="lp-nav-r"><LanguageSwitcher /><button type="button" className="lp-pill" onClick={() => setPanel(true)} aria-haspopup="dialog" aria-expanded={panel}><span className="lp-dot" />{tr("Sign in")}</button></div>
       </header>
       <nav className="lp-prog" id="lp-prog" aria-hidden="true">{["Signals", "Proof", "Context", "Selection", "Action"].map((l, i) => <i key={l} className={i ? undefined : "lp-on"} data-l={`0${i} · ${tr(l)}`} />)}</nav>

@@ -13,7 +13,7 @@ html.nav-rail .shell { grid-template-columns: 64px minmax(0, 1fr); }
 .snav-brand { display: block; min-width: 0; text-decoration: none; color: var(--white); }
 .snav-brand .brand { padding: 0; margin: 0; border: 0; }
 .snav-brand .brand-logo { max-width: 132px; }
-.snav-brand .brand-sub { margin-top: 6px; }
+.snav-brand .brand-product { margin-top: 10px; }
 .snav-mark { display: none; width: 28px; height: auto; }      /* The Codest's >_ glyph, shown when the sidebar is folded */
 .snav .snav-fold { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; margin: 0;
   background: transparent; border: 1px solid var(--navy-line); color: var(--on-navy); box-shadow: none; }
@@ -127,7 +127,7 @@ html.nav-rail .shell { grid-template-columns: 64px minmax(0, 1fr); }
   .nav.snav { padding: 0; }
   .nav-top.snav-top { align-items: center; padding: 6px var(--gutter); padding-top: calc(6px + env(safe-area-inset-top)); }
   .snav .snav-fold { display: none; }
-  .snav-brand .brand-sub { display: none; }
+  .snav-brand .brand-product { display: none; }
   .snav .snav-search input { min-height: 48px; font-size: var(--fs-input); }
   .snav-search kbd { display: none; }
   .snav a.snav-ask { min-height: 48px; }

@@ -190,6 +190,16 @@ td:nth-child(2), td:nth-child(4) { white-space: nowrap; }
 .nav .brand-logo { filter: brightness(0) invert(1); }
 .brand { flex-direction: column; align-items: flex-start; gap: 8px; }
 .brand > .brand { padding: 0; margin: 0; border: 0; }
+
+/* The Sales OS wordmark (src/components/SalesOsWordmark.tsx): SALES in the heading face, OS knocked out of a pink square carrying the
+   same offset outline as .brand-mark and the buttons. A logotype, so the pink fill keeps the brand pink rather than --pink-solid.
+   Size it with --sos-size; colour follows the background. */
+.sos { --sos-size: var(--fs-sm); display: inline-flex; align-items: center; gap: .55em; font: 800 var(--sos-size)/1 var(--font-head);
+  letter-spacing: .12em; text-transform: uppercase; color: var(--navy); white-space: nowrap; }
+.sos-os { position: relative; isolation: isolate; padding: .34em .26em .3em .38em; background: var(--pink); color: var(--white); }
+.sos-os::after { content: ""; position: absolute; inset: 0; transform: translate(3px, 3px); border: 1px solid var(--pink); z-index: -1; }
+.nav .sos { color: var(--white); }
+.brand .brand-product { --sos-size: var(--fs-md); margin-top: 6px; }
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; margin-bottom: 8px; }
 .kpi { margin: 0; } .kpi-n { font: 900 var(--fs-2xl)/1.1 var(--font-head); color: var(--navy); margin: 6px 0 10px; } .kpi-u { font: 600 var(--fs-md) var(--font-body); color: var(--body); }
 .meter-bar { height: 10px; background: var(--tint-1); border: 1px solid var(--line); } .meter-bar i { display: block; height: 100%; background: var(--navy); }

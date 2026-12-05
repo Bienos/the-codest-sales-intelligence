@@ -22,8 +22,9 @@
 .lp .lp-logo-img,.lp .lp-panel-logo{display:block;flex:none;width:auto;filter:brightness(0)}
 .lp .lp-logo-img{height:30px}
 .lp .lp-panel-logo{height:28px}
-.lp .lp-logo small{color:var(--dim);font-weight:400;line-height:1.2;padding-left:12px;border-left:1px solid rgba(13,18,76,.18)}
-@media (max-width:560px){.lp .lp-logo-img{height:26px}}
+.lp .lp-logo .lp-logo-product{--sos-size:13px;position:relative;margin-left:4px;padding-left:16px}
+.lp .lp-logo .lp-logo-product::before{content:"";position:absolute;left:0;top:-6px;bottom:-6px;border-left:1px solid rgba(13,18,76,.18)}
+@media (max-width:560px){.lp .lp-logo-img{height:26px}.lp .lp-logo .lp-logo-product{display:none}}
 .lp .lp-pill{display:inline-flex;align-items:center;gap:10px;padding:10px 16px;border-radius:999px;border:1px solid var(--edge);background:var(--navy);color:#fff;border-color:var(--navy);text-decoration:none;font:500 14px "Inter Tight";transition:border-color .2s,background .2s}
 .lp .lp-pill:hover{background:var(--pink);border-color:var(--pink)}
 .lp .lp-dot{width:7px;height:7px;border-radius:50%;background:var(--pink);box-shadow:0 0 12px var(--pink)}
@@ -121,7 +122,6 @@
 @media (max-width:560px){.lp .lp-hero h1{font-size:52px}
 .lp .lp-viz{left:45%}
 .lp .lp-b{min-height:250px}
-.lp .lp-logo small{display:none}
 }
 @media (prefers-reduced-motion:reduce){.lp .lp-scroll i::after, .lp .lp-v-sig i, .lp .lp-end .lp-orb::before, .lp .lp-end .lp-orb::after{animation:none}
 }
@@ -266,7 +266,7 @@
 .lp .lp-si-dev button{text-transform:none;letter-spacing:0}
 .lp header.lp-nav{height:auto;min-height:0;width:auto;background:none;border:0;box-shadow:none;margin:0}
 
-@media (max-width:560px){.lp .lp-nav-r .lp-pill{display:none}.lp .lp-logo small{display:none}}
+@media (max-width:560px){.lp .lp-nav-r .lp-pill{display:none}}
 /* language switcher as a pill on the sign-in page */
 .lp .lp-nav-r .language-switch { display: inline-flex; gap: 2px; padding: 3px; margin: 0; border: 1px solid rgba(13,18,76,.1); border-radius: 999px; background: rgba(255,255,255,.75); }
 .lp .lp-nav-r .language-switch button { border: 0; border-radius: 999px; padding: 6px 12px; min-height: 0; font: 500 13px "Inter Tight", sans-serif; color: #4A4F7C; background: transparent; }
