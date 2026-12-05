@@ -28,10 +28,10 @@ ACTOR = "system:person-merge"
 
 # Tables that point at a person and simply follow them (no unique key on the person).
 _FOLLOW = ("lemlist_activities", "lemlist_replies", "lemlist_campaign_leads", "contact_interactions", "outbound_enrolments", "people_candidates",
-           "crm_persons", "access_routes", "outreach_drafts", "contact_candidates")
+           "crm_persons", "access_routes", "outreach_drafts", "contact_candidates", "reply_labels", "research_conversations")
 # Handled one by one below (a unique key on the person, or a cascade): employment, person_sources, person_emails, buyer_roles,
-# signal_campaign_members, person_profiles (the ghost's profile searched the wrong name: dropped with the ghost).
-HANDLED = frozenset(_FOLLOW) | {"employment", "person_sources", "person_emails", "buyer_roles", "signal_campaign_members", "person_profiles"}
+# signal_campaign_members, pilot_people, person_profiles (the ghost's profile searched the wrong name: dropped with the ghost).
+HANDLED = frozenset(_FOLLOW) | {"employment", "person_sources", "person_emails", "buyer_roles", "signal_campaign_members", "pilot_people", "person_profiles"}
 
 
 def merge_person(conn: Conn, keep_id: str, drop_id: str, *, reason: str = "same Lemlist contact", keep_other_jobs: bool = False) -> dict[str, int]:
@@ -82,8 +82,12 @@ def merge_person(conn: Conn, keep_id: str, drop_id: str, *, reason: str = "same 
     moved["signal_campaign_members"] = conn.execute(
         "UPDATE signal_campaign_members m SET person_id=%s WHERE m.person_id=%s AND NOT EXISTS (SELECT 1 FROM signal_campaign_members o "
         "WHERE o.person_id=%s AND o.campaign_id=m.campaign_id AND o.organization_id=m.organization_id)", (keep_id, drop_id, keep_id)).rowcount
+    moved["pilot_people"] = conn.execute(
+        "UPDATE pilot_people m SET person_id=%s WHERE m.person_id=%s AND NOT EXISTS (SELECT 1 FROM pilot_people o "
+        "WHERE o.person_id=%s AND o.pilot_id=m.pilot_id)", (keep_id, drop_id, keep_id)).rowcount
     conn.execute("DELETE FROM buyer_roles WHERE person_id=%s", (drop_id,))                  # the duplicates the unique keys left behind
     conn.execute("DELETE FROM signal_campaign_members WHERE person_id=%s", (drop_id,))
+    conn.execute("DELETE FROM pilot_people WHERE person_id=%s", (drop_id,))
     # where they work: never two rows at the same company; what the ghost knew (a title) fills a gap, else the person's own rows stand
     conn.execute("UPDATE employment k SET title=coalesce(nullif(btrim(k.title), ''), d.title), buyer_lane=coalesce(k.buyer_lane, d.buyer_lane) "
                  "FROM employment d WHERE d.person_id=%s AND k.person_id=%s AND d.organization_id=k.organization_id", (drop_id, keep_id))
