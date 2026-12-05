@@ -16,6 +16,11 @@ const LON0 = 12;                                    // the globe faces 12°E, be
 
 export function hash(n: number) { const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); }
 export function sm(x: number) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }
+/** Ordered dither threshold (8x8 Bayer) for cell x, y: the same pattern as the shaders' bayer8. */
+export function bayer8(x: number, y: number) {
+  x &= 7; y &= 7; const xy = x ^ y, v = ((xy & 1) << 5) | ((y & 1) << 4) | ((xy & 2) << 2) | ((y & 2) << 1) | ((xy & 4) >> 1) | ((y & 4) >> 2);
+  return (v + .5) / 64;
+}
 
 /** Palette, in the order the shader indexes it. */
 export const INK = 0, SEA = 1, MARKET = 2, LILAC = 3, PINK = 4, GREY = 5;

@@ -1,14 +1,10 @@
 /* The landing page's particle field on a 2D canvas, for browsers without WebGL2. Same shapes and timing as the WebGL renderer
    (place() in landingField.ts), with fewer points (3 000, 1 500 on a phone), drawn in batches, one per colour and alpha step,
    instead of one fill colour per point. No depth-of-field dither; the globe's halftone shading is drawn once and reused. */
-import { type Field, PALETTE, blurAt, limbAt, place, proj, sm, view } from "./landingField";
+import { type Field, PALETTE, bayer8, blurAt, limbAt, place, proj, sm, view } from "./landingField";
 import type { GLRenderer } from "./landingGL";
 
 const STEPS = 4;
-function bayer8(x: number, y: number) {
-  const xy = x ^ y, v = ((xy & 1) << 5) | ((y & 1) << 4) | ((xy & 2) << 2) | ((y & 2) << 1) | ((xy & 4) >> 1) | ((y & 4) >> 2);
-  return (v + .5) / 64;
-}
 /** The globe's dark side as an ordered-dither halftone, in 2 px cells, for a globe of radius R (CSS px). */
 function halftone(R: number, dpr: number) {
   const c = document.createElement("canvas"), cell = 2, n = Math.ceil(R * 2 / cell);
@@ -19,7 +15,7 @@ function halftone(R: number, dpr: number) {
     const dx = ((i + .5) * cell - R) / (R * 1.1), dy = ((j + .5) * cell - R) / (R * 1.1), l = Math.hypot(dx, dy);
     if (l >= 1) continue;
     const lam = (dx * L[0] + dy * L[1] - Math.sqrt(1 - l * l) * L[2]) / ll, edge = sm((1 - l) / .1);
-    if (bayer8(i & 7, j & 7) < Math.max(0, Math.min(.62, (.2 - lam) * .75)) * edge) x.fillRect(i * cell, j * cell, cell, cell);
+    if (bayer8(i, j) < Math.max(0, Math.min(.62, (.2 - lam) * .75)) * edge) x.fillRect(i * cell, j * cell, cell, cell);
   }
   return c;
 }

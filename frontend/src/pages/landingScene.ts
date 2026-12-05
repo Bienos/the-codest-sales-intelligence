@@ -7,7 +7,8 @@
    otherwise with WebGL2 on the page, and without WebGL2 on a 2D canvas with fewer points (?lp-render=worker|gl|2d forces one).
    The labels (landingOverlay.ts) are drawn here on a second canvas. It also reveals the feature cards below as they come into view.
    Returns a cleanup function; every number and name it shows is an example. */
-import { type FrameState, makeField, sm, stageOf } from "./landingField";
+import { getLanguage, tr } from "../locale";
+import { type FrameState, bayer8, makeField, sm, stageOf } from "./landingField";
 import { QUALITY, adaptive, createGL, type GLRenderer } from "./landingGL";
 import { create2D } from "./landing2D";
 import { createOverlay } from "./landingOverlay";
@@ -16,6 +17,111 @@ export { startMark } from "./landingMark";
 type Mode = "worker" | "gl" | "2d";
 type Host = { mode: Mode; frame(t: number, s: FrameState): void; resize(W: number, H: number, dpr: number): void; run(on: boolean): void; destroy(): void };
 const COUNT: Record<Mode, [number, number]> = { worker: [24000, 9000], gl: [24000, 9000], "2d": [3000, 1500] };      // points: desktop, phone
+
+/** The sky's navy vignette: an ordered dither in 2 px cells, empty in the middle and densest in the corners; drawn once per size. */
+function ditherSky(sky: HTMLElement | null): () => void {
+  if (!sky) return () => {};
+  const cv = document.createElement("canvas"); sky.appendChild(cv);
+  let w0 = 0, h0 = 0, timer = 0;
+  const draw = () => {
+    const w = Math.ceil(innerWidth / 2), h = Math.ceil(innerHeight / 2);
+    if (Math.abs(w - w0) < 20 && Math.abs(h - h0) < 60) return;          // a phone's toolbar coming and going is not worth a redraw
+    w0 = w; h0 = h; cv.width = w; cv.height = h;
+    const ctx = cv.getContext("2d"); if (!ctx) return;
+    const img = ctx.createImageData(w, h), d = img.data;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const r = Math.hypot((x / w - .5) * 1.8, (y / h - .5) * 2), dens = sm((r - .7) / .7) * .5;
+      if (bayer8(x, y) < dens) { const o = (y * w + x) * 4; d[o] = 13; d[o + 1] = 18; d[o + 2] = 76; d[o + 3] = 22; }
+    }
+    ctx.putImageData(img, 0, 0);
+  };
+  const onResize = () => { clearTimeout(timer); timer = window.setTimeout(draw, 200); };
+  draw(); addEventListener("resize", onResize);
+  return () => { clearTimeout(timer); removeEventListener("resize", onResize); cv.remove(); };
+}
+
+/** One small interaction per feature card: Today ticks its top item off, Accounts moves a company with a fresh signal to the top,
+    Deadlines opens the tender on day 4 (CSS on hover; a tap here), Revenue reads the value under the pointer, Market re-ranks
+    for this quarter. A mouse acts on hover; a tap toggles. */
+function cardActs(root: HTMLElement, alive: () => boolean): () => void {
+  const offs: (() => void)[] = [];
+  const on = <K extends keyof HTMLElementEventMap>(el: HTMLElement, ev: K, fn: (e: HTMLElementEventMap[K]) => void) => { el.addEventListener(ev, fn); offs.push(() => el.removeEventListener(ev, fn)); };
+  const card = (el: HTMLElement) => el.closest<HTMLElement>(".lp-b") ?? el;
+  // hover with a mouse; a tap (or a pen) toggles
+  function act(el: HTMLElement, enter: () => void, leave?: () => void, isOn?: () => boolean) {
+    const c = card(el); let type = "mouse";
+    on(c, "pointerdown", (e) => { type = e.pointerType; });
+    on(c, "pointerenter", (e) => { if (e.pointerType === "mouse") enter(); });
+    if (leave) on(c, "pointerleave", (e) => { if (e.pointerType === "mouse") leave(); });
+    on(c, "click", () => { if (type === "mouse") return; if (leave && isOn?.()) leave(); else enter(); });
+  }
+  // moves rows to their new places smoothly: measure, change, then slide each from where it was
+  function flip(box: HTMLElement, change: () => void) {
+    const kids = Array.from(box.children) as HTMLElement[], before = kids.map((k) => k.getBoundingClientRect().top);
+    change();
+    kids.forEach((k, i) => {
+      const d = before[i] - k.getBoundingClientRect().top; if (!d) return;
+      k.style.transition = "none"; k.style.transform = `translateY(${d}px)`; void k.offsetHeight; k.style.transition = ""; k.style.transform = "";
+    });
+  }
+  const today = root.querySelector<HTMLElement>('[data-act="today"]');
+  if (today) {
+    let busy = false;
+    act(today, () => {
+      if (busy) return; busy = true;
+      const top = today.firstElementChild as HTMLElement; top.classList.add("lp-done");
+      setTimeout(() => top.classList.add("lp-out"), 650);
+      setTimeout(() => {
+        busy = false; if (!alive()) return;
+        flip(today, () => { top.classList.remove("lp-on", "lp-done", "lp-out"); today.appendChild(top); (today.firstElementChild as HTMLElement).classList.add("lp-on"); });
+      }, 1000);
+    });
+  }
+  const acc = root.querySelector<HTMLElement>('[data-act="acc"]');
+  if (acc && acc.lastElementChild) {
+    const fresh = acc.lastElementChild as HTMLElement, when = fresh.querySelector<HTMLElement>("small"), was = when?.textContent ?? "";
+    const isUp = () => acc.firstElementChild === fresh;
+    act(acc, () => { if (isUp()) return; flip(acc, () => acc.prepend(fresh)); fresh.classList.add("lp-fresh"); if (when) when.textContent = when.dataset.new ?? was; },
+      () => { if (!isUp()) return; flip(acc, () => acc.append(fresh)); fresh.classList.remove("lp-fresh"); if (when) when.textContent = was; }, isUp);
+  }
+  const cal = root.querySelector<HTMLElement>(".lp-fv-cal");
+  if (cal) act(cal, () => cal.classList.add("lp-act"), () => cal.classList.remove("lp-act"), () => cal.classList.contains("lp-act"));
+  const line = root.querySelector<HTMLElement>('[data-act="line"]');
+  const svg = line?.querySelector("svg"), facts = svg?.querySelector<SVGPathElement>(".lp-ln"), fc = svg?.querySelector<SVGPathElement>(".lp-fc"), rd = line?.querySelector<HTMLElement>(".lp-rd");
+  if (line && svg && facts && fc && rd) {
+    const yAt = (p: SVGPathElement, x: number) => {       // the curve's height at x (viewBox units), by halving along its length
+      let lo = 0, hi = p.getTotalLength();
+      for (let k = 0; k < 18; k++) { const mid = (lo + hi) / 2; if (p.getPointAtLength(mid).x < x) lo = mid; else hi = mid; }
+      return p.getPointAtLength(lo).y;
+    };
+    const pl = getLanguage() === "pl";
+    on(line, "pointermove", (e) => {
+      const r = svg.getBoundingClientRect(), fx = Math.max(.01, Math.min(.99, (e.clientX - r.left) / r.width)), x = fx * 300, later = x > 190, y = yAt(later ? fc : facts, x);
+      const v = (.4 + (110 - y) / 110 * 2.2).toFixed(1);
+      rd.style.left = fx * 100 + "%"; rd.style.setProperty("--y", (y / 110) * r.height + "px");
+      rd.classList.toggle("lp-fc-on", later); rd.classList.toggle("lp-flip", fx > .62);
+      rd.querySelector("b")!.textContent = `${later ? tr("forecast") : tr("facts")} · € ${pl ? v.replace(".", ",") : v} m`;
+    });
+  }
+  const comp = root.querySelector<HTMLElement>('[data-act="comp"]');
+  if (comp) {
+    const rows = Array.from(comp.children) as HTMLElement[]; let now = false;
+    const set = (b: boolean) => {
+      if (now === b) return; now = b; comp.classList.toggle("lp-act", b);
+      const vals = rows.map((r) => +(r.dataset.v ?? "0 0").split(" ")[b ? 1 : 0]), from = rows.map((r) => parseFloat(r.style.getPropertyValue("--w")) || 0);
+      flip(comp, () => rows.map((r, i) => [r, vals[i]] as const).sort((a, z) => z[1] - a[1]).forEach(([r]) => comp.appendChild(r)));
+      const t0 = performance.now();
+      const step = (t: number) => {
+        const k = Math.min(1, (t - t0) / 600), e = 1 - Math.pow(1 - k, 3);
+        rows.forEach((r, i) => { const v = from[i] + (vals[i] - from[i]) * e; r.style.setProperty("--w", v.toFixed(1) + "%"); const n = r.querySelector("b"); if (n) n.textContent = String(Math.round(v)); });
+        if (k < 1 && alive()) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    };
+    act(comp, () => set(true), () => set(false), () => now);
+  }
+  return () => offs.forEach((f) => f());
+}
 
 export function startScene(root: HTMLElement): () => void {
   const wrap = root.querySelector<HTMLElement>(".lp-field"), scr = root.querySelector<HTMLElement>("#lp-scrolly");
@@ -26,6 +132,7 @@ export function startScene(root: HTMLElement): () => void {
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const T0 = performance.timeOrigin + performance.now();          // the shared clock: the worker counts from the same moment
   root.classList.add("lp-js");
+  const stopSky = ditherSky(root.querySelector<HTMLElement>(".lp-sky"));
   let alive = true, raf = 0, W = 1, H = 1, dpr = 1, R = 100, mob = innerWidth < 900;
 
   /* ---------- the field: worker, then WebGL2 on the page, then 2D ---------- */
@@ -188,13 +295,14 @@ export function startScene(root: HTMLElement): () => void {
     });
   }), { threshold: .2, rootMargin: "0px 0px -8% 0px" });
   root.querySelectorAll(".lp-rv").forEach((el) => io.observe(el));
+  const stopActs = cardActs(root, () => alive);
 
   addEventListener("resize", size);
   size();
   start(forced && COUNT[forced] ? forced : "worker");
   raf = requestAnimationFrame(frame);
   return () => {
-    alive = false; cancelAnimationFrame(raf); io.disconnect(); host?.destroy(); ov.remove();
+    alive = false; cancelAnimationFrame(raf); io.disconnect(); host?.destroy(); ov.remove(); stopSky(); stopActs();
     removeEventListener("pointermove", onMove); removeEventListener("resize", size); cards.forEach((b) => b.removeEventListener("pointermove", glow));
   };
 }
