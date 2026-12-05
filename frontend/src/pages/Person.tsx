@@ -360,12 +360,13 @@ function EmailRulePanel({ id, first, can }: { id: string; first: string; can: bo
     <p className="ac-purpose">{tr("Whether {} may get a cold email, by the rules of the company's country.", first)}</p>
     <p className="small mb-1"><b>{tr(RULE_LABEL[rule.rule] ?? rule.rule)}</b>{rule.name ? ` · ${pl ? rule.name_pl ?? rule.name : rule.name}` : ""}</p>
     <p className="small muted mt-0">{pl ? rule.note_pl ?? rule.note : rule.note}</p>
+    {v.personal_address && !v.consent && <p className="small mb-1" role="note"><b>{tr("Personal mailbox")}</b> · {tr("This is a personal address, such as Gmail or Hotmail. We do not cold email personal mailboxes in any country: find their company address.")}</p>}
     {v.consent ? <>
       <p className="small okmsg mb-1" role="status">{tr("Consent recorded {} by {}.", fmtDate(v.consent.at), v.consent.by)} {v.consent.note}</p>
       {can && <button type="button" className="chip" disabled={busy} onClick={() => act(() => api(`/api/people/${id}/email-consent`, { method: "DELETE" }))}>{tr("Withdraw consent")}</button>}
     </> : v.may_email ? (rule.rule === "consent_personal" && v.generic_address ? <p className="small m-0">{tr("This is a generic role address, so it may be emailed with an opt-out.")}</p> : null) : <>
       <p className="small mt-0">{pl ? rule.instead_pl ?? rule.instead : rule.instead}</p>
-      {can && rule.rule !== "allowed" && <form className="ps-consent" onSubmit={(e) => { e.preventDefault(); if (note.trim().length >= 3) void act(() => post(`/api/people/${id}/email-consent`, { note: note.trim() })); }}>
+      {can && (rule.rule !== "allowed" || v.reason === "personal_mailbox") && <form className="ps-consent" onSubmit={(e) => { e.preventDefault(); if (note.trim().length >= 3) void act(() => post(`/api/people/${id}/email-consent`, { note: note.trim() })); }}>
         <label className="small" htmlFor={`consent-${id}`}>{tr("Did {} agree to receive our emails? Say how and when.", first)}</label>
         <textarea id={`consent-${id}`} rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder={tr("For example: asked at the conference on 12 March, agreed by email the next day.")} />
         <button type="submit" disabled={busy || note.trim().length < 3}>{tr("Record consent")}</button>

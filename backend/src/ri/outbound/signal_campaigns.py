@@ -216,7 +216,7 @@ def no_people_reason(plan: dict[str, Any]) -> str:
     """Why nobody at an account can be added: the country's email rule first (it holds back people who do have an address), then the rest."""
     held = plan.get("consent_needed") or []
     if held:
-        return email_rules.blocked_reason(plan["email_rule"], len(held))
+        return email_rules.blocked_reason(plan["email_rule"], len(held), sum(c.get("reason") == "personal_mailbox" for c in held))
     bits = [f"{plan['manual_review']} need a manual check" if plan["manual_review"] else "",
             f"{plan['suppressed']} opted out" if plan["suppressed"] else "", f"{plan['already_enrolled']} already in a sequence" if plan["already_enrolled"] else "",
             f"{plan['invalid_email']} with an invalid address" if plan.get("invalid_email") else "",
