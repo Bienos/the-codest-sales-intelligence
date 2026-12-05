@@ -69,9 +69,18 @@ _GENERAL = [
     ("en", re.compile(r"\boutsourc\w*", re.I)),
     ("de", re.compile(r"\b(?:extern\w*\s+" + _W + r"{0,1}(?:Partner\w*|Teams?|Anbieter\w*)|Outsourc\w*|Dienstleistersteuerung|Lieferantensteuerung)", re.I)),
 ]
+# A sentence about building or delivering software: what general words need to count. Words that only say "IT", "product", "platform" or
+# "application" are not enough ("work with marketing, sales, IT and external partners" is about business partners; checked on real ads, 5 Dec 2026).
 _DEV = re.compile(r"\b(?:develop\w*|software|engineer\w*|programist\w*|programmer\w*|developer\w*|deweloper\w*|wytw[oó]rcz\w*|wdro[zż]\w*|implement\w*|"
-                  r"delivery|sprint\w*|scrum|agile|backlog|kod\w*|code|coding|platform\w*|aplikacj\w*|applications?|e-?commerce|(?-i:IT)|"
-                  r"entwickl\w*|implementier\w*|softwareentwickl\w*|produkt\w*|product|release\w*|testing|tester\w*|qa)\b", re.I)
+                  r"delivery|sprint\w*|scrum|agile|backlog|kod\w*|code|coding|entwickl\w*|implementier\w*|softwareentwickl\w*|release\w*|testing|tester\w*|qa)\b", re.I)
+# General words in a sentence about connecting systems or answering to authorities: the vendor is a counterpart, not a supplier of engineering
+# ("integrations between the gateway and external vendors", "decisions with external vendors, regulators").
+_NOT_SUPPLY = re.compile(r"\b(?:integrat\w*|integracj\w*|interfac\w*|gateway\w*|regulat\w*|audit\w*|audyt\w*|compliance|schnittstell\w*|beh[oö]rd\w*)", re.I)
+# The company is taking the work back from its suppliers: real, but the opposite of a need for one. Kept on the ad, never a buying signal.
+_INSOURCE = re.compile(r"\b(?:in-?house|insourc\w*|internaliz\w*|internalis\w*|przej[eę]\w*\s+(?:\w+\s+){0,4}od\s|przeniesieni\w*\s+(?:\w+\s+){0,4}do\s+(?:firmy|nas|organizacji)|"
+                       r"(?:take|taking|took|bring\w*|brought|move|moving|migrat\w*)\s+(?:\w+\s+){0,4}(?:in-?house|back\s+in|from\s+(?:\w+\s+){0,2}(?:vendors?|suppliers?|partners?|external))|"
+                       r"[uü]bernahme\s+(?:\w+\s+){0,4}von\s+(?:extern|Dienstleist)\w*)", re.I)
+
 # The advertiser presents itself as the outside party, or the role is for someone else's project: not the buyer's own words.
 _SELF = re.compile(r"\b(?:we\s+are\s+(?:an?\s+)?(?:[\w-]+\s+){0,3}(?:software\s+house|consultanc\w*|outsourc\w*|it\s+services|staffing|technology\s+partner|vendor)|"
                    r"as\s+an?\s+external|(?:work\w*|collaborat\w*|partner\w*)\s+(?:closely\s+)?with\s+(?:our\s+)?clients\b|our\s+clients?\b|for\s+(?:a|our)\s+client\b|on\s+behalf\s+of\b|"
@@ -114,25 +123,41 @@ def _quote(sentence: str, m: re.Match[str]) -> str:
 
 
 def find(text: str | None) -> dict[str, Any] | None:
-    """The first sentence that names an outside engineering supplier: {phrase, quote, lang, strength}. ``strength`` is "explicit" when the words
-    name the supplier outright and "context" when general words sit in a sentence about building software. None when there is none."""
+    """The sentence that names an outside engineering supplier: {phrase, quote, lang, strength}. ``strength`` is "explicit" when the words
+    name the supplier outright, "context" when general words sit in a sentence about building software, and "insourcing" when the sentence
+    takes the work back from the suppliers (an ad that does so anywhere is reported that way). None when there is none."""
     if not text or _SUPPLIER_AD.search(text):
         return None
-    best: dict[str, Any] | None = None
+    explicit: dict[str, Any] | None = None
+    context: dict[str, Any] | None = None
     for s in _sentences(text):
         if _SELF.search(s) or _PAST.search(s):
             continue
+        insource = bool(_INSOURCE.search(s))
         for lang, rx in _EXPLICIT:
             m = rx.search(s)
             if m:
-                return {"phrase": m.group(0).strip(), "quote": _quote(s, m), "lang": lang, "strength": "explicit"}
-        if best is None and _DEV.search(s):
-            for lang, rx in _GENERAL:
-                m = rx.search(s)
-                if m:
-                    best = {"phrase": m.group(0).strip(), "quote": _quote(s, m), "lang": lang, "strength": "context"}
-                    break
-    return best
+                hit = {"phrase": m.group(0).strip(), "quote": _quote(s, m), "lang": lang, "strength": "insourcing" if insource else "explicit"}
+                if insource:
+                    return hit
+                explicit = explicit or hit
+                break
+        else:
+            if _DEV.search(s) and (insource or not _NOT_SUPPLY.search(s)):
+                for lang, rx in _GENERAL:
+                    m = rx.search(s)
+                    if m:
+                        hit = {"phrase": m.group(0).strip(), "quote": _quote(s, m), "lang": lang, "strength": "insourcing" if insource else "context"}
+                        if insource:
+                            return hit
+                        context = context or hit
+                        break
+    return explicit or context
+
+
+def buying(hit: dict[str, Any] | None) -> bool:
+    """A mention that says they buy outside engineering now (not one that takes the work back in-house)."""
+    return bool(hit) and hit.get("strength") != "insourcing"  # type: ignore[union-attr]
 
 
 def relevant_title(title: str | None) -> bool:
@@ -180,7 +205,7 @@ def emit(conn: Conn, job_row_id: str, *, now: datetime | None = None, replay: bo
     """One ``job_mentions_external_vendor`` event for a stored, open ad whose text names an outside engineering supplier. Returns the new
     event's id, or None (nothing to say, or the ad already has its event)."""
     j = q1(conn, "SELECT * FROM job_postings WHERE id=%s", (job_row_id,))
-    if not j or j["open_status"] != "open" or not j.get("vendor_mention"):
+    if not j or j["open_status"] != "open" or not buying(j.get("vendor_mention")):
         return None
     if not relevant_title(j["title"]) or supplier_employer(j["employer_name"]):
         return None
