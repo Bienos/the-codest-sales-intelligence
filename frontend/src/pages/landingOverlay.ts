@@ -6,7 +6,7 @@
      proof      the sieve, a plane the unquoted points fall through; a quote decodes letter by letter beside its bead
      context    filaments tie each programme's signals to its centre; only the hot programme and one other are named
      selection  seven gate planes that flash as they stop points, the gates' names, the pool of what got through
-     action     a bloom as the passers condense, and the Revenue Intelligence mark, drawn crisp
+     action     a bloom as the passers condense, and the Sales OS mark, drawn crisp
    All names and numbers are examples. */
 import { tr } from "../locale";
 import { type Field, type FrameState, PALETTE, TAU, TYPES, fun, popAt, funR, funY, hash, makeField, place, proj, seedOf, sm, view } from "./landingField";
@@ -60,7 +60,7 @@ export function createOverlay(cv: HTMLCanvasElement, legend: HTMLElement | null)
   function rrect(x: number, y: number, w: number, h: number, r: number) {
     ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
   }
-  // viewfinder corners, the motif of the Revenue Intelligence mark
+  // viewfinder corners, the motif of the Sales OS mark
   function corners(x: number, y: number, s: number, arm: number, lw: number, clr: string) {
     ctx.strokeStyle = clr; ctx.lineWidth = lw; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.beginPath();
     for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const X = x + dx * s, Y = y + dy * s; ctx.moveTo(X, Y - dy * arm); ctx.lineTo(X, Y); ctx.lineTo(X - dx * arm, Y); }

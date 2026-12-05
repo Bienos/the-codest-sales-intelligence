@@ -70,7 +70,7 @@ def run_canary(conn: Conn, settings: Any, now: datetime | None = None, sink: Any
         if bad:
             audit(conn, actor="system:canary", operation="canary_failed", record_type="platform", record_id="canary", detail={"checks": bad})
         if sink is not None and (bad or prev not in (None, "ok")):
-            text = ("Revenue Intelligence self-test: " + "; ".join(b["detail"] for b in bad)) if bad else "Revenue Intelligence self-test: all checks pass again."
+            text = ("Sales OS self-test: " + "; ".join(b["detail"] for b in bad)) if bad else "Sales OS self-test: all checks pass again."
             try:
                 sink.send(None, text)
                 out["canary_alerted"] = True

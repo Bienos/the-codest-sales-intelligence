@@ -147,7 +147,7 @@ def step(conn: Conn, now: datetime | None = None, sink: Any = None, configured: 
                  + (f" {r['error']}." if r.get("error") else "") + f" Fix: {r['fix']}" for r in worse]
         lines += [f"Back to normal: {r['label']}." for r in better]
         try:
-            sink.send(None, "Revenue Intelligence data freshness\n" + "\n".join(lines))
+            sink.send(None, "Sales OS data freshness\n" + "\n".join(lines))
             out["alerted"] = len(worse) + len(better)
         except Exception as exc:  # noqa: BLE001  (an alert that cannot be sent must not stop the scheduler)
             out["alert_error"] = type(exc).__name__

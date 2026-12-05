@@ -1,7 +1,7 @@
 [project]
-name = "codest-revenue-intelligence"
+name = "codest-sales-os"
 version = "0.1.0"
-description = "The Codest Revenue Intelligence Platform - backend"
+description = "The Codest Sales OS - backend"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.115",

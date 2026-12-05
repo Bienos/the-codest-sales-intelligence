@@ -336,7 +336,7 @@ def build_tools(app: FastAPI) -> dict[str, Tool]:
                                 "kind": g.get("key"), "meta": it.get("meta") or None, "snippet": it.get("snippet") or None})
         return {"results": results, "total": len(results)}
     add(Tool("search", "Search the workspace",
-             "Keyword search across everything in The Codest Revenue Intelligence app: accounts (and what the research sheets say about them), verified "
+             "Keyword search across everything in The Codest Sales OS app: accounts (and what the research sheets say about them), verified "
              "events, pages the platform has read, claims being verified, the 64 buying-signal rules, sources, and the knowledge base. Returns results "
              "with an id; pass an id like 'account:<uuid>' or 'person:<uuid>' to `fetch` for the full record. Every word must match (case and accents ignored).",
              {"type": "object", "properties": {"query": {"type": "string", "description": "One to five keywords, e.g. a company name, a technology, a country"}},
@@ -472,7 +472,7 @@ async def call_tool(ctx: ToolContext, name: str, args: dict[str, Any]) -> tuple[
 
 
 INSTRUCTIONS = (
-    "You are connected to The Codest Revenue Intelligence app (a software house's sales intelligence: accounts, buying signals, people, campaigns, "
+    "You are connected to The Codest Sales OS app (a software house's sales intelligence: accounts, buying signals, people, campaigns, "
     "tenders, renewals, the revenue forecast and competitors). Every tool is read-only and answers as the signed-in person, with their role and "
     "account visibility. Start with `search` for names and keywords, `today` for what to do now, or `list_endpoints` when unsure. Quote numbers and "
     "dates as the tools give them, say when something is not in the data, and link to the app page (the `page` or `url` fields) for the records you mention.")

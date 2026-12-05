@@ -1,4 +1,6 @@
-# The Codest Revenue Intelligence Platform
+# The Codest Sales OS
+
+Formerly "Revenue Intelligence". The code still uses the old short name `ri` (Python package, `RI_*` settings, Render services).
 
 Evidence-first revenue intelligence: monitored sources → verified events → signals → technology initiatives → supplier/buyer routes → qualified, human-approved sales actions in Pipedrive. Design package: `docs/spec-package/` (source of truth). Status and gaps: `docs/releases/RELEASE_REPORT.md`. **Not production-ready — read the report.**
 

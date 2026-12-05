@@ -182,7 +182,7 @@ def register(app: FastAPI) -> None:
     # ------------------------------------------------------------------ discovery
     def resource_metadata(request: Request) -> dict[str, Any]:
         return {"resource": mcp_resource(request), "authorization_servers": [issuer(request)], "scopes_supported": [SCOPE],
-                "bearer_methods_supported": ["header"], "resource_name": "The Codest Revenue Intelligence",
+                "bearer_methods_supported": ["header"], "resource_name": "The Codest Sales OS",
                 "resource_documentation": issuer(request) + "/connections"}
 
     @app.get("/.well-known/oauth-protected-resource", include_in_schema=False)
@@ -255,7 +255,7 @@ def register(app: FastAPI) -> None:
         with tx(request) as conn:
             c = _client(conn, cid) if cid else None
         if not c:
-            return _page("Unknown app", "This sign-in link names an app that has not registered with The Codest Revenue Intelligence. Start the connection again from Claude or ChatGPT.")
+            return _page("Unknown app", "This sign-in link names an app that has not registered with The Codest Sales OS. Start the connection again from Claude or ChatGPT.")
         if not ruri and len(c["redirect_uris"]) == 1:
             ruri = c["redirect_uris"][0]
         if not ruri or not redirect_matches(list(c["redirect_uris"]), ruri):

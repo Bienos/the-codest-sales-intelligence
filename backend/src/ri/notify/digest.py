@@ -83,7 +83,7 @@ def send_digest(conn: Conn, sink: Sink, *, base_url: str, secret: str, period: s
         if not fresh:
             stats["empty"] += 1
             continue
-        text = f"Revenue Intelligence - {period}: {len(fresh)} material change(s)\n" + "\n".join(_line(c, base_url, secret) for _, c in fresh)
+        text = f"Sales OS - {period}: {len(fresh)} material change(s)\n" + "\n".join(_line(c, base_url, secret) for _, c in fresh)
         if t["coverage"]["unhealthy"]:
             text += f"\nCoverage warning: {len(t['coverage']['unhealthy'])} source(s) degraded - absence of items is not confirmation."
         try:
