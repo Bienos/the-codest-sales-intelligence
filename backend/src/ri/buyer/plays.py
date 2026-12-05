@@ -8,6 +8,7 @@ from typing import Any
 import yaml
 
 from ..db import Conn, q1, qa
+from ..offers import offer_line
 
 PATH = Path(__file__).resolve().parents[3] / "rules" / "sales_plays.yaml"
 
@@ -37,7 +38,7 @@ def select_play(conn: Conn, h: dict[str, Any]) -> dict[str, Any]:
         best = next(p for p in catalogue() if p["id"] == "SP-08")
     elif h["route_type"] == "procurement":
         best = next(p for p in catalogue() if p["id"] == "SP-09")
-    return {**best, "reason": why}
+    return {**best, "reason": why, "offer": offer_line(best["id"])}
 
 
 def discovery_questions(conn: Conn, h: dict[str, Any], play: dict[str, Any]) -> list[dict[str, str]]:

@@ -97,9 +97,9 @@ Status: **Have** = works today; **Part** = some of it; **Gap** = absent. "Build"
 
 Each spec says what a seller sees, how it works, what changes in the code, how it is tested and what "done" means. Migration numbers start at 0100 (main ends at 0099). Every new screen string goes through `tr()` with its Polish text in `frontend/src/locales/pl.json`, as the rest of the app does.
 
-Progress: builds 6, 2 and 4 are built (5 December 2026). Builds 1, 3 and 5 are next.
+Progress: builds 6, 2, 4 and 1 are built (5 December 2026). Builds 3 and 5 are next. The wording in `offers.yaml` still needs sales leadership's approval.
 
-### Build 1. Every play carries an offer, an entry offer and an asset
+### Build 1. Every play carries an offer, an entry offer and an asset (built)
 **Deck:** "One asset, one problem, one offer. Consistency from first touch to proposal is what converts" (LG 17). "Where each offer enters the funnel" (GP 13). The three new offer types (AI 9).
 
 **What a seller sees.** Under every signal on Today, Buying signals and the company page, one line: *Offer: Staff Augmentation · First step: a short trial · Asset: matched case study · Style: insight*. The opportunity playbook (`/api/hypotheses/{hid}/playbook`) gains the same block.

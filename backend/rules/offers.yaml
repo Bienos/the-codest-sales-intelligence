@@ -1,0 +1,48 @@
+# What we sell, on every sales play (build 1 of docs/playbooks-into-the-platform-2026-12-05.md). INTERNAL working draft.
+# Offers keep the Growth Playbook's names and triggers word for word (GP 13). Entry offers are the first paid step (v2, A4). Interest assets
+# are NOT offers: they start a conversation. Prices and scopes stay "to be set" until Delivery and Finance decide (Decision 14).
+# Owner: sales leadership. rules/sales_plays.yaml names one offer, entry offer, asset and style per play; ri/offers.py refuses a name that
+# is not here. Names and descriptions pass the brand check: no client names, no numbers but years, none of the avoid-list words.
+offers:
+  rapid_ai_prototyping: {name: Rapid AI Prototyping, paid: true, funnel: BOFU entry offer, fits: [banks, enterprises, scale_ups],
+                         trigger: "A named app or AI workflow with an owner", price: to be set}
+  ai_assisted_engineering: {name: AI-Assisted Engineering, funnel: MOFU to BOFU, fits: [banks, enterprises],
+                            trigger: "A review and testing backlog after an AI tool rollout", price: to be set}
+  ai_solutions_integration: {name: AI Solutions & Integration, funnel: BOFU then expansion, fits: [banks, enterprises, scale_ups],
+                             trigger: "An AI use case moving from pilot to production", price: to be set}
+  staff_augmentation: {name: Staff Augmentation, funnel: BOFU, fits: [scale_ups, enterprises],
+                       trigger: "A hiring push tied to a delivery date", price: to be set}
+  product_development: {name: Product Development / Team Extension, funnel: BOFU then expansion, fits: [enterprises, banks],
+                        trigger: "A defined module or workstream with acceptance criteria", price: to be set}
+
+# When a play's offer is not one of ours by name but follows from something else.
+derived:
+  tender_lots: "Set by the tender's lots"
+  core_play: "The offer of the signal it comes with"
+  past_purchase: "What they bought before"
+
+entry_offers:
+  rapid_ai_prototyping: {name: Rapid AI Prototyping, leads_to: ai_solutions_integration, what: "A paid prototype of one named workflow with its owner",
+                         scope: to be set, price: to be set}
+  evidence_review: {name: An evidence review, leads_to: product_development, fits: [banks],
+                    what: "A short review of one workstream against the bank's own acceptance criteria", scope: to be set, price: to be set}
+  leader_review: {name: A short review for a new technology leader, leads_to: ai_assisted_engineering,
+                  what: "A short look at how the team builds, reviews and tests, for a leader in their first months", scope: to be set, price: to be set}
+  low_risk_start: {name: A low-risk start, leads_to: staff_augmentation, what: "One engineer for a short, agreed period before a longer commitment",
+                   scope: to be set, price: to be set}
+
+assets:      # interest assets: not offers
+  ai_banking_report: {name: AI Banking Report 2027, stage: TOFU, segments: [banks], problem: "Where AI is changing engineering work in banks"}
+  landing_page: {name: A tailored landing page, stage: MOFU, segments: [banks, enterprises, scale_ups], problem: "One page on the account's own problem"}
+  ai_skills_mcp: {name: AI skills and MCP tools, stage: TOFU, segments: [enterprises, scale_ups], problem: "AI tooling an engineering team can use this week"}
+  case_study: {name: A matched case study, stage: MOFU, segments: [banks, enterprises, scale_ups],
+               problem: "Proof from similar work, from marketing-approved case studies only"}
+  supplier_pack: {name: The supplier pack, stage: BOFU, segments: [banks, enterprises], problem: "Eligibility, security and onboarding answers for procurement"}
+
+styles:      # how the first message is written (v2 7.2)
+  insight: Insight-led
+  defined_need: Defined need
+  warm: Warm, from past contact
+  formal: Formal
+
+stages: [TOFU, MOFU, BOFU]

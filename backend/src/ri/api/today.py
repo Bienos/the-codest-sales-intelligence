@@ -52,6 +52,7 @@ from urllib.parse import urlsplit
 from fastapi import Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from ..offers import for_rules
 from ..access import Principal, org_scope_sql
 from ..audit import audit
 from ..connections.store import IN_FLIGHT
@@ -722,7 +723,7 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: An
                 "title": title, "text": _clean(summary.get("summary_en")) or None, "happened": t.get("published"),
                 "deadline": deadline, "days_left": days_left, "source": {"name": t.get("source"), "url": url}, "strength": 3,
                 "fit": ((summary.get("fit") or {}).get("level")) if isinstance(summary.get("fit"), dict) else None,
-                "value_eur": t.get("value_eur"), "tender_id": t.get("notice_id")}
+                "value_eur": t.get("value_eur"), "tender_id": t.get("notice_id"), "offer": for_rules(["SRC-01"])}      # a public tender: the supplier-entry play
         if days_left is not None and days_left <= TENDER_DAYS:
             candidates.append({**item, "rank": (1 if days_left <= 7 else 2, days_left)})
         published = datetime.fromisoformat(t["published"]) if isinstance(t.get("published"), str) else t.get("published")
@@ -752,7 +753,8 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: An
                 "title": (tender or {}).get("title") or None, "text": _clean(s.get("summary_en") or s.get("summary")),
                 "happened": happened, "deadline": deadline, "days_left": days_left, "strength": int(c["strength"]),
                 "source": {"name": _host(url) or ev.get("source"), "url": url}, "who": who_by_rule.get(s["rule_id"]),
-                "opener": ANGLES.get(s["rule_id"], DEFAULT_ANGLE), "opener_kind": "line", "rule_id": s["rule_id"], "more": max(0, len(c["signals"]) - 1)}
+                "opener": ANGLES.get(s["rule_id"], DEFAULT_ANGLE), "opener_kind": "line", "rule_id": s["rule_id"], "more": max(0, len(c["signals"]) - 1),
+                "offer": for_rules([s["rule_id"]])}
         if tender and days_left is not None and days_left <= TENDER_DAYS:
             candidates.append({**item, "rank": (1 if days_left <= 7 else 2, days_left)})
         elif age is not None and age <= FRESH_DAYS:

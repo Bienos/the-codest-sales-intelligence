@@ -327,7 +327,7 @@ rules:
     expiry: {mode: date_field_window, field: leader_start_date, days: 120}
     reason_code: new_technology_leader_window
     commercial_questions: ["Has the leader named a priority programme?", "Are budgets and supplier panels under review?"]
-    related_play: SP-10
+    related_play: SP-11
     buyer_roles: [technology_leader]
   - id: REL-03
     version: 1.0.0

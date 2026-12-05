@@ -84,6 +84,7 @@ from typing import Any
 from fastapi import Depends, FastAPI, Query, Request, Response
 
 from .. import heat_history, research_signals, signal_verdicts
+from ..offers import for_rules
 from ..access import Principal, org_scope_sql
 from ..db import Conn, qa
 from ..events.classify import non_engineering_title_sql_pattern
@@ -631,6 +632,7 @@ def _group(raw: list[dict[str, Any]], orgs: dict[str, dict[str, Any]], now: date
             seen[key]["more"] += 1
             continue
         item = {k: v for k, v in r.items() if k != "organization_id"}
+        item["offer"] = for_rules([r["rule_id"]])
         item["more"] = 0
         item["age_days"] = _age(item["happened"], now)
         seen[key] = item

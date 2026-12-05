@@ -15,3 +15,5 @@ plays:
   SP-08: {offers: [team_extension], why: "A prime or integrator may subcontract workstreams outside its own scope."}
   SP-09: {offers: [staff_augmentation, team_extension], why: "A supplier entry route: eligibility and onboarding come first, then the offer."}
   SP-10: {offers: [], why: "A conversation starter: reconnect before proposing anything."}
+  SP-11: {offers: [ai_services], why: "A new technology leader often reviews how the team builds and tests in the first months."}
+  SP-12: {offers: [], why: "Someone engaged with us and a core signal is live: the core signal's offer applies."}

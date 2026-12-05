@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { OfferLine, type Offer } from "../components/OfferLine";
 import { Link, useNavigate } from "react-router-dom";
 import { api, post } from "../api";
 import { counted, getLanguage, number, tr, useLanguage } from "../locale";
@@ -25,7 +26,7 @@ type Action = {
   happened?: string | null; deadline?: string | null; days_left?: number | null; strength: number;
   source?: { name: string | null; url: string | null } | null; who?: string | null; opener?: string | null; opener_kind?: "line" | "step";
   rule_id?: string | null; more?: number; person?: Person | null; engagement?: { opens: number; clicks: number } | null;
-  contacts: Contact[]; fit: Fit | null; regulation?: boolean;
+  contacts: Contact[]; fit: Fit | null; regulation?: boolean; offer?: Offer;
   reply?: ReplyInfo | null;           // a reply item: what they wrote and whether it can be answered from here
   via?: Channel;                      // a reply item: where it came in (a Lemlist campaign, or straight to your Gmail)
   channels?: Channel[];               // ... and every channel the person answered in (one item per person)
@@ -651,11 +652,12 @@ function BriefPanel({ a, rank, total, slot, canCampaign, onMark, onBack }: { a: 
           </div>}
         </section>
 
-        {a.fit && <section className="td-b-sec td-b-fit">
+        {(a.fit || a.offer !== undefined) && <section className="td-b-sec td-b-fit">
           <h3>{tr("What to offer")}</h3>
-          <p><b>{a.fit.name}</b><span className={`td-fit-l${a.fit.level === "strong" ? " is-strong" : ""}`}>
-            {a.fit.level === "strong" ? tr("Strong fit") : tr("Possible fit")}</span></p>
-          {a.fit.why && !repeats(a.fit.why, `${a.title ?? ""} ${a.text ?? ""}`) && <p className="td-b-fit-why">{a.fit.why}</p>}
+          {a.fit && <p><b>{a.fit.name}</b><span className={`td-fit-l${a.fit.level === "strong" ? " is-strong" : ""}`}>
+            {a.fit.level === "strong" ? tr("Strong fit") : tr("Possible fit")}</span></p>}
+          {a.fit?.why && !repeats(a.fit.why, `${a.title ?? ""} ${a.text ?? ""}`) && <p className="td-b-fit-why">{a.fit.why}</p>}
+          <OfferLine o={a.offer} />
         </section>}
 
         <section className="td-b-sec">

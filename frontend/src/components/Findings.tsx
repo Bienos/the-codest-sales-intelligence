@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from "react";
+import { OfferLine, type Offer } from "./OfferLine";
 import { Link } from "react-router-dom";
 import { api, fmtDate, fmtDateTime, getToken, trackSourceOpened } from "../api";
 import { getLanguage, number, tr } from "../locale";
@@ -16,7 +17,7 @@ type Finding = {
   tender: { title: string; url: string; deadline: string; checked_at: string; notice_id: string; scope?: string | null } | null;
   evidence: Array<Source & { claim: string; claim_id: string; translation?: string | null }>;
   sources: Source[];
-  fit: { plays: Play[] };
+  fit: { plays: Play[]; offer?: Offer };
   why?: { level: string; service: string; reason: string } | null;
   signals?: SignalRef[];
   next_action?: { hypothesis_id: string; action_type: string; has_owner: boolean; owner_name?: string; due_at?: string } | null;
@@ -271,6 +272,7 @@ export function FindingCard({ item, onAccount = false, canCampaign, canPeople }:
       {item.tender.scope && <span className="fd-scope"><b>{tr("Scope")}</b> {item.tender.scope}</span>}</p>}
     <div className="fd-why">
       <p><b>{tr("Why this matters for us")}</b> {why.text}</p>
+      <OfferLine o={item.fit.offer} />
       {meaning && why.text !== tr(meaning) && <>
         <button type="button" className="fd-hint-btn" aria-expanded={hint} onClick={() => setHint(!hint)}>{hint ? tr("Hide what this signal usually means") : tr("What this signal usually means")}</button>
         {hint && <p className="fd-hint">{tr(meaning)}</p>}
