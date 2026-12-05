@@ -64,6 +64,10 @@ LANES: tuple[Lane, ...] = (
          "At most once an hour, queues the sorter that labels new replies to our campaigns: interested, not now, no, wrong person, out of office "
          "or unsure. Fixed rules first, then Claude Haiku when the AI key is set. A person's own label is never changed.", 900, can_pause=True, main=True,
          queues="reply_sort"),
+    Lane("ai_visibility", "AI-search visibility (quarterly)",
+         "Once a quarter, when switched on (RI_AI_VISIBILITY_ENABLED), puts the fixed buyer questions to Claude with web search several times each and "
+         "records how often we are named, which rivals are and which pages are cited. Needs the AI key; each call is counted against the monthly AI budget.",
+         86400, can_pause=True, main=True, queues="ai_visibility"),
     Lane("source_check_queued", "Weekly test of every source", "Once a week, queues the server test that switches safe public sources on by themselves.", WEEK, can_pause=True, main=True,
          queues="sources_validate_daily"),
     Lane("source_autopause", "Pause news feeds that bring nothing",
@@ -518,6 +522,8 @@ def run_maintenance(conn: Conn, now: datetime | None = None) -> dict:
     step("identity_auto_queued", lambda: schedule_identity_auto(conn, now))      # hourly while company matches wait for an automatic look
     from .reply_sorter import schedule as schedule_reply_sort
     step("reply_sorter", lambda: schedule_reply_sort(conn, now))                  # hourly while replies wait for a label
+    from .ai_visibility import schedule as schedule_ai_visibility
+    step("ai_visibility", lambda: schedule_ai_visibility(conn, now))              # build 15: once a quarter, only when switched on
     from .sources.autovalidate import schedule as schedule_source_check
     step("source_check_queued", lambda: schedule_source_check(conn, now))        # once a day: test every source, switch on the safe ones that pass
     from .source_yield import run_daily as pause_idle_feeds

@@ -7,6 +7,7 @@ import { centreOpenTabs } from "../components/Sidebar";
 import "../styles/competitors.css";
 import CompetitorClients from "./CompetitorClients";
 import CompetitorPressure from "./CompetitorPressure";
+import AiVisibility from "./AiVisibility";
 import { Duel, Momentum, ScoreGrid, StandGap, StandRanges, standTally, standVerdicts } from "./CompetitorVisuals";
 
 /* Competitor tracker (docs/competitor-tracker.md). Everything here is read from /api/competitors: tiers, overlap scores and pattern counts are
@@ -24,7 +25,7 @@ const GRADE: Record<string, string> = { official: "Official", reported: "Reporte
 const OFFERS: Record<string, string> = { staff: "Staff augmentation", team: "Team extension / dedicated teams", product: "Product development with delivery responsibility", ai: "AI services" };
 const ROLE: Record<string, string> = { incumbent: "Incumbent supplier", shortlisted: "Shortlisted with us", won_against: "We won against them", lost_to: "We lost to them", unknown: "Met, outcome unknown" };
 const VIEWS: [string, string][] = [["briefing", "Briefing"], ["landscape", "Landscape"], ["compare", "Compare"], ["profiles", "Profiles"], ["moves", "Moves"],
-  ["patterns", "Patterns"], ["head-to-head", "Head-to-head"], ["clients", "Their clients"], ["pressure", "Pressure"], ["method", "Method"]];
+  ["patterns", "Patterns"], ["head-to-head", "Head-to-head"], ["clients", "Their clients"], ["pressure", "Pressure"], ["ai-search", "AI search"], ["method", "Method"]];
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function monthsOld(d: string | undefined, asOf: string): number | null {
@@ -192,6 +193,7 @@ export default function Competitors({ canCampaign = false }: { canCampaign?: boo
       {current === "head-to-head" && <HeadToHead {...ctx} />}
       {current === "clients" && <CompetitorClients canCampaign={canCampaign} />}
       {current === "pressure" && <CompetitorPressure />}
+      {current === "ai-search" && <AiVisibility />}
       {current === "method" && <Method {...ctx} />}
       {current === "review" && d.can?.manage && <Review {...ctx} />}
       <p className="ct-foot small muted">{tr("Research seed from public sources ({}): company sites, registry filings, ITwiz BEST100, Clutch, press and buyer studies. Scores, tiers and map placements are judgements and are labelled as such.", fmtD(d.seedAsOf))}</p>

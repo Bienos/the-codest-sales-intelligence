@@ -84,6 +84,8 @@ class Settings:
     people_autosearch_per_day: int = 40             # RI_PEOPLE_AUTOSEARCH_PER_DAY: companies a day given a free Apollo people search (0 switches it off)
     champion_recheck_enabled: bool = False          # RI_CHAMPION_RECHECK_ENABLED: monthly Apollo look-up of past champions' employers (off until counsel signs off)
     champion_recheck_monthly_cap: float = 100.0     # RI_CHAMPION_RECHECK_MONTHLY_CAP: Apollo credits a month for that look-up
+    ai_visibility_enabled: bool = False             # RI_AI_VISIBILITY_ENABLED: the quarterly AI-search check (build 15; off until the spend is approved)
+    ai_visibility_runs: int = 10                    # RI_AI_VISIBILITY_RUNS: how many times each question is asked per check
     recording_retention_days: int = 0               # RI_RECORDING_RETENTION_DAYS: how long call recordings and transcripts are kept, said in the invite (0: not set)
     note_taker_no_training: bool = False            # RI_NOTE_TAKER_NO_TRAINING: the note-taker's terms say it does not train on our recordings (checked by a person)
     exa_api_key: str | None = field(default=None, repr=False)
@@ -146,6 +148,8 @@ class Settings:
             companies_house_api_key=read_secret("COMPANIES_HOUSE_API_KEY"),
             companies_house_daily_requests=_i("RI_COMPANIES_HOUSE_DAILY_REQUESTS", 1000),
             people_autosearch_per_day=_i("RI_PEOPLE_AUTOSEARCH_PER_DAY", 40),
+            ai_visibility_enabled=_b("RI_AI_VISIBILITY_ENABLED"),
+            ai_visibility_runs=max(1, min(20, int(os.environ.get("RI_AI_VISIBILITY_RUNS") or 10))),
             champion_recheck_enabled=(os.environ.get("RI_CHAMPION_RECHECK_ENABLED") or "").strip().lower() in ("1", "true", "yes", "on"),
             champion_recheck_monthly_cap=_f("RI_CHAMPION_RECHECK_MONTHLY_CAP", 100.0),
             recording_retention_days=_i("RI_RECORDING_RETENTION_DAYS", 0),

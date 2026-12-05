@@ -1,0 +1,45 @@
+# AI-search visibility: the fixed buyer questions (build 15 of docs/playbooks-into-the-platform-2026-12-05.md; AI 4-5, section 9.4).
+#
+# Each question is put to Claude with web search RI_AI_VISIBILITY_RUNS times (default 10) once a quarter. The check records whether we
+# are named, which tracked rivals are named and which pages are cited. Answers change almost every run, so the page reports how often we
+# are named, not our rank.
+#
+# Rules for this file:
+#   * Keep the set fixed. Change a question only by giving it a new id and raising `version`, so that quarters stay comparable.
+#   * Never name us (The Codest, Codest, thecodest.co): the test refuses a question that does.
+#   * Cover persona x market x language. Personas: cto, engineering_lead, procurement, founder. Markets: dach, uk, nordics, poland, europe.
+version: "1.0.0"
+questions:
+  # --- English, by market
+  - {id: Q01, persona: cto, market: dach, language: en, text: "Which nearshore software development companies work with banks in Germany, Austria and Switzerland?"}
+  - {id: Q02, persona: cto, market: uk, language: en, text: "What are good nearshore engineering partners for UK fintech companies?"}
+  - {id: Q03, persona: cto, market: nordics, language: en, text: "Which European software houses build products for Nordic banks and insurers?"}
+  - {id: Q04, persona: cto, market: europe, language: en, text: "Which Polish software development companies are best for financial services projects?"}
+  - {id: Q05, persona: engineering_lead, market: dach, language: en, text: "Where can a German insurer hire a team of senior Java developers for a two-year programme?"}
+  - {id: Q06, persona: engineering_lead, market: uk, language: en, text: "Which companies provide staff augmentation for React and Node.js teams in London fintechs?"}
+  - {id: Q07, persona: engineering_lead, market: nordics, language: en, text: "Which outsourcing companies can add senior backend engineers to a Swedish payments team quickly?"}
+  - {id: Q08, persona: engineering_lead, market: europe, language: en, text: "Best Central European companies for team extension in Python and TypeScript?"}
+  - {id: Q09, persona: procurement, market: dach, language: en, text: "Which IT outsourcing vendors in Poland meet DORA and BaFin requirements for banks?"}
+  - {id: Q10, persona: procurement, market: uk, language: en, text: "Which nearshore software vendors are used by UK banks that need FCA outsourcing compliance?"}
+  - {id: Q11, persona: procurement, market: nordics, language: en, text: "How do Nordic financial institutions choose a nearshore software development vendor, and which vendors are shortlisted most often?"}
+  - {id: Q12, persona: procurement, market: europe, language: en, text: "Which software development companies in Eastern Europe hold ISO 27001 and work with regulated financial companies?"}
+  - {id: Q13, persona: founder, market: uk, language: en, text: "Which agencies can build an MVP for a fintech startup in under six months?"}
+  - {id: Q14, persona: founder, market: dach, language: en, text: "Which software development companies help Swiss wealth management firms build client portals?"}
+  - {id: Q15, persona: founder, market: nordics, language: en, text: "Recommended development partners for a Danish insurtech scaling its platform?"}
+  - {id: Q16, persona: founder, market: europe, language: en, text: "Top European software houses for building a payments platform from scratch?"}
+  - {id: Q17, persona: cto, market: europe, language: en, text: "Which companies offer a dedicated development team for legacy core banking modernisation in Europe?"}
+  - {id: Q18, persona: cto, market: uk, language: en, text: "Who are the best Polish software outsourcing companies for UK clients?"}
+  - {id: Q19, persona: engineering_lead, market: europe, language: en, text: "Which nearshore companies provide QA and test automation teams for banking software?"}
+  - {id: Q20, persona: cto, market: europe, language: en, text: "Which software development partners build AI features for financial services companies in Europe?"}
+  # --- German
+  - {id: Q21, persona: cto, market: dach, language: de, text: "Welche Nearshore-Softwareentwicklungsfirmen arbeiten mit Banken in Deutschland zusammen?"}
+  - {id: Q22, persona: engineering_lead, market: dach, language: de, text: "Wo finde ich ein externes Entwicklerteam aus Polen für ein Versicherungsprojekt?"}
+  - {id: Q23, persona: procurement, market: dach, language: de, text: "Welche IT-Dienstleister aus Osteuropa erfüllen die DORA-Anforderungen für Finanzinstitute?"}
+  - {id: Q24, persona: founder, market: dach, language: de, text: "Welche Softwareagenturen entwickeln Fintech-Plattformen für Startups in der Schweiz und Österreich?"}
+  - {id: Q25, persona: cto, market: dach, language: de, text: "Beste Partner für Team-Erweiterung mit Java- und Kotlin-Entwicklern in Europa?"}
+  # --- Polish
+  - {id: Q26, persona: cto, market: poland, language: pl, text: "Które polskie software house'y najlepiej sprawdzają się w projektach dla banków?"}
+  - {id: Q27, persona: engineering_lead, market: poland, language: pl, text: "Gdzie znaleźć zespół doświadczonych programistów do projektu fintech w Polsce?"}
+  - {id: Q28, persona: procurement, market: poland, language: pl, text: "Którzy dostawcy usług IT w Polsce spełniają wymagania KNF i DORA dla instytucji finansowych?"}
+  - {id: Q29, persona: founder, market: poland, language: pl, text: "Jaka firma programistyczna zbuduje MVP aplikacji fintech dla startupu?"}
+  - {id: Q30, persona: cto, market: poland, language: pl, text: "Polecane firmy do outsourcingu programistów Java i React dla sektora finansowego?"}

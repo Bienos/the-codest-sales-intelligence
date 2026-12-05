@@ -679,6 +679,7 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
     from .growth import register as register_growth; register_growth(app)       # noqa: E702  (growth board for clients: the 3x3 matrix)
     from .trust import register as register_trust; register_trust(app)                   # noqa: E702  (data trust, /healthz/freshness)
     from .competitors_api import register as register_competitors; register_competitors(app)      # noqa: E702  (competitor tracker: profiles, moves, where we meet them)
+    from .ai_visibility import register as register_ai_visibility; register_ai_visibility(app)      # noqa: E702  (build 15: AI-search visibility)
     from .oauth import register as register_oauth; register_oauth(app)      # noqa: E702  (sign-in for people's own Claude / ChatGPT: OAuth 2.1 + client registration)
     from .mcp import register as register_mcp; register_mcp(app)      # noqa: E702  (the MCP server those assistants talk to, read-only, as the person)
     from .assistant_api import register as register_assistant; register_assistant(app)      # noqa: E702  (the in-app assistant chat)
