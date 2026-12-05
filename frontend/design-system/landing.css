@@ -9,17 +9,12 @@
 .lp .lp-serif em{font-style:italic;background:linear-gradient(100deg,var(--pink) 10%,#C2189A 50%,var(--purple));-webkit-background-clip:text;background-clip:text;color:transparent;padding-right:.06em}
 .lp .lp-mono{font:500 11px/1.4 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
 .lp .lp-gut{padding-left:max(24px,env(safe-area-inset-left,0px));padding-right:max(24px,env(safe-area-inset-right,0px))}
-.lp .lp-sky{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
-.lp .lp-sky i{position:absolute;border-radius:50%;filter:blur(100px);opacity:.7;will-change:transform}
-.lp .lp-sky i:nth-child(1){width:60vw;height:60vw;left:-15vw;top:-20vw;background:radial-gradient(circle,#E3D6FF,transparent 65%);animation:lp-a1 26s ease-in-out infinite alternate}
-.lp .lp-sky i:nth-child(2){width:50vw;height:50vw;right:-18vw;top:10vh;background:radial-gradient(circle,#FFD6E8,transparent 65%);opacity:.8;animation:lp-a2 32s ease-in-out infinite alternate}
-.lp .lp-sky i:nth-child(3){width:44vw;height:44vw;left:30vw;bottom:-30vw;background:radial-gradient(circle,#D9E1FF,transparent 62%);opacity:.9;animation:lp-a3 28s ease-in-out infinite alternate}
-@keyframes lp-a1{to{transform:translate(18vw,14vh) scale(1.15)}}
-@keyframes lp-a2{to{transform:translate(-16vw,20vh) scale(.9)}}
-@keyframes lp-a3{to{transform:translate(-10vw,-18vh) scale(1.2)}}
-.lp .lp-sky::before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(13,18,76,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(13,18,76,.045) 1px,transparent 1px);background-size:72px 72px;-webkit-mask-image:radial-gradient(ellipse 70% 60% at 50% 40%,#000,transparent 75%);mask-image:radial-gradient(ellipse 70% 60% at 50% 40%,#000,transparent 75%)}
-.lp .lp-sky::after{content:"";position:absolute;inset:-50%;opacity:.05;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");animation:lp-grain 1.2s steps(4) infinite}
-@keyframes lp-grain{25%{transform:translate(-3%,2%)}50%{transform:translate(2%,-3%)}75%{transform:translate(-2%,-1%)}}
+/* "Ink and light": the ground is the page's lavender, lit by one soft pink light where the story's graphics stand, and a navy
+   ordered-dither vignette at the edges, drawn once by landingScene.ts into a canvas here (2 px cells). Nothing in it moves. */
+.lp .lp-sky{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;
+  background:radial-gradient(48% 58% at 76% 50%,rgba(242,9,110,.075),rgba(242,9,110,.025) 55%,transparent 75%),radial-gradient(38% 34% at 50% 104%,rgba(242,9,110,.04),transparent 70%)}
+.lp .lp-sky canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+@media (max-width:900px){.lp .lp-sky{background:radial-gradient(70% 34% at 50% 20%,rgba(242,9,110,.07),transparent 75%)}}
 .lp .lp-nav{position:fixed;inset:0 0 auto;z-index:50;display:flex;justify-content:space-between;align-items:center;padding-top:calc(18px + env(safe-area-inset-top,0px));padding-bottom:18px}
 .lp .lp-nav::before{content:"";position:absolute;inset:0;background:linear-gradient(rgba(247,245,252,.92),rgba(247,245,252,0));z-index:-1}
 .lp .lp-logo{display:flex;align-items:center;gap:12px;font:600 15px "Inter Tight";letter-spacing:.02em;color:var(--navy)}
@@ -40,7 +35,7 @@
 .lp .lp-ch > *{pointer-events:auto}
 .lp .lp-hero{justify-content:center;text-align:center;flex-direction:column;position:relative}
 .lp .lp-hero::before{content:"";position:absolute;left:50%;top:50%;width:min(900px,110vw);height:560px;transform:translate(-50%,-50%);background:radial-gradient(ellipse at center,rgba(247,245,252,.82),rgba(247,245,252,0) 66%);z-index:-1;pointer-events:none}
-.lp .lp-hero .lp-mono{margin-bottom:26px;display:inline-flex;gap:10px;align-items:center;padding:7px 14px;border:1px solid var(--edge);border-radius:999px;background:rgba(255,255,255,.7);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:var(--soft)}
+.lp .lp-hero .lp-mono{margin-bottom:26px;display:inline-flex;gap:10px;align-items:center;padding:7px 14px;border:1px solid var(--edge);border-radius:999px;background:rgba(255,255,255,.82);color:var(--soft)}
 .lp .lp-hero h1{font-size:clamp(54px,8.4vw,132px);line-height:.95;margin:0 0 26px;max-width:13ch;text-shadow:none;color:var(--navy)}
 .lp .lp-hero p{font-size:clamp(17px,1.4vw,20px);color:var(--soft);max-width:44ch;margin:0 auto 34px;font-weight:300}
 .lp .lp-cta{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;align-items:center}
@@ -128,7 +123,7 @@
 .lp .lp-b{min-height:250px}
 .lp .lp-logo small{display:none}
 }
-@media (prefers-reduced-motion:reduce){.lp .lp-sky i, .lp .lp-sky::after, .lp .lp-scroll i::after, .lp .lp-v-sig i, .lp .lp-end .lp-orb::before, .lp .lp-end .lp-orb::after{animation:none}
+@media (prefers-reduced-motion:reduce){.lp .lp-scroll i::after, .lp .lp-v-sig i, .lp .lp-end .lp-orb::before, .lp .lp-end .lp-orb::after{animation:none}
 }
 .lp .lp-hero{justify-content:center;align-items:flex-start;text-align:left}
 .lp .lp-hero::before{display:none}
@@ -290,13 +285,7 @@
   .lp .lp-chapters > .lp-ch.lp-in .lp-card .lp-stat b { color: #0D124C; }
   .lp .lp-chapters > .lp-ch:not(.lp-in) .lp-card .lp-stat b { color: #9EA2D6; }
 }
-/* performance: the aurora blobs are already soft radial gradients, so no blur filter (it cost ~80% of frame time);
-   the grain stays still; no backdrop blur on this page */
-.lp .lp-sky i { filter: none; will-change: transform; }
-.lp .lp-sky i:nth-child(1) { background: radial-gradient(circle, rgba(227,214,255,.95) 0, rgba(227,214,255,.45) 35%, transparent 68%); }
-.lp .lp-sky i:nth-child(2) { background: radial-gradient(circle, rgba(255,214,232,.95) 0, rgba(255,214,232,.4) 35%, transparent 68%); }
-.lp .lp-sky i:nth-child(3) { background: radial-gradient(circle, rgba(217,225,255,.95) 0, rgba(217,225,255,.4) 35%, transparent 66%); }
-.lp .lp-sky::after { animation: none; }
+/* performance: no blur filters and no backdrop blur anywhere on this page */
 .lp * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 /* the animation layer is fixed to the screen (sticky is unreliable in iOS Safari) and shown only while the story is on screen */
 .lp .lp-field { position: fixed; inset: 0; height: auto; z-index: 1; pointer-events: none; transition: opacity .45s ease, visibility .45s; }
@@ -420,3 +409,118 @@
 @keyframes lp-flow{to{stroke-dashoffset:-12}}
 @keyframes lp-sheen{0%{transform:translateX(-100%)}35%,100%{transform:translateX(100%)}}
 .lp.lp-js .lp-b.lp-vis:hover{transition-delay:0s}
+
+/* ---------- the story's graphics (landingScene.ts, landingField.ts, landingOverlay.ts) ----------
+   Two canvases in .lp-field, made by the script: the points (#lp-cv, drawn in a worker where it can be) and the labels (#lp-ov).
+   On a phone the hero globe fades out as the headline scrolls away (--fade). */
+.lp .lp-field canvas { opacity: var(--fade, 1); }
+/* what the coloured dots are, under the globe; placed by the script */
+.lp .lp-legend { position: absolute; left: 0; top: 0; display: flex; gap: 24px; white-space: nowrap; visibility: hidden; font: 500 10.5px/1 "JetBrains Mono", ui-monospace, monospace;
+  letter-spacing: .1em; text-transform: uppercase; color: rgba(13,18,76,.66); font-feature-settings: "zero", "tnum"; }
+.lp.lp-js .lp-legend { visibility: visible; }
+.lp .lp-legend span { display: inline-flex; align-items: center; gap: 9px; }
+.lp .lp-legend b { font-weight: 500; color: var(--navy); }
+/* the signal dot: a dot in a thin ring, as on the globe and in the cards */
+.lp .lp-legend i { width: 6px; height: 6px; border-radius: 50%; background: var(--navy); box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 3.5px rgba(13,18,76,.3); }
+.lp .lp-legend i.lp-lg-p { background: var(--pink); box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 3.5px rgba(242,9,110,.45), 0 0 10px 2px rgba(242,9,110,.35); }
+.lp .lp-legend i.lp-lg-l { background: #8A60DE; box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 3.5px rgba(138,96,222,.45); }
+@media (max-width: 900px) { .lp .lp-legend { display: none; } }
+/* where the browser can tie an animation to the scroll, the chapters rise and recede in CSS (as the script does with --v
+   elsewhere): dim until a chapter nears the middle of the screen, lit when it is centred, dim again as it leaves */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .lp.lp-js .lp-chapters > .lp-ch:not(.lp-hero) { view-timeline: --lp-ch block; }
+    .lp.lp-js .lp-chapters > .lp-ch:not(.lp-hero) .lp-card { animation: lp-chv linear both; animation-timeline: --lp-ch; }
+    .lp.lp-js .lp-chapters > .lp-ch:not(.lp-hero) .lp-card > * { animation: lp-chl linear both; animation-timeline: --lp-ch; }
+    .lp.lp-js .lp-chapters > .lp-ch:not(.lp-hero) .lp-card::before { animation: lp-chr linear both; animation-timeline: --lp-ch; }
+  }
+}
+@keyframes lp-chv { 0%, 19% { opacity: .06; transform: translateY(40px); } 50% { opacity: 1; transform: none; } 81%, 100% { opacity: .06; transform: translateY(40px); } }
+@keyframes lp-chl { 0%, 19% { transform: translateY(var(--d, 0px)); } 50% { transform: none; } 81%, 100% { transform: translateY(var(--d, 0px)); } }
+@keyframes lp-chr { 0%, 19% { transform: scaleY(0); } 50% { transform: scaleY(1); } 81%, 100% { transform: scaleY(0); } }
+/* the hero badge: a terminal prompt, its cursor blinking */
+.lp .lp-caret{font-weight:600;color:var(--pink);letter-spacing:0}
+.lp .lp-caret i{font-style:normal;animation:lp-blink 1.1s steps(1) infinite}
+@keyframes lp-blink{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.lp .lp-caret i{animation:none}}
+/* figures: slashed zeros and even widths in labels and numbers */
+.lp .lp-mono,.lp .lp-card .lp-stat b,.lp .lp-b b,.lp .lp-prog i::after{font-feature-settings:"zero","tnum"}
+/* the feature cards: where the browser can tie an animation to the scroll, each card rises in as it enters (the script's
+   observer still marks it .lp-vis, which starts what is inside it) */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .lp.lp-js .lp-rv { opacity: 1; transform: none; transition: border-color .3s, transform .3s; animation: lp-rvin linear backwards; animation-timeline: view(); animation-range: entry 0% entry 80%; }
+    .lp.lp-js .lp-bento .lp-rv { animation-range: entry calc(var(--i, 0) * 12%) entry calc(80% + var(--i, 0) * 12%); }
+  }
+}
+@keyframes lp-rvin { from { opacity: 0; transform: translateY(34px) scale(.985); } to { opacity: 1; transform: none; } }
+/* ---------- the feature cards: the app's own marks, one interaction each (landingScene.ts) ---------- */
+/* initials, as the app marks a company without a logo */
+.lp .lp-fv u{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:6px;background:var(--h,#1F5C8F);color:#fff;font:600 9.5px/1 "Inter Tight";letter-spacing:.02em;text-decoration:none}
+.lp .lp-fv-today div{grid-template-columns:14px 22px minmax(0,1fr) auto}
+.lp .lp-fv-acc div{justify-content:flex-start}
+.lp .lp-fv-acc b{flex:1;min-width:0}
+.lp .lp-fv-acc small{font:500 10px "JetBrains Mono";color:var(--dim);font-feature-settings:"zero","tnum"}
+.lp .lp-fv-acc{grid-template-columns:minmax(0,1fr)}         /* rows no wider than the card: long names ellipsize */
+@media (max-width:520px){.lp .lp-fv-acc small{display:none}}   /* phones: room for the name and the signal */
+/* the signal dot: a dot in a thin ring, in the chips, the hero's feed and the calendar's key, as on the globe */
+.lp .lp-t{display:inline-flex;align-items:center;gap:6px}
+.lp .lp-t::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;box-shadow:0 0 0 2px rgba(255,255,255,.9),0 0 0 3px color-mix(in srgb,currentColor 35%,transparent)}
+.lp .lp-feed i{width:7px;height:7px;border-radius:50%;box-shadow:0 0 0 2.5px var(--bg),0 0 0 3.5px rgba(242,9,110,.4)}
+.lp .lp-feed div:nth-child(2) i{background:#8A60DE;box-shadow:0 0 0 2.5px var(--bg),0 0 0 3.5px rgba(138,96,222,.4)}
+.lp .lp-fv-cal small i{border-radius:50%}
+/* Today: the top item is ticked off and the next one comes up */
+.lp .lp-fv-today div{transition:background .35s,border-color .35s,opacity .35s,transform .45s cubic-bezier(.2,.8,.2,1)}
+.lp .lp-fv-today i{position:relative;transition:background .25s,border-color .25s}
+.lp .lp-fv-today .lp-done i{background:#fff;border-color:#fff}
+.lp .lp-fv-today .lp-done i::after{content:"";position:absolute;left:3.5px;top:.5px;width:4px;height:8px;border:solid var(--pink);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.lp .lp-fv-today .lp-done b{text-decoration:line-through;text-decoration-thickness:1.5px}
+.lp .lp-fv-today .lp-out{opacity:0;transform:translateX(24px)}
+/* Accounts: a fresh signal moves its company to the top */
+.lp .lp-fv-acc div{transition:border-color .3s,box-shadow .3s}
+.lp .lp-fv-acc .lp-fresh{border-color:rgba(242,9,110,.45);box-shadow:0 8px 20px -12px rgba(242,9,110,.6)}
+.lp .lp-fv-acc .lp-fresh small{color:var(--pink)}
+/* Deadlines: day 4 opens the tender, in a viewfinder */
+.lp .lp-fv-cal .lp-dd span{position:relative}
+.lp .lp-fv-cal .lp-due::before{content:"";position:absolute;inset:-6px;opacity:0;transition:opacity .3s,inset .3s;pointer-events:none;
+  background:linear-gradient(var(--pink),var(--pink)) 0 0/8px 2px,linear-gradient(var(--pink),var(--pink)) 0 0/2px 8px,
+    linear-gradient(var(--pink),var(--pink)) 100% 0/8px 2px,linear-gradient(var(--pink),var(--pink)) 100% 0/2px 8px,
+    linear-gradient(var(--pink),var(--pink)) 0 100%/8px 2px,linear-gradient(var(--pink),var(--pink)) 0 100%/2px 8px,
+    linear-gradient(var(--pink),var(--pink)) 100% 100%/8px 2px,linear-gradient(var(--pink),var(--pink)) 100% 100%/2px 8px;background-repeat:no-repeat}
+.lp .lp-pop{position:absolute;left:50%;bottom:calc(100% + 12px);transform:translate(-50%,6px);z-index:2;white-space:nowrap;padding:8px 10px;border-radius:9px;background:var(--navy);color:#fff;
+  font:600 11.5px/1.35 "Inter Tight";font-style:normal;text-align:left;box-shadow:0 12px 24px -12px rgba(13,18,76,.6);opacity:0;pointer-events:none;transition:opacity .25s,transform .3s}
+.lp .lp-pop small{font:500 10px "JetBrains Mono";color:#FF7AB4;letter-spacing:.04em}
+.lp .lp-b:hover .lp-fv-cal .lp-due::before,.lp .lp-fv-cal.lp-act .lp-due::before{opacity:1;inset:-4px}
+.lp .lp-b:hover .lp-pop,.lp .lp-fv-cal.lp-act .lp-pop{opacity:1;transform:translate(-50%,0)}
+/* Revenue: the value under the pointer */
+.lp .lp-rd{position:absolute;top:0;bottom:0;left:0;width:0;border-left:1px dashed rgba(13,18,76,.35);opacity:0;transition:opacity .2s;pointer-events:none}
+.lp .lp-rd i{position:absolute;left:-5px;top:var(--y,50%);width:9px;height:9px;margin-top:-4.5px;border-radius:50%;background:var(--navy);box-shadow:0 0 0 3px #fff}
+.lp .lp-rd b{position:absolute;left:8px;top:calc(var(--y,50%) - 30px);white-space:nowrap;padding:3px 7px;border-radius:6px;background:var(--navy);color:#fff;font:500 10.5px "JetBrains Mono";font-feature-settings:"zero","tnum"}
+.lp .lp-rd.lp-fc-on i{background:var(--pink)}
+.lp .lp-rd.lp-fc-on b{background:var(--pink)}
+.lp .lp-rd.lp-flip b{left:auto;right:8px}
+.lp .lp-fv-line:hover .lp-rd{opacity:1}
+/* Market: the bars re-rank for this quarter */
+.lp .lp-fv-comp{position:relative}
+.lp .lp-fv-comp::before{content:attr(data-a);position:absolute;right:0;top:-26px;font:500 10px "JetBrains Mono";letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.lp .lp-fv-comp.lp-act::before{content:attr(data-b);color:var(--pink)}
+.lp .lp-fv-comp i{transition:background .1s}
+.lp .lp-fv-comp div{transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+/* the real screen: the Today page in a browser frame that lies back and comes flat as it scrolls in */
+.lp .lp-bx2 .lp-w6.lp-shot{display:block;padding-bottom:32px;background:linear-gradient(180deg,#fff,#F3EEFC)}
+.lp .lp-shot .lp-b-txt{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 32px;margin:14px 0 26px}
+.lp .lp-shot .lp-b-txt h3{margin:0}
+.lp .lp-frame{margin:0;border-radius:14px;overflow:hidden;border:1px solid rgba(13,18,76,.14);background:#fff;box-shadow:0 40px 80px -40px rgba(13,18,76,.45),0 0 0 6px rgba(13,18,76,.03);transform-origin:50% 100%}
+.lp .lp-frame-bar{display:flex;align-items:center;gap:7px;padding:10px 14px;border-bottom:1px solid var(--edge);background:#F7F5FC}
+.lp .lp-frame-bar i{width:9px;height:9px;border-radius:50%;background:rgba(13,18,76,.16)}
+.lp .lp-frame-bar i:first-child{background:var(--pink)}
+.lp .lp-frame-bar span{margin-left:10px;min-width:0;padding:3px 12px;border-radius:6px;background:#fff;border:1px solid var(--edge);font:500 10.5px "JetBrains Mono";color:var(--dim);letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:520px){.lp .lp-frame{border-radius:10px}.lp .lp-frame-bar{gap:5px;padding:7px 10px}.lp .lp-frame-bar i{width:7px;height:7px}.lp .lp-frame-bar span{margin-left:6px;padding:2px 8px;font-size:9px;letter-spacing:0}}
+.lp .lp-frame img{display:block;width:100%;height:auto}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) and (min-width: 900px) {
+    .lp .lp-frame { animation: lp-flat linear both; animation-timeline: view(); animation-range: entry 10% cover 45%; }
+  }
+}
+@keyframes lp-flat { from { transform: perspective(1600px) rotateX(16deg) scale(.95); } to { transform: none; } }
+@media (prefers-reduced-motion:reduce){.lp .lp-fv-today div,.lp .lp-fv-comp div,.lp .lp-pop,.lp .lp-fv-cal .lp-due::before{transition:none}}

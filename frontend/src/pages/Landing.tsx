@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { setToken, signedInBefore, startSession } from "../api";
 import { LanguageSwitcher, getLanguage, tr, useLanguage } from "../locale";
-import { startMark, startScene } from "./landingScene";
 
 /** The Codest's official logo, unchanged; on this light page it is shown black (styled in landing.css), as thecodest.co does on white. */
 const CodestLogo = ({ className }: { className: string }) => <img className={className} src="/brand/logo-white.svg" alt="The Codest" width={144} height={36} />;
@@ -87,6 +86,7 @@ const GATES = [
 
 export default function Landing({ onDone, notice }: { onDone: () => void; notice: Notice }) {
   const lang = useLanguage();
+  const shot = lang === "pl" ? "-pl" : "";            // the real-screen card shows the app in the page's language
   const [cfg, setCfg] = useState<Cfg>(null);
   const [err, setErr] = useState("");
   const [signing, setSigning] = useState(false);
@@ -105,14 +105,22 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
   }, [panel]);
   const root = useRef<HTMLDivElement>(null);
   const mark = useRef<HTMLCanvasElement>(null);
-  // started again when the language changes, so the labels drawn on the globe follow it
-  useEffect(() => { if (!root.current) return; const a = startScene(root.current), b = startMark(mark.current); return () => { a(); b(); }; }, [lang]);
+  // The story's graphics load after the page has painted, so the headline is never waiting for them. Started again when the
+  // language changes, so the labels drawn on the globe follow it.
+  useEffect(() => {
+    let stop = () => {}, live = true;
+    import("./landingScene").then(({ startScene, startMark }) => {
+      if (!live || !root.current) return;
+      const a = startScene(root.current), b = startMark(mark.current); stop = () => { a(); b(); };
+    }).catch((e) => console.error("landing scene", e));
+    return () => { live = false; stop(); };
+  }, [lang]);
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => { const on = () => setScrolled(window.scrollY > 8); on(); window.addEventListener("scroll", on, { passive: true }); return () => window.removeEventListener("scroll", on); }, []);
   const sign = { cfg, ready, err, signing, onDone };
   return (
     <div className="lp" ref={root}>
-      <div className="lp-sky" aria-hidden="true"><i /><i /><i /></div>
+      <div className="lp-sky" aria-hidden="true" />
       <header className={`lp-nav lp-gut${scrolled ? " lp-scrolled" : ""}`}>
         <div className="lp-logo"><CodestLogo className="lp-logo-img" /><small>Revenue Intelligence</small></div>
         <div className="lp-nav-r"><LanguageSwitcher /><button type="button" className="lp-pill" onClick={() => setPanel(true)} aria-haspopup="dialog" aria-expanded={panel}><span className="lp-dot" />{tr("Sign in")}</button></div>
@@ -120,10 +128,12 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
       <nav className="lp-prog" id="lp-prog" aria-hidden="true">{["Signals", "Proof", "Context", "Selection", "Action"].map((l, i) => <i key={l} className={i ? undefined : "lp-on"} data-l={`0${i} · ${tr(l)}`} />)}</nav>
 
       <div className="lp-scrolly" id="lp-scrolly">
-        <div className="lp-field" aria-hidden="true"><canvas id="lp-cv" /></div>
+        <div className="lp-field" aria-hidden="true">
+          <div className="lp-legend"><span><i className="lp-lg-p" />{tr("Tenders")} <b data-n="318">318</b></span><span><i className="lp-lg-l" />{tr("Hiring · funding · leadership")} <b data-n="1341">1 341</b></span><span><i className="lp-lg-i" />{tr("Market events")} <b data-n="4812">4 812</b></span></div>
+        </div>
         <div className="lp-chapters">
           <section className="lp-ch lp-hero lp-gut" id="signin">
-            <span className="lp-mono"><span className="lp-dot" />The Codest Revenue Intelligence</span>
+            <span className="lp-mono"><span className="lp-caret" aria-hidden="true">&gt;<i>_</i></span>The Codest Revenue Intelligence</span>
             <h1 className="lp-serif">{getLanguage() === "pl" ? <>{"Każdy nowy projekt zaczyna się od sygnału."}<br /><em>Nie przegap żadnego.</em></> : <>{"Every new project starts with a signal."}<br /><em>Don't miss one.</em></>}</h1>
             <p>{tr("Tenders, hiring, vendor changes and fresh funding at banks, insurers and fintechs across the UK, DACH, the Nordics and Poland. Every day, checked at the source, with a ready reason to call.")}</p>
             <SignIn {...sign} notice={notice} theme="filled_black" />
@@ -158,10 +168,10 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
         <div className="lp-sec-h lp-rv"><span className="lp-mono">{tr("What you can do")}</span><h2 className="lp-serif">{tr("From the first signal")} <em>{tr("to the signature.")}</em></h2><p>{tr("Six places where the sales team spends its day. Each one shows facts, not hunches.")}</p></div>
         <div className="lp-bento lp-bx2">
           <article className="lp-b lp-w4 lp-dark lp-rv" style={{ ["--i" as any]: 0 }}><span className="lp-mono">01 · Today</span>
-            <div className="lp-fv lp-fv-today"><div className="lp-on"><i /><b>Example Bank AG</b><em>{tr("reply")}</em></div><div><i /><b>Example Pay AS</b><em>{tr("tender · Fri")}</em></div><div><i /><b>Example Insurance</b><em>{tr("new CTO")}</em></div></div>
+            <div className="lp-fv lp-fv-today" data-act="today"><div className="lp-on"><i /><u style={{ ["--h" as any]: "#1F5C8F" }}>EB</u><b>Example Bank AG</b><em>{tr("reply")}</em></div><div><i /><u style={{ ["--h" as any]: "#0E7490" }}>EP</u><b>Example Pay AS</b><em>{tr("tender · Fri")}</em></div><div><i /><u style={{ ["--h" as any]: "#6A3FC9" }}>EI</u><b>Example Insurance</b><em>{tr("new CTO")}</em></div></div>
             <h3 className="lp-serif">{tr("Your day")} <em>{tr("in one list")}</em></h3><p>{tr("In the morning you see what matters most: who replied, which deadline is closing and which new signal is strongest.")}</p></article>
           <article className="lp-b lp-w2 lp-rv" style={{ ["--i" as any]: 1 }}><span className="lp-mono">{tr("02 · Accounts")}</span>
-            <div className="lp-fv lp-fv-acc"><div><b>Example Bank AG</b><span className="lp-t lp-p">{tr("Tender")}</span></div><div><b>Example Pay AS</b><span className="lp-t lp-f">{tr("Funding")}</span></div><div><b>Example Fintech</b><span className="lp-t lp-r">{tr("Hiring")}</span></div></div>
+            <div className="lp-fv lp-fv-acc" data-act="acc"><div><u style={{ ["--h" as any]: "#1F5C8F" }}>EB</u><b>Example Bank AG</b><small>2 d</small><span className="lp-t lp-p">{tr("Tender")}</span></div><div><u style={{ ["--h" as any]: "#0E7490" }}>EP</u><b>Example Pay AS</b><small>5 d</small><span className="lp-t lp-f">{tr("Funding")}</span></div><div><u style={{ ["--h" as any]: "#B8402F" }}>EF</u><b>Example Fintech</b><small data-new={tr("just now")}>9 d</small><span className="lp-t lp-r">{tr("Hiring")}</span></div></div>
             <h3 className="lp-serif">{getLanguage() === "pl" ? <>Kto <em>właśnie</em> kupuje</> : <>Who is buying <em>right now</em></>}</h3><p>{tr("What changed at each client. Always with a quote from the source.")}</p></article>
           <article className="lp-b lp-w2 lp-rv" style={{ ["--i" as any]: 0 }}><span className="lp-mono">{tr("03 · Campaigns")}</span>
             <div className="lp-fv lp-fv-fun">
@@ -171,23 +181,28 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
           <article className="lp-b lp-w2 lp-rv" style={{ ["--i" as any]: 1 }}><span className="lp-mono">{tr("04 · Deadlines")}</span>
             <div className="lp-fv lp-fv-cal">
               <div className="lp-dn">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => <span key={d}>{tr(d)}</span>)}</div>
-              <div className="lp-dd">{Array.from({ length: 14 }, (_, i) => i + 1).map((d) => <span key={d} style={{ ["--i" as any]: d }} className={d === 4 ? "lp-due" : d === 12 ? "lp-soon" : d % 7 === 6 || d % 7 === 0 ? "lp-we" : ""}>{d}</span>)}</div>
+              <div className="lp-dd">{Array.from({ length: 14 }, (_, i) => i + 1).map((d) => <span key={d} style={{ ["--i" as any]: d }} className={d === 4 ? "lp-due" : d === 12 ? "lp-soon" : d % 7 === 6 || d % 7 === 0 ? "lp-we" : ""}>{d}{d === 4 && <em className="lp-pop">{tr("Tender · Example Agency")}<br /><small>{tr("closes Thu 12:00")}</small></em>}</span>)}</div>
               <small><i className="lp-due" />{tr("tender · Example Agency")} <i className="lp-soon" />{tr("renewal")}</small></div>
             <h3 className="lp-serif">{tr("No tender")} <em>{tr("slips past")}</em></h3><p>{tr("Tenders and contract renewals in one calendar.")}</p></article>
           <article className="lp-b lp-w2 lp-rv" style={{ ["--i" as any]: 2 }}><span className="lp-mono">05 · Revenue</span>
-            <div className="lp-fv lp-fv-line"><svg viewBox="0 0 300 110" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="lp-lg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#B87DFF" stopOpacity=".45" /><stop offset="1" stopColor="#B87DFF" stopOpacity="0" /></linearGradient></defs>
+            <div className="lp-fv lp-fv-line" data-act="line"><svg viewBox="0 0 300 110" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="lp-lg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#B87DFF" stopOpacity=".45" /><stop offset="1" stopColor="#B87DFF" stopOpacity="0" /></linearGradient></defs>
               <path className="lp-ar" d="M0 92 C40 88 60 74 100 76 S160 56 190 50 L190 110 L0 110Z" fill="url(#lp-lg)" />
               <path className="lp-ln" pathLength={1} d="M0 92 C40 88 60 74 100 76 S160 56 190 50" fill="none" stroke="#0D124C" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
               <path className="lp-fc" d="M190 50 C230 40 260 30 300 22" fill="none" stroke="#F2096E" strokeWidth="2.5" strokeDasharray="6 6" vectorEffect="non-scaling-stroke" />
               <line x1="190" x2="190" y1="10" y2="110" stroke="#0D124C" strokeOpacity=".2" vectorEffect="non-scaling-stroke" /></svg>
-              <span className="lp-lb lp-l1">{tr("facts")}</span><span className="lp-lb lp-l2">{tr("today")}</span><span className="lp-lb lp-l3">{tr("forecast")}</span></div>
+              <span className="lp-lb lp-l1">{tr("facts")}</span><span className="lp-lb lp-l2">{tr("today")}</span><span className="lp-lb lp-l3">{tr("forecast")}</span><span className="lp-rd" aria-hidden="true"><i /><b /></span></div>
             <h3 className="lp-serif">{tr("Facts from the funnel,")} <em>{tr("forecast apart")}</em></h3><p>{tr("Open deals, wins and losses from Pipedrive, plus the client book.")}</p></article>
           <article className="lp-b lp-w6 lp-rv" style={{ ["--i" as any]: 0 }}><span className="lp-mono">{tr("06 · Market")}</span>
-            <div className="lp-fv lp-fv-comp">
-              <div style={{ ["--w" as any]: "86%" }}><span>Example Rival A</span><i /><b data-n="86">86</b></div>
-              <div className="lp-us" style={{ ["--w" as any]: "64%" }}><span>The Codest</span><i /><b data-n="64">64</b></div>
-              <div style={{ ["--w" as any]: "41%" }}><span>Example Rival B</span><i /><b data-n="41">41</b></div></div>
+            <div className="lp-fv lp-fv-comp" data-act="comp" data-a={tr("last quarter")} data-b={tr("this quarter")}>
+              <div style={{ ["--w" as any]: "86%" }} data-v="86 72"><span>Example Rival A</span><i /><b data-n="86">86</b></div>
+              <div className="lp-us" style={{ ["--w" as any]: "64%" }} data-v="64 91"><span>The Codest</span><i /><b data-n="64">64</b></div>
+              <div style={{ ["--w" as any]: "41%" }} data-v="41 38"><span>Example Rival B</span><i /><b data-n="41">41</b></div></div>
             <div className="lp-b-txt"><h3 className="lp-serif">{tr("Where we")} <em>{tr("win")}</em>{tr(", and where we don't")}</h3><p>{tr("Who else shows up at our clients, how often, and where we are ahead.")}</p></div></article>
+          <article className="lp-b lp-w6 lp-shot lp-rv" style={{ ["--i" as any]: 0 }}><span className="lp-mono">{tr("07 · The real screen")}</span>
+            <div className="lp-b-txt"><h3 className="lp-serif">{tr("This is")} <em>{tr("Today")}</em></h3><p>{tr("The screen everyone opens in the morning, shown here with example companies.")}</p></div>
+            <figure className="lp-frame"><div className="lp-frame-bar" aria-hidden="true"><i /><i /><i /><span>{tr("Revenue Intelligence")} · {tr("Today")}</span></div>
+              <img src={`/landing/today${shot}-1200.webp`} srcSet={`/landing/today${shot}-1200.webp 1200w, /landing/today${shot}-2400.webp 2400w`} sizes="(max-width: 1260px) 92vw, 1180px" width={1200} height={750} loading="lazy" decoding="async"
+                alt={tr("The Today screen with example data: tender deadlines for the next two weeks, what is new, and today's list of who to contact.")} /></figure></article>
         </div>
       </section>
 
