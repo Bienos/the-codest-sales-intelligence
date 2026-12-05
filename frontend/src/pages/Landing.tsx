@@ -130,7 +130,7 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
             <div className="lp-note">{tr("For everyone at The Codest: sign in with your work Google account.")}</div>
             <div className="lp-feed" aria-label={tr("Example signals")}>
               <div><i /><span><b>Example Bank AG</b> {tr("selected a core banking vendor")}</span><em>NEWSROOM</em></div>
-              <div><i /><span><b>Example Pay AS</b> {tr("Series B, EUR 40 million")}</span><em>FUNDING</em></div>
+              <div><i /><span><b>Example Insurance SE</b> {tr("appointed a new CTO")}</span><em>LEADERSHIP</em></div>
             </div>
           </section>
           {GATES.map((g, i) => (

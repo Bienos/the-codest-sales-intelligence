@@ -18,11 +18,11 @@ export function startScene(root: HTMLElement): () => void {
   var N=mob?1500:3000,P=[],W,H,dpr,R,GUT=24,cx=null,cy=null;
   function h(n){var x=Math.sin(n*12.9898+78.233)*43758.5453;return x-Math.floor(x)}
   var GA=Math.PI*(3-Math.sqrt(5)),TAU=6.2832;
-  var PROG=['BANK AG · CORE','PAY AS · SERIES B','INSURANCE · CLOUD','FINTECH · HIRING','AGENCY · TENDER','BANK SA · DATA','LEASING · RENEWAL'];
+  var PROG=['BANK AG · CORE','PAY AS · MIGRATION','INSURANCE · CLOUD','FINTECH · HIRING','AGENCY · TENDER','BANK SA · DATA','LEASING · RENEWAL'];
   var TAGS=['TENDER · LONDON','NEWSROOM · VIENNA','JOB ADS · WARSAW','REGULATOR · OSLO','TRADE NEWS · BERLIN','FUNDING · BERGEN'];
   // proof: what a quote at the source looks like (examples)
   var QUOTES=[[tr('“…has selected a new core banking platform…”'),'NEWSROOM · '+tr('Vienna').toUpperCase()],[tr('“…we are hiring 12 Java engineers…”'),tr('JOB ADS')+' · '+tr('Warsaw').toUpperCase()],
-    [tr('“…closed a EUR 40 million Series B…”'),tr('FUNDING')+' · OSLO'],[tr('“…invites tenders for a data platform…”'),tr('TENDER')+' · '+tr('London').toUpperCase()]];
+    [tr('“…appoints a new Chief Technology Officer…”'),'TRADE NEWS · OSLO'],[tr('“…invites tenders for a data platform…”'),tr('TENDER')+' · '+tr('London').toUpperCase()]];
   // selection: the seven gates every opportunity is checked against, as in the app
   var GATES=[tr('ACCOUNT'),tr('INITIATIVE'),tr('ENGINEERING'),tr('DEMAND'),tr('ACCESS'),tr('BUYER'),tr('DELIVERY')];
   for(var i=0;i<N;i++){var y=1-(i/(N-1))*2,rr=Math.sqrt(1-y*y),th=GA*i;
