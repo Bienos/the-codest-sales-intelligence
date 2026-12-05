@@ -1,7 +1,9 @@
 # Landing page visuals: research and proposal, 5 December 2026
 
 **Scope:** the graphics, images and animation of the sign-in landing page (`frontend/src/pages/Landing.tsx`, `landingScene.ts`,
-`design-system/landing.css`). Copy, layout and sign-in logic are out of scope. **Status:** research only, no code changed.
+`design-system/landing.css`). Copy, layout and sign-in logic are out of scope. **Status:** researched, then built the same day on the
+landing page only. Section 0 lists what was built, the before/after numbers and what was left out. Sections 1-6 are the original
+proposal, unchanged.
 
 **In one paragraph:** the page already has a strong idea: one particle funnel that turns 4 812 market events into one next step.
 The idea doesn't need replacing. What holds the page back from looking premium is how it is rendered and how much happens at once. Today it shows hard 1-3 px squares in
@@ -11,6 +13,109 @@ story and upgrades its execution: fewer, calmer annotations; one accent colour; 
 
 Current state for reference: [desktop, all stages](landing-visuals-2026-12-05/current-desktop-1440.jpg) ·
 [phone](landing-visuals-2026-12-05/current-phone-390.jpg). Measurement scripts: [`landing-visuals-2026-12-05/tooling/`](landing-visuals-2026-12-05/tooling/).
+
+---
+
+## 0. What was built (5 December 2026)
+
+After: [desktop, all stages](landing-visuals-2026-12-05/after-desktop-1440.jpg) · [phone](landing-visuals-2026-12-05/after-phone-390.jpg),
+taken with the same script and the same frames as the "current state" sheets above.
+
+The recommendations in 4.1-4.5 were built with art direction A ("Ink and light"). Changes are confined to the landing page: its code
+(`pages/Landing.tsx`, `pages/landing*.ts`), `design-system/landing.css`, its Polish strings, `public/landing/` and the share card
+(`public/og-image.jpg`, with its `?v=` raised to 6 in `index.html`).
+
+### 0.1 Before and after
+
+Same session, same machine: headless Chromium, software rasterisation (SwiftShader, so WebGL is drawn on the CPU), API mocked.
+"Before" is commit `01cfa72`; desktop is 1440 px at 4x CPU throttle, phone is 390 px at 6x.
+
+| | Before | After |
+|---|---|---|
+| Hero frame rate, page thread, desktop | 18.7 fps (p50 frame 50 ms) | **60 fps** (worker renderer); 37 fps on the 2D fallback |
+| Hero frame rate, page thread, phone | 27.7 fps | **60 fps** (worker); 59 fps on the 2D fallback |
+| Later stages, desktop / phone | 28-35 / 48-61 fps | 60 / 60 fps |
+| Frames drawn by the worker, desktop / phone | n/a | 42-58 / 60 fps, drawing 24 000 / 9 000 points (see note) |
+| Animation JavaScript per frame at the hero, desktop 4x | p50 23.2 ms, p95 33.9 ms | **p50 0.8 ms**, p95 1.9 ms (worker); 1.6 ms (WebGL on the page); 4.3 ms (2D) |
+| Points in the field, desktop / phone | 3 000 / 1 500 | 24 000 / 9 000 (WebGL), 3 000 / 1 500 (2D fallback) |
+| Landing graphics code, minified and gzipped | 13 KB, inside the main bundle | 22.6 KB scene chunk + 10.2 KB worker = **32.8 KB** (budget 40 KB), loaded after first paint |
+| Script on the first view, gzipped | 1 file, 83 KB | 3 files, 106 KB (the main bundle is 76 KB; the scene and worker load afterwards) |
+| First contentful paint, production build, 4x CPU (median of 5) | 164 ms | 164 ms |
+| Fonts | 10 files, 1 135 KB | unchanged (see 0.3) |
+| Images | logo SVG 16 KB | + one 50 KB WebP of the Today screen, loaded lazily near the end of the cards |
+
+Note on the worker row: the CPU throttle slows the page's own thread. The worker and the software WebGL most likely run unthrottled,
+so read those figures as "keeps up on this machine", not as a mid-range-laptop result. The page thread no longer draws the field,
+so it stays at 60 fps whatever the worker does.
+
+Checks run on the final state: `npm run build` (type-check and bundle) passes. `visual/check.mjs` passes on all 52 screens, desktop
+and iPhone, against a local backend serving the production build with its real CSP; that run includes signing in through the
+hero's token field. In that build the worker starts under the CSP, `?lp-render=gl` and `?lp-render=2d` work, and reduced motion draws
+a still frame. None of these showed a page or console error.
+
+### 0.2 What changed
+
+- **Renderer (4.2).** WebGL2 points, one draw call, in a same-origin module worker through `transferControlToOffscreen()`
+  (`landingField.worker.ts`, `landingGL.ts`).
+  - Fallback order: worker, then WebGL2 on the page, then the batched 2D canvas (`landing2D.ts`). A worker that errors or doesn't
+    answer within 6 s falls back.
+  - `?lp-render=worker|gl|2d` forces one renderer, and `data-lp-render` on `.lp` says which one ran.
+  - Point placement is a single function (`place()` in `landingField.ts`), mirrored in the vertex shader, so all three renderers
+    draw the same shapes.
+  - Adaptive quality: if the p95 frame time stays above 22 ms, points drop to 60% and then 35%, and the pixel ratio drops with them.
+  - Blending is premultiplied "over" rather than additive. Additive washes out on the light page, while ink needs to darken it.
+  - Depth of field is a Bayer-dithered point size and alpha.
+- **Shapes (4.3).**
+  - Market globe: about 0.5° land mask (`landingGeo.ts`), lit over the UK, DACH, the Nordics and Poland, with a limb fade, one scan
+    band and at most three city tags (one on phones).
+  - Sieve: quoted points stick as beads, and the quote cards decode letter by letter.
+  - Seven threads: curved filaments; viewfinder corners only on the knot being named.
+  - Gates: scan planes that flash when they stop a point.
+  - Mark: one bloom, then the crisp RI mark.
+  - Flow noise carries points between shapes.
+  - The legend is HTML under the globe (`landingOverlay.ts`, `Landing.tsx`).
+- **Art direction (4.4, option A).**
+  - The sky is static pink light plus a dithered navy grain drawn once. The drifting blobs, grid and grain animations are gone.
+  - Pink is the only accent.
+  - Badge with a blinking `>_` caret; slashed zeros and tabular figures in numbers.
+  - No `backdrop-filter`.
+- **Closing band.** A few hundred points settle into a halo around the official logo file, which then fades in unchanged. Later
+  signals stop at the halo, never over the logo, and the band animates only while on screen (`landingMark.ts`).
+- **Cards (4.5).**
+  - Each card does one thing on hover, or on tap on touch screens:
+    - Today ticks off its top item.
+    - Accounts lifts the newest company.
+    - Deadlines opens day 4's tender in a viewfinder.
+    - Revenue reads the value under the pointer.
+    - Market re-ranks between quarters.
+  - Company initials and signal dots follow the app's own marks.
+  - Cards rise in with `animation-timeline: view()` where supported, with an IntersectionObserver elsewhere.
+  - A wide card shows the real Today screen with example data, in English or Polish to match the page. Its browser frame tilts flat
+    as it scrolls in (desktop, motion allowed).
+- **Share card.** `og-image.jpg` is now a frame of the real hero (see 0.4).
+
+### 0.3 Not done, or done differently
+
+- **Section 1.1 (the "Signing you in" flash before the landing, and the 937 KB Iosevka download)** was left out: the fix is in
+  `App.tsx` and the app's font loading, which every screen shares, and this work was limited to the landing page. It is still the
+  cheapest speed win and should be a separate change to the app shell.
+- **The 1-day mockups of A and B (4.4)** were skipped; A was built directly, as recommended.
+- **"Generate the share card at build time"** became a script you run when the hero changes (`og.mjs`), so the build doesn't depend
+  on a browser.
+- **No library.** The renderer is raw WebGL2 (no OGL or three.js).
+
+### 0.4 Regenerating the assets
+
+All scripts are in [`landing-visuals-2026-12-05/tooling/`](landing-visuals-2026-12-05/tooling/). They need the frontend dev server
+on :5173 (`npm run dev`) unless noted.
+
+| Asset | How |
+|---|---|
+| Globe land mask (`landingGeo.ts`) | `npm i --no-save world-atlas@2 topojson-client@3 && node mask.mjs > rle.txt`, then paste the string (no server needed) |
+| Today screen (`public/landing/today*.webp`) | `node today-shot.mjs /tmp/today.png en && python3 webp.py /tmp/today.png ../../../frontend/public/landing/today`, and the same with `pl` and `…/today-pl` |
+| Share card (`public/og-image.jpg`) | `node og.mjs ../../../frontend/public/og-image.jpg`, then raise `?v=` on `og:image` and `twitter:image` in `frontend/index.html` |
+| Before/after frame rates | `node compare.mjs <origin> [worker\|gl\|2d]` |
+| Contact sheets | `node shots.mjs <dir>` |
 
 ---
 
@@ -239,6 +344,8 @@ from headless Chromium without a GPU.
 
 ## 6. Not checked
 
-- Real-device GPU cost (the measurements are CPU-bound and software-rasterised).
+- Real-device GPU cost (the measurements are CPU-bound and software-rasterised). Still open after the build: the renderer was
+  tested only in headless Chromium. Safari and Firefox were not run, so their path through the fallbacks (worker → WebGL on the page
+  → 2D) has not been seen on a real device.
 - Firefox 159 support for scroll-driven animations is taken from web.dev, not Mozilla's release notes.
 - Whether Marketing has a vector version of the `>_` glyph (needed for option A's caret at large sizes).

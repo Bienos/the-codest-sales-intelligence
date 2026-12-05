@@ -456,7 +456,7 @@
 @keyframes lp-rvin { from { opacity: 0; transform: translateY(34px) scale(.985); } to { opacity: 1; transform: none; } }
 /* ---------- the feature cards: the app's own marks, one interaction each (landingScene.ts) ---------- */
 /* initials, as the app marks a company without a logo */
-.lp .lp-fv u{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:6px;background:var(--h,#1F5C8F);color:#fff;font:700 9.5px/1 "Inter Tight";letter-spacing:.02em;text-decoration:none}
+.lp .lp-fv u{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:6px;background:var(--h,#1F5C8F);color:#fff;font:600 9.5px/1 "Inter Tight";letter-spacing:.02em;text-decoration:none}
 .lp .lp-fv-today div{grid-template-columns:14px 22px minmax(0,1fr) auto}
 .lp .lp-fv-acc div{justify-content:flex-start}
 .lp .lp-fv-acc b{flex:1;min-width:0}
