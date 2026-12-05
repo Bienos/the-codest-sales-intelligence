@@ -283,12 +283,15 @@ def test_the_merge_moves_everything_that_points_at_a_person(world, conn):
     ghost = ghost_case(conn, world)
     conn.execute("insert into person_profiles(person_id, organization_id, requested_by, status) values (%s,%s,'t','done')", (ghost, world["oid"]))
     conn.execute("insert into people_candidates(organization_id, name, person_id, found_by) values (%s,'Rosalind Pike',%s,'t')", (world["oid"], ghost))
+    pilot = conn.execute("insert into pilots(name, hypothesis, channel, gate, starts_on, created_by) values ('P','H','email','{}',current_date,'t') returning id").fetchone()["id"]
+    conn.execute("insert into pilot_people(pilot_id, person_id, added_by) values (%s,%s,'t'), (%s,%s,'t')", (pilot, ghost, pilot, world["rowan"]))
     conn.commit()
     moved = pm.merge_person(conn, world["rowan"], ghost)
     conn.commit()
     assert moved["lemlist_activities"] == 1 and moved["alias"] == 1 and moved["people_candidates"] == 1 and moved["contact_interactions"] >= 1
     assert conn.execute("select person_id from people_candidates").fetchone()["person_id"] == conn.execute("select %s::uuid id", (world["rowan"],)).fetchone()["id"]
     assert conn.execute("select count(*) n from person_profiles where person_id=%s", (world["rowan"],)).fetchone()["n"] == 0     # the ghost's research (the wrong name) goes with it
+    assert conn.execute("select count(*) n from pilot_people").fetchone()["n"] == 1                                   # one person, once in the pilot
     with pytest.raises(ValueError):
         pm.merge_person(conn, world["rowan"], world["rowan"])
 

@@ -391,7 +391,11 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
             parent = q1(conn, "SELECT id::text AS id, display_name AS name FROM organizations WHERE id=%s", (o["parent_id"],)) if o.get("parent_id") else None
             icp["subsidiary_of"] = parent
             icp["subsidiary"] = bool(parent) or o.get("entity_type") == "subsidiary"
+            from ..journey import journey_for
+            from ..proof_library import match as proof_match
             return {"account": dict(o, id=str(o["id"])), "tier": tiers_for(conn, [str(o["id"])]).get(str(o["id"])), "icp": icp,
+                    "journey": journey_for(conn, [str(o["id"])], now).get(str(o["id"])),
+                    "proofs": proof_match(conn, str(o["id"]), now=now),
                     "competitor_cases": competitor_cases_for(conn, oid) if p.can("competitors.read") else [], "list_profile": list_profile, "list_signals": list_signals, "buying_signal": lead, "score": score, "crm": crm, "ownership_verified": bool(crm and crm["owner_id"]), "source_rows": sources,
                     "opportunities": opportunities, "why_now": why, "signal_story": story, "initiatives": [dict(i, id=str(i["id"])) for i in inits], "signals": signals, "suppliers": suppliers,
                     "routes": routes, "buyers": buyers, "coverage": coverage, "source_coverage_note": "Only source families listed above are monitored; missing families mean visibility unknown, not 'no activity'."}
@@ -666,8 +670,17 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
     from .feedback_api import register_feedback; register_feedback(app)      # noqa: E702  (was this useful? per item, and per rule in the Library)
     from .forecast import register as register_forecast; register_forecast(app)      # noqa: E702  (revenue forecast: funnel history, outbound, simulated year)
     from .book import register as register_book; register_book(app)                      # noqa: E702  (client book, campaign results)
+    from .pilots import register as register_pilots; register_pilots(app)                # noqa: E702  (pilot board with the graduation gate)
+    from .research import register as register_research; register_research(app)          # noqa: E702  (research and interview log, roll-up by audience group)
+    from .champions import register as register_champions; register_champions(app)       # noqa: E702  (past champions and where they work now)
+    from .offer_matrix import register as register_offer_matrix; register_offer_matrix(app)       # noqa: E702  (candidate offers scored by several people)
+    from .meeting_kits import register as register_meeting_kits; register_meeting_kits(app)       # noqa: E702  (meeting kit: readiness, invite, consent, drafts after the call)
+    from .proof_library import register as register_proof_library; register_proof_library(app)       # noqa: E702  (case studies by segment, size, system and signal)
+    from .growth import register as register_growth; register_growth(app)       # noqa: E702  (growth board for clients: the 3x3 matrix)
     from .trust import register as register_trust; register_trust(app)                   # noqa: E702  (data trust, /healthz/freshness)
     from .competitors_api import register as register_competitors; register_competitors(app)      # noqa: E702  (competitor tracker: profiles, moves, where we meet them)
+    from .ai_visibility import register as register_ai_visibility; register_ai_visibility(app)      # noqa: E702  (build 15: AI-search visibility)
+    from .icp_status import register as register_icp_status; register_icp_status(app)      # noqa: E702  (build 16: ICP status and the 60/40 split)
     from .oauth import register as register_oauth; register_oauth(app)      # noqa: E702  (sign-in for people's own Claude / ChatGPT: OAuth 2.1 + client registration)
     from .mcp import register as register_mcp; register_mcp(app)      # noqa: E702  (the MCP server those assistants talk to, read-only, as the person)
     from .assistant_api import register as register_assistant; register_assistant(app)      # noqa: E702  (the in-app assistant chat)

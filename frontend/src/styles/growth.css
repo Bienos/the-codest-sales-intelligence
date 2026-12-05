@@ -1,0 +1,45 @@
+/* Growth board for clients (pages/GrowthBoard.tsx; build 13). Square edges, navy text. */
+.gr-wrap { margin: 8px 0; }
+.gr-table { width: 100%; border-collapse: collapse; table-layout: fixed; background: var(--white); }
+.gr-table th, .gr-table td { border: 1px solid var(--line); padding: 8px 10px; vertical-align: top; text-align: left; }
+.gr-table thead th, .gr-table tbody th { font: 700 var(--fs-sm)/1.3 var(--font-body); color: var(--navy); background: var(--tint-1); }
+.gr-table thead td { border: 0; background: transparent; }
+.gr-table th small { display: block; font: 500 var(--fs-xs)/1.3 var(--font-body); color: var(--muted); }
+.gr-table tbody th { width: 150px; }
+.gr-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: var(--fs-sm); color: var(--navy); }
+.gr-items li { display: grid; gap: 1px; overflow-wrap: anywhere; }
+.gr-items small { font-size: var(--fs-xs); color: var(--body); }
+.gr-note { font-style: italic; }
+.gr-none { color: var(--muted); }
+.gr-sum td { padding: 4px; }
+.gr-count { all: unset; box-sizing: border-box; display: flex; align-items: baseline; gap: 6px; width: 100%; padding: 8px 10px; cursor: pointer; color: var(--navy); }
+.gr-count b { font: 800 var(--fs-lg, 1.35rem)/1 var(--font-head); }
+.gr-count small { font-size: var(--fs-xs); color: var(--muted); }
+.gr-count[aria-pressed="true"] { background: var(--navy); color: var(--white); }
+.gr-count[aria-pressed="true"] small { color: var(--on-navy); }
+.gr-count:disabled { cursor: default; opacity: .55; }
+.gr-count:focus-visible { outline: 2px solid var(--pink); outline-offset: -2px; }
+.gr-clients { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 12px; }
+.gr-clients .pl-card { display: grid; gap: 6px; }
+.gr-panel { margin: 0 0 20px; padding: 16px 24px; background: var(--white); border: 1px solid var(--line); display: grid; gap: 8px; }
+.gr-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.gr-panel h2 { margin: 0; font: 700 var(--fs-label)/1.4 var(--font-head); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.gr-form { display: grid; gap: 10px; max-width: 720px; }
+@media (max-width: 700px) {
+  .gr-panel { padding: 14px 16px; }
+  .gr-table:not(.gr-sum), .gr-table:not(.gr-sum) tbody, .gr-table:not(.gr-sum) tr, .gr-table:not(.gr-sum) th, .gr-table:not(.gr-sum) td { display: block; width: auto; }
+  .gr-table:not(.gr-sum) thead { display: none; }
+  .gr-table:not(.gr-sum) tr { margin-bottom: 8px; }
+  .gr-table:not(.gr-sum) td::before { content: attr(data-col); display: block; font: 700 var(--fs-xs)/1.3 var(--font-body); color: var(--muted); margin-bottom: 2px; }
+  .gr-sum tbody th { width: 90px; }
+}
+.gr-table th, .gr-table td { white-space: normal; overflow: visible; text-overflow: clip; }
+.gr-table thead th, .gr-table tbody th { text-transform: none; letter-spacing: 0; }
+.gr-wrap { -webkit-mask-image: none; mask-image: none; }
+@media (max-width: 700px) {
+  .gr-sum th small, .gr-count small { display: none; }
+  .gr-sum th, .gr-sum td { padding: 6px; font-size: var(--fs-xs); }
+  .gr-sum tbody th { width: 76px; }
+  .gr-count { padding: 6px; }
+  .gr-table:not(.gr-sum) td:has(> .gr-none) { display: none; }
+}

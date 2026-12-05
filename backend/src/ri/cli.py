@@ -181,6 +181,25 @@ def main(argv: list[str] | None = None) -> int:
             except Exception as exc:  # noqa: BLE001  (the self-test must never stop scheduling)
                 conn.rollback()
                 res["canary_error"] = f"{type(exc).__name__}: {exc}"[:200]
+            try:      # pilot board: the frozen Monday rows, and this week's in Slack when a webhook is set
+                from datetime import datetime, timezone
+                from .pilots import weekly_step as pilot_weekly_step
+                from .notify.digest import SlackWebhookSink
+                res.update(pilot_weekly_step(conn, datetime.now(timezone.utc), slack=SlackWebhookSink(s.slack_webhook_url) if s.slack_webhook_url else None,
+                                             base_url=s.public_url))
+                conn.commit()
+            except Exception as exc:  # noqa: BLE001  (never stops scheduling)
+                conn.rollback()
+                res["pilot_weeks_error"] = f"{type(exc).__name__}: {exc}"[:200]
+            try:      # past champions: the monthly look-up of where they work now (switched off by default; capped; see ri/champions.py)
+                from .champions import apollo_lookup, recheck as champion_recheck
+                if s.champion_recheck_enabled:
+                    res["champion_recheck"] = champion_recheck(conn, enabled=True, cap=s.champion_recheck_monthly_cap,
+                                                               lookup=apollo_lookup(s.apollo_api_key) if s.apollo_api_key else None)
+                    conn.commit()
+            except Exception as exc:  # noqa: BLE001  (never stops scheduling)
+                conn.rollback()
+                res["champion_recheck_error"] = f"{type(exc).__name__}: {exc}"[:200]
             try:      # Monday competitor digest to Slack and/or email; once per recipient per week
                 from .competitor_digest import email_sink, weekly_step as competitor_digest_step
                 from .notify.digest import SlackWebhookSink
@@ -247,7 +266,8 @@ def main(argv: list[str] | None = None) -> int:
             # lanes: what a person is waiting for runs on its own worker; the check of companies' own pages has its own threads (page-watch);
             # scheduled reading and maintenance run on the background lane, which never takes a page check (feeds and syncs are never held up)
             INTERACTIVE = ["account_scan", "verify_url", "sheet_import_xlsx", "sheet_sync", "sources_validate_all", "evaluate_event", "add_company", "account_brief", "campaign_draft",
-                           "account_profile", "vendor_intel", "person_profile", "people_search", "competitor_refresh"]
+                           "account_profile", "vendor_intel", "person_profile", "people_search", "competitor_refresh",
+                           "meeting_drafts"]
             from .sources.scan_rotation import PAGE_WATCH_KINDS, page_watch_threads
             PAGE_WATCH = list(PAGE_WATCH_KINDS)          # a person's "Check pages now" first, then the rotation (and a new company's first look)
             can = {"exa": bool(s.exa_api_key and s.exa_monthly_cap_usd > 0), "ai": bool(s.anthropic_api_key), "vault": bool(s.vault_key),

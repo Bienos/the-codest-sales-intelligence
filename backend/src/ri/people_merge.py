@@ -28,10 +28,12 @@ ACTOR = "system:person-merge"
 
 # Tables that point at a person and simply follow them (no unique key on the person).
 _FOLLOW = ("lemlist_activities", "lemlist_replies", "lemlist_campaign_leads", "contact_interactions", "outbound_enrolments", "people_candidates",
-           "crm_persons", "access_routes", "outreach_drafts", "contact_candidates")
+           "crm_persons", "access_routes", "outreach_drafts", "contact_candidates", "reply_labels", "research_conversations",
+           "champion_checks")
 # Handled one by one below (a unique key on the person, or a cascade): employment, person_sources, person_emails, buyer_roles,
-# signal_campaign_members, person_profiles (the ghost's profile searched the wrong name: dropped with the ghost).
-HANDLED = frozenset(_FOLLOW) | {"employment", "person_sources", "person_emails", "buyer_roles", "signal_campaign_members", "person_profiles"}
+# signal_campaign_members, pilot_people, meeting_kit_people, person_profiles (the ghost's profile searched the wrong name: dropped with the ghost).
+HANDLED = frozenset(_FOLLOW) | {"employment", "person_sources", "person_emails", "buyer_roles", "signal_campaign_members", "pilot_people", "person_profiles",
+                                "meeting_kit_people"}
 
 
 def merge_person(conn: Conn, keep_id: str, drop_id: str, *, reason: str = "same Lemlist contact", keep_other_jobs: bool = False) -> dict[str, int]:
@@ -48,7 +50,7 @@ def merge_person(conn: Conn, keep_id: str, drop_id: str, *, reason: str = "same 
     if not keep or not drop:
         raise ValueError("both people must exist and not be erased")
     moved: dict[str, int] = {}
-    # never lose a do-not-contact mark or a recorded consent, and fill what the kept record lacks
+    # never lose a do-not-contact mark or a recorded consent, and fill what the kept record lacks (a seller's champion mark included)
     # (the folded record lets go of its LinkedIn address first: one profile, one record, also for the moment in between)
     d = q1(conn, "SELECT * FROM people WHERE id=%s", (drop_id,))
     conn.execute("UPDATE people SET linkedin_url=NULL WHERE id=%s", (drop_id,))
@@ -56,9 +58,14 @@ def merge_person(conn: Conn, keep_id: str, drop_id: str, *, reason: str = "same 
                  "suppression_reason = CASE WHEN suppressed THEN suppression_reason ELSE coalesce(%s, suppression_reason) END, "
                  "linkedin_url = coalesce(linkedin_url, %s), photo_url = coalesce(photo_url, %s), photo_checked_at = coalesce(photo_checked_at, %s), "
                  "email_consent_at = coalesce(email_consent_at, %s), email_consent_by = coalesce(email_consent_by, %s), "
-                 "email_consent_note = coalesce(email_consent_note, %s), created_at = least(created_at, %s) WHERE id=%s",
+                 "email_consent_note = coalesce(email_consent_note, %s), created_at = least(created_at, %s), "
+                 "champion_set_by = CASE WHEN champion_mark IS NULL THEN %s ELSE champion_set_by END, "
+                 "champion_set_at = CASE WHEN champion_mark IS NULL THEN %s ELSE champion_set_at END, "
+                 "champion_org_id = CASE WHEN champion_mark IS NULL THEN %s ELSE champion_org_id END, "
+                 "champion_mark = coalesce(champion_mark, %s), champion_checked_at = greatest(champion_checked_at, %s) WHERE id=%s",
                  (bool(d["suppressed"]), d["suppression_reason"], d["linkedin_url"], d["photo_url"], d["photo_checked_at"], d["email_consent_at"],
-                  d["email_consent_by"], d["email_consent_note"], d["created_at"], keep_id))
+                  d["email_consent_by"], d["email_consent_note"], d["created_at"], d["champion_set_by"], d["champion_set_at"], d["champion_org_id"],
+                  d["champion_mark"], d["champion_checked_at"], keep_id))
     # two real records of one human: the folded record's research profile is kept when the person has none (a ghost's searched the wrong
     # name and goes with it, as does a second profile of the same human)
     if keep_other_jobs and not q1(conn, "SELECT 1 FROM person_profiles WHERE person_id=%s", (keep_id,)):
@@ -82,8 +89,18 @@ def merge_person(conn: Conn, keep_id: str, drop_id: str, *, reason: str = "same 
     moved["signal_campaign_members"] = conn.execute(
         "UPDATE signal_campaign_members m SET person_id=%s WHERE m.person_id=%s AND NOT EXISTS (SELECT 1 FROM signal_campaign_members o "
         "WHERE o.person_id=%s AND o.campaign_id=m.campaign_id AND o.organization_id=m.organization_id)", (keep_id, drop_id, keep_id)).rowcount
+    moved["pilot_people"] = conn.execute(
+        "UPDATE pilot_people m SET person_id=%s WHERE m.person_id=%s AND NOT EXISTS (SELECT 1 FROM pilot_people o "
+        "WHERE o.person_id=%s AND o.pilot_id=m.pilot_id)", (keep_id, drop_id, keep_id)).rowcount
     conn.execute("DELETE FROM buyer_roles WHERE person_id=%s", (drop_id,))                  # the duplicates the unique keys left behind
     conn.execute("DELETE FROM signal_campaign_members WHERE person_id=%s", (drop_id,))
+    moved["meeting_kit_people"] = conn.execute(
+        "UPDATE meeting_kit_people m SET person_id=%s WHERE m.person_id=%s AND NOT EXISTS (SELECT 1 FROM meeting_kit_people o "
+        "WHERE o.person_id=%s AND o.kit_id=m.kit_id)", (keep_id, drop_id, keep_id)).rowcount
+    conn.execute("UPDATE meeting_kit_people k SET is_buyer = k.is_buyer OR d.is_buyer FROM meeting_kit_people d "
+                 "WHERE d.person_id=%s AND k.person_id=%s AND d.kit_id=k.kit_id", (drop_id, keep_id))
+    conn.execute("DELETE FROM pilot_people WHERE person_id=%s", (drop_id,))
+    conn.execute("DELETE FROM meeting_kit_people WHERE person_id=%s", (drop_id,))      # before the ghost is deleted, so its erasure trigger finds no kit
     # where they work: never two rows at the same company; what the ghost knew (a title) fills a gap, else the person's own rows stand
     conn.execute("UPDATE employment k SET title=coalesce(nullif(btrim(k.title), ''), d.title), buyer_lane=coalesce(k.buyer_lane, d.buyer_lane) "
                  "FROM employment d WHERE d.person_id=%s AND k.person_id=%s AND d.organization_id=k.organization_id", (drop_id, keep_id))

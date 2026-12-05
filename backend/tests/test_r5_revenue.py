@@ -188,6 +188,7 @@ def test_seller_journey_open_inspect_prepare_approve_progress_review(world):
     # 8-10. buyer function, suitability, specific next action
     pb = c.get(f"/api/hypotheses/{pick['hypothesis_id']}/playbook", headers=h("bdm")).json()
     assert pb["play"]["id"] == "SP-08" and pb["committee"]["missing"] and pb["meeting_brief"]["assumptions"] and pb["meeting_brief"]["next_action"]["objective"]
+    assert pb["offer"]["play_id"] == "SP-08" and pb["offer"]["offer"]["name"] == "Product Development / Team Extension"      # build 1: the offer block
     # 11. prepare an approved sales activity: blocked draft until a person/ownership/proof checks pass, then ok
     pid = c.get(f"/api/accounts/{world['env']['bank']}", headers=h("bdm")).json()["buyers"][0]["id"]
     dr = c.post(f"/api/hypotheses/{pick['hypothesis_id']}/draft", json={"person_id": pid}, headers=h("bdm")).json()

@@ -1,0 +1,21 @@
+/* Past champions (pages/Champions.tsx). */
+.ch-check { margin: 0 0 12px; padding: 8px 12px; background: var(--tint-1); border-left: 4px solid var(--navy); font-size: var(--fs-sm); color: var(--navy); }
+.ch-check.is-off { background: var(--tint-3); border-left-color: var(--pink); }
+.ch-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 10px 20px; margin-bottom: 12px; }
+.ch-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.ch-filters .chip { margin: 0; }
+.ch-filters .chip[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: var(--white); }
+.ch-add { display: grid; gap: 6px; flex: 0 1 360px; min-width: 0; }
+.ch-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ch-row { display: grid; gap: 8px; padding: 12px 16px; background: var(--white); border: 1px solid var(--line); min-width: 0; }
+.ch-who { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 12px; }
+.ch-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.ch-facts div { min-width: 0; }
+.ch-facts dt { font-size: var(--fs-xs); color: var(--muted); }
+.ch-facts dd { margin: 0; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+
+@media (max-width: 900px) {
+  .ch-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ch-add { flex-basis: 100%; }
+  .ch-add input { min-height: 44px; }
+}

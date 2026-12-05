@@ -7,6 +7,7 @@ import { SHORT } from "../components/Signals";
 import { Avatar, COMMITTEE, COMMITTEE_ICON, COMMITTEE_ORDER, Cite, DateTile, EmailMark, Ic, Monogram, ResearchPanel, ResearchState, Sec, fmtDay, host, initials, usePoll } from "./AccountDetail";
 import { countryName, staffCount } from "./targetMarket";
 import { Conversations } from "./Connections";
+import { ResearchLog } from "../components/ResearchLog";
 import { EmailThread } from "../components/Replies";
 import { PersonSignals } from "../components/PersonSignals";
 import { LemlistCampaigns, lemlistLabel } from "../components/LemlistStatus";
@@ -491,6 +492,7 @@ export default function Person({ canConsent = false }: { canConsent?: boolean })
         <PersonSignals personId={p.id} first={first} />
         <EmailThread personId={p.id} name={p.name} />
         <Conversations scope="person" id={p.id} name={p.name} />
+        {canConsent && <ResearchLog scope="person" id={p.id} name={p.name} />}
         {researchBusy && <ResearchState r={r} kind="person" name={p.name} canRun={d.can_research} start={start} busy={busy} err={rErr} />}
         {!r.profile && !researchBusy && <ResearchInvite r={r} first={first} canRun={d.can_research} start={start} busy={busy} err={rErr} />}
         {c && <section className="ac-sheet ps-pub" aria-labelledby="ps-pub-h">

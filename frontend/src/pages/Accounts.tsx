@@ -5,7 +5,9 @@ import { api, fmtDate, getToken, post } from "../api";
 import { CHECKING, ListLeadLine } from "./Prospects";
 import { REGIONS, countryName } from "./targetMarket";
 import { ICP_FIT, ICP_SECTORS, ICP_SEGMENTS } from "./icp";
+import { StatusBadge } from "../components/IcpBadge";
 import { AccountTier, Badge, Err, Skeleton, groupName, safeHref } from "../components/ui";
+import { JourneyChip } from "./AccountJourney";
 import { CompanyAvatar, ListRank, ago } from "../components/Findings";
 import { signalName } from "../components/Signals";
 import "../styles/accounts.css";
@@ -253,6 +255,8 @@ function CompanyDirectory({ view, research, params, update, counts, setCounts }:
   const sort = SORTS.some(([key]) => key === params.get("sort")) ? params.get("sort")! : "score";
   const page = Math.max(1, Number(params.get("page")) || 1);
   const on = Object.fromEntries(TOGGLES.map(([key]) => [key, params.get(key) === "1"]));
+  const [icpStatus, setIcpStatus] = useState<Record<string, string>>({});
+  useEffect(() => { api("/api/icp-status?split=false").then((r: any) => setIcpStatus(Object.fromEntries((r.segments as any[]).filter((x) => x.status).map((x) => [x.key, x.status])))).catch(() => undefined); }, []);
   const filters: Record<string, string> = { scope: SCOPE[view], by_region: "false", sort, q, region, segment, priority, icp_segment: icp };
   TOGGLES.forEach(([key, name, value]) => { if (on[key]) filters[name] = value; });
   const filterQuery = new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== "")).toString();
@@ -409,7 +413,7 @@ function CompanyDirectory({ view, research, params, update, counts, setCounts }:
             <button type="button" aria-pressed={!icp} onClick={() => update({ icp: "" })}>{tr("All")}</button>
             {ICP_SEGMENTS.map(([key, short, full, n]) => <button key={key} type="button" aria-pressed={icp === key} title={`${n} ${tr(full)}`}
               aria-label={tr("{}: {}", tr(full), number(facets?.icp_segment?.[key] ?? 0))} onClick={() => update({ icp: icp === key ? "" : key })}>
-              {tr(short)}<b>{number(facets?.icp_segment?.[key] ?? 0)}</b></button>)}
+              {tr(short)}<b>{number(facets?.icp_segment?.[key] ?? 0)}</b><StatusBadge status={icpStatus[key]} /></button>)}
           </div>
         </div>
         <div className="acc-chips" id="acc-more">
@@ -562,7 +566,7 @@ function AccountRow({ r, view, research, selectable, selected, full, onSelect, o
         <button type="button" onClick={() => onDecide("reject")}>{tr("Remove from list")}</button></div>}
     </div>
     <div className="acc-nums">
-      <div className="acc-rank"><AccountTier t={r.tier} /><ListRank priority={r.list_priority} score={r.list_score} /></div>
+      <div className="acc-rank"><AccountTier t={r.tier} /><ListRank priority={r.list_priority} score={r.list_score} /><JourneyChip j={r.journey} /></div>
       <div className="acc-ppl">
         {view === "target" ? <ContactsCell r={r} /> : view === "filling" ? <MissingCell r={r} />
           : <span className="acc-why">{tr(WHY_NOT[r.not_fit] ?? WHY_NOT.other)}</span>}

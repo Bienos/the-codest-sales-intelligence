@@ -19,7 +19,7 @@ from .db import Conn, qa
 
 ENDING_DAYS = 90
 NO_CONTACT_DAYS = 30
-FLAG_ORDER = ["ending_soon", "on_hold", "no_contact", "no_value", "end_assumed", "not_linked"]
+FLAG_ORDER = ["ending_soon", "champion_left", "on_hold", "no_contact", "no_value", "end_assumed", "not_linked"]
 
 
 def _engagements(conn: Conn, app_settings: Any, now: datetime) -> dict[str, Any]:
@@ -46,7 +46,7 @@ def book(conn: Conn, app_settings: Any, now: datetime | None = None) -> dict[str
     org_of = {r["crm_id"]: r["crm_org_id"] for r in qa(conn, "SELECT crm_id, crm_org_id FROM crm_deals WHERE crm_id = ANY(%s)", (deal_ids,))}
     org_ids = sorted({o for o in org_of.values() if o is not None})
     orgs = {r["crm_id"]: r for r in qa(conn, """
-        SELECT c.crm_id, c.name, c.owner_name, c.organization_id, c.contract_end, c.fte_now, o.display_name AS account_name
+        SELECT c.crm_id, c.name, c.owner_name, c.owner_id, c.organization_id, c.contract_end, c.fte_now, o.display_name AS account_name
         FROM crm_organizations c LEFT JOIN organizations o ON o.id = c.organization_id WHERE c.crm_id = ANY(%s)""", (org_ids,))}
 
     acts_on = bool(qa(conn, "SELECT 1 FROM sync_state WHERE system='pipedrive' AND entity='activities' AND watermark IS NOT NULL"))
@@ -65,12 +65,15 @@ def book(conn: Conn, app_settings: Any, now: datetime | None = None) -> dict[str
         SELECT organization_id, count(*) AS n, max(created_at) AS latest, array_agg(DISTINCT rule_id) AS rules
         FROM signals WHERE organization_id = ANY(%s::uuid[]) AND status = 'active' GROUP BY 1""", (linked,))}
 
+    from .champions import left_clients
+    left = left_clients(conn, linked)                # past champions who have left the client: a risk on it (build 5)
+
     by: dict[Any, dict[str, Any]] = {}
     for kind, x in items:
         oid = org_of.get(int(x["crm_id"]))
         o = orgs.get(oid) or {}
         c = by.setdefault(oid if oid is not None else f"deal:{x['crm_id']}", {
-            "crm_org_id": oid, "name": o.get("name") or x.get("org") or x.get("title"), "owner": o.get("owner_name"),
+            "crm_org_id": oid, "name": o.get("name") or x.get("org") or x.get("title"), "owner": o.get("owner_name"), "owner_id": o.get("owner_id"),
             "account_id": str(o["organization_id"]) if o.get("organization_id") else None, "contract_end": o["contract_end"].isoformat() if o.get("contract_end") else None,
             "fte_recorded": float(o["fte_now"]) if o.get("fte_now") is not None else None,
             "monthly": 0.0, "fte": 0.0, "work": [], "open_roles": [], "on_hold": [], "no_value": [], "ends": []})
@@ -99,6 +102,8 @@ def book(conn: Conn, app_settings: Any, now: datetime | None = None) -> dict[str
         flags = []
         if nearest and nearest <= today + timedelta(days=ENDING_DAYS):
             flags.append("ending_soon")
+        if left.get(c["account_id"] or ""):
+            flags.append("champion_left")
         if c["on_hold"]:
             flags.append("on_hold")
         if acts_on and (last is None or last < now - timedelta(days=NO_CONTACT_DAYS)):
@@ -116,7 +121,7 @@ def book(conn: Conn, app_settings: Any, now: datetime | None = None) -> dict[str
                     "next_step": a["next_due"].isoformat() if a.get("next_due") else None,
                     "hiring": {"n": int(j["n"]), "titles": list(j["titles"] or [])} if j else None,
                     "signals": {"n": int(sg["n"]), "latest": sg["latest"].isoformat(), "rules": sorted(r for r in sg["rules"] if r)} if sg else None,
-                    "flags": sorted(flags, key=FLAG_ORDER.index)})
+                    "champions_left": left.get(c["account_id"] or "", []), "flags": sorted(flags, key=FLAG_ORDER.index)})
     out.sort(key=lambda c: (-c["monthly"], c["name"] or ""))
     total = sum(c["monthly"] for c in out)
     for c in out:

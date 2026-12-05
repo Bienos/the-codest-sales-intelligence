@@ -24,6 +24,21 @@ const CampaignDetail = lazy(() => import("./pages/Campaigns").then((m) => ({ def
 const CampaignList = lazy(() => import("./pages/Campaigns").then((m) => ({ default: m.CampaignList })));
 const NewCampaign = lazy(() => import("./pages/Campaigns").then((m) => ({ default: m.NewCampaign })));
 const Forecast = lazy(() => import("./pages/Forecast"));
+const PilotList = lazy(() => import("./pages/Pilots").then((m) => ({ default: m.PilotList })));
+const PilotForm = lazy(() => import("./pages/Pilots").then((m) => ({ default: m.PilotForm })));
+const PilotDetail = lazy(() => import("./pages/Pilots").then((m) => ({ default: m.PilotDetail })));
+const MeetingKitList = lazy(() => import("./pages/MeetingKits").then((m) => ({ default: m.MeetingKitList })));
+const MeetingKitForm = lazy(() => import("./pages/MeetingKits").then((m) => ({ default: m.MeetingKitForm })));
+const MeetingKitDetail = lazy(() => import("./pages/MeetingKits").then((m) => ({ default: m.MeetingKitDetail })));
+const Champions = lazy(() => import("./pages/Champions"));
+const OfferMatrix = lazy(() => import("./pages/OfferMatrix"));
+const ProofLibrary = lazy(() => import("./pages/ProofLibrary"));
+const GrowthBoard = lazy(() => import("./pages/GrowthBoard"));
+const IcpStatus = lazy(() => import("./pages/IcpStatus"));
+const ResearchHome = lazy(() => import("./pages/Research").then((m) => ({ default: m.ResearchHome })));
+const ResearchForm = lazy(() => import("./pages/Research").then((m) => ({ default: m.ResearchForm })));
+const ResearchDetail = lazy(() => import("./pages/Research").then((m) => ({ default: m.ResearchDetail })));
+const ScriptForm = lazy(() => import("./pages/Research").then((m) => ({ default: m.ScriptForm })));
 const Clients = lazy(() => import("./pages/Clients"));
 const Renewals = lazy(() => import("./pages/Renewals"));
 const Competitors = lazy(() => import("./pages/Competitors"));
@@ -106,12 +121,14 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Navigate to={can("today.read") ? "/today" : "/admin"} replace />} />
           <Route path="/login" element={<Navigate to="/" replace />} />
-          <Route path="/today" element={<Today canReview={can("research.request")} canCampaign={can("draft.create")} />} />
+          <Route path="/today" element={<Today canReview={can("research.request")} canCampaign={can("draft.create")} canNote={can("crm.propose")} />} />
           <Route path="/signals" element={<BuyingSignals canCampaign={can("draft.create")} canPeople={can("contacts.read")} />} />
           <Route path="/tenders" element={<div className="page"><Tenders canRefresh={can("admin.sources")} /></div>} />
           <Route path="/calendar" element={<div className="page"><Calendar /></div>} />
           <Route path="/forecast" element={<div className="page">{can("forecast.read") ? <Forecast canManage={can("forecast.manage")} /> : <Navigate to="/" replace />}</div>} />
           <Route path="/clients" element={<div className="page">{can("forecast.read") ? <Clients /> : <Navigate to="/" replace />}</div>} />
+          <Route path="/icp-status" element={<div className="page">{can("accounts.read") ? <IcpStatus /> : <Navigate to="/" replace />}</div>} />
+          <Route path="/growth" element={<div className="page">{can("accounts.read") ? <GrowthBoard /> : <Navigate to="/" replace />}</div>} />
           <Route path="/competitors" element={<Navigate to="/competitors/briefing" replace />} />
           <Route path="/competitors/:view/:key?" element={<div className="page"><Competitors canCampaign={can("draft.create")} /></div>} />
           <Route path="/people" element={<div className="page"><People /></div>} />
@@ -119,6 +136,22 @@ export default function App() {
           <Route path="/campaigns" element={<div className="page"><CampaignList /></div>} />
           <Route path="/campaigns/new" element={<div className="page"><NewCampaign /></div>} />
           <Route path="/campaigns/:id" element={<div className="page"><CampaignDetail key={loc.pathname} canDecide={can("approvals.decide")} /></div>} />
+          <Route path="/pilots" element={<div className="page">{can("draft.create") ? <PilotList /> : <Navigate to="/" replace />}</div>} />
+          <Route path="/pilots/new" element={<div className="page">{can("draft.create") ? <PilotForm key="new" /> : <Navigate to="/" replace />}</div>} />
+          <Route path="/pilots/:id" element={<div className="page">{can("draft.create") ? <PilotDetail key={loc.pathname} /> : <Navigate to="/" replace />}</div>} />
+          <Route path="/pilots/:id/edit" element={<div className="page">{can("draft.create") ? <PilotForm key={loc.pathname} /> : <Navigate to="/" replace />}</div>} />
+          <Route path="/meetings" element={<div className="page">{can("draft.create") ? <MeetingKitList /> : <Navigate to="/" replace />}</div>} />
+          <Route path="/meetings/new" element={<div className="page">{can("draft.create") ? <MeetingKitForm key="new" /> : <Navigate to="/" replace />}</div>} />
+          <Route path="/meetings/:id" element={<div className="page">{can("draft.create") ? <MeetingKitDetail key={loc.pathname} /> : <Navigate to="/" replace />}</div>} />
+          <Route path="/meetings/:id/edit" element={<div className="page">{can("draft.create") ? <MeetingKitForm key={loc.pathname} /> : <Navigate to="/" replace />}</div>} />
+          <Route path="/offer-matrix" element={<div className="page">{can("draft.create") ? <OfferMatrix /> : <Navigate to="/" replace />}</div>} />
+          <Route path="/proof" element={<div className="page">{can("draft.create") || can("proof.manage") ? <ProofLibrary /> : <Navigate to="/" replace />}</div>} />
+          <Route path="/champions" element={<div className="page">{can("contacts.read") ? <Champions /> : <Navigate to="/" replace />}</div>} />
+          <Route path="/research" element={<div className="page">{can("draft.create") ? <ResearchHome /> : <Navigate to="/" replace />}</div>} />
+          <Route path="/research/new" element={<div className="page">{can("draft.create") ? <ResearchForm key={loc.pathname + loc.search} /> : <Navigate to="/" replace />}</div>} />
+          <Route path="/research/scripts/:id" element={<div className="page">{can("forecast.manage") ? <ScriptForm key={loc.pathname} /> : <Navigate to="/research" replace />}</div>} />
+          <Route path="/research/:id" element={<div className="page">{can("draft.create") ? <ResearchDetail key={loc.pathname} /> : <Navigate to="/" replace />}</div>} />
+          <Route path="/research/:id/edit" element={<div className="page">{can("draft.create") ? <ResearchForm key={loc.pathname} /> : <Navigate to="/" replace />}</div>} />
           <Route path="/guide" element={<Guide can={can} />} />
           <Route path="/connections" element={<div className="page"><Connections /></div>} />
           <Route path="/assistant/:cid?" element={<div className="page page-wide"><Assistant email={me.email} /></div>} />

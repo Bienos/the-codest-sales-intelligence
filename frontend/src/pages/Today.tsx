@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { OfferLine, type Offer } from "../components/OfferLine";
 import { Link, useNavigate } from "react-router-dom";
 import { api, post } from "../api";
 import { counted, getLanguage, number, tr, useLanguage } from "../locale";
 import { AccountTier, Err, Skeleton, safeHref, useLogo } from "../components/ui";
 import type { AccountTierInfo } from "../components/ui";
 import { ReplyCard, ReplyComposer, firstWords, useReplyConfig } from "../components/Replies";
+import { ReplySort } from "../components/ReplySort";
 import { Feedback, canRate } from "../components/Feedback";
 import type { ReplyInfo } from "../components/Replies";
 import { countryName } from "./targetMarket";
@@ -25,11 +27,13 @@ type Action = {
   happened?: string | null; deadline?: string | null; days_left?: number | null; strength: number;
   source?: { name: string | null; url: string | null } | null; who?: string | null; opener?: string | null; opener_kind?: "line" | "step";
   rule_id?: string | null; more?: number; person?: Person | null; engagement?: { opens: number; clicks: number } | null;
-  contacts: Contact[]; fit: Fit | null; regulation?: boolean;
+  contacts: Contact[]; fit: Fit | null; regulation?: boolean; offer?: Offer; champion?: { client: string | null; from: string | null };
   reply?: ReplyInfo | null;           // a reply item: what they wrote and whether it can be answered from here
   via?: Channel;                      // a reply item: where it came in (a Lemlist campaign, or straight to your Gmail)
   channels?: Channel[];               // ... and every channel the person answered in (one item per person)
   gmail?: GmailReply | null;          // a reply to your Gmail: its subject, Gmail's short preview and the thread to open
+  revive?: { said_at: string; revive_on: string; said: string | null } | null;   // a follow-up: they said "not now" and named today
+  asked?: { stage: string | null; deal: string | null } | null;                   // a signal: they wrote to us (a Pipedrive deal entered Webform MQL)
 };
 type Channel = "gmail" | "lemlist";
 type GmailReply = { subject: string | null; snippet: string | null; url: string | null };
@@ -167,18 +171,22 @@ function whyLong(a: Action): string {
   if (w === "reply") return tr("Replied {}", ago(a.happened));
   if (w === "deadline") return a.days_left == null ? tr("Open tender") : a.days_left <= 0 ? tr("Tender closes today")
     : a.days_left === 1 ? tr("Tender closes tomorrow") : tr("Tender closes in {} days", a.days_left);
+  if (w === "follow_up" && a.revive) return tr("Asked us to come back now");
   if (w === "follow_up") return a.engagement?.clicks ? tr("Clicked your email {}", ago(a.happened)) : tr("Opened your email {} times", a.engagement?.opens ?? 2);
   if (a.regulation) return a.days_left == null ? tr("Legal deadline") : tr("Legal deadline in {} days", a.days_left);
+  if (a.asked) return tr("Wrote to us {}", ago(a.happened));
   return w === "strong" ? tr("Strong signal, {}", ago(a.happened)) : tr("New signal, {}", ago(a.happened));
 }
 /** One plain sentence: why this item is on today's list. */
 function whyReason(a: Action): string {
   if (a.regulation) return tr("A law gives them a fixed date for this work. Ask whether it is covered.");
+  if (a.asked) return tr("They contacted us themselves. Answer today: how fast we answer matters most here.");
   switch (whyOf(a)) {
     case "reply": return a.via === "gmail" ? tr("They wrote to your Gmail. Replies go cold fast, so they come first.")
       : tr("They answered our email. Replies go cold fast, so they come first.");
     case "deadline": return tr("The deadline is close and a bid takes time to prepare.");
-    case "follow_up": return a.engagement?.clicks ? tr("They clicked a link in our email but have not answered yet. A short personal note often gets a reply.")
+    case "follow_up": return a.revive ? tr("They said not now and named a time. That time has come, so a short note is welcome.")
+      : a.engagement?.clicks ? tr("They clicked a link in our email but have not answered yet. A short personal note often gets a reply.")
       : tr("They keep opening our email but have not answered yet. A short personal note often gets a reply.");
     case "strong": return tr("Strong, fresh news at a company on your list. The best time to write is within a week.");
     default: return tr("Fresh news at a company on your list.");
@@ -198,13 +206,15 @@ function rowLine(a: Action): string {
     return words ? tr("{} wrote: “{}”", firstName(a.person.name), firstWords(words, 80))
       : a.via === "gmail" ? tr("{} wrote to your Gmail.", a.person.name) : tr("{} answered our email.", a.person.name);
   }
+  if (a.kind === "follow_up" && a.person && a.revive) return tr("{} said not now on {} and named this time.", a.person.name, day(a.revive.said_at, { day: "numeric", month: "long" }));
   if (a.kind === "follow_up" && a.person) return tr("{} opened our email but has not answered.", a.person.name);
+  if (a.asked) return a.person ? tr("{} wrote to us. In Pipedrive: {}.", a.person.name, a.asked.stage ?? "") : tr("Someone wrote to us. In Pipedrive: {}.", a.asked.stage ?? "");
   return (a.kind === "tender" ? a.title : a.text ?? a.title ?? "")?.replace(/[.\s]+$/, "") ?? "";
 }
 /** Who to talk to, on a list row: the person who wrote back, else the best match we hold, else the honest "nobody yet". */
 function rowWho(a: Action): string {
   const c = a.person ?? a.contacts[0];
-  if (c) return a.kind === "reply" || a.kind === "follow_up" ? c.name : tr("Ask for {}", c.name);
+  if (c) return a.kind === "reply" || a.kind === "follow_up" || (a.asked && a.person) ? c.name : tr("Ask for {}", c.name);
   return a.organization ? tr("No contacts yet") : tr("The tender page names the contact");
 }
 
@@ -230,6 +240,8 @@ function primary(a: Action): { label: string; to?: string; href?: string } {
   const org = a.organization;
   if (a.kind === "reply" && a.person) return { label: tr("Answer {}", firstName(a.person.name)), to: `/people/${a.person.id}` };
   if (a.kind === "follow_up" && a.person) return { label: tr("Follow up with {}", firstName(a.person.name)), to: `/people/${a.person.id}` };
+  if (a.asked && a.person) return { label: tr("Answer {}", firstName(a.person.name)), to: `/people/${a.person.id}` };
+  if (a.asked && safeHref(a.source?.url)) return { label: tr("Open the deal in Pipedrive"), href: safeHref(a.source?.url)! };
   if (a.kind === "tender") {
     const href = safeHref(a.source?.url);
     if (href) return { label: tr("Open the tender"), href };
@@ -486,7 +498,7 @@ function Row({ a, rank, selected, onSelect }: { a: Action; rank: number; selecte
       <span className="td-row-main">
         <span className="td-row-name">{nameOf(a)} <AccountTier t={a.organization?.tier} /></span>
         <span className="td-row-why">
-          <Chip w={w}>{a.regulation ? tr("Legal deadline") : tr(WHY_SHORT[w])}</Chip>
+          <Chip w={w}>{a.regulation ? tr("Legal deadline") : a.asked ? tr("Wrote to us") : tr(WHY_SHORT[w])}</Chip>
           {a.kind === "reply" && a.via === "gmail" && <span className="td-via">{tr("Gmail")}</span>}
           <span className={`td-row-cue${soon ? " is-soon" : ""}`}>{cue(a)}</span>
         </span>
@@ -529,7 +541,7 @@ function GmailNudge({ onClose }: { onClose: () => void }) {
 }
 
 /* ------------------------------------------------------------------ the brief for the selected item */
-function BriefPanel({ a, rank, total, slot, canCampaign, onMark, onBack }: { a: Action; rank: number; total: number; slot: Slot; canCampaign: boolean;
+function BriefPanel({ a, rank, total, slot, canCampaign, canNote, onMark, onBack }: { a: Action; rank: number; total: number; slot: Slot; canCampaign: boolean; canNote: boolean;
   onMark: (a: Action, m: Mark) => void; onBack?: () => void }) {
   const org = a.organization;
   const name = nameOf(a);
@@ -543,14 +555,19 @@ function BriefPanel({ a, rank, total, slot, canCampaign, onMark, onBack }: { a: 
   const people = person ? [] : a.contacts;
   const more: { label: string; to?: string; href?: string; onPick?: () => void }[] = [];
   if (org && go.to !== `/accounts/${org.id}`) more.push({ label: tr("Open the company page"), to: `/accounts/${org.id}` });
-  if (src && go.href !== src) more.push({ label: tr("Read the source"), href: src, onPick: opened });
+  if (src && go.href !== src) more.push({ label: a.asked ? tr("Open the deal in Pipedrive") : tr("Read the source"), href: src, onPick: opened });
   if (org && (a.contacts.length > 0 || person)) more.push({ label: tr("Everyone we know at {}", org.name), to: `/accounts/${org.id}?tab=people` });
-  if (canCampaign && a.rule_id) more.push({ label: tr("Start a campaign about this"), to: `/campaigns/new?rules=${a.rule_id}` });
+  if (canCampaign && a.rule_id && !a.asked) more.push({ label: tr("Start a campaign about this"), to: `/campaigns/new?rules=${a.rule_id}` });
   if (a.kind === "tender") more.push({ label: tr("All open tenders"), to: "/tenders" });
   else if (a.regulation) more.push({ label: tr("All regulatory deadlines"), to: "/calendar" });
-  else if (a.kind === "signal") more.push({ label: tr("All buying signals"), to: "/signals" });
-  const text = a.kind === "reply" && a.person
+  else if (a.kind === "signal" && !a.asked) more.push({ label: tr("All buying signals"), to: "/signals" });
+  const text = a.asked
+    ? tr("{} wrote to us. In Pipedrive the deal is now at {}.", a.person?.name ?? tr("Someone at {}", name), a.asked.stage ?? "")
+    : a.kind === "reply" && a.person
     ? tr("{} answered our email from the campaign “{}”.", a.person.name, a.title ?? "")
+    : a.kind === "follow_up" && a.person && a.revive
+      ? [tr("{} answered our email from the campaign “{}” on {} and asked us to come back later.", a.person.name, a.title ?? "", day(a.revive.said_at, { day: "numeric", month: "long" })),
+        a.revive.said ? tr("They wrote: “{}”", firstWords(a.revive.said, 240)) : null].filter(Boolean).join(" ")
     : a.kind === "follow_up" && a.person
       ? tr("{} opened our email from the campaign “{}” {} and clicked {}. No answer yet.", a.person.name, a.title ?? "",
         counted(a.engagement?.opens ?? 0, ["time", "times"], ["raz", "razy", "razy"]), counted(a.engagement?.clicks ?? 0, ["time", "times"], ["raz", "razy", "razy"]))
@@ -647,15 +664,17 @@ function BriefPanel({ a, rank, total, slot, canCampaign, onMark, onBack }: { a: 
                 : <span />}
               <Link className="rp-alt" to={`/people/${a.person.id}#emails`}>{tr("Open conversation")} →</Link>
             </div>
+            <ReplySort key={said.activity_id} activityId={said.activity_id} label={said.label} canNote={canNote} />
             <ReplyComposer key={a.person.id} personId={a.person.id} personName={a.person.name} reply={said} config={replyConfig} openSignal={compose} />
           </div>}
         </section>
 
-        {a.fit && <section className="td-b-sec td-b-fit">
+        {(a.fit || a.offer !== undefined) && <section className="td-b-sec td-b-fit">
           <h3>{tr("What to offer")}</h3>
-          <p><b>{a.fit.name}</b><span className={`td-fit-l${a.fit.level === "strong" ? " is-strong" : ""}`}>
-            {a.fit.level === "strong" ? tr("Strong fit") : tr("Possible fit")}</span></p>
-          {a.fit.why && !repeats(a.fit.why, `${a.title ?? ""} ${a.text ?? ""}`) && <p className="td-b-fit-why">{a.fit.why}</p>}
+          {a.fit && <p><b>{a.fit.name}</b><span className={`td-fit-l${a.fit.level === "strong" ? " is-strong" : ""}`}>
+            {a.fit.level === "strong" ? tr("Strong fit") : tr("Possible fit")}</span></p>}
+          {a.fit?.why && !repeats(a.fit.why, `${a.title ?? ""} ${a.text ?? ""}`) && <p className="td-b-fit-why">{a.fit.why}</p>}
+          <OfferLine o={a.offer} />
         </section>}
 
         <section className="td-b-sec">
@@ -663,6 +682,8 @@ function BriefPanel({ a, rank, total, slot, canCampaign, onMark, onBack }: { a: 
           {person && <ul className="td-people"><PersonLine c={person} /></ul>}
           {people.length > 0 && <ul className="td-people">{people.map((c, i) => <PersonLine key={c.id} c={c} tag={i === 0 && c.matches ? tr("Matches the role to ask for") : undefined} />)}</ul>}
           {a.who && <p className="td-ask">{tr("The research suggests asking for: {}", a.who)}</p>}
+          {a.champion && <p className="td-ask">{a.champion.client ? tr("A past champion of ours at {}.", a.champion.client) : tr("A past champion of ours.")}{" "}
+            {a.champion.from ? tr("Suggested: a personal note from {}, who knew them.", a.champion.from) : tr("Suggested: a personal note from whoever knew them.")}</p>}
           {!person && people.length === 0 && org && org.people != null && <p className="td-nobody">
             {tr("Nobody at {} is on file yet.", org.name)} <Link to={`/accounts/${org.id}?tab=people`}>{tr("Find people at {}", org.name)}</Link></p>}
           {!person && people.length === 0 && !org && <p className="td-nobody">{tr("A buyer we do not track as an account yet. The tender page names the contact.")}</p>}
@@ -673,7 +694,7 @@ function BriefPanel({ a, rank, total, slot, canCampaign, onMark, onBack }: { a: 
             <h3>{a.opener_kind === "step" ? tr("Suggested next step") : tr("Opening line")}</h3>
             {a.opener_kind !== "step" && <CopyButton text={a.opener} />}
           </div>
-          <p>{a.opener}</p>
+          <p>{a.asked ? tr(a.opener) : a.opener}</p>
         </section>}
       </div>
     </div>
@@ -775,7 +796,7 @@ function NothingUrgent({ d }: { d: Brief }) {
 }
 
 /* ------------------------------------------------------------------ the page */
-export default function Today({ canCampaign = false }: { canReview?: boolean; canCampaign?: boolean }) {
+export default function Today({ canCampaign = false, canNote = false }: { canReview?: boolean; canCampaign?: boolean; canNote?: boolean }) {
   useLanguage();
   const navigate = useNavigate();
   const [d, setD] = useState<Brief | null>(null);
@@ -1017,7 +1038,7 @@ export default function Today({ canCampaign = false }: { canReview?: boolean; ca
           <div className={`td-detail${current ? " has-item" : ""}${sheet && current ? " is-open" : ""}`}
             {...(phone && current && sheet ? { role: "dialog", "aria-modal": true, "aria-labelledby": "td-brief-h" } : {})}>
             {current
-              ? <BriefPanel key={current.key} a={current} rank={rankOf(current)} total={total} slot={slotOf(current.key)} canCampaign={canCampaign}
+              ? <BriefPanel key={current.key} a={current} rank={rankOf(current)} total={total} slot={slotOf(current.key)} canCampaign={canCampaign} canNote={canNote}
                   onMark={onMark} onBack={phone ? () => setSheet(false) : undefined} />
               : actions.length === 0 && serverDone.length === 0
                 ? <NothingUrgent d={d} />

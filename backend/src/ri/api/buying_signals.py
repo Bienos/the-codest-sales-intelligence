@@ -84,6 +84,7 @@ from typing import Any
 from fastapi import Depends, FastAPI, Query, Request, Response
 
 from .. import heat_history, research_signals, signal_verdicts
+from ..offers import for_rules
 from ..access import Principal, org_scope_sql
 from ..db import Conn, qa
 from ..events.classify import non_engineering_title_sql_pattern
@@ -144,6 +145,9 @@ RULE_WHY: dict[str, str] = {
     "PRG-06": "A payments scheme change comes with fixed test dates, which suits a dedicated delivery team.",
     "MAN-01": "A new technology leader sets the roadmap and the team model in the first months, a good time to introduce us.",
     "REL-03": "Someone who knows us has started a new role, so there is a warm way in.",
+    "REL-07": "They wrote to us themselves. How fast we answer matters most.",
+    "REL-02": "They answered our email with interest, so a call is the natural next step.",
+    "REL-01": "They took our report or came to our event, so they know the topic matters to them.",
     "COM-01": "New funding usually brings a product plan that needs engineers quickly.",
     "COM-02": "Integration work after an acquisition has a hard date, and teams are often short.",
     "COM-03": "A launch in a new market brings payments, compliance and integration work with a fixed date.",
@@ -631,6 +635,7 @@ def _group(raw: list[dict[str, Any]], orgs: dict[str, dict[str, Any]], now: date
             seen[key]["more"] += 1
             continue
         item = {k: v for k, v in r.items() if k != "organization_id"}
+        item["offer"] = for_rules([r["rule_id"]])
         item["more"] = 0
         item["age_days"] = _age(item["happened"], now)
         seen[key] = item

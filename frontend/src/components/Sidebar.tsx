@@ -60,18 +60,26 @@ export function sections(can: (p: string) => boolean, n: Counts | null = null): 
     { key: "accounts", label: "Accounts", icon: "companies", count: n?.signals, tabs: [
       { to: "/accounts", label: "Companies", show: can("accounts.read"), on: starts("/accounts", "/opportunities") },
       { to: "/people", label: "People", show: can("contacts.read"), on: starts("/people") },
+      { to: "/champions", label: "Champions", show: can("contacts.read"), on: starts("/champions") },
       { to: "/signals", label: "Buying signals", show: can("accounts.read"), on: starts("/signals"), count: n?.signals },
+      { to: "/icp-status", label: "ICP status", show: can("accounts.read"), on: starts("/icp-status") },
+      { to: "/research", label: "Research", show: can("draft.create"), on: starts("/research") },
       { to: "/feed", label: "All news", show: can("explorer.read"), on: starts("/feed") }] },
     { key: "outreach", label: "Outreach", icon: "campaigns", tabs: [
       { to: "/campaigns", label: "Campaigns", show: can("draft.create"), on: (p, s) => starts("/campaigns")(p) && !results(p, s) },
-      { to: "/campaigns?view=results", label: "Results", show: can("draft.create"), on: results }] },
+      { to: "/campaigns?view=results", label: "Results", show: can("draft.create"), on: results },
+      { to: "/pilots", label: "Pilots", show: can("draft.create"), on: starts("/pilots") },
+      { to: "/meetings", label: "Meeting kit", show: can("draft.create"), on: starts("/meetings") },
+      { to: "/offer-matrix", label: "Offer matrix", show: can("draft.create"), on: starts("/offer-matrix") },
+      { to: "/proof", label: "Proof library", show: can("draft.create") || can("proof.manage"), on: starts("/proof") }] },
     { key: "tenders", label: "Tenders and deadlines", icon: "tenders", count: n?.tenders, tabs: [
       { to: "/tenders", label: "Open tenders", show: can("today.read") || can("explorer.read"), on: starts("/tenders"), count: n?.tenders },
       { to: "/renewals", label: "Renewals", show: can("accounts.read"), on: starts("/renewals") },
       { to: "/calendar", label: "Deadlines", show: can("accounts.read"), on: starts("/calendar") }] },
     { key: "revenue", label: "Revenue", icon: "forecast", tabs: [
       { to: "/forecast", label: "Forecast", show: can("forecast.read"), on: starts("/forecast") },
-      { to: "/clients", label: "Clients", show: can("forecast.read"), on: starts("/clients") }] },
+      { to: "/clients", label: "Clients", show: can("forecast.read"), on: starts("/clients") },
+      { to: "/growth", label: "Growth board", show: can("accounts.read"), on: starts("/growth") }] },
     { key: "competitors", label: "Competitors", icon: "competitors", tabs: [
       { to: "/competitors", label: "Competitors", show: can("competitors.read"), on: starts("/competitors") }] },
   ] as Section[]).map((x) => ({ ...x, tabs: x.tabs.filter((t) => t.show) })).filter((x) => x.tabs.length > 0);

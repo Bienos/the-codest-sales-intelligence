@@ -9,8 +9,12 @@ import { SignalsCellView } from "../components/PersonSignals";
 import { countryName, staffCount } from "./targetMarket";
 import { ICP_FIT, ICP_ROLE, ICP_SECTORS, ICP_SEGMENTS, icpSegmentName } from "./icp";
 import { Conversations } from "./Connections";
+import { ResearchLog } from "../components/ResearchLog";
 import { AccountDeadlines } from "./Calendar";
 import { CommitteePanel, CommitteeWarnings, ROLE_SOURCE } from "./AccountCommittee";
+import { JourneyPanel } from "./AccountJourney";
+import { ProofFits } from "./ProofLibrary";
+import { ClientGrowth } from "./GrowthBoard";
 import { LemlistLine } from "../components/LemlistStatus";
 import { AccountTier, Badge, Err, humanize, Skeleton, reloadPage, safeHref, Tabs, TIER, useLogo } from "../components/ui";
 import "../styles/account.css";
@@ -934,6 +938,9 @@ function Overview({ d, research, rel, orgId, me, canRun, startResearch, research
   return <>
     <WhyNow d={d} people={people} canPeople={me.permissions.includes("contacts.read")} canDraft={me.permissions.includes("draft.create")} canScan={canRun}
       scanBusy={scanBusy} runScan={runScan} goto={goto} />
+    <JourneyPanel key={orgId} initial={d.journey ?? null} orgId={orgId} canEdit={me.permissions.includes("research.request")} />
+    <ClientGrowth key={orgId} orgId={orgId} />
+    <ProofFits proofs={d.proofs} />
     <StoryTimeline story={d.signal_story} company={d.account.display_name} people={people} canPeople={me.permissions.includes("contacts.read")} onPeople={() => goto("people")} />
     {showState && <ResearchState r={research} kind="company" name={d.account.display_name} canRun={canRun} start={startResearch} busy={researchBusy} err={researchErr} />}
     <div className="ac-grid">
@@ -951,6 +958,7 @@ function Overview({ d, research, rel, orgId, me, canRun, startResearch, research
       <aside className="ac-rail" aria-label={tr("People, relationship and research")}>
         <KeyPeople people={people} committee={committee} goto={goto} canSee={me.permissions.includes("contacts.read")} />
         <Conversations scope="account" id={orgId} name={d.account.display_name} />
+        {me.permissions.includes("draft.create") && <ResearchLog scope="org" id={orgId} name={d.account.display_name} />}
         <RelationshipPanel rel={rel} orgId={orgId} onSaved={reloadRel} onOwner={onOwner} />
         <AccountDeadlines orgId={orgId} />
         <ResearchPanel r={research} canRun={false} start={startResearch} busy={researchBusy} err={researchErr} />

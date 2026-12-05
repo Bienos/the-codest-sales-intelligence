@@ -60,6 +60,14 @@ LANES: tuple[Lane, ...] = (
     Lane("renewals_rechecked", "Re-judge stored awards", "Applies the current relevance rule to awards stored under an older one. Does nothing when all are current."),
     Lane("identity_auto_queued", "Automatic company matching", "At most once an hour, queues the matcher while company names from the workbooks wait for a decision.", 900, can_pause=True, main=True,
          queues="identity_autoresolve"),
+    Lane("reply_sorter", "Reply sorter",
+         "At most once an hour, queues the sorter that labels new replies to our campaigns: interested, not now, no, wrong person, out of office "
+         "or unsure. Fixed rules first, then Claude Haiku when the AI key is set. A person's own label is never changed.", 900, can_pause=True, main=True,
+         queues="reply_sort"),
+    Lane("ai_visibility", "AI-search visibility (quarterly)",
+         "Once a quarter, when switched on (RI_AI_VISIBILITY_ENABLED), puts the fixed buyer questions to Claude with web search several times each and "
+         "records how often we are named, which rivals are and which pages are cited. Needs the AI key; each call is counted against the monthly AI budget.",
+         86400, can_pause=True, main=True, queues="ai_visibility"),
     Lane("source_check_queued", "Weekly test of every source", "Once a week, queues the server test that switches safe public sources on by themselves.", WEEK, can_pause=True, main=True,
          queues="sources_validate_daily"),
     Lane("source_autopause", "Pause news feeds that bring nothing",
@@ -112,6 +120,11 @@ LANES: tuple[Lane, ...] = (
          HOUR, can_pause=True),
     Lane("contact_moves", "Known contacts at new companies",
          "Every hour, finds people we know from Pipedrive or past conversations who now work at a target account and turns each move into a REL-03 signal.",
+         HOUR, can_pause=True, main=True),
+    Lane("engagement_signals", "People who know us engaging",
+         "Every hour, turns engagement we already hold into signals: a Pipedrive deal entering Webform MQL (they wrote to us, REL-07), a reply "
+         "labelled interested (REL-02), and a lead from a report download or webinar once its Pipedrive lead source is named in "
+         "RI_DOWNLOAD_LEAD_SOURCES (REL-01, off until then). No website tracking.",
          HOUR, can_pause=True, main=True),
     Lane("heat_snapshot", "Daily heat of each company",
          "Once a day, stores each target company's heat (0 to 100) as Who is lighting up works it out, so the page can show the change over "
@@ -507,6 +520,10 @@ def run_maintenance(conn: Conn, now: datetime | None = None) -> dict:
     step("renewals_rechecked", lambda: recheck_awards_if_needed(conn), more=lambda n: int(n or 0) >= 4000)
     from .identity.auto import schedule as schedule_identity_auto
     step("identity_auto_queued", lambda: schedule_identity_auto(conn, now))      # hourly while company matches wait for an automatic look
+    from .reply_sorter import schedule as schedule_reply_sort
+    step("reply_sorter", lambda: schedule_reply_sort(conn, now))                  # hourly while replies wait for a label
+    from .ai_visibility import schedule as schedule_ai_visibility
+    step("ai_visibility", lambda: schedule_ai_visibility(conn, now))              # build 15: once a quarter, only when switched on
     from .sources.autovalidate import schedule as schedule_source_check
     step("source_check_queued", lambda: schedule_source_check(conn, now))        # once a day: test every source, switch on the safe ones that pass
     from .source_yield import run_daily as pause_idle_feeds
@@ -541,6 +558,8 @@ def run_maintenance(conn: Conn, now: datetime | None = None) -> dict:
     step("crm_relationships", lambda: fill_from_pipedrive(conn, now))
     from .signals.moves import emit_contact_moves
     step("contact_moves", lambda: emit_contact_moves(conn, now))
+    from .signals.engagement import emit_engagement
+    step("engagement_signals", lambda: emit_engagement(conn, now))
     from .heat_history import snapshot as heat_snapshot
     step("heat_snapshot", lambda: heat_snapshot(conn, now))      # hourly look, once a day: a second run the same day does nothing
     step("degraded_sources", lambda: evaluate_staleness(conn, now_fn=lambda: now))

@@ -3,6 +3,9 @@
 # defined_not_activated and cannot fire until a detector + fixtures (>=3 pos, >=3 neg, >=2 ambiguous, >=1 expiry) exist.
 # Predicate leaves: {attr: <name>, <op>: <value>}   ops: eq in not_in gte lte exists is_true is_false contains_any days_since_in
 # Special attrs: summary, event_type, other_roles (roles of other named entities), employment_type, tech_keywords ...
+# weak_alone: true marks a signal that counts only as a second signal (Growth Playbook 11: funding with no roadmap, generic product or AI
+# news with no named owner, cost or annual-report priorities with no owner, a fit with no trigger). An account whose every live signal is
+# weak_alone stays in band "watch", never warm or hot (ri/scoring.py). It is read from this file, so it changes no rule version.
 rules:
   - id: SRC-01
     version: 1.0.0
@@ -327,7 +330,7 @@ rules:
     expiry: {mode: date_field_window, field: leader_start_date, days: 120}
     reason_code: new_technology_leader_window
     commercial_questions: ["Has the leader named a priority programme?", "Are budgets and supplier panels under review?"]
-    related_play: SP-10
+    related_play: SP-11
     buyer_roles: [technology_leader]
   - id: REL-03
     version: 1.0.0
@@ -347,6 +350,63 @@ rules:
     related_play: SP-10
     buyer_roles: [former_champion]
     negative_rules: [NEG-11, NEG-12]
+  # They already know us (build 10): engagement from data we hold, never person-level website tracking. One first_party_engagement event per
+  # engagement (ri.signals.engagement). Their play is SP-12, Engaged and triggered: with a core signal at the company it takes that signal's
+  # offer (buyer/plays.select_play, Today); on its own the offer line says it comes from the signal it is seen with.
+  - id: REL-07
+    version: 1.0.0
+    status: active
+    kind: signal
+    required_event_types: [first_party_engagement]
+    source_tiers: [internal]
+    required_fields: []
+    match: {all: [{attr: engagement, eq: asked_us}]}
+    exclusions: [{attr: contact_suppressed, is_true: true}]
+    demand_tier: D2
+    strength: 3
+    min_verification: verified
+    expiry: {mode: days, days: 7}
+    reason_code: inbound_inquiry
+    commercial_questions: ["What exactly did they ask for, and by when?", "Is the person who wrote a buyer, or passing it on?"]
+    related_play: SP-12
+    buyer_roles: []
+    negative_rules: []
+  - id: REL-02
+    version: 1.0.0
+    status: active
+    kind: signal
+    required_event_types: [first_party_engagement]
+    source_tiers: [internal]
+    required_fields: []
+    match: {all: [{attr: engagement, eq: replied_interested}]}
+    exclusions: [{attr: contact_suppressed, is_true: true}]
+    demand_tier: D4
+    strength: 2
+    min_verification: verified
+    expiry: {mode: days, days: 14}
+    reason_code: replied_with_interest
+    commercial_questions: ["What in our email were they interested in?", "Is there a project behind the interest, or only curiosity?"]
+    related_play: SP-12
+    buyer_roles: []
+    negative_rules: []
+  - id: REL-01
+    version: 1.0.0
+    status: active
+    kind: signal
+    required_event_types: [first_party_engagement]
+    source_tiers: [internal]
+    required_fields: []
+    match: {all: [{attr: engagement, eq: downloaded}]}
+    exclusions: [{attr: contact_suppressed, is_true: true}, {attr: person_no_influence, is_true: true}]
+    demand_tier: D4
+    strength: 3
+    min_verification: verified
+    expiry: {mode: days, days: 30}
+    reason_code: downloaded_or_attended
+    commercial_questions: ["Which topic did they come for?", "Does the person who downloaded have a say in delivery?"]
+    related_play: SP-12
+    buyer_roles: []
+    negative_rules: []
   # ---------------------------------------------------------------- negatives
   - id: COM-01
     version: 1.0.0
@@ -359,6 +419,7 @@ rules:
     exclusions: []
     demand_tier: D4
     strength: 1
+    weak_alone: true
     min_verification: verified
     expiry: {mode: days, days: 90}
     reason_code: funding_for_build
@@ -449,6 +510,7 @@ rules:
     exclusions: []
     demand_tier: D4
     strength: 2
+    weak_alone: true
     min_verification: verified
     expiry: {mode: days, days: 90}
     reason_code: new_product_line
@@ -467,6 +529,7 @@ rules:
     exclusions: []
     demand_tier: D4
     strength: 1
+    weak_alone: true
     min_verification: verified
     expiry: {mode: days, days: 90}
     reason_code: partnership_with_scope
@@ -485,6 +548,7 @@ rules:
     exclusions: []
     demand_tier: D4
     strength: 1
+    weak_alone: true
     min_verification: verified
     expiry: {mode: days, days: 180}
     reason_code: cost_programme_with_tech_scope
@@ -719,6 +783,7 @@ rules:
     exclusions: []
     demand_tier: D4
     strength: 1
+    weak_alone: true
     min_verification: verified
     expiry: {mode: date_field_window, field: case_date, days: 730}     # two years from the page's date: the rule for calling a supplier current
     reason_code: known_outsourcer

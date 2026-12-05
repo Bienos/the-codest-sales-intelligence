@@ -23,6 +23,19 @@ def group_of(rule_id: str) -> str:
     return GROUP_OF.get(rule_id, rule_id[:3])
 DEMAND = {"D1": 1.5, "D2": 1.3, "D3": 1.1, "D4": 1.0}
 HOT, WARM = 9.0, 4.0
+WEAK_CAP = 3.9        # an account with only "weak on their own" signals scores below WARM: band "watch", never "now"
+
+_WEAK: dict[str, frozenset[str]] = {}
+
+
+def weak_alone_rules() -> frozenset[str]:
+    """Rules that count only as a second signal (``weak_alone: true`` in rules/signal_rules.yaml; build 12, Growth Playbook 11): funding with
+    no roadmap, generic product or AI news with no named owner, cost or annual-report priorities with no owner, a fit with no trigger. Size
+    is never a signal at all (it is the lead list's priority). Read from the file once per process: it changes only with a release."""
+    if "ids" not in _WEAK:
+        from .signals.engine import load_rules
+        _WEAK["ids"] = frozenset(r["id"] for r in load_rules() if r.get("weak_alone") and r.get("kind") != "negative")
+    return _WEAK["ids"]
 
 
 def band_for(score: float, stopped: bool) -> str:
@@ -39,7 +52,10 @@ def freshness(eff: datetime, exp: datetime | None, now: datetime) -> float:
     return max(0.25, min(1.0, left))
 
 
-def score_account(signals: list[dict[str, Any]], *, stopped: bool, downgraded: bool, now: datetime) -> dict[str, Any]:
+def score_account(signals: list[dict[str, Any]], *, stopped: bool, downgraded: bool, now: datetime, weak: frozenset[str] | None = None) -> dict[str, Any]:
+    """``weak``: the rules that count only as a second signal (default: ``weak_alone_rules()``). When every rule on the account is one of
+    them, the score is capped below WARM, so the band is "watch" however many there are; one other signal lifts the cap."""
+    weak = weak_alone_rules() if weak is None else weak
     best: dict[str, float] = {}           # one contribution per rule: a rule firing three times is still one rule
     detail: dict[str, dict[str, Any]] = {}
     for s in signals:
@@ -47,12 +63,17 @@ def score_account(signals: list[dict[str, Any]], *, stopped: bool, downgraded: b
         if w > best.get(s["rule_id"], 0):
             best[s["rule_id"]] = w
             detail[s["rule_id"]] = {"rule_id": s["rule_id"], "strength": s["strength"], "weight": round(w, 2), "expires_at": s["expires_at"].isoformat() if s["expires_at"] else None}
+            if s["rule_id"] in weak:
+                detail[s["rule_id"]]["weak_alone"] = True
     groups = sorted({group_of(r) for r in best})
     bonus = 1 + 0.25 * min(max(len(groups) - 1, 0), 3)
     raw = sum(best.values()) * bonus * (0.5 if downgraded else 1.0)
+    weak_only = bool(best) and all(r in weak for r in best)
+    if weak_only:
+        raw = min(raw, WEAK_CAP)
     score = 0.0 if stopped else round(raw, 1)
     top = sorted(detail.values(), key=lambda d: -d["weight"])[:5]
-    return {"score": score, "band": band_for(score, stopped), "groups": groups, "signal_count": len(best), "top": top, "bonus": bonus}
+    return {"score": score, "band": band_for(score, stopped), "groups": groups, "signal_count": len(best), "top": top, "bonus": bonus, "weak_only": weak_only}
 
 
 FULL_RECOMPUTE_S = 3600        # a signal fades with time, so even with nothing new the scores are worked out again once an hour

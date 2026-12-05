@@ -1,0 +1,40 @@
+/* Journey stage of an account (pages/AccountJourney.tsx; build 11). Square edges, navy text, one purple accent for the current stage. */
+.jr { margin: 0 0 20px; padding: 18px 24px 16px 30px; background: var(--white); border: 1px solid var(--line); box-shadow: inset 6px 0 0 var(--purple); }
+.jr-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+.jr h2 { margin: 0; font: 700 var(--fs-label)/1.4 var(--font-head); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.jr-why { margin: 0; color: var(--body); font-size: var(--fs-sm); }
+.jr-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; margin: 14px 0 12px; padding: 0; list-style: none; counter-reset: jr; }
+.jr-steps li { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px 8px 12px; border: 1px solid var(--line); border-left-width: 0;
+  background: var(--tint-1); color: var(--muted); min-width: 0; }
+.jr-steps li:first-child { border-left-width: 1px; }
+.jr-steps li b { font-size: var(--fs-sm); color: inherit; }
+.jr-steps li small { font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jr-steps li.is-past { background: var(--tint-2); color: var(--body); }
+.jr-steps li.is-now { background: var(--navy); border-color: var(--navy); color: var(--white); }
+.jr-steps li.is-now small { color: var(--on-navy); }
+.jr-next { margin: 0 0 6px; font-size: var(--fs-sm); color: var(--navy); }
+.jr-next b { margin-right: 6px; font-size: var(--fs-label); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.jr-touch { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 6px; font-size: var(--fs-xs); color: var(--muted); }
+.jr-meter { display: inline-flex; gap: 3px; }
+.jr-meter i { display: block; width: 10px; height: 10px; border: 1px solid var(--off); background: var(--white); }
+.jr-meter i.late { border-style: dashed; }
+.jr-meter i.on { background: var(--purple); border-color: var(--purple); }
+.jr-advnow { margin: 0 0 6px; font-size: var(--fs-sm); color: var(--navy); }
+.jr-adv { margin: 4px 0 0; }
+.jr-advform { display: grid; gap: 10px; margin: 8px 0 0; padding: 12px; border: 1px solid var(--line); background: var(--tint-1); max-width: 560px; }
+.jr-advform fieldset { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0; border: 0; }
+.jr-advform legend { margin-bottom: 4px; font-size: var(--fs-xs); font-weight: 700; color: var(--muted); }
+.jr-advform label { font-size: var(--fs-sm); }
+.jr-note { display: grid; gap: 4px; }
+.jr-note span { font-size: var(--fs-xs); font-weight: 700; color: var(--muted); }
+.jr-advact { display: flex; gap: 8px; }
+.jr-chip { display: inline-flex; gap: 5px; align-items: baseline; width: max-content; max-width: 100%; padding: 1px 7px; border: 1px solid var(--line); background: var(--tint-1); color: var(--navy); font-size: var(--fs-xs); white-space: nowrap; }
+.jr-chip.is-decision, .jr-chip.is-growth, .jr-chip.is-advocacy { border-color: var(--navy); }
+@media (max-width: 700px) {
+  .jr { padding: 16px 16px 14px 20px; }
+  .jr-steps { grid-template-columns: minmax(0, 1fr); }
+  .jr-steps li { flex-direction: row; justify-content: space-between; gap: 8px; border-left-width: 1px; border-top-width: 0; }
+  .jr-steps li:first-child { border-top-width: 1px; }
+}
+.acc-rank .jr-chip { margin-top: 6px; }
+.jr-chip small { font-size: var(--fs-label); color: var(--muted); }

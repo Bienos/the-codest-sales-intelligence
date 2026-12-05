@@ -52,6 +52,7 @@ from urllib.parse import urlsplit
 from fastapi import Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from ..offers import for_rules
 from ..access import Principal, org_scope_sql
 from ..audit import audit
 from ..connections.store import IN_FLIGHT
@@ -494,6 +495,86 @@ def _follow_ups(conn: Conn, p: Principal, now: datetime) -> list[dict[str, Any]]
         ORDER BY max(la.happened_at) DESC LIMIT 20""", [list(FOLLOW_TYPES), now - timedelta(days=FOLLOW_DAYS), *args, list(STOP_TYPES)])  # noqa: S608
 
 
+# where a sorted reply goes on the list (build 8): interested, unsure and not yet sorted stay first; out of office and "not now" leave it
+# ("not now" comes back on its revive date, below)
+REPLY_RANK = {"wrong_person": 2.5, "no": 4.8}
+REVIVE_DAYS = 14         # a "not now" reply stays on the list this long after its revive date, unless done or answered
+
+
+def _revivals(conn: Conn, p: Principal, now: datetime) -> list[dict[str, Any]]:
+    """Replies labelled "not now" whose revive date has come (build 8), for people who have not written again and to whom nobody has
+    written since that date. One per person, newest revive date first."""
+    where, args = org_scope_sql(p, "em.organization_id")
+    today = now.date()
+    return qa(conn, f"""
+        SELECT * FROM (
+          SELECT DISTINCT ON (pe.id) pe.id::text AS person_id, pe.full_name, la.campaign_name, la.happened_at AS at, rl.revive_on,
+                 em.organization_id::text AS oid, em.title, left(la.body_text, 300) AS said
+          FROM reply_labels rl JOIN lemlist_activities la ON la.id = rl.activity_id
+          JOIN people pe ON pe.id = la.person_id AND pe.erased_at IS NULL AND NOT pe.suppressed
+          JOIN LATERAL (SELECT e.organization_id, e.title FROM employment e WHERE e.person_id = pe.id
+                        ORDER BY (e.valid_to IS NULL) DESC, e.organization_id LIMIT 1) em ON TRUE
+          WHERE rl.label = 'not_now' AND rl.revive_on <= %s AND rl.revive_on > %s AND ({where})
+            AND NOT EXISTS (SELECT 1 FROM lemlist_activities x WHERE x.person_id = pe.id AND x.type = ANY(%s) AND x.happened_at > la.happened_at)
+            AND NOT EXISTS (SELECT 1 FROM contact_interactions ci WHERE ci.person_id = pe.id AND ci.channel = 'email' AND ci.direction = 'out'
+                            AND ci.occurred_at >= rl.revive_on)
+          ORDER BY pe.id, rl.revive_on DESC
+        ) x ORDER BY revive_on DESC LIMIT 20""", [today, today - timedelta(days=REVIVE_DAYS), *args, list(STOP_TYPES)])   # noqa: S608
+
+
+ASKED_RANK = 0.5        # they wrote to us (REL-07, build 10): right behind replies, before close deadlines
+ASKED_STEP = "Answer what they asked today, then suggest a short call. A fast answer matters most here."
+
+
+def _asked_us(conn: Conn, p: Principal, targets: dict[str, dict[str, Any]], now: datetime) -> list[dict[str, Any]]:
+    """Active REL-07 signals (a Pipedrive deal entering Webform MQL): for the deal's Pipedrive owner, and for anyone whose target account it is.
+    Never a person who asked not to be contacted, and only companies the reader may see."""
+    where, params = org_scope_sql(p, "s.organization_id")
+    return qa(conn, f"""
+        SELECT s.id::text AS sid, s.organization_id::text AS oid, s.strength, e.summary, e.attrs, pe.full_name,
+               coalesce(e.event_at, e.pub_at, s.effective_from) AS happened
+        FROM signals s JOIN events e ON e.id = s.event_id AND e.subject_org_id = s.organization_id
+        LEFT JOIN people pe ON pe.id = (e.attrs->>'person_id')::uuid AND pe.erased_at IS NULL
+        WHERE s.rule_id = 'REL-07' AND s.status = 'active' AND (s.expires_at IS NULL OR s.expires_at > now()) AND e.lifecycle_status = 'active'
+          AND NOT coalesce(pe.suppressed, false) AND ({where})
+          AND (s.organization_id = ANY(%s::uuid[]) OR ((e.attrs->>'deal_owner_id') IS NOT NULL AND (e.attrs->>'deal_owner_id')::bigint = %s))
+        ORDER BY coalesce(e.event_at, e.pub_at, s.effective_from) DESC LIMIT 30""",          # noqa: S608
+              [*params, list(targets), p.pipedrive_user_id or -1])
+
+
+def _engaged_offers(conn: Conn, items: list[dict[str, Any]]) -> None:
+    """SP-12, Engaged and triggered (build 10): where someone at the company engaged with us lately (REL-01, 02 or 07), a core signal's offer
+    becomes SP-12's, keeping the core play's offer and first step and allowing the offer email. Not for a tender or a prime route."""
+    from ..buyer.plays import ENGAGEMENT_RULES, engaged_offer
+    oids = list({a["organization"]["id"] for a in items if a.get("organization") and (a.get("offer") or {}).get("play_id")})
+    if not oids:
+        return
+    engaged = {r["oid"] for r in qa(conn, "SELECT DISTINCT organization_id::text AS oid FROM signals WHERE organization_id = ANY(%s::uuid[]) "
+                                          "AND rule_id = ANY(%s) AND status='active' AND (expires_at IS NULL OR expires_at > now())",
+                                    (oids, list(ENGAGEMENT_RULES)))}
+    for a in items:
+        o = a.get("offer") or {}
+        if a.get("organization") and a["organization"]["id"] in engaged and o.get("play_id") not in (None, "SP-08", "SP-09", "SP-12"):
+            sp12 = engaged_offer(o["play_id"])
+            if sp12 and sp12.get("live"):
+                a["offer"] = sp12
+
+
+def _champion_moves(conn: Conn, org_ids: list[str], now: datetime) -> list[dict[str, Any]]:
+    """Fresh REL-03 signals for a past champion (build 5) at the given target accounts; never a person who asked not to be contacted."""
+    if not org_ids:
+        return []
+    return qa(conn, """
+        SELECT s.id::text AS sid, s.organization_id::text AS oid, s.strength, e.summary, e.attrs, pe.full_name,
+               coalesce(e.event_at, e.pub_at, s.effective_from) AS happened
+        FROM signals s JOIN events e ON e.id = s.event_id AND e.subject_org_id = s.organization_id
+        JOIN people pe ON pe.id = (e.attrs->>'person_id')::uuid AND pe.erased_at IS NULL AND NOT pe.suppressed
+        WHERE s.rule_id = 'REL-03' AND s.status = 'active' AND (s.expires_at IS NULL OR s.expires_at > now())
+          AND e.lifecycle_status = 'active' AND (e.attrs->>'former_champion')::boolean
+          AND s.organization_id = ANY(%s::uuid[]) AND coalesce(e.event_at, e.pub_at, s.effective_from) BETWEEN %s AND %s
+        ORDER BY coalesce(e.event_at, e.pub_at, s.effective_from) DESC LIMIT 50""", (org_ids, now - timedelta(days=FRESH_DAYS), now))
+
+
 def _words(text: Any) -> set[str]:
     return {w for w in re.findall(r"[a-zà-ž]{2,}", str(text or "").lower()) if w not in _ROLE_STOP}
 
@@ -668,6 +749,10 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: An
         # replies to our campaigns (Lemlist) and emails contacts at target accounts wrote straight to this person's Gmail: one per person
         replies = _merge_replies(_replies(conn, p, reply_since), [g for g in _gmail_replies(conn, p, reply_since) if g["oid"] in targets])
         said = latest_replies(conn, [r["person_id"] for r in replies if r["via"] == "lemlist"])     # what they wrote, and whether it can be answered from here
+        from ..reply_sorter import labels_for
+        sorted_as = labels_for(conn, [v["activity_id"] for v in said.values()])                  # what each reply asks for (build 8)
+        for v in said.values():
+            v["label"] = sorted_as.get(v["activity_id"])
         handled = _answers(conn, p, replies)                                # answered since, in Gmail, from here or in Lemlist
         reopened = _reopened(conn, p, [f"reply:{r['person_id']}:{r['at']:%Y%m%d}" for r in replies])
         marked = {d["key"] for d in done_today}
@@ -693,7 +778,9 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: An
                                        "logo_url": org.get("logo_url"), "label": org.get("name") or r["full_name"], "at": ans["at"],
                                        "answer": {**ans, "person": r["full_name"]}})
             elif r["at"] >= now - timedelta(days=REPLY_DAYS):
-                candidates.append({**item, "rank": (0, -r["at"].timestamp())})
+                lab = ((item["reply"] or {}).get("label") or {}).get("label")
+                if lab not in ("out_of_office", "not_now"):        # away, or back on the list on its revive date
+                    candidates.append({**item, "rank": (REPLY_RANK.get(lab, 0), -r["at"].timestamp())})
             if r["at"] >= since:
                 news.append({"key": key, "kind": "reply", "at": r["at"], "organization": item["organization"], "person": item["person"],
                              "text": item["title"], "via": r["via"]})
@@ -706,6 +793,15 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: An
                                "person": {"id": r["person_id"], "name": r["full_name"], "title": r["title"]},
                                "engagement": {"opens": int(r["opens"]), "clicks": int(r["clicks"])},
                                "rank": (3.5, -r["at"].timestamp())})
+        # people who said "not now" and named a time that has come: try again (build 8)
+        for r in _revivals(conn, p, now):
+            o = targets.get(r["oid"]) if r["oid"] else None
+            candidates.append({"key": f"revive:{r['person_id']}:{r['revive_on']:%Y%m%d}", "kind": "follow_up", "organization": _org(o, contacts),
+                               "title": r["campaign_name"], "text": None, "happened": r["at"], "strength": 2,
+                               "person": {"id": r["person_id"], "name": r["full_name"], "title": r["title"]},
+                               "revive": {"said_at": r["at"], "revive_on": r["revive_on"], "said": _clean(r["said"]) or None},
+                               # they asked us to come back today: warmer than news, behind replies and close deadlines
+                               "rank": (2.4, -r["at"].timestamp())})
 
     # 2. official tenders from ICP buyers
     tenders, tender_count = _tenders(conn, p)
@@ -722,7 +818,7 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: An
                 "title": title, "text": _clean(summary.get("summary_en")) or None, "happened": t.get("published"),
                 "deadline": deadline, "days_left": days_left, "source": {"name": t.get("source"), "url": url}, "strength": 3,
                 "fit": ((summary.get("fit") or {}).get("level")) if isinstance(summary.get("fit"), dict) else None,
-                "value_eur": t.get("value_eur"), "tender_id": t.get("notice_id")}
+                "value_eur": t.get("value_eur"), "tender_id": t.get("notice_id"), "offer": for_rules(["SRC-01"])}      # a public tender: the supplier-entry play
         if days_left is not None and days_left <= TENDER_DAYS:
             candidates.append({**item, "rank": (1 if days_left <= 7 else 2, days_left)})
         published = datetime.fromisoformat(t["published"]) if isinstance(t.get("published"), str) else t.get("published")
@@ -752,7 +848,8 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: An
                 "title": (tender or {}).get("title") or None, "text": _clean(s.get("summary_en") or s.get("summary")),
                 "happened": happened, "deadline": deadline, "days_left": days_left, "strength": int(c["strength"]),
                 "source": {"name": _host(url) or ev.get("source"), "url": url}, "who": who_by_rule.get(s["rule_id"]),
-                "opener": ANGLES.get(s["rule_id"], DEFAULT_ANGLE), "opener_kind": "line", "rule_id": s["rule_id"], "more": max(0, len(c["signals"]) - 1)}
+                "opener": ANGLES.get(s["rule_id"], DEFAULT_ANGLE), "opener_kind": "line", "rule_id": s["rule_id"], "more": max(0, len(c["signals"]) - 1),
+                "offer": for_rules([s["rule_id"]])}
         if tender and days_left is not None and days_left <= TENDER_DAYS:
             candidates.append({**item, "rank": (1 if days_left <= 7 else 2, days_left)})
         elif age is not None and age <= FRESH_DAYS:
@@ -760,6 +857,44 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: An
                                                 _PRIORITY.get(o["list_priority"] or "", 9), age, -(o["list_score"] or 0))})
         if isinstance(happened, datetime) and happened >= since:
             news.append({"key": key, "kind": item["kind"], "at": happened, "organization": item["organization"], "text": item["text"], "url": url})
+
+    # 3b. a past champion seen at a target account (REL-03 marked former_champion, build 5). The move comes from our own records (Pipedrive,
+    # a provider's people match), not a public page, so it is read here rather than with the checked signals. First in its tier, with the
+    # person and who on our side knew them; a company's other item (a tender closing) keeps the line too.
+    champions: dict[str, dict[str, Any]] = {}
+    for r in _champion_moves(conn, list(targets), now):
+        o = targets[r["oid"]]
+        a = r["attrs"] or {}
+        champions.setdefault(r["oid"], {"client": a.get("champion_client"), "from": a.get("champion_owner")})
+        url = _safe_url(a.get("evidence_url"))
+        age = (now - r["happened"]).days if isinstance(r["happened"], datetime) else None
+        item = {"key": f"signal:{r['oid']}:{r['sid']}", "kind": "signal", "organization": _org(o, contacts), "title": None, "text": _clean(r["summary"]),
+                "happened": r["happened"], "deadline": None, "days_left": None, "strength": int(r["strength"] or 3),
+                "source": {"name": _host(url) or "Pipedrive", "url": url}, "who": None, "opener": ANGLES.get("REL-03", DEFAULT_ANGLE), "opener_kind": "line",
+                "rule_id": "REL-03", "more": 0, "offer": for_rules(["REL-03"]), "champion": champions[r["oid"]],
+                "person": {"id": a.get("person_id"), "name": r["full_name"], "title": a.get("new_title")} if contacts else None}
+        with_news.add(r["oid"])
+        candidates.append({**item, "rank": (3, -99, _PRIORITY.get(o["list_priority"] or "", 9), age or 0, -(o["list_score"] or 0))})
+        if isinstance(r["happened"], datetime) and r["happened"] >= since:
+            news.append({"key": item["key"], "kind": "signal", "at": r["happened"], "organization": item["organization"], "text": item["text"], "url": url})
+
+    # 3c. they wrote to us (REL-07, build 10): a Pipedrive deal entered Webform MQL. Our own record, so read here like 3b; right behind replies.
+    domain = getattr(settings, "pipedrive_domain", None)
+    for r in _asked_us(conn, p, targets, now):
+        o = targets.get(r["oid"]) or q1(conn, "SELECT id::text AS id, display_name AS name, country_code AS country, logo_url, list_priority, list_score, "
+                                              "relationship, 0 AS people, 0 AS people_with_email FROM organizations WHERE id=%s", (r["oid"],))
+        a = r["attrs"] or {}
+        url = f"https://{domain}.pipedrive.com/deal/{int(a['deal_id'])}" if domain and a.get("deal_id") else None
+        item = {"key": f"signal:{r['oid']}:{r['sid']}", "kind": "signal", "organization": _org(o, contacts), "title": a.get("deal_title"),
+                "text": _clean(r["summary"]), "happened": r["happened"], "deadline": None, "days_left": None, "strength": int(r["strength"] or 3),
+                "source": {"name": "Pipedrive", "url": url}, "who": None, "opener": ASKED_STEP, "opener_kind": "step", "rule_id": "REL-07", "more": 0,
+                "asked": {"stage": a.get("stage"), "deal": a.get("deal_title")},
+                "person": {"id": a.get("person_id"), "name": r["full_name"], "title": a.get("person_title")} if contacts and r["full_name"] else None}
+        with_news.add(r["oid"])
+        happened = r["happened"].timestamp() if isinstance(r["happened"], datetime) else 0
+        candidates.append({**item, "rank": (ASKED_RANK, -happened)})
+        if isinstance(r["happened"], datetime) and r["happened"] >= since:
+            news.append({"key": item["key"], "kind": "signal", "at": r["happened"], "organization": item["organization"], "text": item["text"], "url": url})
 
     # 4. the lead list's own research log
     since_day = since.date()
@@ -813,6 +948,10 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: An
     # choose: most urgent first, one item per company, nothing the person put aside; at most TENDER_CAP tenders and FOLLOW_CAP
     # follow-ups in today's list, so fresh signals still show. Today's list holds DO_LIMIT items less those already dealt with today,
     # so it does not refill while the person works through it. What does not fit waits in `queue` in the same order.
+    for c in candidates:                        # a company with a past champion keeps the line on whichever item leads it
+        oid = (c.get("organization") or {}).get("id")
+        if oid in champions and not c.get("champion"):
+            c["champion"] = champions[oid]
     candidates.sort(key=lambda c: c["rank"])
     eligible: list[dict[str, Any]] = []
     companies: set[str] = set()
@@ -850,6 +989,7 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: An
         oid = (a.get("organization") or {}).get("id")
         a["contacts"] = people.get(oid, {}).get("people", []) if oid else []
         a["fit"] = fits.get(oid) if oid else None
+    _engaged_offers(conn, listed)
 
     where = {**{a["key"]: "next" for a in queue}, **{a["key"]: "today" for a in actions}}
     campaigns = [{"key": f"campaign:{c['id']}", "kind": "campaign", "at": c["at"], "campaign": {"id": c["id"], "name": c["name"], "people": int(c["people"])}}

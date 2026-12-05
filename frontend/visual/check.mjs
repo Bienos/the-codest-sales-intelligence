@@ -13,8 +13,8 @@ if (!TOKEN) { console.error("TOKEN is required (a dev token for an admin user)")
 const OUT = new URL("./out/", import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
 
-const ROUTES = ["/today", "/accounts", "/people", "/signals", "/feed", "/campaigns", "/campaigns/new", "/tenders", "/renewals", "/calendar",
-  "/forecast", "/clients", "/competitors", "/assistant", "/guide", "/library", "/connections", "/search?q=bank",
+const ROUTES = ["/today", "/accounts", "/people", "/signals", "/feed", "/campaigns", "/campaigns/new", "/pilots", "/pilots/new", "/meetings", "/meetings/new", "/research", "/research/new", "/champions", "/offer-matrix", "/proof", "/growth", "/tenders", "/renewals", "/calendar",
+  "/forecast", "/clients", "/competitors", "/competitors/ai-search", "/icp-status", "/assistant", "/guide", "/library", "/connections", "/search?q=bank",
   "/admin", "/admin/review", "/admin/sources", "/admin/team"];
 const VIEWS = { desktop: { viewport: { width: 1440, height: 900 } }, phone: { ...devices["iPhone 13"] } };
 const MIN_CONTRAST = 2.5;      // lenient on purpose: catches white-on-white and grey-on-grey, not fine colour choices

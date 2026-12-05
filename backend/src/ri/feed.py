@@ -7,6 +7,8 @@ from typing import Any
 
 import yaml
 
+from .offers import offer_line
+
 RULES = Path(__file__).resolve().parents[2] / "rules"
 
 
@@ -30,9 +32,11 @@ def fit_for(rule_ids: list[str]) -> dict[str, Any]:
         f = d["fit"]["plays"].get(pid)
         if play and pid not in seen:
             seen[pid] = {"play_id": pid, "play": play["name"], "primary_buyer": play.get("primary_buyer"), "why": f["why"] if f else None,
-                         "offers": [d["fit"]["offers"][o] for o in (f["offers"] if f else [])]}
+                         "offers": [d["fit"]["offers"][o] for o in (f["offers"] if f else [])], "offer": offer_line(pid)}
     offers = sorted({o for s in seen.values() for o in s["offers"]})
-    return {"plays": list(seen.values()), "offers": offers, "label": "Suggested fit (working mapping from the sales plays; a judgement, not evidence)"}
+    first = next(iter(seen.values()), None)
+    return {"plays": list(seen.values()), "offers": offers, "offer": first["offer"] if first else None,
+            "label": "Suggested fit (working mapping from the sales plays; a judgement, not evidence)"}
 
 
 def rule_questions(rule_ids: list[str]) -> list[str]:

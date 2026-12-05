@@ -427,7 +427,8 @@ def test_service_fit_maps_rules_to_what_the_company_sells_and_ignores_negative_r
     f = feed.fit_for(["SRC-05", "CAP-05", "NEG-03"])
     assert set(f["offers"]) == {"AI Services", "Team Extension with delivery responsibility"}
     assert {p["play_id"] for p in f["plays"]} == {"SP-05", "SP-07"}                              # NEG-03 is a negative rule: never a fit
-    assert feed.fit_for(["CAP-02"])["offers"] == ["Staff Augmentation"] and feed.fit_for(["MAN-01"])["offers"] == []
+    assert feed.fit_for(["CAP-02"])["offers"] == ["Staff Augmentation"] and feed.fit_for(["REL-03"])["offers"] == []
+    assert feed.fit_for(["MAN-01"])["offers"] == ["AI Services"]                       # a new technology leader has its own play, SP-11 (build 1)
     assert "judgement" in f["label"] and feed.fit_for([])["plays"] == []
     assert feed.rules_for_play("SP-09") and feed.rule_questions(["SRC-01"])
 

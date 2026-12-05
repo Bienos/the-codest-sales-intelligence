@@ -494,7 +494,7 @@ def finding_kinds(conn, p: Principal, *, days: int, region: str, qualification: 
         WHERE ({where}) AND {eligible} AND ({region_clause}) AND (%s::uuid[] IS NULL OR o.id=ANY(%s::uuid[]))
         AND e.verification_status='verified' AND e.lifecycle_status='active' AND NOT e.is_historical_replay
         AND e.lane IS DISTINCT FROM 'public' AND e.event_type NOT LIKE 'procurement_%%'
-        AND e.event_type NOT IN ('crm_buyer_response','relationship_changed') AND s.rule_id NOT LIKE 'NEG-%%'
+        AND e.event_type NOT IN ('crm_buyer_response','relationship_changed','first_party_engagement') AND s.rule_id NOT LIKE 'NEG-%%'
         AND (e.event_type NOT IN ('engineering_job_opened','contractor_job_opened','job_hard_to_fill')
              OR (coalesce(e.attrs->>'title','') !~* %s AND (NOT (e.attrs ? 'job_id') OR EXISTS (SELECT 1 FROM job_postings j
                  WHERE j.provider=e.attrs->>'provider' AND j.board=e.attrs->>'board' AND j.job_id=e.attrs->>'job_id' AND j.open_status='open'))))

@@ -87,7 +87,7 @@ def register(app: FastAPI) -> None:
             play = plays.select_play(conn, h)
             c = card(conn, h, datetime.now(timezone.utc))
             facts = [e for e in evidence_for(conn, h["supporting_claim_ids"], 20) if e["anchor_verified"] or e["kind"] == "structured"]
-            return {"play": {k: play.get(k) for k in ("id", "name", "primary_buyer", "objective", "disqualifiers", "reason")},
+            return {"play": {k: play.get(k) for k in ("id", "name", "primary_buyer", "objective", "disqualifiers", "reason")}, "offer": play.get("offer"),
                     "discovery_questions": plays.discovery_questions(conn, h, play) if play.get("id") else [],
                     "committee": graph.committee(conn, hid), "access_routes": graph.ranked_access(conn, hid),
                     "procurement_tracking": qa(conn, "SELECT item, status, due_at, owner, notes FROM procurement_tracking WHERE hypothesis_id=%s ORDER BY item", (hid,)),

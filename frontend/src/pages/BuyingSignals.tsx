@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { OfferLine, type Offer } from "../components/OfferLine";
 import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, api, fmtDate, fmtDateTime, getToken, post, trackSourceOpened } from "../api";
 import { counted, getLanguage, number, tr } from "../locale";
@@ -51,6 +52,8 @@ type Signal = {
   id: string; rule_id: string; strength: number; demand_tier: string; intent: string; event_id: string; event_type: string;
   summary: string; summary_en?: string | null; summary_pl?: string | null; happened: string | null; age_days: number | null; more: number;
   fit?: { level?: string; service?: string; reason?: string } | null;
+  /** What to offer on this signal's play (undefined when the server sent none). */
+  offer?: Offer;
   /** Why it matters to us in one sentence (and in Polish when the notice has one). */
   why?: string | null; why_pl?: string | null; why_specific?: boolean;
   tender: Tender | null;
@@ -987,6 +990,7 @@ function SignalBlock({ s, org, kind, full }: { s: Signal; org: Org; kind?: Kind;
       {s.tender && <TenderFacts t={s.tender} />}
       {wants.length > 0 && <ul className="bs-wants" aria-label={tr("What the buyer asks for")}>{wants.slice(0, 4).map((w) => <li key={w}>{w}</li>)}</ul>}
       {why && <p className="bs-sd-why"><b>{tr("Why it matters")}</b> {why}</p>}
+      <OfferLine o={s.offer} />
       {s.evidence_note && <p className="bs-sd-proof"><b>{tr("Evidence for this kind of signal")}</b> {s.evidence_grade && EVIDENCE_LABEL[s.evidence_grade] ? `${tr(EVIDENCE_LABEL[s.evidence_grade])}. ` : ""}{tr(s.evidence_note)}</p>}
       <WarmBar w={s.warm} />
     </>}
@@ -1010,8 +1014,9 @@ function CompanyDetail({ c, kinds, canPeople, canCampaign, focus }: { c: Company
       <ol>{c.signals.map((s) => <Evidence key={s.id} s={s} org={org} kind={kinds.get(s.rule_id)} />)}</ol>
     </div>
     <div className="bs-det3-side">
-      {why && <div className="bs-box is-offer"><p className="bs-k">{tr("Why it matters to us")}</p><p>{why}</p>
-        {org.best_fit && <p className="bs-box-fit">{tr("Best fit")}: <b>{tr(org.best_fit.name)}</b></p>}</div>}
+      {(why || top.offer !== undefined) && <div className="bs-box is-offer">{why && <><p className="bs-k">{tr("Why it matters to us")}</p><p>{why}</p></>}
+        {org.best_fit && <p className="bs-box-fit">{tr("Best fit")}: <b>{tr(org.best_fit.name)}</b></p>}
+        <OfferLine o={top.offer} /></div>}
       {check.length > 0 && <div className="bs-box"><p className="bs-k">{tr("Check first")}</p><ul>{check.map((q) => <li key={q}>{tr(q)}</li>)}</ul></div>}
       <div className="bs-box"><People org={org} canPeople={canPeople} limit={3} /></div>
       <p className="bs-det3-act">
@@ -1070,6 +1075,7 @@ function SignalCard({ c, kinds, canPeople, canCampaign }: { c: Company; kinds: M
     {!c.warm?.closes && <WarmBar w={c.warm} />}
 
     {why && <p className="bs-c4-why"><b>{tr("Why it matters")}</b> {why}</p>}
+    <OfferLine o={top.offer} className="bs-c4-offer" />
     {(org.best_fit || otherNames.length > 0) && <p className="bs-c4-tags">
       {org.best_fit && <span className="bs-c4-tag is-fit" title={org.best_fit.reason ?? undefined}><span>{tr("Best fit")}</span> <b>{tr(org.best_fit.name)}</b></span>}
       {otherNames.length > 0 && <span className="bs-c4-tag" title={otherNames.join(" · ")}><span>{tr("Also")}</span> <b>{otherNames.slice(0, 2).join(" · ")}</b>{otherNames.length > 2 && ` ${tr("+{} more", otherNames.length - 2)}`}</span>}
