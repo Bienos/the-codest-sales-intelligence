@@ -1,9 +1,9 @@
 /* WebGL2 renderer for the landing page's particle field (see landingField.ts for what the shapes mean). One draw call for all
    points: every point carries its seeds and its place on the globe, and the vertex shader works out where it is from the scroll
    stage and the time, the same way place() does in JavaScript. Works on a page canvas or an OffscreenCanvas in a worker.
-   The look ("ink and light"): navy points on the light page, round and sharp at the front of a shape, dissolving into an ordered
-   dither towards the back; pink, the only light, glows and is never dithered. Behind the points: a soft pink light, and on the
-   globe a halftone shading of its dark side. */
+   The look: on the globe, square points in their type's colour, the front signals edged in white; in the later shapes, round
+   points, sharp at the front and dissolving into an ordered dither towards the back, with pink, the only light, glowing.
+   Behind the points: a soft pink and lilac light. */
 import { type Field, type FrameState, PALETTE, view } from "./landingField";
 
 const BAYER = `float bayer8(vec2 f){ivec2 p=ivec2(mod(floor(f),8.));int x=p.x,y=p.y,xy=x^y;
@@ -21,10 +21,10 @@ uniform vec2 uCenter,uRes;
 uniform float uR;
 uniform vec3 uPush;
 out vec4 vCol;
-out float vBlur,vPink;
+out float vBlur,vPink,vSq,vRing,vInner;
 const float TAU=6.2831853;
-const vec3 PAL[6]=vec3[6](${pal});
-const float BLUR[5]=float[5](1.,.55,.45,.25,0.);
+const vec3 PAL[${PALETTE.length}]=vec3[${PALETTE.length}](${pal});
+const float BLUR[5]=float[5](0.,.55,.45,.25,0.);
 struct T{vec3 p;float a;float col;float size;};
 float funY(float u){return -.66+u*1.18;}
 float funR(float u){return .9-.78*u;}
@@ -37,7 +37,8 @@ void fun(float r,float k,float q,float t,out vec3 p,out float a,out float s){
 T target(int st){
   float r=aSeed.x,k=aSeed.y,q=aSeed.z,cl=aSeed.w;vec3 g=aGlobe.xyz;float kind=aGlobe.w;
   bool sig=r<.07;float tc=k<.25?4.:3.;T o;
-  if(st==0){float b=1.+sin(uT*1.1+k*30.)*.012;bool lit=r<.012;o.p=g*b;o.a=lit?1.:kind>1.5?.8:kind>.5?.56:.14;o.col=lit?tc:kind>1.5?2.:kind>.5?0.:1.;o.size=lit?1.7:kind>1.5?1.12:1.;return o;}
+  if(st==0){float b=1.+sin(uT*1.1+k*30.)*.015;o.p=g*b;o.a=kind>.5?(sig?1.:.18+.4*q):0.;int ty=int(floor(k*4.))%4;
+    o.col=sig?(ty==0?4.:ty==1?6.:ty==2?7.:8.):r<.3?9.:10.;o.size=sig?2.1:1.;return o;}
   if(st==1){if(r<.3){float a=k*TAU+uT*.22,w=(q-.5)*.14+(r<.12?-.06:0.);o.p=vec3(cos(a)*(.98+w),(q-.5)*.05+sin(a*3.+uT)*.02,sin(a)*(.98+w));o.a=.95;o.col=sig?tc:0.;o.size=sig?1.5:1.;}
     else{o.p=vec3(g.x*1.3,1.9+g.y*.5,g.z*1.3);o.a=0.;o.col=5.;o.size=1.;}return o;}
   if(st==2){float ca=cl/7.*TAU+uT*.07;vec3 c=vec3(cos(ca)*.82,0.,sin(ca)*.82);
@@ -60,7 +61,8 @@ void main(){
   float alpha=mix(A.a,B.a,stg);
   if(alpha<.01){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=0.;return;}
   vec3 col=mix(PAL[int(A.col)],PAL[int(B.col)],stg);
-  float pink=(A.col>3.5?1.-stg:0.)+(B.col>3.5?stg:0.);
+  float sq=1.-smoothstep(0.,.6,uPs);                    // square on the globe, round after
+  float pink=((A.col>3.5&&A.col<4.5?1.-stg:0.)+(B.col>3.5&&B.col<4.5?stg:0.))*(1.-sq);
   float size=mix(A.size,B.size,stg),bl=mix(BLUR[st],BLUR[st+1],smoothstep(0.,1.,fr));
   float x1=p.x*uC.x-p.z*uC.y,z1=p.x*uC.y+p.z*uC.x,y1=p.y*uC.z-z1*uC.w,z2=p.y*uC.w+z1*uC.z,pz=1./(1.+z2*.42);
   vec2 s=uCenter+vec2(x1,y1)*uR*pz;
@@ -68,27 +70,30 @@ void main(){
   vec2 dv=s-uPush.xy;float dl=length(dv);
   if(uPush.z>0.&&dl<120.&&dl>.01)s+=dv/dl*pow(1.-dl/120.,2.)*28.*uPush.z;
   float px=(1.25+dep*2.1)*size*uSizeK*(1.+blur*1.8);
-  float limb=1.-(1.-smoothstep(0.,1.,uPs/.6))*(1.-clamp(abs(z2)*1.3,.08,1.));
-  vCol=vec4(col,alpha*min(1.,.22+dep*.85)*(1.-blur*.45)*limb);vBlur=blur;vPink=pink;
-  gl_PointSize=px*(1.+pink*1.6)*uDpr;
+  float ring=(r<.07&&aGlobe.w>.5&&dep>.55)?.9*clamp(1.-uPs/.8,0.,1.):0.;   // the front signals, edged in white
+  vCol=vec4(col,alpha*min(1.,.22+dep*.85)*(1.-blur*.45));vBlur=blur;vPink=pink;vSq=sq;vRing=ring;
+  float full=px*(1.+pink*1.6)+(ring>0.?2.:0.);vInner=ring>0.?px/full:1.;
+  gl_PointSize=full*uDpr;
   gl_Position=vec4(s.x/uRes.x*2.-1.,1.-s.y/uRes.y*2.,0.,1.);
 }`;
 const FS = `#version 300 es
 precision mediump float;
-in vec4 vCol;in float vBlur,vPink;
+in vec4 vCol;in float vBlur,vPink,vSq,vRing,vInner;
 uniform float uDither;
 out vec4 o;
 ${BAYER}
 void main(){
-  vec2 q=gl_PointCoord*2.-1.;float d=length(q);if(d>1.)discard;
-  float dd=d*(1.+vPink*1.6),soft=mix(.32,.95,vBlur),cov=1.-smoothstep(1.-soft,1.,dd);
+  vec2 q=gl_PointCoord*2.-1.;
+  if(vRing>0.){if(max(abs(q.x),abs(q.y))>vInner){float w=vRing*vCol.a;o=vec4(w,w,w,w);return;}q/=vInner;}
+  float d=mix(length(q),max(abs(q.x),abs(q.y)),vSq);if(d>1.)discard;
+  float dd=d*(1.+vPink*1.6),soft=mix(mix(.32,.18,vSq),.95,vBlur),cov=1.-smoothstep(1.-soft,1.,dd);
   float th=bayer8(gl_FragCoord.xy/uDither),dith=step(th,cov*(1.-vBlur*.3));
   float a=mix(cov,dith,smoothstep(.12,.4,vBlur))*vCol.a;
   float halo=pow(1.-d,2.)*.42*vPink*vCol.a;
   a=max(a,halo);
   o=vec4(vCol.rgb*a,a);
 }`;
-// the light behind the form and the globe's halftone shading
+// the light behind the form: pink at the centre into lilac
 const BVS = `#version 300 es
 precision highp float;
 layout(location=0) in vec2 aPos;
@@ -98,17 +103,15 @@ void main(){vP=aPos;gl_Position=vec4(aPos.x/uRes.x*2.-1.,1.-aPos.y/uRes.y*2.,0.,
 const BFS = `#version 300 es
 precision highp float;
 in vec2 vP;
-uniform vec2 uCenter;uniform float uR,uGlobe,uCore,uDither;
+uniform vec2 uCenter;uniform float uR,uCore;
 out vec4 o;
-${BAYER}
 void main(){
-  vec2 d=(vP-uCenter)/(uR*1.1);float l=length(d);
-  float glow=exp(-l*l*1.7)*(.06+.14*uCore);
-  float ink=0.;
-  if(uGlobe>0.&&l<1.){vec3 n=vec3(d,-sqrt(1.-l*l)),L=normalize(vec3(-.55,-.6,-.6));float lam=dot(n,L);
-    float dens=clamp((.2-lam)*.75,0.,.62)*smoothstep(1.,.9,l)*uGlobe;ink=step(bayer8(gl_FragCoord.xy/(uDither*2.)),dens)*.085;}
-  vec3 pink=vec3(.949,.035,.431),navy=vec3(.051,.071,.298);
-  o=vec4(navy*ink,ink)+vec4(pink*glow,glow)*(1.-ink);
+  float l=length(vP-uCenter)/(uR*1.25);
+  vec3 pink=vec3(.949,.035,.431),lil=vec3(.722,.49,1.);
+  float a0=.05+.14*uCore,a1=.1+.05*uCore;vec4 c;
+  if(l<.45){float u=l/.45;c=vec4(mix(pink,lil,u),mix(a0,a1,u));}
+  else c=vec4(lil,a1*(1.-clamp((l-.45)/.55,0.,1.)));
+  o=vec4(c.rgb*c.a,c.a);
 }`;
 
 export type GLRenderer = { render(t: number, s: FrameState): void; resize(W: number, H: number, dpr: number): void; setCount(n: number): void; readonly n: number; lost(): boolean };
@@ -136,7 +139,7 @@ export function createGL(canvas: Canvas, field: Field): GLRenderer | null {
   try { pts = program(gl, VS, FS); bg = program(gl, BVS, BFS); } catch (e) { console.error(e); return null; }
   const U = (p: WebGLProgram, names: string[]) => Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(p, n)]));
   const up = U(pts, ["uT", "uPs", "uStill", "uSizeK", "uDpr", "uC", "uCenter", "uRes", "uR", "uPush", "uDither"]);
-  const ub = U(bg, ["uRes", "uCenter", "uR", "uGlobe", "uCore", "uDither"]);
+  const ub = U(bg, ["uRes", "uCenter", "uR", "uCore"]);
   const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
   for (const [loc, data] of [[0, field.seed], [1, field.globe]] as const) {
     const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
@@ -160,12 +163,12 @@ export function createGL(canvas: Canvas, field: Field): GLRenderer | null {
       const v = view(t, s.ps, s.mx, s.my, s.still), R = s.R * v.scale;
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
       // light and shading, only in the box around the form
-      const ext = R * 1.9, x0 = Math.max(0, s.cx - ext), x1 = Math.min(W, s.cx + ext), y0 = Math.max(0, s.cy - ext), y1 = Math.min(H, s.cy + ext);
+      const ext = R * 1.3, x0 = Math.max(0, s.cx - ext), x1 = Math.min(W, s.cx + ext), y0 = Math.max(0, s.cy - ext), y1 = Math.min(H, s.cy + ext);
       if (x1 > x0 && y1 > y0) {
         gl.useProgram(bg); gl.bindVertexArray(bvao);
         quadData.set([x0, y0, x1, y0, x0, y1, x0, y1, x1, y0, x1, y1]); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, quadData, gl.DYNAMIC_DRAW);
         gl.uniform2f(ub.uRes, W, H); gl.uniform2f(ub.uCenter, s.cx, s.cy); gl.uniform1f(ub.uR, R);
-        gl.uniform1f(ub.uGlobe, 1 - sm(s.ps / .6)); gl.uniform1f(ub.uCore, sm((s.ps - 2.4) / 1.4)); gl.uniform1f(ub.uDither, dpr);
+        gl.uniform1f(ub.uCore, sm((s.ps - 2.4) / 1.4));
         gl.drawArrays(gl.TRIANGLES, 0, 6);
       }
       gl.useProgram(pts); gl.bindVertexArray(vao);

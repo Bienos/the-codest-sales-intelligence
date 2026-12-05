@@ -17,6 +17,7 @@ export { startMark } from "./landingMark";
 type Mode = "worker" | "gl" | "2d";
 type Host = { mode: Mode; frame(t: number, s: FrameState): void; resize(W: number, H: number, dpr: number): void; run(on: boolean): void; destroy(): void };
 const COUNT: Record<Mode, [number, number]> = { worker: [24000, 9000], gl: [24000, 9000], "2d": [3000, 1500] };      // points: desktop, phone
+export const GLOBE: [number, number] = [3000, 1500];      // of which on the globe
 
 /** The sky's navy vignette: an ordered dither in 2 px cells, empty in the middle and densest in the corners; drawn once per size. */
 function ditherSky(sky: HTMLElement | null): () => void {
@@ -154,7 +155,7 @@ export function startScene(root: HTMLElement): () => void {
     w.onmessage = (e) => { const m = e.data; if (m.type === "ready") clearTimeout(timer); else if (m.type === "error" || m.type === "lost") fail(m.message ?? m.type); };
     w.onerror = (e) => { e.preventDefault(); fail(e.message || "could not load"); };
     const off = cv.transferControlToOffscreen();
-    w.postMessage({ type: "init", canvas: off, n: COUNT.worker[mob ? 1 : 0], t0: T0, state: S }, [off]);
+    w.postMessage({ type: "init", canvas: off, n: COUNT.worker[mob ? 1 : 0], m: GLOBE[mob ? 1 : 0], t0: T0, state: S }, [off]);
     return {
       mode: "worker",
       frame(_t, s) {           // the worker keeps its own time; it only needs to hear when the scroll, pointer or layout change
@@ -167,7 +168,7 @@ export function startScene(root: HTMLElement): () => void {
     };
   }
   function onPage(mode: "gl" | "2d"): Host | null {
-    const cv = newCanvas(), field = makeField(COUNT[mode][mob ? 1 : 0]);
+    const cv = newCanvas(), field = makeField(COUNT[mode][mob ? 1 : 0], GLOBE[mob ? 1 : 0]);
     const r: GLRenderer | null = mode === "gl" ? createGL(cv, field) : create2D(cv, field);
     if (!r) { cv.remove(); return null; }
     const check = adaptive();
@@ -235,9 +236,10 @@ export function startScene(root: HTMLElement): () => void {
     if (count) { const k = Math.min(1, (now - count.t0) / 1300), e = 1 - Math.pow(1 - k, 3); count.el.textContent = fmt(Math.round(count.from + (count.to - count.from) * e)); if (k >= 1) count = null; }
   }
 
-  /* ---------- the legend under the globe counts up once ---------- */
+  /* ---------- the legend under the globe counts up, then ticks as signals arrive ---------- */
   const legendNums = legend ? Array.from(legend.querySelectorAll<HTMLElement>("[data-n]")) : [];
   const legendT0 = performance.now() + 300;
+  let legendLive: HTMLElement[] = [], legendTick = 0;
 
   /* ---------- the loop ---------- */
   let prSm = 0, prevNow = performance.now(), cx: number | null = null, cy: number | null = null;
@@ -256,7 +258,9 @@ export function startScene(root: HTMLElement): () => void {
       if (legendNums.length && now > legendT0 - 300) {
         const k = still ? 1 : Math.min(1, Math.max(0, (now - legendT0) / 1400)), e = 1 - Math.pow(1 - k, 3);
         legendNums.forEach((n) => { n.textContent = fmt(Math.round(+n.dataset.n! * e)); });
-        if (k >= 1) legendNums.length = 0;
+        if (k >= 1) { legendLive = legendNums.slice(); legendNums.length = 0; }
+      } else if (legendLive.length && !still && now - legendTick > 900) {
+        legendTick = now; const n = legendLive[Math.floor(Math.random() * legendLive.length)]; n.dataset.n = String(+n.dataset.n! + 1); n.textContent = fmt(+n.dataset.n!);
       }
       const running = fieldOn;
       if (running !== fieldRunning) { fieldRunning = running; host?.run(running); }
