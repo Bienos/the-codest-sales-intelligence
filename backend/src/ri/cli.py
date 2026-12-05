@@ -224,7 +224,8 @@ def main(argv: list[str] | None = None) -> int:
                 def extractor_factory(cc):
                     if not s.anthropic_api_key:
                         return None
-                    return BudgetedExtractor(AnthropicExtractor(None, s.anthropic_api_key, model=s.anthropic_model), cc, price_in=s.anthropic_price_in_per_mtok, price_out=s.anthropic_price_out_per_mtok)
+                    return BudgetedExtractor(AnthropicExtractor(None, s.anthropic_api_key, model=s.anthropic_model), cc, price_in=s.anthropic_price_in_per_mtok, price_out=s.anthropic_price_out_per_mtok,
+                                            ledger_url=s.database_url)
 
                 def resolve_factory(cc):
                     return lambda name: (lambda d: d.org_id if d.action == "auto_link" else None)(resolve(cc, name=name, allow_create=False)) if name else None

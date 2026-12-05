@@ -1,14 +1,18 @@
 """Syndication / duplicate-origin detection (spec 03 §5, 05 §13-E, FR-005).
 
 Different outlets quoting one release are ONE origin. Shingled Jaccard similarity + title equality detect mirrors; the
-origin is the first-party (S1-S3) document if present, otherwise the earliest published.
+origin is the first-party (S1-S3) document if present, otherwise the earliest published. A licence-restricted text is deleted once read, so
+each document keeps a MinHash fingerprint of its text (numbers only) to be compared with later copies.
 """
 from __future__ import annotations
 
+import hashlib
 import re
 from datetime import timedelta
 
-from ..db import Conn, qa, q1
+import numpy as np
+
+from ..db import Conn, q1, qa
 from ..sources.util import sha
 
 TIER_RANK = {"S1": 0, "S2": 1, "S3": 2, "S4": 3, "S5": 4, "internal": 5}
@@ -28,15 +32,33 @@ def _title_norm(t: str | None) -> str:
     return re.sub(r"[^a-z0-9]+", " ", (t or "").lower()).strip()
 
 
-PREFILTER = 0.25                 # trigram similarity a candidate needs to be compared at all; mirrors share far more than this
-_TRGM: list[bool] = []           # whether pg_trgm's similarity() is reachable (asked once per process)
+# ------------------------------------------------------------------ the text's fingerprint (kept after a licence-restricted text is deleted)
+PERMS, BANDS = 128, 32                  # 32 bands of 4: two texts with shingle overlap 0.55 share a band with ~95 % probability, at 0.3 ~23 %
+_P = (1 << 31) - 1
+_rng = np.random.RandomState(20261202)  # fixed forever: stored fingerprints are only comparable while these stay the same
+_A = _rng.randint(1, _P, size=PERMS).astype(np.uint64)
+_B = _rng.randint(0, _P, size=PERMS).astype(np.uint64)
 
 
-def _can_prefilter(conn: Conn) -> bool:
-    if not _TRGM:
-        r = q1(conn, "SELECT to_regprocedure('similarity(text,text)') IS NOT NULL AS ok")
-        _TRGM.append(bool(r and r["ok"]))
-    return _TRGM[0]
+def minhash(sh: set[str]) -> list[int] | None:
+    if not sh:
+        return None
+    h = np.fromiter((int.from_bytes(hashlib.blake2b(x.encode(), digest_size=4).digest(), "little") for x in sh), dtype=np.uint64, count=len(sh))
+    out = np.full(PERMS, _P, dtype=np.uint64)
+    for i in range(0, len(h), 4096):              # a 490,000-character page has ~80,000 shingles: in slices, not one 80 MB table
+        out = np.minimum(out, ((np.outer(h[i:i + 4096], _A) + _B) % _P).min(axis=0))
+    return out.astype(np.int64).tolist()
+
+
+def bands(mh: list[int] | None) -> list[int] | None:
+    if not mh:
+        return None
+    r = PERMS // BANDS
+    return [int.from_bytes(hashlib.blake2b(f"{i}:{mh[i * r:(i + 1) * r]}".encode(), digest_size=8).digest(), "little", signed=True) for i in range(BANDS)]
+
+
+def minhash_similarity(a: list[int] | None, b: list[int] | None) -> float:
+    return sum(x == y for x, y in zip(a, b, strict=True)) / PERMS if a and b and len(a) == len(b) else 0.0
 
 
 def assign_origin(conn: Conn, doc_id: str, text: str | None = None, window_days: int = 14) -> str:
@@ -47,30 +69,24 @@ def assign_origin(conn: Conn, doc_id: str, text: str | None = None, window_days:
         return d["independent_origin_group"]
     body = text if text is not None else (d["content_text"] or d["excerpt"] or d["title"] or "")
     mine = shingles(body)
+    mh = minhash(mine)
+    my_bands = bands(mh)
     anchor = d["published_at"] or d["fetched_at"]
     window = (anchor - timedelta(days=window_days), anchor + timedelta(days=window_days))
-    if _can_prefilter(conn):
-        # Only the documents that could be the same release leave the database: the same title, or text that shares most of its words with this
-        # one (trigram similarity well below what a 0.55 shingle overlap implies). The exact test below still decides. Reading every grouped
-        # document of the four-week window for each new document was about half a gigabyte in ten days.
-        cands = qa(conn,
-                   "SELECT d.id, d.title, d.content_text, d.excerpt, d.published_at, d.fetched_at, d.independent_origin_group, d.origin_document_id, s.source_tier "
-                   "FROM source_documents d JOIN sources s USING (source_id) WHERE d.id<>%s AND d.independent_origin_group IS NOT NULL "
-                   "AND coalesce(d.published_at, d.fetched_at) BETWEEN %s AND %s "
-                   "AND (btrim(regexp_replace(lower(coalesce(d.title, '')), '[^a-z0-9]+', ' ', 'g')) = %s "
-                   "     OR similarity(coalesce(nullif(d.content_text, ''), nullif(d.excerpt, ''), nullif(d.title, ''), ''), %s) >= %s "
-                   "     OR similarity(coalesce(d.title, ''), %s) >= %s)",
-                   (doc_id, *window, _title_norm(d["title"]) if d["title"] else "-", body.replace("\x00", ""), PREFILTER, d["title"] or "", PREFILTER))
-    else:
-        cands = qa(conn,
-                   "SELECT d.id, d.title, d.content_text, d.excerpt, d.published_at, d.fetched_at, d.independent_origin_group, d.origin_document_id, s.source_tier "
-                   "FROM source_documents d JOIN sources s USING (source_id) WHERE d.id<>%s AND d.independent_origin_group IS NOT NULL "
-                   "AND coalesce(d.published_at, d.fetched_at) BETWEEN %s AND %s",
-                   (doc_id, *window))
+    # Only the documents that could be the same release leave the database: the same title, or a text fingerprint sharing a band key. No text is
+    # compared in the database (pg_trgm's similarity() against every grouped document of the window took 1.8 s per call). The tests below decide.
+    cands = qa(conn,
+               "SELECT d.id, d.title, d.content_text, d.excerpt, d.text_minhash, d.published_at, d.fetched_at, d.independent_origin_group, "
+               "d.origin_document_id, s.source_tier "
+               "FROM source_documents d JOIN sources s USING (source_id) WHERE d.id<>%s AND d.independent_origin_group IS NOT NULL "
+               "AND coalesce(d.published_at, d.fetched_at) BETWEEN %s AND %s "
+               "AND ((d.title IS NOT NULL AND btrim(regexp_replace(lower(coalesce(d.title, '')), '[^a-z0-9]+', ' ', 'g')) = %s) "
+               "     OR d.text_bands && %s::bigint[])",
+               (doc_id, *window, _title_norm(d["title"]) if d["title"] else None, my_bands or []))
     best = None
     for c in cands:
-        other = c["content_text"] or c["excerpt"] or c["title"] or ""
-        sim = jaccard(mine, shingles(other))
+        other = c["content_text"] or c["excerpt"]
+        sim = jaccard(mine, shingles(other)) if other else minhash_similarity(mh, c["text_minhash"])
         same_title = bool(d["title"]) and _title_norm(d["title"]) == _title_norm(c["title"])
         if sim >= THRESHOLD or same_title:
             if best is None or sim > best[0]:
@@ -84,10 +100,11 @@ def assign_origin(conn: Conn, doc_id: str, text: str | None = None, window_days:
             conn.execute("UPDATE source_documents SET origin_document_id=%s WHERE independent_origin_group=%s AND id<>%s", (doc_id, group, doc_id))
             origin_id = None
             conn.execute("UPDATE source_documents SET origin_document_id=NULL WHERE id=%s", (doc_id,))
-        conn.execute("UPDATE source_documents SET independent_origin_group=%s, origin_document_id=%s WHERE id=%s", (group, origin_id, doc_id))
+        conn.execute("UPDATE source_documents SET independent_origin_group=%s, origin_document_id=%s, text_minhash=%s, text_bands=%s WHERE id=%s",
+                     (group, origin_id, mh, my_bands, doc_id))
         return group
     group = f"grp:{sha(doc_id)[:12]}"
-    conn.execute("UPDATE source_documents SET independent_origin_group=%s WHERE id=%s", (group, doc_id))
+    conn.execute("UPDATE source_documents SET independent_origin_group=%s, text_minhash=%s, text_bands=%s WHERE id=%s", (group, mh, my_bands, doc_id))
     return group
 
 
