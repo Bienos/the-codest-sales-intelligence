@@ -5,6 +5,7 @@ Every hit still goes through the normal pipeline (quote-anchored extraction, ver
 """
 from __future__ import annotations
 
+import os
 import re
 from html.parser import HTMLParser
 from typing import Any
@@ -662,6 +663,14 @@ class HostPacer:
 SHARED_PACER = HostPacer()
 
 
+def scan_max_bytes() -> int:
+    """Most bytes of one page, feed or sitemap a scan reads (``RI_SCAN_MAX_BYTES``, default 8 MB; pages are cut to ``MAX_BYTES`` = 2 MB anyway)."""
+    try:
+        return max(1_000_000, int(os.environ.get("RI_SCAN_MAX_BYTES", 8_000_000)))
+    except (TypeError, ValueError):
+        return 8_000_000
+
+
 class PoliteClient:
     """At most one request per ``min_interval`` seconds to the same host (a company's site, a job board's interface), across every scan the
     worker runs at once (``SHARED_PACER``). Wraps the safe client; everything else passes through unchanged."""
@@ -675,6 +684,8 @@ class PoliteClient:
         wait = self.pacer.reserve(host, self.min_interval)
         if wait > 0:
             await asyncio.sleep(wait)
+        if getattr(self.inner, "caps_response_size", False):
+            kw.setdefault("max_bytes", scan_max_bytes())          # a page or sitemap past the cap is "cannot be read", never held whole in memory
         return await self.inner.get(url, **kw)
 
     def __getattr__(self, name):

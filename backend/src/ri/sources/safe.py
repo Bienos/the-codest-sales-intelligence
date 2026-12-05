@@ -92,18 +92,39 @@ def public_client(timeout: float = 30, **kw: Any) -> httpx.AsyncClient:
     return httpx.AsyncClient(timeout=timeout, transport=transport, **kw) if transport else httpx.AsyncClient(timeout=timeout, **kw)
 
 
+class ResponseTooLarge(httpx.HTTPError):
+    """A response body went past the ``max_bytes`` a caller allowed. Read as far as the cap, then dropped: never held whole in memory."""
+
+
+async def _capped(c: httpx.AsyncClient, method: str, url: str, max_bytes: int, kw: dict[str, Any]) -> httpx.Response:
+    """The response, read in pieces and refused past ``max_bytes`` of body (decoded, so a compressed bomb counts too). The scan used to read
+    a whole 147 MB product feed (listed as a sitemap) into memory and cut it to 2 MB afterwards, which ran the 512 MB worker out of memory."""
+    async with c.stream(method, url, **kw) as resp:
+        body, n = [], 0
+        async for part in resp.aiter_bytes():
+            n += len(part)
+            if n > max_bytes:
+                raise ResponseTooLarge(f"response larger than {max_bytes} bytes: {url}")
+            body.append(part)
+        keep = {k: v for k, v in resp.headers.items() if k.lower() not in ("content-encoding", "content-length", "transfer-encoding")}
+        return httpx.Response(resp.status_code, headers=keep, content=b"".join(body), request=resp.request)
+
+
 class SafeClient:
+    caps_response_size = True           # PoliteClient checks this marker (not isinstance) before passing max_bytes
+
     def __init__(self, timeout: float = 30):
         self.timeout = timeout
 
     async def request(self, method: str, url: str, **kw: Any) -> httpx.Response:
         from ..verify.fetch import assert_public       # imported late: avoids a cycle with the connectors
         follow = kw.pop("follow_redirects", False)
+        max_bytes = kw.pop("max_bytes", None)
         cur = url
         for _ in range(MAX_HOPS + 1):
             await assert_public(cur)
             async with public_client(self.timeout) as c:
-                r = await c.request(method, cur, **kw)
+                r = await (c.request(method, cur, **kw) if not max_bytes else _capped(c, method, cur, max_bytes, kw))
             if follow and r.status_code in (301, 302, 303, 307, 308) and r.headers.get("location"):
                 cur = urljoin(cur, r.headers["location"])
                 if r.status_code == 303:

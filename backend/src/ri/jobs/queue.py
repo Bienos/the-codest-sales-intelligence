@@ -56,12 +56,28 @@ def claim(conn: Conn, worker: str, kinds: list[str] | None = None, prefer: list[
         "lease_expires_at=now() + make_interval(secs => %s) WHERE id = ("
         "  SELECT id FROM jobs WHERE (kind = ANY(%s) OR %s::text[] IS NULL) AND ("
         "    (status IN ('scheduled','retryable_failed') AND run_after <= clock_timestamp()) OR "
-        "    (status IN ('claimed','fetching','parsing','verifying','committing') AND lease_expires_at < clock_timestamp())) "
+        "    (status IN ('claimed','fetching','parsing','verifying','committing') AND lease_expires_at < clock_timestamp() AND attempts < max_attempts)) "
         "  ORDER BY (kind = ANY(%s::text[])) DESC, run_after, created_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id",
         (worker, LEASE_SECONDS, kinds, kinds, prefer or [])).fetchone()
+    if row is None:
+        expire_exhausted(conn)
     # The workers ask every few seconds and almost always find nothing: returning only the id keeps an empty answer to a few bytes (RETURNING *
     # describes all 21 columns every time: about 0.3 GB in ten days for nothing). The claimed job is read in full only when there is one.
     return q1(conn, "SELECT * FROM jobs WHERE id=%s", (row["id"],)) if row else None
+
+
+def expire_exhausted(conn: Conn) -> int:
+    """Dead-letter jobs whose worker vanished (lease expired) after they had already used all their attempts. ``claim`` takes an expired
+    lease back only while attempts are left: before this, a job that killed its worker (a 147 MB sitemap file ran the worker out of
+    memory on 5 Dec 2026) was claimed again every 5 minutes without end, and every claim killed the worker again. Returns how many."""
+    msg = "worker lost while running (lease expired) and the job had no attempts left; likely the worker ran out of memory"
+    rows = conn.execute(
+        "WITH dead AS (UPDATE jobs SET status='permanent_failed', last_error=%s, last_error_class='timeout', lease_expires_at=NULL, updated_at=now() "
+        "WHERE status IN ('claimed','fetching','parsing','verifying','committing') AND lease_expires_at < clock_timestamp() AND attempts >= max_attempts "
+        "RETURNING id, kind, payload) "
+        "INSERT INTO dead_letters(job_id, kind, payload, error_class, error) SELECT id, kind, payload, 'timeout', %s FROM dead RETURNING job_id",
+        (msg, msg)).fetchall()
+    return len(rows)
 
 
 def set_stage(conn: Conn, job_id: str, stage: str) -> None:
