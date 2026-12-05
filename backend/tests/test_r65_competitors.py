@@ -218,3 +218,36 @@ def test_scorecard_gives_every_comparison_the_same_numbers(conn):
     assert set(m) == {k for k, _, _ in ct.MEASURES} and m["fs"]["max"] == 3
     reviews = sorted(c["score"]["reviews"] for c in t1 if c["score"]["reviews"] is not None)
     assert m["reviews"]["t1"]["min"] == reviews[0] and m["reviews"]["t1"]["max"] == reviews[-1] and m["reviews"]["t1"]["n"] == len(reviews)
+
+
+# ------------------------------------------------------------------ certificate checks in the public register
+def test_a_register_check_overrides_what_the_firm_claims(conn):
+    ct.load_seed(conn)
+    sm = lambda: next(c for c in ct.tracker(conn)["competitors"] if c["key"] == "software-mind")    # noqa: E731
+    s = sm()["score"]
+    assert s["reg"]["iso27001"] is True and s["regBasis"]["iso27001"] == "page"                    # its pages name ISO 27001
+    ct.record_cert_check(conn, "software-mind", "iso27001", "not_found", "mkt@x", note="No entry under that name")
+    s = sm()["score"]
+    assert s["reg"]["iso27001"] is False and s["regBasis"]["iso27001"] == "register"               # the register wins over the claim
+    with pytest.raises(ct.InvalidChange):
+        ct.record_cert_check(conn, "software-mind", "iso27001", "valid", "mkt@x")                  # valid needs number and issuer
+    ct.record_cert_check(conn, "software-mind", "iso27001", "valid", "mkt@x", cert_no="PL-123", cert_body="TÜV", expires_on="2099-01-31")
+    c = sm()
+    assert c["score"]["reg"]["iso27001"] is True and c["certCheck"]["iso27001"]["certNo"] == "PL-123"
+    ct.record_cert_check(conn, "software-mind", "iso27001", "valid", "mkt@x", cert_no="PL-123", cert_body="TÜV", expires_on="2020-01-31")
+    c = sm()
+    assert c["certCheck"]["iso27001"]["status"] == "expired" and c["score"]["reg"]["iso27001"] is False     # lapsed since the check
+    ct.load_seed(conn)                                                                             # a deploy re-runs the seed: the check stays
+    assert sm()["certCheck"]["iso27001"]["certNo"] == "PL-123"
+
+
+def test_api_certificate_checks_need_manage(api):
+    c, h = api
+    body = {"status": "not_found", "note": "Not in IAF CertSearch"}
+    assert c.put("/api/competitors/neontri/certificates/iso27001", headers=h("bdm"), json=body).status_code == 403
+    assert c.put("/api/competitors/neontri/certificates/iso27001", headers=h("mkt"), json=body).json() == {"ok": True}
+    assert c.put("/api/competitors/neontri/certificates/iso9001", headers=h("mkt"), json=body).status_code == 422
+    assert c.put("/api/competitors/nobody/certificates/iso27001", headers=h("mkt"), json=body).status_code == 404
+    d = c.get("/api/competitors", headers=h("bdm")).json()
+    ne = next(x for x in d["competitors"] if x["key"] == "neontri")
+    assert ne["certCheck"]["iso27001"]["status"] == "not_found" and "iso27001" in d["certRegisters"]

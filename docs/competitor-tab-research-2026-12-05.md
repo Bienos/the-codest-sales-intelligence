@@ -168,8 +168,8 @@ The new firms' text is in English only. The Polish dictionary (`competitors_pl.j
 | Step | Status |
 |---|---|
 | 1. Quick fixes | Done |
-| 2. Price, AWS tier, role mix | Done. Review recency is not built: only our own Clutch record carries review dates |
-| 3. Regulatory gate | Partly done. The scorecard and deal focus show five certificate checks read from each firm's own pages. The IAF CertSearch check by hand is still to do |
+| 2. Price, AWS tier, role mix, review recency | Done. Clutch's widget shows no review dates, so recency is measured as reviews gained since the quarterly snapshot up to a year earlier. It shows on each profile's Clutch line from the second quarter of snapshots |
+| 3. Regulatory gate | Done as a recorded check by hand. IAF CertSearch renders only in a browser, and its API needs an agreement with IAF. Each profile has a "Certificates a bank will ask for" card that links to the register search, already filled in (IAF for ISO 27001 and 22301, IASME for Cyber Essentials). A manager records valid (with number, issuer and expiry), not found or expired (migration `0115`). A register result replaces the firm's own claim everywhere. A certificate past its expiry date counts as expired. The checks themselves (tier 1 first) are still to be done |
 | 4. Three tab groups and deal focus | Done (`/competitors/deal/<firm,firm>`) |
 | 5. Dot strips, percentile heatmap, grade encoding | Done. Every scorecard value carries the grade and date of the fact behind it. On chart marks, hollow means our estimate and dashed means older than 18 months. In the grid, estimates are italic and old figures are faded |
 | 6. Quarterly snapshots, trails, Mover | Done: migration `0113`, a weekly lane that fills in the missing quarter, trails on the map, a movers card on the briefing and a Moved chip on profiles. Each profile shows an overlap-by-quarter sparkline once two quarters are stored |

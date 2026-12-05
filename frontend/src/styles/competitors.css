@@ -649,3 +649,14 @@ td.ev-est { font-style: italic; }
 td.ev-old { opacity: .55; }
 .ct-spark { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
 .ct-spark polyline { fill: none; stroke: var(--purple); stroke-width: 2; } .ct-spark circle { fill: var(--pink); }
+
+/* certificates: register-checked vs claimed on their own pages (CertTick) */
+.cv-tick.on.reg { background: var(--navy); border-color: var(--navy); color: var(--white); }
+.cv-tick.on.claim { background: var(--white); border: 2px solid var(--navy); color: var(--navy); }
+.cv-tick.off.reg { background: #fde8f2; border-color: var(--pink); color: var(--pink-solid); }
+.cv-certkey { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.cv-certkey .cv-tick { width: 18px; height: 18px; font-size: 11px; margin-left: 6px; }
+.ct-certs { display: grid; gap: 2px; }
+.ct-cert { display: grid; grid-template-columns: 24px minmax(140px, 200px) minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.ct-cert-f { grid-column: 2 / -1; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 700px) { .ct-cert { grid-template-columns: 24px minmax(0, 1fr); } .ct-cert > span:nth-child(3), .ct-cert > span:nth-child(4) { grid-column: 2; } }

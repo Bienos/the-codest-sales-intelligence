@@ -1,4 +1,5 @@
 """Competitor tracker, quarterly snapshots: one per firm per quarter, never rewritten, and a firm that moved since an earlier quarter is named."""
+import json
 from datetime import date, datetime, timezone
 
 from ri import competitors as ct
@@ -33,3 +34,16 @@ def test_a_firm_that_moved_since_an_earlier_quarter_is_named(conn):
     assert m and m["since"] == earlier and m["tierFrom"] == 2 and m["overlap"] == 20 and m["from"] is None
     assert by["deviniti"]["history"][0]["quarter"] == earlier
     assert sum(1 for c in d["competitors"] if c["mover"]) == 1         # nobody else moved
+
+
+def test_reviews_gained_since_a_snapshot_up_to_a_year_ago(conn):
+    ct.load_seed(conn)
+    d = ct.tracker(conn)
+    c = next(x for x in d["competitors"] if isinstance((x.get("clutch") or {}).get("reviews"), int) and x["clutch"]["reviews"] > 10)
+    assert c["reviewsGained"] is None                                   # nothing stored yet
+    q = ct.quarter_of(date.today())
+    year_ago, too_old = f"{int(q[:4]) - 1}{q[4:]}", f"{int(q[:4]) - 2}{q[4:]}"
+    for qq, n in ((too_old, 1), (year_ago, c["clutch"]["reviews"] - 7)):
+        conn.execute("insert into competitor_snapshots(competitor_key, quarter, tier, score) values (%s,%s,2,%s)", (c["key"], qq, json.dumps({"reviews": n})))
+    c = next(x for x in ct.tracker(conn)["competitors"] if x["key"] == c["key"])
+    assert c["reviewsGained"] == {"n": 7, "since": year_ago}           # the two-year-old snapshot is ignored

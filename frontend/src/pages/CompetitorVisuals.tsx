@@ -341,14 +341,25 @@ export function DealGaps({ d, them }: { d: any; them: Comp }) {
       <div className="ct-label">{tr("Bank due-diligence file: what each side shows publicly")}</div>
       <div className="cv-reg-g">
         <span />{reg.map(([k, l]) => <span key={k} className="xs muted">{tr(l)}</span>)}
-        {[us, them].map((c) => <FragRow key={c.key}><b className="small">{c.name}</b>{reg.map(([k, l]) => { const on = !!c.score?.reg?.[k];
-          return <span key={k} className={`cv-tick${on ? " on" : ""}`} aria-label={`${c.name}, ${tr(l)}: ${on ? tr("shown") : tr("not shown")}`}>{on ? "✓" : "–"}</span>; })}</FragRow>)}
+        {[us, them].map((c) => <FragRow key={c.key}><b className="small">{c.name}</b>{reg.map(([k, l]) => <CertTick key={k} c={c} k={k} label={l} />)}</FragRow>)}
       </div>
-      <p className="xs muted">{tr("From the certificates and statements on their own pages, not from the certificate registers. Check IAF CertSearch before quoting it to a buyer.")}</p>
+      <CertKey />
     </div>}
   </div>;
 }
 const FragRow = ({ children }: { children: React.ReactNode }) => <>{children}</>;
+
+/* One certificate for one firm: filled tick = found valid in the public register; hollow tick = only named on their own pages;
+   cross = a person checked the register and it is not there (or has expired); dash = nothing shown. */
+export function CertTick({ c, k, label }: { c: Comp; k: string; label: string }) {
+  const on = !!c.score?.reg?.[k], basis = c.score?.regBasis?.[k], chk = c.certCheck?.[k];
+  const [cls, mark, says] = basis === "register"
+    ? on ? ["on reg", "✓", tr("valid in the register (checked {})", chk?.checkedOn)] : ["off reg", "✗", chk?.status === "expired" ? tr("expired in the register") : tr("not found in the register (checked {})", chk?.checkedOn)]
+    : basis === "page" ? ["on claim", "✓", tr("named on their own pages, not checked in the register")] : ["", "–", tr("not shown")];
+  return <span className={`cv-tick ${cls}`} title={`${tr(label)}: ${says}`} aria-label={`${c.name}, ${tr(label)}: ${says}`}>{mark}</span>;
+}
+export const CertKey = () => <p className="xs muted cv-certkey"><span className="cv-tick on reg">✓</span>{tr("Valid in the public register")}<span className="cv-tick on claim">✓</span>{tr("Only named on their own pages")}
+  <span className="cv-tick off reg">✗</span>{tr("Checked: not in the register")}<span className="cv-tick">–</span>{tr("Not shown")}. {tr("Hover a box for the date of the check.")}</p>;
 
 /* ------------------------------------------------------------------ head-to-head: how often we meet a firm against how often we beat it */
 type H2H = { met: number; won: number; lost: number; share: number; win_rate: number | null };

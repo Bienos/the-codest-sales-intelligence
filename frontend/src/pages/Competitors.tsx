@@ -8,7 +8,7 @@ import "../styles/competitors.css";
 import CompetitorClients from "./CompetitorClients";
 import CompetitorPressure from "./CompetitorPressure";
 import AiVisibility from "./AiVisibility";
-import { DealGaps, Duel, Momentum, ScoreGrid, StandGap, StandRanges, standTally, standVerdicts, ThreatMatrix, WinLossUnits } from "./CompetitorVisuals";
+import { CertKey, CertTick, DealGaps, Duel, Momentum, ScoreGrid, StandGap, StandRanges, standTally, standVerdicts, ThreatMatrix, WinLossUnits } from "./CompetitorVisuals";
 
 /* Competitor tracker (docs/competitor-tracker.md). Everything here is read from /api/competitors: tiers, overlap scores and pattern counts are
    worked out by the server from the rows, so the page never shows a number the data does not support. Every value shows its source, its date
@@ -515,6 +515,40 @@ const CHECKS: [string, string, (c: Comp) => boolean][] = [
   ["ch", "UK Companies House", (c) => !!c.track?.ukCompany], ["aws", "AWS partner finder", (c) => !!c.url],
   ["cases", "Case studies read", (c) => !!c.url],
 ];
+/* ------------------------------------------------------------------ certificates: what a bank's risk review will ask for, checked in the register */
+function Certificates({ c, d, reload }: { c: Comp; d: any; reload: () => void }) {
+  const reg = Object.entries(d.regulatoryLabels || {}) as [string, string][];
+  const [edit, setEdit] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState("");
+  const [f, setF] = useState({ status: "valid", cert_no: "", cert_body: "", expires_on: "", note: "" });
+  const open = (k: string) => { setEdit(edit === k ? null : k); setMsg(""); const x = c.certCheck?.[k];
+    setF({ status: x?.status === "expired" ? "valid" : x?.status || "valid", cert_no: x?.certNo || "", cert_body: x?.body || "", expires_on: x?.expires || "", note: x?.note || "" }); };
+  const save = (k: string) => { setBusy(true); setMsg("");
+    put(`/api/competitors/${c.key}/certificates/${k}`, { ...f, cert_no: f.cert_no || null, cert_body: f.cert_body || null, expires_on: f.expires_on || null, note: f.note || null })
+      .then(() => { setEdit(null); reload(); }).catch((e) => setMsg(String(e?.message || e))).finally(() => setBusy(false)); };
+  return <div className="card"><h3 className="ct-h">{tr("Certificates a bank will ask for")}</h3>
+    <p className="xs muted">{tr("What their pages claim is a start. Before quoting it to a buyer, check the public register and record what it shows: a register result replaces the claim everywhere on this page.")}</p>
+    <div className="ct-certs">{reg.map(([k, l]) => { const x = c.certCheck?.[k], link = d.certRegisters?.[k];
+      return <div key={k} className="ct-cert">
+        <CertTick c={c} k={k} label={l} /><b className="small">{tr(l)}</b>
+        <span className="xs muted">{x ? (x.status === "not_found" ? tr("Not in the register · checked {} by {}", x.checkedOn, x.by)
+          : tr("{} · {} · {} · checked {} by {}", x.status === "expired" ? tr("Expired") : tr("Valid"), x.certNo || "–", x.body || "–", x.checkedOn, x.by) + (x.expires ? ` · ${tr("expires {}", x.expires)}` : ""))
+          : link ? tr("Not checked in the register yet") : tr("No public register: ask the firm for the report")}</span>
+        <span className="ct-row">{link && <a className="small" href={link.replace("{q}", encodeURIComponent(c.name))} target="_blank" rel="noopener noreferrer">{tr("Search the register")}</a>}
+          {d.can?.manage && <button type="button" className="ct-addbtn" aria-expanded={edit === k} onClick={() => open(k)}>{edit === k ? tr("Cancel") : tr("Record a check")}</button>}</span>
+        {edit === k && <div className="ct-row ct-cert-f">
+          <select aria-label={tr("What the register shows")} value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}>
+            <option value="valid">{tr("Valid certificate")}</option><option value="not_found">{tr("Not in the register")}</option><option value="expired">{tr("Expired")}</option></select>
+          {f.status !== "not_found" && <><input aria-label={tr("Certificate number")} placeholder={tr("Certificate number")} value={f.cert_no} maxLength={80} onChange={(e) => setF({ ...f, cert_no: e.target.value })} />
+            <input aria-label={tr("Issued by")} placeholder={tr("Issued by")} value={f.cert_body} maxLength={120} onChange={(e) => setF({ ...f, cert_body: e.target.value })} />
+            <label className="xs">{tr("Expires")} <input type="date" value={f.expires_on} onChange={(e) => setF({ ...f, expires_on: e.target.value })} /></label></>}
+          <input aria-label={tr("Note")} placeholder={tr("Note, e.g. the scope or the legal entity")} value={f.note} maxLength={300} onChange={(e) => setF({ ...f, note: e.target.value })} />
+          <button type="button" disabled={busy || (f.status === "valid" && !(f.cert_no && f.cert_body))} onClick={() => save(k)}>{tr("Save")}</button>
+          {msg && <span className="small err">{msg}</span>}</div>}
+      </div>; })}</div>
+    <CertKey />
+  </div>;
+}
+
 function Tracking({ c }: { c: Comp }) {
   return <details className="card ct-track"><summary><h3 className="ct-h">{tr("How we track this firm")}</h3></summary>
     <p className="xs muted">{tr("Checks run on their own schedule (weekly or monthly). Anything they find waits on the Review tab until someone confirms it.")}</p>
@@ -573,10 +607,11 @@ function Profile({ c, d, asOf, reload, fresh, refreshFresh }: { c: Comp; d: any;
         {c.hero?.value && <div className="mt-2"><div className="ct-label">{tr("Homepage headline, word for word")}</div><blockquote className="ct-hero">“{c.hero.value}”</blockquote><Src f={c.hero} asOf={asOf} /></div>}
       </div>
       <div className="ct-facts">{fact("Ownership", c.ownership)}{fact("Headcount", c.headcount)}{fact("Revenue", c.revenue)}
-        {fact("Clutch", c.clutch ? { value: `${c.clutch.rating ?? "–"} · ${tr("{} reviews", c.clutch.reviews ?? "–")} · ${c.clutch.rate || ""}`, source: c.clutch.source, asOf: c.clutch.asOf, grade: c.clutch.grade } : null)}
+        {fact("Clutch", c.clutch ? { value: `${c.clutch.rating ?? "–"} · ${tr("{} reviews", c.clutch.reviews ?? "–")}${c.reviewsGained ? ` (${tr("{}{} since {}", c.reviewsGained.n >= 0 ? "+" : "", c.reviewsGained.n, c.reviewsGained.since)})` : ""} · ${c.clutch.rate || ""}`, source: c.clutch.source, asOf: c.clutch.asOf, grade: c.clutch.grade } : null)}
         {fact("Open roles on justjoin.it", c.jobs || { value: tr("Not counted") })}
         {c.roleMix && fact("Roles on their own job system", c.roleMix)}{c.aws && fact("AWS partner", c.aws)}</div>
       {c.tier !== 0 && <Tracking c={c} />}
+      {c.tier !== 0 && <Certificates c={c} d={d} reload={reload} />}
       {d.can?.manage && c.tier !== 0 && <EditFacts c={c} reload={reload} />}
       {c.tier !== 0 && hasCard && <div className="card"><h3 className="ct-h">{tr("Battlecard")}</h3>
         {c.quickDismiss && <div className="ct-kill"><div className="ct-label">{tr("If the buyer mentions them, say")}</div><p>{c.quickDismiss}</p></div>}

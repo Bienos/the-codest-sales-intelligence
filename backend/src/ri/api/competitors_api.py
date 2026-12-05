@@ -45,6 +45,14 @@ class DealCompetitorIn(BaseModel):
     reason: str | None = Field(None, max_length=300)
 
 
+class CertCheckIn(BaseModel):
+    status: str = Field(pattern="^(" + "|".join(ct.CERT_STATUS) + ")$")
+    cert_no: str | None = Field(None, max_length=80)
+    cert_body: str | None = Field(None, max_length=120)
+    expires_on: str | None = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    note: str | None = Field(None, max_length=300)
+
+
 class CompetitorIn(BaseModel):
     name: str = Field(min_length=2, max_length=120)
     origin: str = Field(pattern="^(PL|UA|EU|US)$")
@@ -153,6 +161,20 @@ def register(app: FastAPI) -> None:
             except ct.InvalidChange as e:
                 raise HTTPException(422, str(e))
             audit(conn, actor=p.email, operation="competitor_updated", record_type="competitor", record_id=key, before=diff["before"], after=diff["after"])
+        return {"ok": True}
+
+    @app.put("/api/competitors/{key}/certificates/{standard}")
+    def check_certificate(key: str, standard: str, body: CertCheckIn, request: Request, p: Principal = Depends(require("competitors.manage"))):
+        """Record what the public register shows for one certificate of one firm (IAF CertSearch, IASME); it overrides the firm's own claim."""
+        with tx(request) as conn:
+            try:
+                ct.record_cert_check(conn, key, standard, body.status, p.email, cert_no=body.cert_no, cert_body=body.cert_body,
+                                     expires_on=body.expires_on, note=body.note)
+            except KeyError:
+                raise HTTPException(404, "no such competitor")
+            except ct.InvalidChange as e:
+                raise HTTPException(422, str(e))
+            audit(conn, actor=p.email, operation="competitor_cert_checked", record_type="competitor", record_id=key, after={"standard": standard, **body.model_dump()})
         return {"ok": True}
 
     @app.post("/api/competitors/{key}/moves")
