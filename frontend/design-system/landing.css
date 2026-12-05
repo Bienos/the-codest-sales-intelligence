@@ -276,10 +276,16 @@
 .lp .lp-nav-r .language-switch { display: inline-flex; gap: 2px; padding: 3px; margin: 0; border: 1px solid rgba(13,18,76,.1); border-radius: 999px; background: rgba(255,255,255,.75); }
 .lp .lp-nav-r .language-switch button { border: 0; border-radius: 999px; padding: 6px 12px; min-height: 0; font: 500 13px "Inter Tight", sans-serif; color: #4A4F7C; background: transparent; }
 .lp .lp-nav-r .language-switch button[aria-pressed="true"] { background: #0D124C; color: #fff; }
-/* the chapter in view is lit; the others recede, so text and animation move together */
+/* the chapter in view is lit; the others recede, so text and animation move together. landingScene.ts sets --v on each chapter
+   (0 far from the middle of the screen, 1 centred) every frame, so the text rises with the scroll itself, its lines a little
+   staggered, and the rule on its left draws in */
 @media (prefers-reduced-motion: no-preference) {
-  .lp .lp-chapters > .lp-ch:not(.lp-hero) .lp-card { opacity: .18; transform: translateY(28px); transition: opacity .6s cubic-bezier(.2,.8,.2,1), transform .7s cubic-bezier(.2,.8,.2,1); }
-  .lp .lp-chapters > .lp-ch.lp-in .lp-card { opacity: 1; transform: none; }
+  .lp.lp-js .lp-chapters > .lp-ch:not(.lp-hero) .lp-card { --e: calc(1 - var(--v, 1)); opacity: calc(.06 + .94 * var(--v, 1)); transform: translateY(calc(var(--e) * 40px)); }
+  .lp.lp-js .lp-chapters > .lp-ch:not(.lp-hero) .lp-card > * { transform: translateY(calc(var(--e) * var(--d, 0px))); }
+  .lp .lp-card > :nth-child(2) { --d: 22px; }
+  .lp .lp-card > :nth-child(3) { --d: 44px; }
+  .lp .lp-card > :nth-child(4) { --d: 66px; }
+  .lp.lp-js .lp-chapters > .lp-ch:not(.lp-hero) .lp-card::before { transform: scaleY(var(--v, 1)); }
   .lp .lp-chapters > .lp-ch .lp-card .lp-stat b { transition: color .6s; }
   .lp .lp-chapters > .lp-ch.lp-in .lp-card .lp-stat b { color: #0D124C; }
   .lp .lp-chapters > .lp-ch:not(.lp-in) .lp-card .lp-stat b { color: #9EA2D6; }
@@ -346,3 +352,71 @@
   .lp .lp-hero .lp-mono{margin-bottom:24px}
   .lp .lp-hero .lp-si{max-width:380px}
 }
+
+/* ---------- the story's text column: a rule that draws in (navy into pink) instead of a fixed border ---------- */
+.lp .lp-card{position:relative;border-left:0}
+.lp .lp-card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;border-radius:2px;background:linear-gradient(var(--navy) 55%,var(--pink));transform-origin:top}
+.lp .lp-card .lp-stat b{font-variant-numeric:tabular-nums}
+
+/* progress dots: the active one is named, and they leave with the story so they never sit over the cards or the closing band */
+.lp .lp-prog.lp-off{opacity:0;pointer-events:none}
+.lp .lp-prog i{position:relative}
+.lp .lp-prog i::after{content:attr(data-l);position:absolute;right:16px;top:50%;transform:translate(6px,-50%);white-space:nowrap;font:500 10px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--pink);opacity:0;transition:opacity .35s,transform .35s;pointer-events:none}
+.lp .lp-prog:hover i::after{opacity:.55;transform:translate(0,-50%)}
+.lp .lp-prog:hover i.lp-on::after{opacity:1}
+.lp .lp-prog{padding:8px 0 8px 160px}  /* a wider hover area, so the names show when the pointer comes near */
+
+/* ---------- 06 Market: bars on the left, words on the right, instead of an empty half ---------- */
+@media (min-width:901px){
+  .lp .lp-bx2 .lp-w6{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);column-gap:64px;align-items:end}
+  .lp .lp-bx2 .lp-w6 > .lp-mono{grid-column:1/-1}
+  .lp .lp-bx2 .lp-w6 .lp-fv{margin:18px 0 4px}
+  .lp .lp-bx2 .lp-w6 .lp-b-txt{padding-bottom:4px}
+  .lp .lp-bx2 .lp-w6 .lp-b-txt h3{font-size:38px}
+}
+
+/* ---------- feature cards: they rise into view one after another and their figures play out ---------- */
+.lp .lp-fv-comp i{position:relative;background:rgba(13,18,76,.06)!important;overflow:hidden}
+.lp .lp-fv-comp i::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--w);border-radius:inherit;background:#C9CBE3}
+.lp .lp-fv-comp .lp-us i::after{background:linear-gradient(90deg,var(--purple),var(--pink))}
+.lp .lp-fv-fun b,.lp .lp-fv-comp b{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:no-preference){
+  .lp.lp-js .lp-rv{opacity:0;transform:translateY(34px) scale(.985);transition:opacity .8s cubic-bezier(.2,.8,.2,1),transform .9s cubic-bezier(.2,.8,.2,1),border-color .3s;transition-delay:calc(var(--i,0) * 110ms)}
+  .lp.lp-js .lp-rv.lp-vis{opacity:1;transform:none}
+  .lp.lp-js .lp-b.lp-vis:hover{transform:translateY(-3px)}
+  .lp.lp-js .lp-sec-h.lp-rv h2{opacity:0;transform:translateY(24px);transition:opacity .9s .15s,transform 1s .15s cubic-bezier(.2,.8,.2,1)}
+  .lp.lp-js .lp-sec-h.lp-vis h2{opacity:1;transform:none}
+  /* each card's own figure starts once the card is in */
+  .lp.lp-js .lp-rv .lp-fv > *{--dl:calc(var(--i,0) * 110ms + 300ms)}
+  .lp.lp-js .lp-fv-today > div,.lp.lp-js .lp-fv-acc > div{opacity:0;transform:translateX(-14px);transition:opacity .5s,transform .6s cubic-bezier(.2,.8,.2,1)}
+  .lp.lp-js .lp-fv-today > div:nth-child(2),.lp.lp-js .lp-fv-acc > div:nth-child(2){transition-delay:.1s}
+  .lp.lp-js .lp-fv-today > div:nth-child(3),.lp.lp-js .lp-fv-acc > div:nth-child(3){transition-delay:.2s}
+  .lp.lp-js .lp-vis .lp-fv-today > div,.lp.lp-js .lp-vis .lp-fv-acc > div{opacity:1;transform:none}
+  .lp.lp-js .lp-fv-acc .lp-t{opacity:0;transform:scale(.6);transition:opacity .4s .5s,transform .5s .5s cubic-bezier(.3,1.6,.5,1)}
+  .lp.lp-js .lp-vis .lp-fv-acc .lp-t{opacity:1;transform:none}
+  .lp.lp-js .lp-fv-fun div::before{width:0;transition:width 1.1s cubic-bezier(.2,.8,.2,1)}
+  .lp.lp-js .lp-fv-fun div:nth-child(2)::before{transition-delay:.12s}
+  .lp.lp-js .lp-fv-fun div:nth-child(3)::before{transition-delay:.24s}
+  .lp.lp-js .lp-fv-fun div:nth-child(4)::before{transition-delay:.36s}
+  .lp.lp-js .lp-vis .lp-fv-fun div::before{width:var(--w)}
+  .lp.lp-js .lp-fv-cal .lp-dd span{opacity:0;transform:translateY(6px);transition:opacity .35s,transform .45s cubic-bezier(.2,.8,.2,1);transition-delay:calc(var(--i,0) * 35ms + 200ms)}
+  .lp.lp-js .lp-vis .lp-fv-cal .lp-dd span{opacity:1;transform:none}
+  .lp .lp-fv-cal .lp-dd .lp-due{position:relative}
+  .lp .lp-vis .lp-fv-cal .lp-dd .lp-due::after{content:"";position:absolute;inset:-1px;border-radius:inherit;border:2px solid var(--pink);animation:lp-ping 2.2s 1.2s cubic-bezier(.2,.8,.2,1) infinite}
+  .lp.lp-js .lp-fv-line .lp-ln{stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset 1.6s .3s cubic-bezier(.45,0,.2,1)}
+  .lp.lp-js .lp-vis .lp-fv-line .lp-ln{stroke-dashoffset:0}
+  .lp.lp-js .lp-fv-line .lp-ar,.lp.lp-js .lp-fv-line .lp-fc{opacity:0;transition:opacity .8s 1.5s}
+  .lp.lp-js .lp-vis .lp-fv-line .lp-ar,.lp.lp-js .lp-vis .lp-fv-line .lp-fc{opacity:1}
+  .lp .lp-vis .lp-fv-line .lp-fc{animation:lp-flow 1.2s linear infinite}
+  .lp.lp-js .lp-fv-comp i::after{transform:scaleX(0);transform-origin:left;transition:transform 1.2s cubic-bezier(.2,.8,.2,1)}
+  .lp.lp-js .lp-fv-comp div:nth-child(2) i::after{transition-delay:.12s}
+  .lp.lp-js .lp-fv-comp div:nth-child(3) i::after{transition-delay:.24s}
+  .lp.lp-js .lp-vis .lp-fv-comp i::after{transform:none}
+  /* the reply at the top of "Today" catches the light now and then */
+  .lp .lp-fv-today .lp-on{position:relative;overflow:hidden}
+  .lp .lp-vis .lp-fv-today .lp-on::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.35) 50%,transparent 70%);transform:translateX(-100%);animation:lp-sheen 4.5s 1.4s ease-in-out infinite}
+}
+@keyframes lp-ping{0%{transform:scale(1);opacity:.9}70%,100%{transform:scale(1.55);opacity:0}}
+@keyframes lp-flow{to{stroke-dashoffset:-12}}
+@keyframes lp-sheen{0%{transform:translateX(-100%)}35%,100%{transform:translateX(100%)}}
+.lp.lp-js .lp-b.lp-vis:hover{transition-delay:0s}

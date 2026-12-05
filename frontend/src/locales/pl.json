@@ -7570,5 +7570,22 @@
   "owner {}": "opiekun: {}",
   "no owner named, ask RevOps": "brak wskazanego opiekuna, zapytaj RevOps",
   "owner {}, not matched to a Pipedrive user: fix the name in the lead database": "opiekun {}, brak pasującego użytkownika w Pipedrive: popraw nazwisko w bazie leadów",
-  "owner {}, no longer active in Pipedrive: ask RevOps for the new owner": "opiekun {}, nieaktywny w Pipedrive: zapytaj RevOps o nowego opiekuna"
+  "owner {}, no longer active in Pipedrive: ask RevOps for the new owner": "opiekun {}, nieaktywny w Pipedrive: zapytaj RevOps o nowego opiekuna",
+  "“…has selected a new core banking platform…”": "„…wybrał nową platformę bankowości centralnej…”",
+  "“…we are hiring 12 Java engineers…”": "„…zatrudniamy 12 programistów Java…”",
+  "“…closed a EUR 40 million Series B…”": "„…zamknął rundę B o wartości 40 mln EUR…”",
+  "“…invites tenders for a data platform…”": "„…ogłasza przetarg na platformę danych…”",
+  "JOB ADS": "OGŁOSZENIA",
+  "TENDER": "PRZETARG",
+  "ACCOUNT": "KLIENT",
+  "INITIATIVE": "INICJATYWA",
+  "ENGINEERING": "INŻYNIERIA",
+  "DEMAND": "POPYT",
+  "ACCESS": "DOSTĘP",
+  "BUYER": "KUPUJĄCY",
+  "DELIVERY": "REALIZACJA",
+  "SIGNALS": "SYGNAŁY",
+  "PASSED ALL SEVEN": "PRZESZŁY WSZYSTKIE SIEDEM",
+  "Proof": "Dowód",
+  "Selection": "Selekcja"
 }
