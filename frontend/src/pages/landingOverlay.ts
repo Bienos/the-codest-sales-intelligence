@@ -9,7 +9,7 @@
      action     a bloom as the passers condense, and the Revenue Intelligence mark, drawn crisp
    All names and numbers are examples. */
 import { tr } from "../locale";
-import { type Field, type FrameState, PALETTE, TAU, TYPES, fun, funR, funY, hash, makeField, place, proj, seedOf, sm, view } from "./landingField";
+import { type Field, type FrameState, PALETTE, TAU, TYPES, fun, popAt, funR, funY, hash, makeField, place, proj, seedOf, sm, view } from "./landingField";
 
 const MONO = '500 10px "JetBrains Mono",ui-monospace,monospace';
 const INK = "13,18,76", PINK = "242,9,110", LILAC = "138,96,222";
@@ -99,16 +99,47 @@ export function createOverlay(cv: HTMLCanvasElement, legend: HTMLElement | null)
         legend.style.opacity = String(sa); legend.style.visibility = sa > .01 ? "" : "hidden";
         legend.style.transform = `translate(${Math.round(cx)}px,${Math.round(cy + R + 34)}px) translateX(-50%)`;
       }
-      if (ps < .9) {                                           // five latitudes, faint, that give the sphere its shape
-        ctx.strokeStyle = C(INK, (1 - ps / .9) * .12); ctx.lineWidth = 1;
-        for (let L = -2; L <= 2; L++) { const yy = L * .38; ellipse(Math.sqrt(1 - yy * yy), yy, c, cx, cy, R, 72); ctx.stroke(); }
+      if (ps < .9) {                                           // five latitudes and four meridians, faint, stronger at the front
+        const la = (1 - ps / .9) * .12, back = new Path2D(), fore = new Path2D();
+        const line = (f: (an: number) => [number, number, number]) => {
+          let prev: [number, number, number, number] | null = null;
+          for (let k = 0; k <= 72; k++) {
+            const p = f(k / 72 * TAU), q = proj(p[0], p[1], p[2], c, cx, cy, R);
+            if (prev) { const path = prev[2] + q[2] < 0 ? fore : back; path.moveTo(prev[0], prev[1]); path.lineTo(q[0], q[1]); }
+            prev = q;
+          }
+        };
+        for (let L = -2; L <= 2; L++) { const yy = L * .38, rad = Math.sqrt(1 - yy * yy); line((an) => [Math.cos(an) * rad, yy, Math.sin(an) * rad]); }
+        for (let m = 0; m < 4; m++) { const lo = m / 4 * Math.PI; line((an) => [Math.cos(an) * Math.cos(lo), Math.sin(an), Math.cos(an) * Math.sin(lo)]); }
+        ctx.lineWidth = 1; ctx.strokeStyle = C(INK, la * .35); ctx.stroke(back); ctx.strokeStyle = C(INK, la * .75); ctx.stroke(fore);
       }
       const taken: Box[] = [];                                 // labels already placed this frame
       const front: number[] = [];                              // the signals facing us, for flares and pulses: x, y, index
       if (ps < .8 && !still) for (const i of SIGS) {
         if (i >= field.n) break;
         const P = place(i, field, ps, t, still), q = proj(P.x, P.y, P.z, c, cx, cy, R);
-        if ((1 - q[2]) / 2 > .5) front.push(q[0], q[1], i);
+        if ((1 - q[2]) / 2 > .5) {
+          front.push(q[0], q[1], i);
+          const u = popAt(field.seed[i * 4 + 2], t);           // arriving now: a ring in its colour opens around it
+          if (u < 1) { const rr = 6 + u * 22; ctx.strokeStyle = C(rgbOf(i), (1 - u) * .8 * (1 - ps / .8)); ctx.lineWidth = 1.5; ctx.strokeRect(q[0] - rr / 2, q[1] - rr / 2, rr, rr); }
+        }
+      }
+      // hover: the signal under the pointer shows what it is, as a flare does
+      let hover = -1;
+      if (!mob && s.push > .05 && front.length) {
+        let best = 14 * 14;
+        for (let k = 0; k < front.length; k += 3) { const dx = front[k] - s.px, dy = front[k + 1] - s.py, d = dx * dx + dy * dy; if (d < best) { best = d; hover = k; } }
+      }
+      if (hover >= 0) {
+        const x = front[hover], y = front[hover + 1], i = front[hover + 2], rgb = rgbOf(i), a = Math.min(1, s.push * 1.5) * (1 - ps / .8);
+        ctx.strokeStyle = C(rgb, a); ctx.lineWidth = 1.5; ctx.strokeRect(x - 7, y - 7, 14, 14);
+        ctx.font = '600 11px "Inter Tight",sans-serif';
+        const txt = `${typeName(i)} · ${FLARE_CITIES[i % FLARE_CITIES.length]}`, w = ctx.measureText(txt).width + 22;
+        let lx = x + 16; const ly = Math.max(84, y - 30); if (lx + w > W - 8) lx = x - 16 - w;
+        ctx.fillStyle = C("255,255,255", .97 * a); ctx.fillRect(lx, ly, w, 22); ctx.fillStyle = C(rgb, a); ctx.fillRect(lx, ly, 4, 22);
+        ctx.fillStyle = C(INK, a); ctx.fillText(txt, lx + 12, ly + 15);
+        ctx.strokeStyle = C(rgb, .6 * a); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(lx < x ? lx + w : lx, ly + 11); ctx.stroke();
+        taken.push([lx, ly, w, 22]);
       }
       if (sa > 0 && !mob) {
         if (!still) {                                          // the scan: a band that sweeps the globe, reading it
@@ -140,11 +171,12 @@ export function createOverlay(cv: HTMLCanvasElement, legend: HTMLElement | null)
         const fa = 1 - ps / .8;
         // flares: a fresh signal lights up with its type and place, so the dots read as real events
         if (front.length && flares.length < (mob ? 2 : 4) && Math.random() < .07 * dt * 60) {
-          const k = Math.floor(Math.random() * front.length / 3) * 3; flares.push({ i: front[k + 2], t: 0, city: FLARE_CITIES[Math.floor(Math.random() * FLARE_CITIES.length)] });
+          const k = Math.floor(Math.random() * front.length / 3) * 3; flares.push({ i: front[k + 2], t: 0, city: FLARE_CITIES[front[k + 2] % FLARE_CITIES.length] });   // a signal always names the same city
         }
         ctx.font = '600 11px "Inter Tight",sans-serif';
         for (const f of flares) {
           f.t += dt;
+          if (hover >= 0 && f.i === front[hover + 2]) continue;   // the pointer is already reading this one
           const P = place(f.i, field, ps, t, still), q = proj(P.x, P.y, P.z, c, cx, cy, R), rgb = rgbOf(f.i);
           const k = Math.min(1, f.t / .25) * Math.max(0, Math.min(1, (3.2 - f.t) / .5)) * fa * sm((-q[2] + .1) / .3);
           if (k <= 0) continue;

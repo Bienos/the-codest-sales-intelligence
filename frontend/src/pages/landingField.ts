@@ -55,7 +55,7 @@ export type View = { c: [number, number, number, number]; scale: number };
 /** ps: scroll stage 0..4; mx, my: pointer, -0.5..0.5 */
 export function view(t: number, ps: number, mx: number, my: number, still: boolean): View {
   const st = Math.min(3, Math.floor(ps)), e = sm(ps - st);
-  const rY = (still ? 0 : t * .16) + mx * .7, rX = TILT[st] + (TILT[st + 1] - TILT[st]) * e + my * .3;
+  const rY = (still ? 0 : t * .16) + mx * .9, rX = TILT[st] + (TILT[st + 1] - TILT[st]) * e + my * .3;
   return { c: [Math.cos(rY), Math.sin(rY), Math.cos(rX), Math.sin(rX)], scale: SCALE[st] + (SCALE[st + 1] - SCALE[st]) * e };
 }
 /** Model to screen: [x, y, depth (-1 near .. 1 far), perspective scale] */
@@ -87,14 +87,19 @@ export function fun(r: number, k: number, q: number, t: number): [number, number
   const d = u - ug, a2 = sp + ug * 9, ra = funR(ug) + d * 2.2;
   return [Math.cos(a2) * ra, funY(ug) + d * d * 28, Math.sin(a2) * ra, Math.max(0, 1 - d / .12), 1, fg];
 }
+/** A signal arrives on the globe: each one, once a minute, at its own moment, appears with a flash and settles into place.
+    Returns how far into its arrival it is (0..1), or 1 when it is not arriving. */
+export const POP = 60, POP_LEN = .9;
+export function popAt(q: number, t: number) { const ph = ((t / POP + q * 7.31) % 1 + 1) % 1 * POP; return ph < POP_LEN ? ph / POP_LEN : 1; }
 type Target = { x: number; y: number; z: number; a: number; col: number; size: number };
 function target(st: number, i: number, f: Field, t: number): Target {
   const r = f.seed[i * 4], k = f.seed[i * 4 + 1], q = f.seed[i * 4 + 2], cl = f.seed[i * 4 + 3];
   const gx = f.globe[i * 4], gy = f.globe[i * 4 + 1], gz = f.globe[i * 4 + 2], kind = f.globe[i * 4 + 3];
   const sig = r < .07, typeCol = Math.floor(k * 4) % 4 === 0 ? PINK : LILAC;
   if (st === 0) {                                     // signals in their type's colour, the quoted ones lavender, the rest grey-blue
-    const b = 1 + Math.sin(t * 1.1 + k * 30) * .015;
-    return { x: gx * b, y: gy * b, z: gz * b, a: kind > .5 ? sig ? 1 : .18 + .4 * q : 0, col: sig ? TYPES[Math.floor(k * 4) % 4] : r < .3 ? LAVENDER : DUST, size: sig ? 2.1 : 1 };
+    const b = 1 + Math.sin(t * 1.1 + k * 30) * .015, u = sig ? popAt(q, t) : 1;
+    return { x: gx * b, y: gy * b, z: gz * b, a: kind > .5 ? sig ? sm(u * 4) : .18 + .4 * q : 0, col: sig ? TYPES[Math.floor(k * 4) % 4] : r < .3 ? LAVENDER : DUST,
+      size: sig ? 2.1 * (1 + 1.3 * (1 - u) * (1 - u)) : 1 };
   }
   if (st === 1) {
     if (r < .3) {
@@ -139,6 +144,9 @@ export function place(i: number, f: Field, ps: number, t: number, still: boolean
     pink: (A.col === PINK ? 1 - stg : 0) + (B.col === PINK ? stg : 0), size: A.size + (B.size - A.size) * stg,
     blur: BLUR[st] + (BLUR[st + 1] - BLUR[st]) * sm(fr), c1: A.col, c2: B.col, stg };
 }
+/** On the globe, depth by size: the front grows a little; the back keeps its size and brightness (its points are about a pixel, so
+    any less and the dusty edge would go). Returns [alpha, size] factors, the size mixed in by sq (1 on the globe, 0 once it has gone). */
+export function globeDepth(dep: number, sq: number): [number, number] { return [Math.min(1, .22 + dep * .85), 1 + (Math.max(1, .8 + .45 * dep) - 1) * sq]; }
 /** Depth of field: 0 sharp (the front of the shape) .. 1 soft (the back). */
 export function blurAt(depth: number, amount: number) { return Math.max(0, Math.min(1, (depth + .2) * 1.25)) * amount; }
 

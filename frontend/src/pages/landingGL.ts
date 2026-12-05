@@ -4,7 +4,7 @@
    The look: on the globe, square points in their type's colour, the front signals edged in white; in the later shapes, round
    points, sharp at the front and dissolving into an ordered dither towards the back, with pink, the only light, glowing.
    Behind the points: a soft pink and lilac light. */
-import { type Field, type FrameState, PALETTE, view } from "./landingField";
+import { type Field, type FrameState, PALETTE, POP, POP_LEN, view } from "./landingField";
 
 const BAYER = `float bayer8(vec2 f){ivec2 p=ivec2(mod(floor(f),8.));int x=p.x,y=p.y,xy=x^y;
   int v=((xy&1)<<5)|((y&1)<<4)|((xy&2)<<2)|((y&2)<<1)|((xy&4)>>1)|((y&4)>>2);return(float(v)+.5)/64.;}`;
@@ -37,8 +37,9 @@ void fun(float r,float k,float q,float t,out vec3 p,out float a,out float s){
 T target(int st){
   float r=aSeed.x,k=aSeed.y,q=aSeed.z,cl=aSeed.w;vec3 g=aGlobe.xyz;float kind=aGlobe.w;
   bool sig=r<.07;float tc=k<.25?4.:3.;T o;
-  if(st==0){float b=1.+sin(uT*1.1+k*30.)*.015;o.p=g*b;o.a=kind>.5?(sig?1.:.18+.4*q):0.;int ty=int(floor(k*4.))%4;
-    o.col=sig?(ty==0?4.:ty==1?6.:ty==2?7.:8.):r<.3?9.:10.;o.size=sig?2.1:1.;return o;}
+  if(st==0){float b=1.+sin(uT*1.1+k*30.)*.015,ph=mod(uT/${POP}.+q*7.31,1.)*${POP}.,u=sig&&ph<${POP_LEN}?ph/${POP_LEN}:1.;
+    o.p=g*b;o.a=kind>.5?(sig?smoothstep(0.,1.,u*4.):.18+.4*q):0.;int ty=int(floor(k*4.))%4;
+    o.col=sig?(ty==0?4.:ty==1?6.:ty==2?7.:8.):r<.3?9.:10.;o.size=sig?2.1*(1.+1.3*(1.-u)*(1.-u)):1.;return o;}
   if(st==1){if(r<.3){float a=k*TAU+uT*.22,w=(q-.5)*.14+(r<.12?-.06:0.);o.p=vec3(cos(a)*(.98+w),(q-.5)*.05+sin(a*3.+uT)*.02,sin(a)*(.98+w));o.a=.95;o.col=sig?tc:0.;o.size=sig?1.5:1.;}
     else{o.p=vec3(g.x*1.3,1.9+g.y*.5,g.z*1.3);o.a=0.;o.col=5.;o.size=1.;}return o;}
   if(st==2){float ca=cl/7.*TAU+uT*.07;vec3 c=vec3(cos(ca)*.82,0.,sin(ca)*.82);
@@ -68,10 +69,11 @@ void main(){
   vec2 s=uCenter+vec2(x1,y1)*uR*pz;
   float dep=(1.-z2)/2.,blur=clamp((z2+.2)*1.25,0.,1.)*bl*(1.-pink);
   vec2 dv=s-uPush.xy;float dl=length(dv);
-  if(uPush.z>0.&&dl<120.&&dl>.01)s+=dv/dl*pow(1.-dl/120.,2.)*28.*uPush.z;
-  float px=(1.25+dep*2.1)*size*uSizeK*(1.+blur*1.8);
+  if(uPush.z>0.&&dl<120.&&dl>.01)s+=dv/dl*pow(1.-dl/120.,2.)*28.*uPush.z*(1.-sq);   // on the globe the pointer reads, it does not push
+  float db=min(1.,.22+dep*.85);   // on the globe the front grows a little: depth
+  float px=(1.25+dep*2.1)*size*uSizeK*(1.+blur*1.8)*mix(1.,max(1.,.8+.45*dep),sq);
   float ring=(r<.07&&aGlobe.w>.5&&dep>.55)?.9*clamp(1.-uPs/.8,0.,1.):0.;   // the front signals, edged in white
-  vCol=vec4(col,alpha*min(1.,.22+dep*.85)*(1.-blur*.45));vBlur=blur;vPink=pink;vSq=sq;vRing=ring;
+  vCol=vec4(col,alpha*db*(1.-blur*.45));vBlur=blur;vPink=pink;vSq=sq;vRing=ring;
   float full=px*(1.+pink*1.6)+(ring>0.?2.:0.);vInner=ring>0.?px/full:1.;
   gl_PointSize=full*uDpr;
   gl_Position=vec4(s.x/uRes.x*2.-1.,1.-s.y/uRes.y*2.,0.,1.);

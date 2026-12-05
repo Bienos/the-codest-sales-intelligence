@@ -1,7 +1,7 @@
 /* The landing page's particle field on a 2D canvas, for browsers without WebGL2. Same shapes and timing as the WebGL renderer
    (place() in landingField.ts), with fewer points (3 000, 1 500 on a phone), drawn in batches, one per colour and alpha step,
    instead of one fill colour per point. No depth-of-field dither. */
-import { type Field, PALETTE, blurAt, place, proj, sm, view } from "./landingField";
+import { type Field, PALETTE, blurAt, globeDepth, place, proj, sm, view } from "./landingField";
 import type { GLRenderer } from "./landingGL";
 
 const STEPS = 4;
@@ -21,7 +21,7 @@ export function create2D(canvas: HTMLCanvasElement, field: Field): GLRenderer | 
     setCount(n) { count = Math.max(1, Math.min(field.n, n)); },
     resize(w, h, d) { W = w; H = h; canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); ctx.setTransform(d, 0, 0, d, 0, 0); },
     render(t, s) {
-      const v = view(t, s.ps, s.mx, s.my, s.still), R = s.R * v.scale, sizeK = s.mob ? .95 : 1;
+      const v = view(t, s.ps, s.mx, s.my, s.still), R = s.R * v.scale, sizeK = s.mob ? .95 : 1, sq = 1 - sm(s.ps / .6), push = s.push * (1 - sq);
       ctx.clearRect(0, 0, W, H);
       const core = sm((s.ps - 2.4) / 1.4), g = ctx.createRadialGradient(s.cx, s.cy, 0, s.cx, s.cy, R * 1.25);
       g.addColorStop(0, `rgba(242,9,110,${(.05 + .14 * core).toFixed(3)})`); g.addColorStop(.45, `rgba(184,125,255,${(.1 + .05 * core).toFixed(3)})`); g.addColorStop(1, "rgba(247,245,252,0)");
@@ -34,8 +34,8 @@ export function create2D(canvas: HTMLCanvasElement, field: Field): GLRenderer | 
         if (P.a < .02) continue;
         const q = proj(P.x, P.y, P.z, v.c, s.cx, s.cy, R), dep = (1 - q[2]) / 2, blur = blurAt(q[2], P.blur) * (1 - P.pink);
         let x = q[0], y = q[1];
-        if (s.push > 0) { const dx = x - s.px, dy = y - s.py, dl = Math.hypot(dx, dy); if (dl < 120 && dl > .01) { const k = (1 - dl / 120) ** 2 * 28 * s.push / dl; x += dx * k; y += dy * k; } }
-        const a = P.a * Math.min(1, .22 + dep * .85) * (1 - blur * .45), size = (1.25 + dep * 2.1) * P.size * sizeK * (1 + blur * 1.8) * .9;
+        if (push > 0) { const dx = x - s.px, dy = y - s.py, dl = Math.hypot(dx, dy); if (dl < 120 && dl > .01) { const k = (1 - dl / 120) ** 2 * 28 * push / dl; x += dx * k; y += dy * k; } }
+        const gd = globeDepth(dep, sq), a = P.a * gd[0] * (1 - blur * .45), size = (1.25 + dep * 2.1) * P.size * sizeK * (1 + blur * 1.8) * .9 * gd[1];
         if (!(a > .01)) continue;                       // far behind (a point falling away): nothing to draw
         const step = Math.min(STEPS - 1, Math.floor(a * STEPS));
         bucket[P.stg < .5 ? P.c1 : P.c2][step].push(x, y, size);
