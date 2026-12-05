@@ -129,7 +129,7 @@ export default function Landing({ onDone, notice }: { onDone: () => void; notice
 
       <div className="lp-scrolly" id="lp-scrolly">
         <div className="lp-field" aria-hidden="true">
-          <div className="lp-legend"><span><i className="lp-lg-p" />{tr("Tenders")} <b data-n="318">318</b></span><span><i className="lp-lg-l" />{tr("Hiring · funding · leadership")} <b data-n="1341">1 341</b></span><span><i className="lp-lg-i" />{tr("Market events")} <b data-n="4812">4 812</b></span></div>
+          <div className="lp-legend"><span><i className="lp-lg-t" />{tr("TENDERS")} <b data-n="318">318</b></span><span><i className="lp-lg-h" />{tr("HIRING")} <b data-n="1204">1 204</b></span><span><i className="lp-lg-f" />{tr("FUNDING")} <b data-n="96">96</b></span><span><i className="lp-lg-l" />{tr("LEADERSHIP")} <b data-n="41">41</b></span></div>
         </div>
         <div className="lp-chapters">
           <section className="lp-ch lp-hero lp-gut" id="signin">

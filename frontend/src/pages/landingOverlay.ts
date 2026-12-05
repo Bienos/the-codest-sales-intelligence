@@ -1,14 +1,15 @@
 /* The labelled layer over the landing page's particle field (landingField.ts): a 2D canvas drawn on the page, because text and a
    few crisp shapes are sharper here than as particles. Its labels are tied to real points, worked out the way the renderers place
    them, so a tag sits on its city and a quote on its bead whichever renderer draws the points.
-     signals    a slow scan band over the globe and at most three tags at a time on cities in the markets (the legend is HTML)
+     signals    a scan band that reads the globe, tags on a few signals, flares as fresh ones light up and pulses into the
+                centre (the legend is HTML)
      proof      the sieve, a plane the unquoted points fall through; a quote decodes letter by letter beside its bead
      context    filaments tie each programme's signals to its centre; only the hot programme and one other are named
      selection  seven gate planes that flash as they stop points, the gates' names, the pool of what got through
      action     a bloom as the passers condense, and the Revenue Intelligence mark, drawn crisp
    All names and numbers are examples. */
 import { tr } from "../locale";
-import { type FrameState, TAU, fun, funR, funY, geo, hash, makeField, place, proj, seedOf, sm, view } from "./landingField";
+import { type Field, type FrameState, PALETTE, TAU, TYPES, fun, funR, funY, hash, makeField, place, proj, seedOf, sm, view } from "./landingField";
 
 const MONO = '500 10px "JetBrains Mono",ui-monospace,monospace';
 const INK = "13,18,76", PINK = "242,9,110", LILAC = "138,96,222";
@@ -21,24 +22,34 @@ export type Overlay = { resize(W: number, H: number, dpr: number): void; draw(t:
 export function createOverlay(cv: HTMLCanvasElement, legend: HTMLElement | null): Overlay {
   const ctx = cv.getContext("2d")!;
   let W = 1, H = 1;
-  const field = makeField(1500);               // the first 1 500 points: the same in every renderer, whatever its count
+  // the globe's points as the renderers place them (3 000, 1 500 on a phone); every index used below is under 1 500
+  const fields: Record<number, Field> = {};
+  const fieldFor = (m: number) => fields[m] ??= makeField(m, m);
+  let field = fieldFor(1500);
 
-  // signals: where a fresh signal came from, on its city
-  const CITIES = ([[51.51, -.13, "TENDER", "London", 1], [48.21, 16.37, "NEWSROOM", "Vienna", 0], [59.91, 10.75, "REGULATOR", "Oslo", 0],
-    [52.23, 21.01, "JOB ADS", "Warsaw", 0], [52.52, 13.4, "TRADE NEWS", "Berlin", 0], [59.33, 18.07, "FUNDING", "Stockholm", 0], [47.37, 8.54, "NEW CTO", "Zurich", 0]] as const)
-    .map(([la, lo, kind, city, tender]) => ({ p: geo(la, lo), label: `${tr(kind)} · ${tr(city).toUpperCase()}`, tender: tender === 1 }));
-  const LIFE = 6.6;
+  // signals: tags on a few of the globe's signals, where they were read; flares as fresh ones light up; pulses into the centre
+  const TAGS = ["TENDER · LONDON", "NEWSROOM · VIENNA", "JOB ADS · WARSAW", "REGULATOR · OSLO", "TRADE NEWS · BERLIN", "FUNDING · BERGEN"];
+  const TAG_I: number[] = [];
+  for (let i = 0; i < 3000 && TAG_I.length < 40; i++) { const sd = seedOf(i); if (sd[0] < .035 && sd[2] > .5) TAG_I.push(i); }
+  const tagI = TAG_I.filter((_, j) => j % 6 === 0);
+  const SIGS: number[] = [];
+  for (let i = 0; i < 3000; i++) if (seedOf(i)[0] < .07) SIGS.push(i);
+  const TYPE_NAMES = [tr("Tender"), tr("Hiring"), tr("Funding"), tr("New leadership")];
+  const FLARE_CITIES = [tr("London"), tr("Vienna"), tr("Warsaw"), "Oslo", "Berlin", "Bergen", tr("Zurich"), tr("Stockholm")];
+  const rgbOf = (i: number) => PALETTE[TYPES[Math.floor(field.seed[i * 4 + 1] * 4) % 4]].join(",");
+  const typeName = (i: number) => TYPE_NAMES[Math.floor(field.seed[i * 4 + 1] * 4) % 4];
+  let flares: { i: number; t: number; city: string }[] = [], pulses: { x: number; y: number; t: number; b: number; hit?: boolean }[] = [], shock = 0;
   // proof: what a quote at the source looks like, and the beads on the ring that can carry one
   const QUOTES = [[tr("“…has selected a new core banking platform…”"), "NEWSROOM · " + tr("Vienna").toUpperCase()], [tr("“…we are hiring 12 Java engineers…”"), tr("JOB ADS") + " · " + tr("Warsaw").toUpperCase()],
     [tr("“…appoints a new Chief Technology Officer…”"), "TRADE NEWS · OSLO"], [tr("“…invites tenders for a data platform…”"), tr("TENDER") + " · " + tr("London").toUpperCase()]];
   const beads: number[] = [];
-  for (let i = 0; i < field.n && beads.length < 48; i++) { const r = field.seed[i * 4], q = field.seed[i * 4 + 2]; if (r > .2 && r < .3 && Math.abs(q - .5) < .2) beads.push(i); }
+  for (let i = 0; i < 1500 && beads.length < 48; i++) { const r = field.seed[i * 4], q = field.seed[i * 4 + 2]; if (r > .2 && r < .3 && Math.abs(q - .5) < .2) beads.push(i); }
   const slots: { i: number; t0: number; n: number }[] = [];
   const GLYPHS = "01/<>_#*+";
   // context: the programmes and up to ten of each one's signals
   const PROG = ["BANK AG · CORE", "PAY AS · MIGRATION", "INSURANCE · CLOUD", "FINTECH · HIRING", "AGENCY · TENDER", "BANK SA · DATA", "LEASING · RENEWAL"];
   const members: number[][] = PROG.map(() => []);
-  for (let i = 0; i < field.n; i++) { const cl = field.seed[i * 4 + 3]; if (field.seed[i * 4] < .066 && members[cl].length < 10) members[cl].push(i); }
+  for (let i = 0; i < 1500; i++) { const cl = field.seed[i * 4 + 3]; if (field.seed[i * 4] < .066 && members[cl].length < 10) members[cl].push(i); }
   // selection: the gates, and enough of the funnel's points to know when a gate stops one
   const GATES = [tr("ACCOUNT"), tr("INITIATIVE"), tr("ENGINEERING"), tr("DEMAND"), tr("ACCESS"), tr("BUYER"), tr("DELIVERY")];
   const funnel: number[] = [];
@@ -82,39 +93,95 @@ export function createOverlay(cv: HTMLCanvasElement, legend: HTMLElement | null)
       ctx.textAlign = "start";
 
       /* ---- signals ---- */
+      field = fieldFor(mob ? 1500 : 3000);
       const sa = 1 - sm(ps / .45);
       if (legend) {
         legend.style.opacity = String(sa); legend.style.visibility = sa > .01 ? "" : "hidden";
         legend.style.transform = `translate(${Math.round(cx)}px,${Math.round(cy + R + 34)}px) translateX(-50%)`;
       }
-      if (sa > 0) {
-        if (!mob && !still) {                                  // the scan: a band that reads the market, slowly, inside the globe
-          const y = cy + R * Math.sin(t * .4) * .96, g = ctx.createLinearGradient(0, y - 24, 0, y + 24);
-          g.addColorStop(0, C(PINK, 0)); g.addColorStop(.5, C(PINK, .07 * sa)); g.addColorStop(1, C(PINK, 0));
-          ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R * 1.01, 0, TAU); ctx.clip();
-          ctx.fillStyle = g; ctx.fillRect(cx - R, y - 24, R * 2, 48); ctx.fillStyle = C(PINK, .22 * sa); ctx.fillRect(cx - R, y, R * 2, 1);
-          ctx.restore();
+      if (ps < .9) {                                           // five latitudes, faint, that give the sphere its shape
+        ctx.strokeStyle = C(INK, (1 - ps / .9) * .12); ctx.lineWidth = 1;
+        for (let L = -2; L <= 2; L++) { const yy = L * .38; ellipse(Math.sqrt(1 - yy * yy), yy, c, cx, cy, R, 72); ctx.stroke(); }
+      }
+      const taken: Box[] = [];                                 // labels already placed this frame
+      const front: number[] = [];                              // the signals facing us, for flares and pulses: x, y, index
+      if (ps < .8 && !still) for (const i of SIGS) {
+        if (i >= field.n) break;
+        const P = place(i, field, ps, t, still), q = proj(P.x, P.y, P.z, c, cx, cy, R);
+        if ((1 - q[2]) / 2 > .5) front.push(q[0], q[1], i);
+      }
+      if (sa > 0 && !mob) {
+        if (!still) {                                          // the scan: a band that sweeps the globe, reading it
+          const y = cy + R * Math.sin(t * .55) * 1.02, g = ctx.createLinearGradient(0, y - 26, 0, y + 26);
+          g.addColorStop(0, C(PINK, 0)); g.addColorStop(.5, C(PINK, .1 * sa)); g.addColorStop(1, C(PINK, 0));
+          ctx.fillStyle = g; ctx.fillRect(cx - R * 1.15, y - 26, R * 2.3, 52); ctx.fillStyle = C(PINK, .3 * sa); ctx.fillRect(cx - R * 1.15, y, R * 2.3, 1);
+          ctx.font = MONO; ctx.textAlign = "right";
+          ctx.fillText(`${tr("READING")} · ${(4812 - Math.round((Math.sin(t * .55) + 1) * 600)).toLocaleString("en")} ${tr("EVENTS")}`, cx + R * 1.15, y - 8);
+          ctx.textAlign = "start";
         }
-        const shown: Box[] = [];
-        for (let j = 0; j < (mob ? 1 : 3); j++) {               // three tags at most, each for a few seconds, on cities that face us
-          const u = still ? 2 : t - j * LIFE / 3, cyc = Math.floor(u / LIFE), life = u - cyc * LIFE;
-          const city = CITIES[((cyc * 3 + j) % 7 + 7) % 7];
-          const q = proj(city.p[0], city.p[1], city.p[2], c, cx, cy, R), face = sm((-q[2] - .05) / .25);
-          const a = sa * face * (still ? 1 : sm(life / .5) * sm((LIFE - .2 - life) / .6));
-          if (a <= .01) continue;
-          const rgb = city.tender ? PINK : LILAC;
-          ctx.font = MONO; const w = ctx.measureText(city.label).width + 22;
-          let side = j === 1 ? -1 : 1, lx = side > 0 ? q[0] + 30 : q[0] - 30 - w, ly = q[1] - 26 - j * 8;
-          if (lx + w > W - (mob ? 8 : 64) || (side > 0 && lx < minX)) { side = -1; lx = q[0] - 30 - w; }
-          if (lx < minX) { side = 1; lx = q[0] + 30; }
-          let box: Box = [lx, ly - 11, w, 22];
-          for (let k = 0; k < 3 && hits(box, shown); k++) { ly -= 28; box = [lx, ly - 11, w, 22]; }
-          ly = Math.max(mob ? 64 : 84, ly);
-          ctx.strokeStyle = C(rgb, .5 * a); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(side > 0 ? lx - 4 : lx + w + 4, ly); ctx.stroke();
-          dot(q[0], q[1], rgb, a);
-          shown.push(pill(city.label, lx, ly, a, rgb));
+        const shown = taken;                                   // where a few signals were read: a tag on the point, if it faces us
+        ctx.font = MONO;
+        for (let j = 0; j < tagI.length && shown.length < 6; j++) {
+          const P = place(tagI[j], field, ps, t, still), q = proj(P.x, P.y, P.z, c, cx, cy, R);
+          if (q[2] > -.15) continue;
+          const a = sa * sm((-q[2] - .15) / .2), txt = TAGS[j % TAGS.length], w = ctx.measureText(txt).width + 14;
+          let lx = q[0] + (q[0] > cx ? 34 : -34), bx = q[0] > cx ? lx : lx - w;
+          const ly = q[1] - 22;
+          if (bx + w > W - 8) { lx = q[0] - 34; bx = lx - w; } else if (bx < 8) { lx = q[0] + 34; bx = lx; }
+          const box: Box = [bx, ly - 10, w, 18];
+          if (hits(box, shown)) continue;
+          shown.push(box);
+          ctx.strokeStyle = C(PINK, .6 * a); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(lx, ly); ctx.stroke();
+          ctx.fillStyle = C("255,255,255", .92 * a); ctx.fillRect(bx, ly - 10, w, 18); ctx.strokeStyle = C(INK, .15 * a); ctx.strokeRect(bx + .5, ly - 9.5, w - 1, 17);
+          ctx.fillStyle = C(INK, a); ctx.fillText(txt, bx + 7, ly + 3); ctx.fillStyle = C(PINK, a); ctx.fillRect(q[0] - 3, q[1] - 3, 6, 6);
         }
       }
+      if (ps < .8 && !still) {
+        const fa = 1 - ps / .8;
+        // flares: a fresh signal lights up with its type and place, so the dots read as real events
+        if (front.length && flares.length < (mob ? 2 : 4) && Math.random() < .07 * dt * 60) {
+          const k = Math.floor(Math.random() * front.length / 3) * 3; flares.push({ i: front[k + 2], t: 0, city: FLARE_CITIES[Math.floor(Math.random() * FLARE_CITIES.length)] });
+        }
+        ctx.font = '600 11px "Inter Tight",sans-serif';
+        for (const f of flares) {
+          f.t += dt;
+          const P = place(f.i, field, ps, t, still), q = proj(P.x, P.y, P.z, c, cx, cy, R), rgb = rgbOf(f.i);
+          const k = Math.min(1, f.t / .25) * Math.max(0, Math.min(1, (3.2 - f.t) / .5)) * fa * sm((-q[2] + .1) / .3);
+          if (k <= 0) continue;
+          const ph = (f.t * 1.4) % 1, rr = 6 + ph * 22;
+          ctx.strokeStyle = C(rgb, k * (1 - ph)); ctx.lineWidth = 1.5; ctx.strokeRect(q[0] - rr / 2, q[1] - rr / 2, rr, rr);
+          const txt = `${typeName(f.i)} · ${f.city}`, w = ctx.measureText(txt).width + 22;
+          let lx = q[0] + 14, ly = q[1] - 26;
+          if (lx + w > W - 8) lx = q[0] - 14 - w;
+          lx = Math.max(8, lx); ly = Math.max(mob ? 64 : 8, ly); if (mob && ly > cy + R * .9) ly = cy + R * .9;
+          let box: Box = [lx, ly, w, 22];
+          for (let n = 0; n < 3 && hits(box, taken); n++) { ly += ly > cy ? -28 : 28; box = [lx, ly, w, 22]; }
+          if (hits(box, taken)) continue;                       // no room: this one stays a dot
+          taken.push(box);
+          ctx.fillStyle = C("255,255,255", .96 * k); ctx.fillRect(lx, ly, w, 22); ctx.fillStyle = C(rgb, k); ctx.fillRect(lx, ly, 4, 22);
+          ctx.fillStyle = C(INK, k); ctx.fillText(txt, lx + 12, ly + 15);
+          ctx.strokeStyle = C(rgb, .6 * k); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(lx < q[0] ? lx + w : lx, ly + 11); ctx.stroke();
+        }
+        flares = flares.filter((f) => f.t < 3.2);
+        // pulses: a signal travels from a lit dot into the centre, leaving a fading line; the centre answers
+        if (front.length && pulses.length < (mob ? 3 : 6) && Math.random() < .05 * dt * 60) {
+          const k = Math.floor(Math.random() * front.length / 3) * 3; pulses.push({ x: front[k], y: front[k + 1], t: 0, b: (Math.random() - .5) * R * .7 });
+        }
+        for (const p of pulses) {
+          p.t += dt * .7;
+          const u = Math.min(1, p.t), mxp = (p.x + cx) / 2 + p.b, myp = (p.y + cy) / 2 - p.b * .35;
+          const at = (v: number): [number, number] => [(1 - v) * (1 - v) * p.x + 2 * (1 - v) * v * mxp + v * v * cx, (1 - v) * (1 - v) * p.y + 2 * (1 - v) * v * myp + v * v * cy];
+          ctx.beginPath();
+          for (let k = 0; k <= 24; k++) { const v0 = Math.max(0, u - .35), q = at(v0 + (u - v0) * k / 24); k ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }
+          const g = ctx.createLinearGradient(p.x, p.y, cx, cy); g.addColorStop(0, C(PINK, 0)); g.addColorStop(1, C(PINK, .55 * fa * (1 - Math.max(0, p.t - 1) * 3)));
+          ctx.strokeStyle = g; ctx.lineWidth = 1.4; ctx.stroke();
+          const h = at(u); ctx.fillStyle = C(PINK, fa); ctx.fillRect(h[0] - 2.5, h[1] - 2.5, 5, 5);
+          if (p.t >= 1 && !p.hit) { p.hit = true; shock = Math.max(shock, .5); }
+        }
+        pulses = pulses.filter((p) => p.t < 1.3);
+        shock *= Math.pow(.94, dt * 60);
+        if (shock > .02) { const sr = 8 + (1 - shock) * 40; ctx.strokeStyle = C(PINK, shock * .8); ctx.lineWidth = 1.5; ctx.strokeRect(cx - sr / 2, cy - sr / 2, sr, sr); }
+      } else { flares = []; pulses = []; shock = 0; }
 
       /* ---- proof ---- */
       const e1 = Math.max(0, 1 - Math.abs(ps - 1) * 1.6);

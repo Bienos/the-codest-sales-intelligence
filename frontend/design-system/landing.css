@@ -415,15 +415,16 @@
    On a phone the hero globe fades out as the headline scrolls away (--fade). */
 .lp .lp-field canvas { opacity: var(--fade, 1); }
 /* what the coloured dots are, under the globe; placed by the script */
-.lp .lp-legend { position: absolute; left: 0; top: 0; display: flex; gap: 24px; white-space: nowrap; visibility: hidden; font: 500 10.5px/1 "JetBrains Mono", ui-monospace, monospace;
+.lp .lp-legend { position: absolute; left: 0; top: 0; display: flex; gap: 30px; white-space: nowrap; visibility: hidden; font: 500 10.5px/1 "JetBrains Mono", ui-monospace, monospace;
   letter-spacing: .1em; text-transform: uppercase; color: rgba(13,18,76,.66); font-feature-settings: "zero", "tnum"; }
 .lp.lp-js .lp-legend { visibility: visible; }
-.lp .lp-legend span { display: inline-flex; align-items: center; gap: 9px; }
+.lp .lp-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .lp .lp-legend b { font-weight: 500; color: var(--navy); }
-/* the signal dot: a dot in a thin ring, as on the globe and in the cards */
-.lp .lp-legend i { width: 6px; height: 6px; border-radius: 50%; background: var(--navy); box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 3.5px rgba(13,18,76,.3); }
-.lp .lp-legend i.lp-lg-p { background: var(--pink); box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 3.5px rgba(242,9,110,.45), 0 0 10px 2px rgba(242,9,110,.35); }
-.lp .lp-legend i.lp-lg-l { background: #8A60DE; box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 3.5px rgba(138,96,222,.45); }
+/* the signal types, as the squares on the globe */
+.lp .lp-legend i { width: 8px; height: 8px; margin-top: -2px; background: var(--pink); }
+.lp .lp-legend i.lp-lg-h { background: #8A4FE0; }
+.lp .lp-legend i.lp-lg-f { background: #FF7AB4; }
+.lp .lp-legend i.lp-lg-l { background: #2F38A0; }
 @media (max-width: 900px) { .lp .lp-legend { display: none; } }
 /* where the browser can tie an animation to the scroll, the chapters rise and recede in CSS (as the script does with --v
    elsewhere): dim until a chapter nears the middle of the screen, lit when it is centred, dim again as it leaves */
