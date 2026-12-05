@@ -25,12 +25,17 @@ from .enrol import USABLE_EMAIL_SQL, ownership_check, plan_contacts
 from .lemlist import LemlistClient, LemlistError
 
 KIND, SYSTEM, OP = "signal_campaign_push", "lemlist", "create_campaign_with_leads"
-CAMPAIGN_PLACEHOLDERS = frozenset(PLACEHOLDERS | {"{{signalHook}}", "{{signalAngle}}"})
+# The per-lead lines a campaign's emails may use, all written from that lead's own signal (see `signal_variables`).
+SIGNAL_VARIABLES = ("signalHook", "signalAngle", "signalTopic", "signalQuestion", "signalFollowUp", "signalScope")
+CAMPAIGN_PLACEHOLDERS = frozenset(PLACEHOLDERS | {"{{" + v + "}}" for v in SIGNAL_VARIABLES})
 MAX_MEMBERS = 200
 
 # Signals that are never offered for outreach and are refused in a campaign: SRC-08 comes from a competitor's own case study, and naming a rival's
 # client relationship (or the case study) to the client is off limits. Sellers still see it on the account, as context for the conversation.
-NO_OUTREACH: frozenset[str] = frozenset({"SRC-08", "SRC-09"})      # SRC-09: a rival's trouble is never named to its client
+NO_OUTREACH: frozenset[str] = frozenset({"SRC-08", "SRC-09",      # SRC-09: a rival's trouble is never named to its client
+                                        # REL-02, REL-07: someone there already replied to us or wrote to us. Their owner follows up in person;
+                                        # a cold sequence to their colleagues would be wrong, and the event itself is our own record, not news.
+                                        "REL-02", "REL-07"})
 
 # One plain sentence per signal: why this kind of news tends to mean engineering work. No numbers, no claims beyond the evidence.
 ANGLES: dict[str, str] = {
@@ -73,18 +78,111 @@ TITLE_PRIORITY: dict[str, list[str]] = {
     "COM-01": [*_TECH, r"\bceo\b|founder|chief executive"],
 }
 
+# The rest of each lead's sequence, by the kind of signal: the subject's topic, one question to open the conversation, the second email's
+# point (one or two sentences) and what the evidence review in the third email would look at. Written to the brand rules: no numbers,
+# no dashes, no avoid-list words, one or two sentences each. A rule without its own entry takes its family's, then the default.
+COPY_DEFAULT: dict[str, str] = {
+    "topic": "the recent news",
+    "question": "Is this work already planned with your team, or is it still open?",
+    "follow_up": "News like this usually comes with engineering work on a date. That work tends to land on a team whose plan is already full.",
+    "scope": "one part of the work and what it needs",
+}
+COPY_FAMILY: dict[str, dict[str, str]] = {
+    "CAP": {"topic": "the open engineering roles",
+            "question": "Is the plan to wait for these hires, or would it help to have engineers start on the work while you keep looking?",
+            "follow_up": "When roles stay open, the work they were meant for usually slips first. One way teams handle it is to hand a defined part of that work to a team that owns it until the hires arrive.",
+            "scope": "the roles you are hiring for and the work waiting on them"},
+    "PRG": {"topic": "the programme",
+            "question": "Which part of the programme is the hardest to staff right now?",
+            "follow_up": "Programmes like this usually get stuck in the integrations and the data work around the main platform, not in the platform itself. Those parts need a team that owns them from start to finish.",
+            "scope": "one part of the programme, such as an integration or the data migration"},
+    "SRC": {"topic": "the upcoming procurement",
+            "question": "Is the scope of the work already fixed, or is it still being shaped?",
+            "follow_up": "Suppliers who understand the problem before the tender is written can say more clearly what the work will take. We would rather understand the scope first than send a generic offer.",
+            "scope": "the scope of the work before the tender is written"},
+}
+COPY: dict[str, dict[str, str]] = {
+    "CAP-02": {"topic": "the contract roles"},
+    "CAP-03": {"topic": "the role that is still open"},
+    "CAP-05": {"topic": "moving AI into production",
+               "question": "Is the AI work still a pilot, or is it already on a date for production?",
+               "follow_up": "The step from a working pilot to a system people rely on is usually where data, monitoring and integration work pile up. That part needs engineers who have shipped it before.",
+               "scope": "one AI use case and what it needs to reach production"},
+    "CAP-06": {"topic": "test automation and reliability",
+               "question": "Are releases waiting on test automation today, or is that still ahead of you?",
+               "follow_up": "When test automation lags, releases get slower and riskier at the same time. A small team that owns the test setup can carry that while you hire.",
+               "scope": "your release process and where testing slows it down"},
+    "SRC-05": {"topic": "the new platform",
+               "question": "Who will build the integrations and the custom work around the new platform?",
+               "follow_up": "When a platform is selected, the vendor usually covers the core and leaves the integrations and custom work to the client. That part decides how quickly the platform pays off.",
+               "scope": "the integrations and custom work around the new platform"},
+    "SRC-06": {"topic": "the contract engineering roles"},
+    "SRC-10": {"topic": "working with outside engineering partners",
+               "question": "How do you usually split the work between your own team and outside partners?",
+               "follow_up": "Teams that already work with partners usually know which parts they want to keep and which to hand over. What is harder to find is a partner who owns the outcome, not only the hours.",
+               "scope": "the part of the work you already plan to give to a partner"},
+    "PRG-06": {"topic": "the payment scheme changes",
+               "question": "Are the scheme dates already fixed for your team, and is the build on track for them?",
+               "follow_up": "Scheme deadlines do not move, so certification and testing usually decide whether a date holds. Extra engineers help most when they join before testing starts.",
+               "scope": "the scheme changes and the dates you are working to"},
+    "COM-01": {"topic": "the new funding",
+               "question": "Is the roadmap the funding is meant for already planned, or is the team still being built?",
+               "follow_up": "After a round, the roadmap usually moves faster than hiring can. A team that owns a defined part of the product can take some of it while you grow your own.",
+               "scope": "one part of the roadmap the funding is meant for"},
+    "COM-02": {"topic": "the acquisition",
+               "question": "Is the integration of the two businesses already planned, and who is doing the technical part?",
+               "follow_up": "After an acquisition, the systems usually have to work together by a date the business sets, not engineering. That integration work rarely fits into the existing team's plans.",
+               "scope": "the integration work between the two businesses"},
+    "COM-03": {"topic": "the new market",
+               "question": "Which part of the launch is the hardest to build in time: payments, compliance or integrations?",
+               "follow_up": "New markets usually bring local payment methods, reporting and partner integrations, all on a fixed date. Those parts are easier to hand over as a defined piece of work.",
+               "scope": "the local payment, compliance and integration work for the launch"},
+    "COM-04": {"topic": "the new licence",
+               "question": "Is the platform behind the licence already being built, or still being planned?",
+               "follow_up": "A licence usually comes with a date by which the service has to run. The platform behind it has to be ready well before that.",
+               "scope": "the platform work the licence depends on"},
+    "COM-05": {"topic": "the customer go-live",
+               "question": "Is the integration for the go-live on track, or is it competing with the rest of the roadmap?",
+               "follow_up": "A customer go-live sets a date the whole team has to meet. Integration work is usually where it gets tight.",
+               "scope": "the integration work for the go-live"},
+    "COM-06": {"topic": "the new product",
+               "question": "Is the new product built by the same team that runs the existing platform?",
+               "follow_up": "A new product usually needs new integrations while the existing platform keeps running. Teams often split the two so that neither slows the other down.",
+               "scope": "the integration work around the new product"},
+    "COM-07": {"topic": "the new partnership",
+               "question": "Who on your side is building the integration with the new partner?",
+               "follow_up": "Partnerships usually start with an announcement and become real in the connectors and APIs behind them. That work tends to land on a team that is already busy.",
+               "scope": "the integration work with the new partner"},
+    "COM-08": {"topic": "the cost programme",
+               "question": "Which older systems are you planning to retire first?",
+               "follow_up": "Cost programmes often depend on retiring older systems while the business keeps running on them. That work needs care and a team that can own it.",
+               "scope": "one older system and what it would take to retire it"},
+    "MAN-01": {"topic": "the new technology leadership",
+               "question": "Are the roadmap and the team model being set now, or is that already decided?",
+               "follow_up": "The first months in a new technology role are usually when the plan for the next year gets made. It helps to know early which work you want to keep and which to hand over.",
+               "scope": "the roadmap and the team model for the next year"},
+}
+
+
+def copy_for(rule_id: str) -> dict[str, str]:
+    """The topic, question, second-email point and review scope for one kind of signal."""
+    return {**COPY_DEFAULT, **COPY_FAMILY.get(rule_id.split("-")[0], {}), **COPY.get(rule_id, {})}
+
+
+# Three emails. Every one of them carries the lead's own signal: the first opens with that company's news and what it usually means,
+# the second makes one point about that kind of work, the third offers a review of that specific part. One approved next step each.
 DEFAULT_STEPS: list[dict[str, Any]] = [
-    {"day": 0, "subject": "A question about {{companyName}}",
-     "body": "Hello {{firstName}},\n\n{{signalHook}} {{signalAngle}}\n\nWe offer Product Development, Staff Augmentation and AI. If part of this work needs a team that can own it, "
-             "I would like to understand what you need first.\n\nLet's talk through the problem. Would a short call next week work?",
+    {"day": 0, "subject": "{{companyName}} and {{signalTopic}}",
+     "body": "Hello {{firstName}},\n\n{{signalHook}} {{signalAngle}}\n\n{{signalQuestion}}\n\n"
+             "We offer Product Development, Staff Augmentation and AI. Let's talk through the problem: would a short call next week work?",
      "claims_used": ["CLM-003"], "fact_refs": ["signal"]},
-    {"day": 3, "subject": "Re: A question about {{companyName}}",
-     "body": "Hello {{firstName}},\n\nA short follow-up on my note about {{companyName}}. When a date is fixed, the usual risk is that the roadmap waits for hiring.\n\n"
+    {"day": 3, "subject": "Re: {{companyName}} and {{signalTopic}}",
+     "body": "Hello {{firstName}},\n\n{{signalFollowUp}}\n\n"
              "Let's plan the responsibility and the team model. I can show how we would split the work between your team and ours.",
      "fact_refs": ["signal"]},
-    {"day": 7, "subject": "Re: A question about {{companyName}}",
+    {"day": 8, "subject": "Re: {{companyName}} and {{signalTopic}}",
      "body": "Hello {{firstName}},\n\nI will leave it here for now. If the timing is wrong, a one-line reply is enough and I will not follow up again.\n\n"
-             "Start an evidence review. We would look at one part of the work and tell you plainly whether we are a fit.",
+             "Start an evidence review. We would look at {{signalScope}}, then tell you plainly whether we are a fit.",
      "fact_refs": ["signal"]},
 ]
 
@@ -96,18 +194,96 @@ class CampaignError(Exception):
 # ------------------------------------------------------------------ signals and audience
 def _clean(text: str) -> str:
     t = re.sub(r"https?://\S+", "", text or "")
-    t = t.replace("—", ",").replace("–", ",").replace("!", ".")
+    t = re.sub(r"\s*[—–]\s*", ", ", t).replace("!", ".")
     return re.sub(r"\s+", " ", t).strip().rstrip(".")
 
 
-def hook_for(signal: dict[str, Any]) -> str:
-    """The opening sentence for one lead, taken from that account's own verified event."""
+_JOB_EVENTS = {"engineering_job_opened", "contractor_job_opened", "job_hard_to_fill", "job_mentions_external_vendor"}
+# A sentence for news whose own summary is too long to quote, by the kind of event.
+_NEWS_FALLBACK = {
+    "funding_announced": "I saw the news about the new funding round at {c}.", "acquisition_announced": "I saw the news about the acquisition at {c}.",
+    "product_launch": "I saw the news about the new product at {c}.", "market_launch": "I saw the news about {c} launching in a new market.",
+    "licence_granted": "I saw the news about the new licence at {c}.", "relationship_changed": "I saw the news about the new partnership at {c}.",
+    "vendor_selected": "I saw the news about the platform {c} has selected.", "technology_leader_appointed": "I saw the news about the new technology leadership at {c}.",
+    "cost_programme": "I saw the news about the cost programme at {c}.",
+}
+_HOOK_MAX = 180          # characters of a news sentence quoted in the first line; longer ones use the sentence above
+_GENDER_TAG = re.compile(r"\s*\((?:[mfwdnx]\s*/\s*)+[mfwdnx]\)", re.I)          # "(m/f/d)" on job titles
+# Words that mark a reader's or extractor's note, not the news itself ("according to the article", "the text gives no date"): never quoted.
+_NOTE = re.compile(r"\b(article|the text|the release|is reported|reportedly|according to|sentence|not stated|not given|no date)\b", re.I)
+# Legal forms at the end of a company name: an email says "InPost", not "InPost sp. z o.o." (and their dots would read as sentence ends).
+_LEGAL_FORM = re.compile(r"(?:\s*,?\s+(?:sp\.\s*z\s*o\.\s*o\.|s\.\s*a\.|ltd\.?|limited|inc\.?|llc|plc|gmbh|ag|ab|asa|as|a/s|oy|oyj|n\.v\.|b\.v\.|s\.p\.a\.|s\.r\.l\.|se|\(publ\)))+\s*$", re.I)
+
+
+def short_company(name: str | None) -> str:
+    """The company's name as an email writes it: legal forms at the end left out ("Avida Finans AB (publ)" -> "Avida Finans")."""
+    n = (name or "").strip()
+    short = _LEGAL_FORM.sub("", n).strip(" ,")
+    return short or n
+
+
+def _quotable(text: str) -> bool:
+    """A sentence may be quoted to a prospect only if the brand rules would let it through on its own."""
+    from .brand_check import _words, rules
+    r = rules()
+    if _NOTE.search(text) or _words(r["avoid_words"]).search(text) or "!" in text:
+        return False
+    if re.search(r"\b(USA|U\.S\.|United States)\b|\bUS\b", text) or any(re.search(rf"\b{re.escape(n)}\b", text, re.I) for n in r["blocked_names"]):
+        return False
+    return not re.search(r"(?<!The )\bCodest\b", text)
+
+
+def _a(word: str) -> str:
+    return "an" if word[:1].lower() in "aeiou" else "a"
+
+
+def _first_sentence(text: str) -> str:
+    t = _clean(text)
+    m = re.match(r"(.+?[.?])(\s|$)", t)
+    return (m.group(1) if m else t).rstrip(".")
+
+
+def hook_for(signal: dict[str, Any], company: str = "") -> str:
+    """The opening sentence for one lead, from that account's own verified event: what the job ad or the news says, in one plain sentence.
+    `signal` carries summary and date, and event_type and attrs when known. `company` is written in; without it, ``{{companyName}}``."""
+    c = (company or "").strip() or "{{companyName}}"
+    etype, attrs = signal.get("event_type") or "", signal.get("attrs") or {}
+    title = _clean(_GENDER_TAG.sub("", str(attrs.get("title") or ""))).strip(" ,")
+    if etype in _JOB_EVENTS and title and not _quotable(title):
+        return f"I noticed {c} is hiring engineers."
+    if etype in _JOB_EVENTS and title:
+        if etype == "job_hard_to_fill":
+            days = attrs.get("days_open")
+            if attrs.get("reposted"):
+                return f"I noticed the {title} role at {c} has been posted again."
+            return f"I noticed the {title} role at {c} is still open after {int(days)} days." if isinstance(days, (int, float)) and days > 0 \
+                else f"I noticed the {title} role at {c} is still open."
+        if etype == "job_mentions_external_vendor":
+            return f"I noticed the {title} ad at {c} says the team works with outside engineering partners."
+        kind = "contract " if etype == "contractor_job_opened" else ""
+        return f"I noticed {c} is hiring {_a(kind or title)} {kind}{title}."
+    if etype == "technology_leader_appointed":
+        return f"I saw the news about the new technology leadership at {c}."     # the new leader may be the reader: never their own name back to them
+    if etype == "relationship_changed" and attrs.get("person_id"):
+        return f"I saw the news about changes in the team at {c}."          # a person's move: their name is not ours to use in a cold email
     when = signal.get("date")
+    if isinstance(when, str):
+        try:
+            when = datetime.fromisoformat(when)
+        except ValueError:
+            when = None
     month = when.strftime("%B %Y") if hasattr(when, "strftime") else ""
-    summary = _clean(signal.get("summary") or "")
-    if not summary:
-        return "I saw recent news about {{companyName}}."
+    summary = _first_sentence(signal.get("summary") or "")
+    if not summary or len(summary) > _HOOK_MAX or not _quotable(summary):
+        return _NEWS_FALLBACK.get(etype, "I saw recent news about {c}.").format(c=c)
     return f"I saw the news from {month}: {summary}." if month else f"I saw the recent news: {summary}."
+
+
+def signal_variables(rule_id: str, hook: str) -> dict[str, str]:
+    """Every per-lead line of the sequence for one signal (the names in SIGNAL_VARIABLES)."""
+    c = copy_for(rule_id)
+    return {"signalHook": hook, "signalAngle": ANGLES.get(rule_id, DEFAULT_ANGLE), "signalTopic": c["topic"], "signalQuestion": c["question"],
+            "signalFollowUp": c["follow_up"], "signalScope": c["scope"]}
 
 
 def signal_options(conn: Conn, p: Principal, days: int = 90, *, target: bool = False) -> list[dict[str, Any]]:
@@ -180,7 +356,7 @@ def signal_accounts(conn: Conn, p: Principal, rule_ids: list[str], *, days: int,
     where, params = org_scope_sql(p, "o.id")
     rows = qa(conn, f"""
         SELECT DISTINCT ON (s.organization_id, s.rule_id) s.organization_id::text AS organization_id, o.display_name, o.country_code, o.segment, o.canonical_domain,
-               s.rule_id, s.strength, l.signal AS rule_name, s.demand_tier, e.id::text AS event_id, e.summary, coalesce(e.event_at, e.pub_at) AS date,
+               s.rule_id, s.strength, l.signal AS rule_name, s.demand_tier, e.id::text AS event_id, e.summary, e.event_type, e.attrs, coalesce(e.event_at, e.pub_at) AS date,
                c.evidence_anchor AS quote, coalesce(sd.canonical_url, c.object_json->>'official_url', c.object_json->>'url') AS source_url,
                coalesce(sc.stopped, false) AS stopped
         FROM signals s
@@ -194,7 +370,7 @@ def signal_accounts(conn: Conn, p: Principal, rule_ids: list[str], *, days: int,
         WHERE s.rule_id = ANY(%s) AND s.status='active' AND s.verification_status='verified' AND (s.expires_at IS NULL OR s.expires_at>now())
           AND e.verification_status='verified' AND e.lifecycle_status='active' AND NOT e.is_historical_replay AND e.lane IS DISTINCT FROM 'public'
           AND o.entity_type IS DISTINCT FROM 'public_body'
-          AND c.status='supported' AND c.anchor_verified AND c.claim_kind IN ('quote','structured')
+          AND c.status='supported' AND (c.claim_kind='structured' OR (c.claim_kind='quote' AND c.anchor_verified))
           AND coalesce(e.event_at, e.pub_at, s.effective_from) > now() - make_interval(days => %s) AND ({where})
         ORDER BY s.organization_id, s.rule_id, s.demand_tier, coalesce(e.event_at, e.pub_at) DESC NULLS LAST, s.strength DESC""", [wanted, days, *params])   # noqa: S608
     by_org: dict[str, list[dict[str, Any]]] = {}
@@ -263,11 +439,12 @@ def build_audience(conn: Conn, campaign_id: str, p: Principal) -> dict[str, int]
                          (campaign_id, org, reason, jb(signal)))
             stats["excluded_accounts"] += 1
             continue
-        hook = hook_for({**signal, "date": a["date"]})
+        company = short_company(a["display_name"])
+        hook = hook_for({**signal, "date": a["date"], "event_type": a["event_type"], "attrs": a["attrs"]}, company)
         for person in people:
             first, _, last = (person["name"] or "").partition(" ")
-            variables = {"firstName": first, "lastName": last, "companyName": a["display_name"], "jobTitle": person["title"] or "",
-                         "signalHook": hook, "signalAngle": ANGLES.get(a["rule_id"], DEFAULT_ANGLE)}
+            variables = {"firstName": first, "lastName": last, "companyName": company, "jobTitle": person["title"] or "",
+                         **signal_variables(a["rule_id"], hook)}
             included = kept.get((org, person["id"]), True)
             conn.execute("INSERT INTO signal_campaign_members(campaign_id, organization_id, person_id, email, included, signal, variables) VALUES (%s,%s,%s,%s,%s,%s,%s)",
                          (campaign_id, org, person["id"], person["email"].lower(), included, jb(signal), jb(variables)))
@@ -412,7 +589,7 @@ def execute_push(conn: Conn, approval_id: str, client: LemlistClient | None, set
                 continue
             v = m["variables"] or {}
             try:
-                r = client.add_lead(cid, email, {k: v.get(k, "") for k in ("firstName", "lastName", "companyName", "jobTitle", "signalHook", "signalAngle")})
+                r = client.add_lead(cid, email, {k: v.get(k, "") for k in ("firstName", "lastName", "companyName", "jobTitle", *SIGNAL_VARIABLES)})
             except LemlistError as exc:
                 if exc.status == 409 and "LEAD_ALREADY_IN_OTHER_CAMPAIGN" in str(exc):
                     skipped += 1

@@ -185,15 +185,15 @@ def plan_audience(conn, p: Principal, rule_ids: list[str], *, days: int, region:
                       "signal": {"rule_id": a["rule_id"], "name": a["rule_name"], "date": a["date"].isoformat() if a["date"] else None,
                                  "summary": a["summary"], "source_url": a["source_url"]},
                       "rules": a.get("rules") or [a["rule_id"]], "family_counts": fams.get(org, {}),
-                      "hook": sc.hook_for({"summary": a["summary"], "date": a["date"]}).replace("{{companyName}}", a["display_name"] or ""),
+                      "hook": sc.hook_for({"summary": a["summary"], "date": a["date"], "event_type": a.get("event_type"), "attrs": a.get("attrs")}, sc.short_company(a["display_name"])),
                       "people": [{"name": x["name"], "title": x["title"], "_id": x.get("id")} for x in people], "reason": plain_reason(reason)})
     _mark_relevant(conn, p, items)
     items.sort(key=lambda i: (not i["people"], -(datetime.fromisoformat(i["signal"]["date"]).timestamp() if i["signal"]["date"] else 0), i["company"] or ""))
     first = next((i for i in items if i["people"]), None)
     draft = None
     if first:
-        variables = {"firstName": (first["people"][0]["name"] or "").partition(" ")[0], "companyName": first["company"] or "",
-                     "signalHook": first["hook"], "signalAngle": sc.ANGLES.get(first["signal"]["rule_id"], sc.DEFAULT_ANGLE)}
+        variables = {"firstName": (first["people"][0]["name"] or "").partition(" ")[0], "companyName": sc.short_company(first["company"]),
+                     **sc.signal_variables(first["signal"]["rule_id"], first["hook"])}
         draft = {"company": first["company"], "organization_id": first["organization_id"], **sc.preview(sc.DEFAULT_STEPS[:1], variables)[0]}
     picked = list(dict.fromkeys([*rule_ids, *(any_ids or [])]))
     plays = [{"rule_id": r, "angle": sc.ANGLES.get(r, sc.DEFAULT_ANGLE), "play": sc.play_for(r)} for r in picked]

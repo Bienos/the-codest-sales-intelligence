@@ -31,7 +31,7 @@ def settings(**kw):
     return Settings(env="development", auth_mode="dev", dev_auth_secret=SECRET, approval_ttl_hours=72, **kw)
 
 
-def company(conn, name, *, domain, country="GB", owner=None, open_deal=False, signal="funding", days=10):
+def company(conn, name, *, domain, country="GB", owner=None, open_deal=False, signal="funding", days=10, kind="quote"):
     oid = str(conn.execute("insert into organizations(display_name, country_code, segment, employees_estimate, canonical_domain, entity_type, company_ownership) "
                            "values (%s,%s,'Payments',1500,%s,'company','private') returning id", (name, country, domain)).fetchone()["id"])
     if owner is not None or open_deal:
@@ -46,8 +46,8 @@ def company(conn, name, *, domain, country="GB", owner=None, open_deal=False, si
                        (f"d-{name}", f"https://{domain}/news", text, when, text)).fetchone()["id"]
     ev = conn.execute("insert into events(event_key,event_type,subject_org_id,pub_at,event_at,event_at_known,summary,attrs,other_entity_roles,extraction_model_version,verification_status,independent_origin_group) "
                       "values (%s,%s,%s,%s,%s,true,%s,%s,'[]','test','verified',%s) returning id", (f"e-{name}", etype, oid, when, when, text, json.dumps({"source_tier": "S3", **attrs}), f"g-{name}")).fetchone()["id"]
-    c = conn.execute("insert into claims(subject,predicate,object_json,evidence_anchor,anchor_verified,claim_kind,status,source_document_id) values (%s,'announced',%s,%s,true,'quote','supported',%s) returning id",
-                     (name, json.dumps({"url": f"https://{domain}/news"}), text, doc)).fetchone()["id"]
+    c = conn.execute("insert into claims(subject,predicate,object_json,evidence_anchor,anchor_verified,claim_kind,status,source_document_id) values (%s,'announced',%s,%s,%s,%s,'supported',%s) returning id",
+                     (name, json.dumps({"url": f"https://{domain}/news"}), text, kind == "quote", kind, doc)).fetchone()["id"]
     conn.execute("insert into event_claims(event_id, claim_id) values (%s,%s)", (ev, c))
     finish_event(conn, str(ev), now=NOW)
     return oid
@@ -177,6 +177,24 @@ def test_audience_is_built_from_live_signals_and_explains_every_exclusion(conn, 
     assert "Kestrel Pay raises a Series B round" in hook
 
 
+def test_signals_from_structured_records_reach_campaigns_and_the_signal_lists(conn, market):
+    """A job board or registry record is a structured claim with no quote to anchor, so it never has a verified anchor. Its signals must
+    still reach a campaign, Buying signals and the account list: before, they were counted on the options list and then left out."""
+    from ri.api.buying_signals import buying_signals
+    from ri.signals.seller import leading_signals
+    oid = company(conn, "Ledger Works", domain="ledger.example", kind="structured")
+    conn.execute("update organizations set list_eligibility='Eligible' where id=%s", (oid,))        # Buying signals lists target accounts only
+    conn.execute("insert into people(full_name, work_email, email_verification_status) values ('Ivy Novak','ivy@ledger.example','Verified')")
+    conn.execute("insert into employment(person_id, organization_id, title) select id, %s, 'CTO' from people where full_name='Ivy Novak'", (oid,))
+    p = principal(conn, "admin@x")
+    assert oid in {a["organization_id"] for a in sc.signal_accounts(conn, p, ["COM-01"], days=90)}
+    from ri.api.campaigns import plan_audience
+    plan = plan_audience(conn, p, ["COM-01"], days=90, region="", per_account=2)
+    assert any(i["organization_id"] == oid and i["people"] for i in plan["items"])
+    assert "Ledger Works" in {c["organization"]["name"] for c in buying_signals(conn, p, days=90)["companies"]}
+    assert oid in leading_signals(conn, [oid])
+
+
 def test_signal_campaign_needs_a_manager_then_pushes_to_lemlist_once(conn, market):
     c, h = market["c"], market["h"]
     r = c.post("/api/signal-campaigns", json={"rule_ids": ["COM-01"], "per_account": 2}, headers=h("bdm"))
@@ -210,7 +228,8 @@ def test_signal_campaign_needs_a_manager_then_pushes_to_lemlist_once(conn, marke
     assert out["leads"] == 2 and out["dropped_since_approval"] == 1          # Ada and Hal; Ben opted out after approval
     by_name = {f["firstName"]: f for f in fake.add_lead_fields}          # push order across companies is by company id, so look people up by name
     assert set(by_name) == {"Ada", "Hal"} and "Series B" in by_name["Ada"]["signalHook"]
-    assert [x[1] for x in fake.calls if x[0] == "step"][0] == "A question about {{companyName}}"
+    assert [x[1] for x in fake.calls if x[0] == "step"][0] == "{{companyName}} and {{signalTopic}}"
+    assert by_name["Ada"]["signalTopic"] == "the new funding" and by_name["Ada"]["signalQuestion"] and by_name["Ada"]["signalFollowUp"] and by_name["Ada"]["signalScope"]
     with pytest.raises(appr.ApprovalError):
         sc.execute_push(conn, aid, FakeLemlist(), settings(outbound_enabled=True))                                       # single use
     conn.rollback()
