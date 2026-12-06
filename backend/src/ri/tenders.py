@@ -9,16 +9,17 @@ time is always shown. ICP notices carry a plain English and Polish summary and t
 Values are shown in euros (roughly, at the fixed rates below) next to the notice's own amount and currency."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from .access import Principal, org_scope_sql
 from .db import Conn, qa
-from .market import alpha2, region_for
+from .market import CORE, alpha2, region_for
 from .tender_sector import ICP, SECTOR_RANK, classify_open
 
 # Main service code (CPV) for development and IT services: 72000000 IT services, 722xxxxx software programming, consultancy, development.
 RELEVANT_CPV = r"^72(0|2)"
+WORTH_DAYS = 3        # a software notice from any buyer is summarised while more than this many days are left (ri.tender_summary)
 # These two collectors already keep only software notices when they read the feed.
 SOFTWARE_ONLY_SOURCES = ("procurement-uk-fts", "procurement-uk-contracts-finder")
 # "Our markets": where The Codest sells. The tender list starts here; every other region stays one click away.
@@ -264,7 +265,8 @@ def open_tenders(conn: Conn, p: Principal, *, q: str = "", region: str = "", buy
         own, category = split_title(r["title"])
         checked = r["last_status_check_at"]
         icp = sec in ICP or r["sector_sure"] is False
-        state = "written" if summarised else ("skipped" if r["summary_skipped"] else "waiting" if icp else "not_needed")
+        due = icp or country in CORE or r["deadline_at"] - now > timedelta(days=WORTH_DAYS)     # the summary job's scope (tender_summary._due_sql)
+        state = "written" if summarised else ("skipped" if r["summary_skipped"] else "waiting" if due else "not_needed")
         published = r["published_at"] or datetime.min.replace(tzinfo=timezone.utc)
         item = {"id": str(r["id"]), "notice_id": r["notice_id"], "title": own, "category": category, "buyer": r["buyer_name"], "buyer_kind": kind,
                 "sector": sec, "sector_kind": r["buyer_kind"], "sector_public": bool(r["buyer_public"]), "sector_sure": r["sector_sure"] is not False,
