@@ -265,3 +265,25 @@ def test_ted_facts_are_read_from_the_official_fields():
     o = ts.ted_detail({**n, "award-criterion-number-weight-lot": ["ord-imp", "ord-imp", "ord-imp"]})
     assert o["award"] == {"price": None, "quality": None}
     assert all(k in ts.TED_DETAIL_FIELDS for k in ("procedure-type", "framework-agreement-lot", "submission-language", "award-criterion-number-lot"))
+
+
+# ------------------------------------------------------------------------------------------------ planned tenders
+def test_planned_tenders_get_a_buyer_sector_and_our_icp_comes_first(world):
+    """Prior information notices (status 'planning') had no buyer sector, so nobody could see which banks were preparing a tender."""
+    c, h = world["c"], world["h"]
+    with world["app"].state.db.tx() as conn:
+        city = notice(conn, "p1-2026", "Stadt Beispiel", days=0)
+        bank = notice(conn, "p2-2026", "Kreissparkasse Köln", days=0)
+        abroad = notice(conn, "p3-2026", "Banca di Esempio", days=0, country="ITA")
+        works = notice(conn, "p4-2026", "Sparkasse Hannover", days=0, cpv=("45000000",))           # building work: not ours
+        old = notice(conn, "p5-2026", "Volksbank Mittelhessen eG", days=0)
+        conn.execute("update procurement_notices set status='planning', deadline_at=null where id = any(%s::uuid[])", ([city, bank, abroad, works, old],))
+        conn.execute("update procurement_notices set published_at = now() - interval '400 days' where id=%s", (old,))
+    out = c.get("/api/tenders/planned", headers=h("bdm")).json()
+    assert [i["id"] for i in out["items"]] == [bank, abroad, city]                  # banks first, our markets before others; recent software work only
+    assert out["items"][0]["sector"] == "banking" and out["items"][0]["group"] == "banks" and out["items"][0]["sector_kind"] == "savings_bank"
+    assert out["counts"] == {**out["counts"], "total": 3, "icp": 2, "core": 2, "icp_core": 1}
+    with world["app"].state.db.tx() as conn:
+        rows = {str(r["id"]): r for r in conn.execute("select id, buyer_sector from procurement_notices where id = any(%s::uuid[])", ([city, old],))}
+    assert rows[city]["buyer_sector"] == "not_icp" and rows[old]["buyer_sector"] is None          # older than a year: left alone
+    assert c.get("/api/tenders/planned", headers=h("nobody")).status_code in (401, 403)

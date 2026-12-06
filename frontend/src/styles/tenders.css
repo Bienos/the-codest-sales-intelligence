@@ -409,3 +409,9 @@ a.tn-official:focus-visible, .tn-li-what > button:focus-visible, .tn-col-sort:fo
 .tn-health-dots i.on { background: var(--dot-ok); }
 .tn-health-dots i.bad { background: var(--orange); }
 @media (max-width: 640px) { .tn-lists-tabs { width: 100%; } .tn-lists-tabs button { flex: 1 0 auto; min-height: 44px; padding: 0 12px; } }
+
+/* Tenders being prepared (prior information notices): one folded line above the finder */
+.tn-planned { margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--line); background: var(--panel, transparent); }
+.tn-planned > summary { cursor: pointer; font-size: var(--fs-sm); }
+.tn-planned-list { margin: 10px 0 4px; padding-left: 18px; display: grid; gap: 6px; }
+.tn-planned-list a { font-weight: 600; }

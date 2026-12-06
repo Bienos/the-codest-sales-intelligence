@@ -8541,5 +8541,10 @@
   "The monthly check is switched off. Switched on, it looks up each past champion's current employer once a month. Until then, moves show when Pipedrive or a search records them.": "Comiesięczne sprawdzanie jest wyłączone. Po włączeniu raz w miesiącu sprawdza obecnego pracodawcę każdego dawnego orędownika. Do tego czasu zmiany pracy widać, gdy zapisze je Pipedrive albo wyszukiwanie.",
   "The monthly check is switched on but has neither Exa with the AI key nor an Apollo key, so nothing is looked up.": "Comiesięczne sprawdzanie jest włączone, ale brakuje Exa z kluczem AI i klucza Apollo, więc nic nie jest sprawdzane.",
   "Checked once a month by searching public profiles with Exa and reading them with Claude: ${} of ${} used this month.": "Sprawdzane raz w miesiącu: Exa wyszukuje publiczne profile, a Claude je czyta. W tym miesiącu wykorzystano ${} z ${}.",
-  "Checked once a month with Apollo: {} of {} credits used this month.": "Sprawdzane raz w miesiącu przez Apollo: w tym miesiącu wykorzystano {} z {} kredytów."
+  "Checked once a month with Apollo: {} of {} credits used this month.": "Sprawdzane raz w miesiącu przez Apollo: w tym miesiącu wykorzystano {} z {} kredytów.",
+  "Being prepared": "W przygotowaniu",
+  "{} planned tenders from our ICP, {} in all. Talk to the buyer before the notice is out.": "Planowane przetargi z naszego ICP: {}, wszystkich: {}. Porozmawiaj z zamawiającym, zanim ogłoszenie się ukaże.",
+  "{} planned tenders for software work. Talk to the buyer before the notice is out.": "Planowane przetargi na oprogramowanie: {}. Porozmawiaj z zamawiającym, zanim ogłoszenie się ukaże.",
+  "Showing {} of {}. Each one is also a buying signal on Buying signals.": "Pokazano {} z {}. Każdy z nich jest też sygnałem zakupowym na stronie Sygnały zakupowe.",
+  "Every open tender worth bidding for already has a summary.": "Każdy otwarty przetarg, w którym warto złożyć ofertę, ma już podsumowanie."
 }

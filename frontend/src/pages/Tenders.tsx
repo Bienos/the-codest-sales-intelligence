@@ -477,6 +477,32 @@ function Pill({ id, label, value, on, open, onOpen, wide = false, children }: { 
 }
 
 /** Open tenders for software work from TED, UK Find a Tender, UK Contracts Finder and e-Zamówienia: our ICP by default, banks first. */
+type Planned = { items: { id: string; title: string; category: string | null; buyer: string | null; sector: string; group: string; country: string | null;
+  published: string; url: string; source: string; account: { id: string; name: string } | null }[];
+  counts: { total: number; icp: number; core: number; icp_core: number }; days: number };
+
+/** Tenders being prepared (prior information notices and market consultations): the earliest point to talk to a buyer, while the specification
+ *  is still open. Our ICP first. Folded by default: one line says how many there are. */
+function PlannedTenders() {
+  const [data, setData] = useState<Planned | null>(null);
+  useEffect(() => { api<Planned>("/api/tenders/planned?limit=12").then(setData).catch(() => setData(null)); }, []);
+  if (!data || data.counts.total === 0) return null;
+  const c = data.counts;
+  return <details className="tn-planned">
+    <summary><strong>{tr("Being prepared")}</strong>{" "}
+      {c.icp > 0 ? tr("{} planned tenders from our ICP, {} in all. Talk to the buyer before the notice is out.", number(c.icp), number(c.total))
+        : tr("{} planned tenders for software work. Talk to the buyer before the notice is out.", number(c.total))}</summary>
+    <ul className="tn-planned-list">
+      {data.items.map((i) => <li key={i.id}>
+        <a href={safeHref(i.url)} target="_blank" rel="noreferrer">{i.title}</a>
+        <span className="small muted"> · {i.account ? <Link to={`/accounts/${i.account.id}`}>{i.account.name}</Link> : i.buyer}
+          {i.country ? ` · ${countryName(i.country) ?? i.country}` : ""} · {tr(i.sector === "not_icp" ? "Other sectors" : "Our ICP")} · {fmtDate(i.published)} · {i.source}</span>
+      </li>)}
+    </ul>
+    {c.total > data.items.length && <p className="small muted">{tr("Showing {} of {}. Each one is also a buying signal on Buying signals.", number(data.items.length), number(c.total))}</p>}
+  </details>;
+}
+
 export default function Tenders({ canRefresh = false }: { canRefresh?: boolean }) {
   const language = useLanguage();
   const phone = usePhone();
@@ -626,7 +652,7 @@ export default function Tenders({ canRefresh = false }: { canRefresh?: boolean }
     {writing.done && <div className="okmsg" role="status">{writing.done.queued
       ? tr("Writing summaries for up to {} tenders now. They appear here as each batch finishes.", number(Math.min(writing.done.cap, writing.done.waiting)))
       : writing.done.already_running ? tr("Summaries are already being written. They appear here as each batch finishes.")
-        : tr("Every open tender from our ICP and our markets already has a summary.")}</div>}
+        : tr("Every open tender worth bidding for already has a summary.")}</div>}
     <Err e={refresh.err} />
     <Err e={writing.err} />
 
@@ -638,6 +664,7 @@ export default function Tenders({ canRefresh = false }: { canRefresh?: boolean }
         <span className="tn-health-dots" aria-hidden="true">{sources.map((s) => <i key={s.source_id} className={s.health === "healthy" ? "on" : s.health === "degraded" || s.health === "failed" ? "bad" : ""} />)}</span>
         {tr("{} of {} sources working", sources.filter((s) => s.health === "healthy").length, sources.length)}{data?.last_updated ? ` · ${tr("last read {}", fmtDateTime(data.last_updated))}` : ""}</p>}
     </nav>
+    <PlannedTenders />
     <section className="tn-finder" aria-label={tr("Find a tender")}>
       <form className="tn-search" role="search" onSubmit={(e) => { e.preventDefault(); update({ q: search.trim() }); }}>
         <svg className="tn-search-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5L21 21" /></svg>
