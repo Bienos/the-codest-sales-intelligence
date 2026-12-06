@@ -41,6 +41,28 @@ def read_secret(name: str) -> str | None:
 LIST_PRICES = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.0, 10.0), "claude-opus-5-5": (4.0, 20.0)}
 
 
+GEO_PROVIDERS = ("anthropic", "openai", "gemini", "perplexity")
+GEO_PRICE_KEYS = ("price_in_per_mtok", "price_out_per_mtok", "price_per_search", "price_per_request")
+
+
+def _geo_models() -> dict[str, str]:
+    return {p: v.strip() for p in GEO_PROVIDERS if (v := os.environ.get(f"RI_GEO_{p.upper()}_MODEL") or "").strip()}
+
+
+def _geo_prices() -> dict[str, float]:
+    """Configured list prices, keyed "<provider>.<price key>". A missing price is absent (unknown), never zero."""
+    out: dict[str, float] = {}
+    for p in GEO_PROVIDERS:
+        for k in GEO_PRICE_KEYS:
+            raw = (os.environ.get(f"RI_GEO_{p.upper()}_{k.upper()}") or "").strip()
+            try:
+                if raw and float(raw) >= 0:
+                    out[f"{p}.{k}"] = float(raw)
+            except ValueError:
+                pass
+    return out
+
+
 DEV_ENVS = frozenset({"development", "test"})
 
 
@@ -87,6 +109,16 @@ class Settings:
     champion_recheck_monthly_cap_usd: float = 3.0   # RI_CHAMPION_RECHECK_MONTHLY_CAP_USD: dollars a month for the Exa and Claude look-up
     ai_visibility_enabled: bool = False             # RI_AI_VISIBILITY_ENABLED: the quarterly AI-search check (build 15; off until the spend is approved)
     ai_visibility_runs: int = 10                    # RI_AI_VISIBILITY_RUNS: how many times each question is asked per check
+    # --- AI Search & Brand Intelligence (ri/aisearch; docs/AI_SEARCH_BRAND_INTELLIGENCE_SPEC.md). Everything off / zero until approved ---
+    geo_enabled: bool = False                       # RI_GEO_ENABLED: the module and its pages (the API answers 404 when off)
+    geo_paid_runs_enabled: bool = False             # RI_GEO_PAID_RUNS_ENABLED: any paid provider call; off = estimates only
+    geo_monthly_cap_usd: float = 0.0                # RI_GEO_MONTHLY_CAP_USD: hard monthly cap for GEO collection; 0 = nothing paid runs
+    geo_schedule_enabled: bool = False              # RI_GEO_SCHEDULE_ENABLED: the weekly benchmark of the approved panel (needs the two above)
+    openai_api_key: str | None = field(default=None, repr=False)        # OPENAI_API_KEY: GEO collection only
+    gemini_api_key: str | None = field(default=None, repr=False)        # GEMINI_API_KEY: GEO collection only
+    perplexity_api_key: str | None = field(default=None, repr=False)    # PERPLEXITY_API_KEY: GEO collection only
+    geo_models: dict[str, str] = field(default_factory=dict)            # RI_GEO_<PROVIDER>_MODEL; Anthropic falls back to RI_ANTHROPIC_MODEL
+    geo_prices: dict[str, float] = field(default_factory=dict)          # RI_GEO_<PROVIDER>_PRICE_IN_PER_MTOK / _OUT_PER_MTOK / _PER_SEARCH / _PER_REQUEST
     recording_retention_days: int = 0               # RI_RECORDING_RETENTION_DAYS: how long call recordings and transcripts are kept, said in the invite (0: not set)
     note_taker_no_training: bool = False            # RI_NOTE_TAKER_NO_TRAINING: the note-taker's terms say it does not train on our recordings (checked by a person)
     exa_api_key: str | None = field(default=None, repr=False)
@@ -151,6 +183,15 @@ class Settings:
             people_autosearch_per_day=_i("RI_PEOPLE_AUTOSEARCH_PER_DAY", 40),
             ai_visibility_enabled=_b("RI_AI_VISIBILITY_ENABLED"),
             ai_visibility_runs=max(1, min(20, int(os.environ.get("RI_AI_VISIBILITY_RUNS") or 10))),
+            geo_enabled=_b("RI_GEO_ENABLED"),
+            geo_paid_runs_enabled=_b("RI_GEO_PAID_RUNS_ENABLED"),
+            geo_monthly_cap_usd=max(0.0, _f("RI_GEO_MONTHLY_CAP_USD", 0.0)),
+            geo_schedule_enabled=_b("RI_GEO_SCHEDULE_ENABLED"),
+            openai_api_key=read_secret("OPENAI_API_KEY"),
+            gemini_api_key=read_secret("GEMINI_API_KEY"),
+            perplexity_api_key=read_secret("PERPLEXITY_API_KEY"),
+            geo_models=_geo_models(),
+            geo_prices=_geo_prices(),
             champion_recheck_enabled=(os.environ.get("RI_CHAMPION_RECHECK_ENABLED") or "").strip().lower() in ("1", "true", "yes", "on"),
             champion_recheck_monthly_cap=_f("RI_CHAMPION_RECHECK_MONTHLY_CAP", 100.0),
             champion_recheck_monthly_cap_usd=_f("RI_CHAMPION_RECHECK_MONTHLY_CAP_USD", 3.0),

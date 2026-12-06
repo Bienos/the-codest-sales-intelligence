@@ -68,6 +68,10 @@ LANES: tuple[Lane, ...] = (
          "Once a quarter, when switched on (RI_AI_VISIBILITY_ENABLED), puts the fixed buyer questions to Claude with web search several times each and "
          "records how often we are named, which rivals are and which pages are cited. Needs the AI key; each call is counted against the monthly AI budget.",
          86400, can_pause=True, main=True, queues="ai_visibility"),
+    Lane("geo_benchmark", "AI search benchmark (weekly)",
+         "Once a week, when every switch is on (RI_GEO_ENABLED, RI_GEO_PAID_RUNS_ENABLED, RI_GEO_SCHEDULE_ENABLED and a monthly cap), asks the approved "
+         "benchmark prompts on every configured AI provider three times each and records who is named, recommended and cited. Each call is reserved "
+         "against the monthly AI search budget first; a batch that would exceed it is not started.", 86400, can_pause=True, main=True, queues="geo_batch"),
     Lane("source_check_queued", "Weekly test of every source", "Once a week, queues the server test that switches safe public sources on by themselves.", WEEK, can_pause=True, main=True,
          queues="sources_validate_daily"),
     Lane("source_autopause", "Pause news feeds that bring nothing",
@@ -531,6 +535,8 @@ def run_maintenance(conn: Conn, now: datetime | None = None) -> dict:
     step("reply_sorter", lambda: schedule_reply_sort(conn, now))                  # hourly while replies wait for a label
     from .ai_visibility import schedule as schedule_ai_visibility
     step("ai_visibility", lambda: schedule_ai_visibility(conn, now))              # build 15: once a quarter, only when switched on
+    from .aisearch.collect import schedule as schedule_geo
+    step("geo_benchmark", lambda: schedule_geo(conn, now))                        # weekly, only when every GEO switch and a cap are set
     from .sources.autovalidate import schedule as schedule_source_check
     step("source_check_queued", lambda: schedule_source_check(conn, now))        # once a day: test every source, switch on the safe ones that pass
     from .source_yield import run_daily as pause_idle_feeds

@@ -501,6 +501,12 @@ def _admin_ops_jobs() -> dict[str, Callable[[Conn, dict], dict]]:
 
     ai_visibility.own_transactions = True  # type: ignore[attr-defined]
 
+    def geo_batch(conn: Conn, job: dict[str, Any]) -> dict[str, Any]:
+        from ..aisearch.collect import run_job as collect_geo_batch  # AI search & brand intelligence: one time-boxed step of a batch
+        return collect_geo_batch(conn, job)
+
+    geo_batch.own_transactions = True  # type: ignore[attr-defined]   # each run commits on its own (spend, raw response, answer)
+
     def meeting_drafts(conn: Conn, job: dict[str, Any]) -> dict[str, Any]:
         from ..meeting_kit import run_job as draft_meeting          # build 9: the follow-up email and the proposal outline from a meeting summary
         return draft_meeting(conn, job)
@@ -513,7 +519,7 @@ def _admin_ops_jobs() -> dict[str, Callable[[Conn, dict], dict]]:
     from ..enrichment import people_autosearch       # free Apollo people search for accounts with a core signal (never a reveal)
     return {"identity_autoresolve": identity_autoresolve, "sources_validate_daily": sources_validate_daily, "gmail_sync": gmail_sync, "lemlist_user_sync": lemlist_user_sync,
             people_autosearch.KIND: people_autosearch.job, "reply_sort": reply_sort,
-            "meeting_drafts": meeting_drafts, "ai_visibility": ai_visibility}
+            "meeting_drafts": meeting_drafts, "ai_visibility": ai_visibility, "geo_batch": geo_batch}
 
 
 __all__ = ["build_handlers", "ConnectorError"]

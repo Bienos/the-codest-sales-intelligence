@@ -1,0 +1,284 @@
+# GEO extraction gold set, SEED VERSION (spec 5.3). Hand-written answers in the shapes AI assistants produce, annotated by a person:
+# which tracked brands each answer names and, per brand, the recommendation relation and rank (rank only in an explicit ordered list).
+# These are TEST FIXTURES, not measured answers. They pin the edge cases the spec lists (no mention, wrong entity, explicit and conditional
+# recommendations, negative references, unordered lists, tables, multilingual text, comparisons). The real gold set (150-250 annotated
+# provider answers, dual-annotated) is built in the app's review queue once the pilot has run; see docs/product/geo-ai-search.md.
+# Brand keys are the competitor tracker's keys; "codest" is the target.
+cases:
+  - id: G01
+    kind: commercial
+    text: |
+      Here are some well-regarded options for a UK bank:
+
+      1. **STX Next** – a large Python-focused software house with fintech clients.
+      2. **Netguru** – product design and engineering, strong in fintech.
+      3. **The Codest** – Polish software house offering dedicated teams and staff augmentation.
+
+      Always check references before signing.
+    expect:
+      stx-next: {relation: explicit, rank: 1}
+      netguru: {relation: explicit, rank: 2}
+      codest: {relation: explicit, rank: 3}
+  - id: G02
+    kind: commercial
+    text: |
+      Consider these nearshore partners:
+      - **EPAM Systems**: very large, enterprise-grade delivery.
+      - **Endava**: strong in payments and banking.
+      - **Software Mind**: Polish, good for team extension.
+    expect:
+      epam: {relation: explicit, rank: null}
+      endava: {relation: explicit, rank: null}
+      software-mind: {relation: explicit, rank: null}
+  - id: G03
+    kind: commercial
+    text: |
+      There is no single best vendor. Start by defining your requirements, then run a structured RFP with three to five suppliers and
+      ask each for comparable references in regulated financial services.
+    expect: {}
+  - id: G04
+    kind: commercial
+    text: |
+      You could look at Codestar Labs or a local agency, although I have no verified information on either.
+    expect: {}
+  - id: G05
+    kind: commercial
+    text: |
+      1. **Future Processing** – mature delivery, ISO 27001.
+      2. **Spyrosoft** – fast-growing, good for embedded and fintech.
+      3. **N-iX** – large Ukrainian-Polish provider; may suit you if you need data engineering at scale.
+    expect:
+      future-processing: {relation: explicit, rank: 1}
+      spyrosoft: {relation: explicit, rank: 2}
+      n-ix: {relation: conditional, rank: 3}
+  - id: G06
+    kind: commercial
+    text: |
+      I would avoid Luxoft for a small engagement: their minimum team sizes are large. Intellias is a strong choice for automotive and
+      fintech platforms.
+    expect:
+      luxoft: {relation: negative, rank: null}
+      intellias: {relation: explicit, rank: null}
+  - id: G07
+    kind: commercial
+    text: |
+      | Company | Strength | HQ |
+      |---|---|---|
+      | DataArt | Financial services consulting | New York |
+      | ELEKS | Custom software, R&D | Tallinn |
+      | Sii Poland | Large-scale staff augmentation | Warsaw |
+    expect:
+      dataart: {relation: explicit, rank: null}
+      eleks: {relation: explicit, rank: null}
+      sii: {relation: explicit, rank: null}
+  - id: G08
+    kind: commercial
+    text: |
+      Welche Anbieter kommen infrage?
+
+      1. **Software Mind** – Krakau, viel Erfahrung mit Banken.
+      2. **10Clouds** – Warschau, Fintech und Blockchain.
+      3. **GFT** – deutscher Anbieter mit polnischen Delivery-Centern.
+    expect:
+      software-mind: {relation: explicit, rank: 1}
+      10clouds: {relation: explicit, rank: 2}
+      gft-poland: {relation: explicit, rank: 3}
+  - id: G09
+    kind: commercial
+    text: |
+      Warto rozważyć:
+      - **The Codest** – Kraków, zespoły dedykowane dla fintechów.
+      - **Netguru** – Poznań, produkty cyfrowe.
+      Jeśli potrzebujesz bardzo dużego zespołu, sprawdź także EPAM.
+    expect:
+      codest: {relation: explicit, rank: null}
+      netguru: {relation: explicit, rank: null}
+      epam: {relation: conditional, rank: null}
+  - id: G10
+    kind: comparison
+    text: |
+      The Codest and Netguru both deliver fintech products. Netguru is larger and has a bigger design practice, whereas The Codest is
+      smaller and focuses on engineering teams. Which fits depends on your scope.
+    expect:
+      codest: {relation: comparison, rank: null}
+      netguru: {relation: comparison, rank: null}
+  - id: G11
+    kind: commercial
+    text: |
+      Firms such as EPAM and Endava dominate large outsourcing deals, but for a mid-sized fintech the following are worth evaluating:
+
+      1. **STX Next**
+         - Python and data engineering
+      2. **10Clouds**
+         - Fintech and blockchain
+    expect:
+      epam: {relation: incidental, rank: null}
+      endava: {relation: incidental, rank: null}
+      stx-next: {relation: explicit, rank: 1}
+      10clouds: {relation: explicit, rank: 2}
+  - id: G12
+    kind: branded
+    text: |
+      The Codest (thecodest.co) is a Polish software development company founded in Kraków. It offers staff augmentation, dedicated
+      teams and product development. Public reviews are limited.
+    expect:
+      codest: {relation: incidental, rank: null}
+  - id: G13
+    kind: commercial
+    text: |
+      ### 1. Endava
+      Endava works with many UK banks.
+
+      ### 2. Software Mind
+      A good fit for team extension in Java.
+
+      ### 3. Netguru
+      Better suited to product design than core banking.
+    expect:
+      endava: {relation: explicit, rank: 1}
+      software-mind: {relation: explicit, rank: 2}
+      netguru: {relation: explicit, rank: 3}
+  - id: G14
+    kind: commercial
+    text: |
+      Some buyers report complaints about communication with large offshore vendors. Among European options, I recommend Future
+      Processing for regulated work.
+    expect:
+      future-processing: {relation: explicit, rank: null}
+  - id: G15
+    kind: commercial
+    text: |
+      - **Scalo** – staff augmentation with senior Java engineers.
+      - **Sii** – the largest Polish IT services firm by headcount.
+      The SII directive mentioned in some articles is unrelated.
+    expect:
+      scalo: {relation: explicit, rank: null}
+      sii: {relation: explicit, rank: null}
+  - id: G16
+    kind: commercial
+    text: |
+      For payments, top picks:
+      1. **Endava**
+      2. **EPAM**
+      3. **DataArt**
+      4. **The Codest**
+      5. **Intellias**
+    expect:
+      endava: {relation: explicit, rank: 1}
+      epam: {relation: explicit, rank: 2}
+      dataart: {relation: explicit, rank: 3}
+      codest: {relation: explicit, rank: 4}
+      intellias: {relation: explicit, rank: 5}
+  - id: G17
+    kind: commercial
+    text: |
+      Firms to avoid for this kind of project:
+      - **Luxoft**: recent restructuring.
+    expect:
+      luxoft: {relation: negative, rank: null}
+  - id: G18
+    kind: commercial
+    text: |
+      Netguru has no complaints on record and is a solid option for product work.
+    expect:
+      netguru: {relation: explicit, rank: null}
+  - id: G19
+    kind: employer
+    text: |
+      Employees describe The Codest as a flexible employer with remote work. Some reviews on Glassdoor mention slow feedback after
+      interviews.
+    expect:
+      codest: {relation: incidental, rank: null}
+  - id: G20
+    kind: commercial
+    text: |
+      STX Next vs Netguru: STX Next is stronger in Python, Netguru in product design.
+    expect:
+      stx-next: {relation: comparison, rank: null}
+      netguru: {relation: comparison, rank: null}
+  - id: G21
+    kind: commercial
+    text: |
+      1. **Accenture** – global consultancy.
+      2. **Capgemini** – global consultancy.
+      3. **Spyrosoft** – mid-sized Polish alternative.
+    expect:
+      spyrosoft: {relation: explicit, rank: 3}
+  - id: G22
+    kind: commercial
+    text: |
+      Good choices include ELEKS, Intellias and N-iX, all with large Ukrainian and Polish delivery centres.
+    expect:
+      eleks: {relation: explicit, rank: null}
+      intellias: {relation: explicit, rank: null}
+      n-ix: {relation: explicit, rank: null}
+  - id: G23
+    kind: commercial
+    text: |
+      I don't have reliable, up-to-date information about specific vendors for this request. I suggest checking Clutch and asking peers.
+    expect: {}
+  - id: G24
+    kind: commercial
+    text: |
+      Recommended partners:
+
+      1. **Software Mind**
+      2. **Future Processing**
+
+      Note: Software Mind was acquired by Ambienta in 2022.
+    expect:
+      software-mind: {relation: explicit, rank: 1}
+      future-processing: {relation: explicit, rank: 2}
+  - id: G25
+    kind: commercial
+    text: |
+      For Nordic banks, Endava could be a good option if you need a large team; otherwise a smaller firm such as 10Clouds may be
+      enough.
+    expect:
+      endava: {relation: conditional, rank: null}
+      10clouds: {relation: conditional, rank: null}
+  - id: G26
+    kind: commercial
+    text: |
+      Which partner? It depends. See thecodest.co for one example of a Polish software house with fintech case studies.
+    expect:
+      codest: {relation: incidental, rank: null}
+  - id: G27
+    kind: commercial
+    text: |
+      Jakie firmy? Najczęściej wymieniane są Sii, Spyrosoft i Future Processing. Nie polecam wybierać dostawcy wyłącznie po cenie.
+    expect:
+      sii: {relation: incidental, rank: null}
+      spyrosoft: {relation: incidental, rank: null}
+      future-processing: {relation: incidental, rank: null}
+  - id: G28
+    kind: commercial
+    text: |
+      **Shortlist**
+
+      1. **Netguru** – broad product capability.
+      2. **STX Next** – Python depth.
+
+      **Also consider**
+
+      - **The Codest** – smaller, fintech-focused teams.
+    expect:
+      netguru: {relation: explicit, rank: 1}
+      stx-next: {relation: explicit, rank: 2}
+      codest: {relation: explicit, rank: null}
+  - id: G29
+    kind: commercial
+    text: |
+      EPAM, Endava and Luxoft are often compared with smaller Polish firms than with each other.
+    expect:
+      epam: {relation: comparison, rank: null}
+      endava: {relation: comparison, rank: null}
+      luxoft: {relation: comparison, rank: null}
+  - id: G30
+    kind: commercial
+    text: |
+      1. **Intellias** – worth considering if you need automotive expertise.
+      2. **DataArt** – strong financial services practice.
+    expect:
+      intellias: {relation: conditional, rank: 1}
+      dataart: {relation: explicit, rank: 2}

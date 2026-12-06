@@ -1,0 +1,47 @@
+# AI Search & Brand Intelligence: how cited sites are classified (spec 7.2 source taxonomy) and how brand names are matched.
+#
+# A cited domain is "owned" when it belongs to the target brand and "competitor" when it belongs to a tracked firm (both from the competitor
+# tracker's site addresses). Otherwise the lists below decide; anything not listed stays "unknown" (unknown is never guessed).
+# Matching is on the registrable domain (Public Suffix List), so clutch.co covers www.clutch.co and pl.clutch.co.
+version: "1"
+source_types:
+  review_platform: [clutch.co, g2.com, goodfirms.co, trustpilot.com, glassdoor.com, glassdoor.co.uk, glassdoor.de, gowork.pl, kununu.com,
+                    indeed.com, capterra.com, gartner.com, trustradius.com, sortlist.com, themanifest.com]
+  vendor_directory: [designrush.com, techbehemoths.com, topdevelopers.co, itfirms.co, softwareworld.co, goodfirms.com, crunchbase.com,
+                     builtin.com, dealroom.co, ensun.io, f6s.com, owler.com, zoominfo.com, rocketreach.co]
+  developer_community: [github.com, gitlab.com, stackoverflow.com, reddit.com, dev.to, hashnode.com, news.ycombinator.com, quora.com,
+                        justjoin.it, nofluffjobs.com, 4programmers.net]
+  independent_media: [forbes.com, techcrunch.com, sifted.eu, computerweekly.com, theregister.com, ft.com, reuters.com, bloomberg.com,
+                      businessinsider.com, wired.com, venturebeat.com, infoq.com, thenextweb.com, finextra.com, fintechfutures.com, rp.pl,
+                      pb.pl, bankier.pl, money.pl, spidersweb.pl, computerworld.pl, itwiz.pl, handelsblatt.com, heise.de, t3n.de]
+  industry_publication: [thebanker.com, bankingtech.com, paymentsdive.com, paymentscardsandmobile.com, thepaypers.com, altfi.com,
+                         ibsintelligence.com, fintechmagazine.com, cio.com, techtarget.com, informationweek.com]
+  social_professional: [linkedin.com, x.com, twitter.com, youtube.com, medium.com, substack.com, facebook.com]
+  reference: [wikipedia.org, wikidata.org]
+  government_academic: [europa.eu, gov.uk, gov.pl, bund.de, arxiv.org, nature.com, acm.org, ieee.org]
+# suffixes that mark a government or academic site whatever the domain
+government_suffixes: [gov, gov.uk, ac.uk, edu, gov.pl, edu.pl, bund.de, europa.eu]
+
+# Brand-name matching (spec 4.3 step 4). Aliases come from the competitor tracker (name, aliases, site domain); these rules refine them.
+brands:
+  # names that are ordinary words or other companies' names: matched only with the exact capitals
+  case_sensitive_aliases: [Sii, GFT, EPAM, ELEKS, HTEC, TSH, N-iX, SDC, Xebia, Andersen]
+  # aliases never used (too ambiguous, or another company)
+  ignore_aliases: [7N, SDC, Andersen, Objectivity]
+  # extra aliases for a tracked firm, by its key
+  extra_aliases:
+    codest: [The Codest, Codest, thecodest.co, thecodest]
+    gft-poland: [GFT, GFT Technologies]
+    epam: [EPAM]
+    sii: [Sii]
+    eleks: [ELEKS, Eleks]
+    stx-next: [STXNext]
+    10clouds: [10 Clouds]
+
+# The frozen benchmark cohort for share of voice (spec 7.1). A change is a new version, never an edit of v1.
+cohorts:
+  - key: spec-peers
+    version: 1
+    note: "Contextual cohort from spec 7.1, to be validated against real overlap. Large consultancies are alternatives, not always peers."
+    brand_keys: [codest, netguru, stx-next, 10clouds, future-processing, software-mind, scalo, sii, spyrosoft, n-ix, eleks, intellias, dataart,
+                 gft-poland, endava, epam, luxoft]

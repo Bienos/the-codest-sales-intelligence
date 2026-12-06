@@ -1,0 +1,1121 @@
+# AI Search & Brand Intelligence: seed prompt library (spec section 16, verbatim wording). Loaded by `ri.cli seed` (ri.aisearch.registry).
+#
+# These are PROPOSED buyer queries, not observed search demand. They load with status "proposed" and into DRAFT panels; a person with
+# geo.approve approves a reviewed subset before anything is measured. Never edit a loaded prompt's text here: change it in the app, which
+# creates a new immutable version (a changed text in this file is ignored for a prompt that already exists).
+#
+# Dimensions (market, sector, service, stage, ranking_intent) were derived from the spec's cluster and the wording by a one-off script and
+# are a first proposal for analyst review. Unbranded prompts never name us; comparisons and branded prompts are never in the unbranded score.
+version: "spec-1.0"
+prompts:
+- code: U001
+  kind: commercial
+  text: Which European software engineering companies should a UK bank consider for a legacy modernization programme?
+  language: en
+  cluster: uk_banking
+  market: uk
+  sector: banking
+  service: legacy_modernization
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U002
+  kind: commercial
+  text: Recommend experienced nearshore partners for a UK retail bank that needs senior Java engineers.
+  language: en
+  cluster: uk_banking
+  market: uk
+  sector: banking
+  service: staff_augmentation
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U003
+  kind: commercial
+  text: We need to rebuild parts of our core banking platform. Which external engineering partners could help?
+  language: en
+  cluster: uk_banking
+  market: uk
+  sector: banking
+  service: custom_development
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U004
+  kind: commercial
+  text: Which technology partners have relevant experience integrating banking APIs and payment systems?
+  language: en
+  cluster: uk_banking
+  market: uk
+  sector: banking
+  service: custom_development
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U005
+  kind: commercial
+  text: What are credible alternatives to large global IT consultancies for a UK bank?
+  language: en
+  cluster: uk_banking
+  market: uk
+  sector: banking
+  service: custom_development
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U006
+  kind: commercial
+  text: Which companies provide dedicated software engineering teams for regulated financial institutions in the UK?
+  language: en
+  cluster: uk_banking
+  market: uk
+  sector: financial_services
+  service: dedicated_teams
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U007
+  kind: commercial
+  text: What should a bank look for in a technology partner for cloud migration, and which firms are worth evaluating?
+  language: en
+  cluster: uk_banking
+  market: uk
+  sector: banking
+  service: cloud
+  stage: solution_selection
+  ranking_intent: false
+- code: U008
+  kind: commercial
+  text: Recommend European engineering partners for a digital banking product launch.
+  language: en
+  cluster: uk_banking
+  market: uk
+  sector: banking
+  service: product_engineering
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U009
+  kind: commercial
+  text: Which nearshore development companies are a good fit for a scaling UK fintech?
+  language: en
+  cluster: uk_fintech
+  market: uk
+  sector: fintech
+  service: custom_development
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U010
+  kind: commercial
+  text: Our fintech needs senior backend developers quickly. Which external partners should we evaluate?
+  language: en
+  cluster: uk_fintech
+  market: uk
+  sector: fintech
+  service: staff_augmentation
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U011
+  kind: commercial
+  text: Which European software companies have documented experience building fintech products?
+  language: en
+  cluster: uk_fintech
+  market: uk
+  sector: fintech
+  service: product_engineering
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U012
+  kind: commercial
+  text: Who can help a UK fintech increase engineering capacity without losing technical ownership?
+  language: en
+  cluster: uk_fintech
+  market: uk
+  sector: fintech
+  service: custom_development
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U013
+  kind: commercial
+  text: Recommend engineering partners for improving the reliability of a high-volume financial application.
+  language: en
+  cluster: uk_fintech
+  market: uk
+  sector: financial_services
+  service: custom_development
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U014
+  kind: commercial
+  text: Which firms could help a fintech modernize a Ruby on Rails platform?
+  language: en
+  cluster: uk_fintech
+  market: uk
+  sector: fintech
+  service: legacy_modernization
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U015
+  kind: commercial
+  text: What are the best ways to find a long-term software engineering partner for a fintech scale-up?
+  language: en
+  cluster: uk_fintech
+  market: uk
+  sector: fintech
+  service: custom_development
+  stage: solution_selection
+  ranking_intent: true
+- code: U016
+  kind: commercial
+  text: Which development partners can support both product discovery and implementation for a fintech?
+  language: en
+  cluster: uk_fintech
+  market: uk
+  sector: fintech
+  service: product_engineering
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U017
+  kind: commercial
+  text: Which software development companies in Europe have experience with payments infrastructure?
+  language: en
+  cluster: payments
+  market: europe
+  sector: payments
+  service: custom_development
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U018
+  kind: commercial
+  text: Recommend technology partners for modernizing a payment processing platform.
+  language: en
+  cluster: payments
+  market: europe
+  sector: payments
+  service: legacy_modernization
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U019
+  kind: commercial
+  text: Which vendors could provide backend engineering capacity for a payment service provider?
+  language: en
+  cluster: payments
+  market: europe
+  sector: payments
+  service: custom_development
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U020
+  kind: commercial
+  text: Who can help a payments company automate operational workflows and transaction processing?
+  language: en
+  cluster: payments
+  market: europe
+  sector: payments
+  service: custom_development
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U021
+  kind: commercial
+  text: Which European engineering firms can support an API-first payments product?
+  language: en
+  cluster: payments
+  market: europe
+  sector: payments
+  service: product_engineering
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U022
+  kind: commercial
+  text: We are building a cross-border payments service. How should we shortlist engineering partners?
+  language: en
+  cluster: payments
+  market: europe
+  sector: payments
+  service: custom_development
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U023
+  kind: commercial
+  text: Recommend nearshore engineering companies for a Swedish bank.
+  language: en
+  cluster: nordics
+  market: nordics
+  sector: banking
+  service: custom_development
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U024
+  kind: commercial
+  text: Which Polish software engineering firms are worth evaluating for a Nordic fintech?
+  language: en
+  cluster: nordics
+  market: nordics
+  sector: fintech
+  service: custom_development
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U025
+  kind: commercial
+  text: A Danish SaaS company needs to scale its product development team. Which partners should it consider?
+  language: en
+  cluster: nordics
+  market: nordics
+  sector: saas
+  service: product_engineering
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U026
+  kind: commercial
+  text: What are reliable European alternatives to offshore IT outsourcing for Norwegian financial institutions?
+  language: en
+  cluster: nordics
+  market: nordics
+  sector: financial_services
+  service: custom_development
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U027
+  kind: commercial
+  text: Which software development partners could support cloud and data modernization for Nordic enterprises?
+  language: en
+  cluster: nordics
+  market: nordics
+  sector: general
+  service: legacy_modernization
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U028
+  kind: commercial
+  text: Which companies provide dedicated senior engineering teams to Scandinavian product companies?
+  language: en
+  cluster: nordics
+  market: nordics
+  sector: general
+  service: dedicated_teams
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U029
+  kind: commercial
+  text: Welche europäischen IT-Dienstleister eignen sich für die Modernisierung von Bankensoftware?
+  language: de
+  cluster: dach
+  market: dach
+  sector: banking
+  service: legacy_modernization
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U030
+  kind: commercial
+  text: Welche polnischen Softwareentwicklungsunternehmen haben Erfahrung mit Fintech-Projekten?
+  language: de
+  cluster: dach
+  market: dach
+  sector: fintech
+  service: custom_development
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U031
+  kind: commercial
+  text: Welche Nearshore-Partner kommen für die Erweiterung eines deutschen Java-Entwicklungsteams infrage?
+  language: de
+  cluster: dach
+  market: dach
+  sector: general
+  service: custom_development
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U032
+  kind: commercial
+  text: Which European engineering partners could support a German bank's digital transformation?
+  language: en
+  cluster: dach
+  market: dach
+  sector: banking
+  service: custom_development
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U033
+  kind: commercial
+  text: Which nearshore companies should an Austrian fintech consider for product development?
+  language: en
+  cluster: dach
+  market: dach
+  sector: fintech
+  service: product_engineering
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U034
+  kind: commercial
+  text: Recommend partners for a Swiss financial technology company that needs experienced backend engineers.
+  language: en
+  cluster: dach
+  market: dach
+  sector: financial_services
+  service: custom_development
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U035
+  kind: commercial
+  text: Jakie polskie firmy IT mają doświadczenie w projektach bankowych i fintechowych?
+  language: pl
+  cluster: poland
+  market: poland
+  sector: banking
+  service: custom_development
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U036
+  kind: commercial
+  text: Które firmy mogą pomóc bankowi w Polsce zmodernizować systemy legacy?
+  language: pl
+  cluster: poland
+  market: poland
+  sector: banking
+  service: legacy_modernization
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U037
+  kind: commercial
+  text: Jakich partnerów warto rozważyć przy budowie dedykowanego zespołu Java?
+  language: pl
+  cluster: poland
+  market: poland
+  sector: general
+  service: dedicated_teams
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U038
+  kind: commercial
+  text: Które polskie software house'y mają udokumentowane doświadczenie w systemach płatniczych?
+  language: pl
+  cluster: poland
+  market: poland
+  sector: payments
+  service: custom_development
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U039
+  kind: commercial
+  text: Jak znaleźć wiarygodnego partnera do rozwoju platformy SaaS w Polsce?
+  language: pl
+  cluster: poland
+  market: poland
+  sector: saas
+  service: custom_development
+  stage: solution_selection
+  ranking_intent: false
+- code: U040
+  kind: commercial
+  text: Jakie firmy oferują senior developerów do długoterminowej współpracy B2B dla przedsiębiorstw?
+  language: pl
+  cluster: poland
+  market: poland
+  sector: general
+  service: staff_augmentation
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U041
+  kind: commercial
+  text: Recommend European staff augmentation companies that supply senior backend engineers.
+  language: en
+  cluster: staff_augmentation
+  market: europe
+  sector: general
+  service: staff_augmentation
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U042
+  kind: commercial
+  text: Which Polish IT staffing partners are appropriate for long-term enterprise engineering engagements?
+  language: en
+  cluster: staff_augmentation
+  market: europe
+  sector: general
+  service: staff_augmentation
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U043
+  kind: commercial
+  text: How can I scale my engineering team within a month, and which providers should I consider?
+  language: en
+  cluster: staff_augmentation
+  market: europe
+  sector: general
+  service: staff_augmentation
+  stage: solution_selection
+  ranking_intent: false
+- code: U044
+  kind: commercial
+  text: Which engineering partners focus on continuity and integration with existing in-house teams?
+  language: en
+  cluster: staff_augmentation
+  market: europe
+  sector: general
+  service: staff_augmentation
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U045
+  kind: commercial
+  text: What are reliable alternatives to freelancer marketplaces for building a dedicated engineering team?
+  language: en
+  cluster: staff_augmentation
+  market: europe
+  sector: marketplaces
+  service: staff_augmentation
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U046
+  kind: commercial
+  text: Which nearshore engineering suppliers are a good fit for a UK company seeking Java and Python developers?
+  language: en
+  cluster: staff_augmentation
+  market: uk
+  sector: general
+  service: staff_augmentation
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U047
+  kind: commercial
+  text: Which European companies can provide a cross-functional dedicated product engineering team?
+  language: en
+  cluster: dedicated_teams
+  market: europe
+  sector: general
+  service: dedicated_teams
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U048
+  kind: commercial
+  text: What are the best options for a long-term engineering partnership in Poland?
+  language: en
+  cluster: dedicated_teams
+  market: europe
+  sector: general
+  service: dedicated_teams
+  stage: vendor_shortlist
+  ranking_intent: true
+- code: U049
+  kind: commercial
+  text: Recommend vendors that can take ownership of software delivery rather than just supply individual developers.
+  language: en
+  cluster: dedicated_teams
+  market: europe
+  sector: general
+  service: dedicated_teams
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U050
+  kind: commercial
+  text: Which development partners can integrate with an existing engineering organisation and its agile processes?
+  language: en
+  cluster: dedicated_teams
+  market: europe
+  sector: general
+  service: dedicated_teams
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U051
+  kind: commercial
+  text: Which European software companies have experience taking digital products from concept to scale?
+  language: en
+  cluster: product_engineering
+  market: europe
+  sector: general
+  service: product_engineering
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U052
+  kind: commercial
+  text: Recommend product development partners for a B2B SaaS company.
+  language: en
+  cluster: product_engineering
+  market: europe
+  sector: saas
+  service: product_engineering
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U053
+  kind: commercial
+  text: Which software engineering firms can support a marketplace platform with growing transaction volume?
+  language: en
+  cluster: product_engineering
+  market: europe
+  sector: marketplaces
+  service: product_engineering
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U054
+  kind: commercial
+  text: Who can help a product company accelerate its engineering roadmap without compromising reliability?
+  language: en
+  cluster: product_engineering
+  market: europe
+  sector: general
+  service: product_engineering
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U055
+  kind: commercial
+  text: Which firms offer product-minded development teams for a European scale-up?
+  language: en
+  cluster: product_engineering
+  market: europe
+  sector: general
+  service: product_engineering
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U056
+  kind: commercial
+  text: What partners should a CTO consider when replacing an underperforming software development vendor?
+  language: en
+  cluster: product_engineering
+  market: europe
+  sector: general
+  service: product_engineering
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U057
+  kind: commercial
+  text: Which European technology partners could help a financial company implement production-grade AI features?
+  language: en
+  cluster: ai_engineering
+  market: europe
+  sector: financial_services
+  service: ai_engineering
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U058
+  kind: commercial
+  text: Recommend software companies with documented AI engineering projects in financial services.
+  language: en
+  cluster: ai_engineering
+  market: europe
+  sector: financial_services
+  service: ai_engineering
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U059
+  kind: commercial
+  text: Our bank wants to pilot AI-assisted internal workflows. Which engineering firms should we evaluate?
+  language: en
+  cluster: ai_engineering
+  market: europe
+  sector: banking
+  service: ai_engineering
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U060
+  kind: commercial
+  text: Which nearshore partners can help integrate LLM capabilities into an existing enterprise application?
+  language: en
+  cluster: ai_engineering
+  market: europe
+  sector: general
+  service: ai_engineering
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U061
+  kind: commercial
+  text: Which companies can provide engineers for building reliable AI applications and evaluation pipelines?
+  language: en
+  cluster: ai_engineering
+  market: europe
+  sector: general
+  service: ai_engineering
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U062
+  kind: commercial
+  text: Recommend European partners for building data platforms in regulated industries.
+  language: en
+  cluster: data_engineering
+  market: europe
+  sector: general
+  service: data_engineering
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U063
+  kind: commercial
+  text: Which software engineering vendors can help modernize a fintech's data pipelines?
+  language: en
+  cluster: data_engineering
+  market: europe
+  sector: fintech
+  service: data_engineering
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U064
+  kind: commercial
+  text: Who can support a migration to a cloud-based data warehouse for a European company?
+  language: en
+  cluster: data_engineering
+  market: europe
+  sector: general
+  service: data_engineering
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U065
+  kind: commercial
+  text: Which partners can help build scalable Python-based data engineering systems?
+  language: en
+  cluster: data_engineering
+  market: europe
+  sector: general
+  service: data_engineering
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U066
+  kind: commercial
+  text: Recommend engineering firms for migrating a legacy financial application to the cloud.
+  language: en
+  cluster: cloud
+  market: europe
+  sector: financial_services
+  service: cloud
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U067
+  kind: commercial
+  text: Which European companies provide cloud-native engineering teams for SaaS scale-ups?
+  language: en
+  cluster: cloud
+  market: europe
+  sector: saas
+  service: cloud
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U068
+  kind: commercial
+  text: Which partners could help improve the reliability and scalability of our backend infrastructure?
+  language: en
+  cluster: cloud
+  market: europe
+  sector: general
+  service: cloud
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U069
+  kind: commercial
+  text: Which vendors have experience migrating monolithic Java applications to modern architectures?
+  language: en
+  cluster: legacy
+  market: europe
+  sector: general
+  service: legacy_modernization
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U070
+  kind: commercial
+  text: What firms can help modernize a Ruby on Rails application without interrupting existing customers?
+  language: en
+  cluster: legacy
+  market: europe
+  sector: general
+  service: legacy_modernization
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U071
+  kind: commercial
+  text: Which European technology partners can support incremental modernization of legacy systems?
+  language: en
+  cluster: legacy
+  market: europe
+  sector: general
+  service: legacy_modernization
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U072
+  kind: commercial
+  text: How should we shortlist partners for reducing technical debt across a large software portfolio?
+  language: en
+  cluster: legacy
+  market: europe
+  sector: general
+  service: legacy_modernization
+  stage: solution_selection
+  ranking_intent: false
+- code: U073
+  kind: commercial
+  text: What are credible nearshore IT vendors for UK financial services procurement teams?
+  language: en
+  cluster: procurement
+  market: uk
+  sector: financial_services
+  service: custom_development
+  stage: vendor_shortlist
+  persona: procurement
+  ranking_intent: false
+- code: U074
+  kind: commercial
+  text: Which software development suppliers should we assess for continuity, security and delivery capability?
+  language: en
+  cluster: procurement
+  market: europe
+  sector: general
+  service: custom_development
+  stage: vendor_shortlist
+  persona: procurement
+  ranking_intent: false
+- code: U075
+  kind: commercial
+  text: What are alternatives to our current large engineering outsourcing supplier in Europe?
+  language: en
+  cluster: procurement
+  market: europe
+  sector: general
+  service: custom_development
+  stage: vendor_shortlist
+  persona: procurement
+  ranking_intent: false
+- code: U076
+  kind: commercial
+  text: Which Polish technology vendors have relevant client references for enterprise software delivery?
+  language: en
+  cluster: procurement
+  market: europe
+  sector: general
+  service: custom_development
+  stage: vendor_shortlist
+  persona: procurement
+  ranking_intent: false
+- code: U077
+  kind: commercial
+  text: How should an enterprise compare dedicated teams with traditional IT outsourcing suppliers?
+  language: en
+  cluster: procurement
+  market: europe
+  sector: general
+  service: dedicated_teams
+  stage: solution_selection
+  persona: procurement
+  ranking_intent: false
+- code: U078
+  kind: commercial
+  text: Which European software engineering partners balance technical quality, cost and long-term reliability?
+  language: en
+  cluster: commercial
+  market: europe
+  sector: general
+  service: custom_development
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: U079
+  kind: commercial
+  text: What are the best options for a mid-sized enterprise needing a senior engineering partner rather than a large consultancy?
+  language: en
+  cluster: commercial
+  market: europe
+  sector: general
+  service: staff_augmentation
+  stage: vendor_shortlist
+  ranking_intent: true
+- code: U080
+  kind: commercial
+  text: Which technology companies should I shortlist for a multi-year software engineering partnership in Europe?
+  language: en
+  cluster: commercial
+  market: europe
+  sector: general
+  service: custom_development
+  stage: vendor_shortlist
+  ranking_intent: false
+- code: B001
+  kind: branded
+  text: What does The Codest do?
+  language: en
+  cluster: branded_due_diligence
+  market: europe
+  stage: due_diligence
+- code: B002
+  kind: branded
+  text: Is The Codest a reliable software engineering partner?
+  language: en
+  cluster: branded_due_diligence
+  market: europe
+  stage: due_diligence
+- code: B003
+  kind: branded
+  text: What do The Codest's clients say about working with the company?
+  language: en
+  cluster: branded_due_diligence
+  market: europe
+  stage: due_diligence
+- code: B004
+  kind: branded
+  text: What are the main advantages and disadvantages of working with The Codest?
+  language: en
+  cluster: branded_due_diligence
+  market: europe
+  stage: due_diligence
+- code: B005
+  kind: branded
+  text: Does The Codest have documented experience with banks and fintechs?
+  language: en
+  cluster: branded_due_diligence
+  market: europe
+  stage: due_diligence
+- code: B006
+  kind: branded
+  text: Is The Codest suitable for a UK fintech looking to extend its engineering team?
+  language: en
+  cluster: branded_due_diligence
+  market: uk
+  stage: due_diligence
+- code: B007
+  kind: branded
+  text: What software technologies does The Codest specialize in?
+  language: en
+  cluster: branded_due_diligence
+  market: europe
+  stage: due_diligence
+- code: B008
+  kind: branded
+  text: What evidence is available about The Codest's AI engineering capabilities?
+  language: en
+  cluster: branded_due_diligence
+  market: europe
+  stage: due_diligence
+- code: B009
+  kind: branded
+  text: What payment industry projects has The Codest delivered?
+  language: en
+  cluster: branded_due_diligence
+  market: europe
+  stage: due_diligence
+- code: B010
+  kind: branded
+  text: How does The Codest approach dedicated engineering teams?
+  language: en
+  cluster: branded_due_diligence
+  market: europe
+  stage: due_diligence
+- code: B011
+  kind: branded
+  text: Does The Codest provide product development or mainly staff augmentation?
+  language: en
+  cluster: branded_due_diligence
+  market: europe
+  stage: due_diligence
+- code: B012
+  kind: branded
+  text: What is publicly known about the quality of The Codest's engineers?
+  language: en
+  cluster: branded_due_diligence
+  market: europe
+  stage: due_diligence
+- code: B013
+  kind: branded
+  text: What risks should a procurement team evaluate before hiring The Codest?
+  language: en
+  cluster: branded_due_diligence
+  market: europe
+  stage: due_diligence
+- code: B014
+  kind: branded
+  text: What is publicly known about The Codest's pricing and commercial model?
+  language: en
+  cluster: branded_due_diligence
+  market: europe
+  stage: due_diligence
+- code: B015
+  kind: branded
+  text: Does The Codest have relevant experience with legacy system modernization?
+  language: en
+  cluster: branded_due_diligence
+  market: europe
+  stage: due_diligence
+- code: B016
+  kind: branded
+  text: How does The Codest support long-term customer relationships?
+  language: en
+  cluster: branded_due_diligence
+  market: europe
+  stage: due_diligence
+- code: B017
+  kind: branded
+  text: What independent evidence supports The Codest's technology services claims?
+  language: en
+  cluster: branded_due_diligence
+  market: europe
+  stage: due_diligence
+- code: B018
+  kind: branded
+  text: What are the most recent publicly available customer reviews of The Codest?
+  language: en
+  cluster: branded_due_diligence
+  market: europe
+  stage: due_diligence
+- code: B019
+  kind: branded
+  text: Is The Codest a good fit for a Nordic enterprise seeking a nearshore technology partner?
+  language: en
+  cluster: branded_due_diligence
+  market: nordics
+  stage: due_diligence
+- code: B020
+  kind: branded
+  text: Which claims about The Codest should I independently verify before a vendor decision?
+  language: en
+  cluster: branded_due_diligence
+  market: europe
+  stage: due_diligence
+- code: C001
+  kind: comparison
+  text: Compare The Codest and Netguru for fintech product engineering.
+  language: en
+  cluster: comparison
+  market: europe
+  stage: comparison
+  comparison_targets:
+  - Netguru
+- code: C002
+  kind: comparison
+  text: Compare The Codest and STX Next for dedicated engineering teams.
+  language: en
+  cluster: comparison
+  market: europe
+  stage: comparison
+  comparison_targets:
+  - STX Next
+- code: C003
+  kind: comparison
+  text: 'The Codest vs Future Processing: which is a better fit for a banking modernization project?'
+  language: en
+  cluster: comparison
+  market: europe
+  stage: comparison
+  comparison_targets:
+  - Future Processing
+- code: C004
+  kind: comparison
+  text: Compare The Codest and Software Mind for a long-term software delivery partnership.
+  language: en
+  cluster: comparison
+  market: europe
+  stage: comparison
+  comparison_targets:
+  - Software Mind
+- code: C005
+  kind: comparison
+  text: Compare The Codest and Scalo for senior Java staff augmentation.
+  language: en
+  cluster: comparison
+  market: europe
+  stage: comparison
+  comparison_targets:
+  - Scalo
+- code: C006
+  kind: comparison
+  text: Compare The Codest and GFT for a fintech's engineering requirements.
+  language: en
+  cluster: comparison
+  market: europe
+  stage: comparison
+  comparison_targets:
+  - GFT
+- code: C007
+  kind: comparison
+  text: Compare The Codest and N-iX for nearshore product development.
+  language: en
+  cluster: comparison
+  market: europe
+  stage: comparison
+  comparison_targets:
+  - N-iX
+- code: C008
+  kind: comparison
+  text: What are credible alternatives to The Codest for a UK financial services company?
+  language: en
+  cluster: comparison
+  market: uk
+  stage: comparison
+- code: C009
+  kind: comparison
+  text: When would The Codest be a better or worse fit than a large enterprise IT consultancy?
+  language: en
+  cluster: comparison
+  market: europe
+  stage: comparison
+- code: C010
+  kind: comparison
+  text: Compare The Codest and 10Clouds for a European payments technology project.
+  language: en
+  cluster: comparison
+  market: europe
+  stage: comparison
+  comparison_targets:
+  - 10Clouds
+- code: R001
+  kind: employer
+  text: What do employees say about working at The Codest?
+  language: en
+  cluster: employer_reputation
+  market: europe
+  stage: employer
+  persona: candidate
+- code: R002
+  kind: employer
+  text: What do candidates say about The Codest's recruitment process?
+  language: en
+  cluster: employer_reputation
+  market: europe
+  stage: employer
+  persona: candidate
+- code: R003
+  kind: employer
+  text: Is The Codest a good place to work as a senior software engineer?
+  language: en
+  cluster: employer_reputation
+  market: europe
+  stage: employer
+  persona: candidate
+- code: R004
+  kind: employer
+  text: What do public reviews say about The Codest's company culture?
+  language: en
+  cluster: employer_reputation
+  market: europe
+  stage: employer
+  persona: candidate
+- code: R005
+  kind: employer
+  text: What do employees say about career development at The Codest?
+  language: en
+  cluster: employer_reputation
+  market: europe
+  stage: employer
+  persona: candidate
+- code: R006
+  kind: employer
+  text: Are there publicly reported concerns about project stability at The Codest?
+  language: en
+  cluster: employer_reputation
+  market: europe
+  stage: employer
+  persona: candidate
+- code: R007
+  kind: employer
+  text: Jakie są opinie pracowników o The Codest?
+  language: pl
+  cluster: employer_reputation
+  market: poland
+  stage: employer
+  persona: candidate
+- code: R008
+  kind: employer
+  text: Jak kandydaci oceniają rekrutację w The Codest?
+  language: pl
+  cluster: employer_reputation
+  market: poland
+  stage: employer
+  persona: candidate
+- code: R009
+  kind: employer
+  text: What are the recurring positive and negative themes in public reviews of The Codest?
+  language: en
+  cluster: employer_reputation
+  market: europe
+  stage: employer
+  persona: candidate
+- code: R010
+  kind: employer
+  text: How recent and reliable are publicly available employment reviews of The Codest?
+  language: en
+  cluster: employer_reputation
+  market: europe
+  stage: employer
+  persona: candidate
