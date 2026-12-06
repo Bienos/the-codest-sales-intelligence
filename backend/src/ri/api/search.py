@@ -173,7 +173,8 @@ def register(app: FastAPI) -> None:
     @app.get("/api/kb")
     def kb_list(request: Request, p: Principal = Depends(require("today.read"))):
         with tx(request) as conn:
-            return {"items": [{"id": k, "title": v["title"], "blurb": v["blurb"], "source": v["source"], "available": kb.available(k, conn), "meta": kb.stored(conn, k)} for k, v in kb.DOCS.items()]}
+            return {"items": [{"id": k, "title": v["title"], "blurb": v["blurb"], "source": v["source"], "available": kb.available(k, conn), "meta": kb.stored(conn, k),
+                               "built_in": kb.is_md(k)} for k, v in kb.DOCS.items()]}
 
     @app.post("/api/kb/{doc_id}/link")
     def kb_link(doc_id: str, request: Request, p: Principal = Depends(require("today.read"))):
@@ -203,6 +204,8 @@ def register_kb_admin(app: FastAPI) -> None:
     async def kb_upload(doc_id: str, request: Request, file: UploadFile = File(...), p: Principal = Depends(require("admin.sources"))):
         if doc_id not in kb.DOCS:
             raise HTTPException(404, "unknown document")
+        if kb.is_md(doc_id):
+            raise HTTPException(400, "this document is kept in the code repository and changes with each release; it cannot be uploaded")
         raw = await file.read(2_500_001)
         if len(raw) > 2_500_000:
             raise HTTPException(400, "file is larger than 2.5 MB")

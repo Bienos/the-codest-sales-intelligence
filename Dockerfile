@@ -16,6 +16,9 @@ RUN python -c "import tomllib;print('\n'.join(tomllib.load(open('backend/pyproje
  && pip install --no-cache-dir -r /tmp/requirements.txt
 COPY backend/ backend/
 COPY reference/ reference/
+# the experience library and sales kit are read by the knowledge base (only these, not the whole docs folder)
+COPY docs/experience-library.md docs/
+COPY docs/sales-kit/ docs/sales-kit/
 COPY --from=web /web/dist frontend/dist
 USER ri
 EXPOSE 8000

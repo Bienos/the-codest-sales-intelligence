@@ -4,7 +4,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { api, post } from "../api";
 import { Err, Skeleton } from "../components/ui";
 
-/** The two internal documents are complete web pages of their own, so they get the whole content area instead of a small window inside a padded page.
+/** The internal documents are complete web pages of their own, so they get the whole content area instead of a small window inside a padded page.
  *  They still open through short-lived signed links in a sandboxed frame, and "Open full page" shows the same document in its own browser tab. */
 export default function Knowledge() {
   const { doc } = useParams();
@@ -40,7 +40,9 @@ export default function Knowledge() {
           {src && <a className="btn primary" href={src} target="_blank" rel="noopener noreferrer">{tr("Open full page")}</a>}
         </div>
       </header>
-      {meta && <p className="kb-blurb small muted">{meta.blurb} <a href={meta.source} target="_blank" rel="noreferrer noopener">{tr("Original document")}</a>{" · " + tr("an administrator refreshes this copy when the original changes")}</p>}
+      {meta && (meta.built_in
+        ? <p className="kb-blurb small muted">{meta.blurb}{" · " + tr("kept with the app's code and updated with each release")}</p>
+        : <p className="kb-blurb small muted">{meta.blurb} {meta.source && <a href={meta.source} target="_blank" rel="noreferrer noopener">{tr("Original document")}</a>}{" · " + tr("an administrator refreshes this copy when the original changes")}</p>)}
       {missing ? <div className="page"><div className="empty"><b>{tr("This document is not loaded yet")}</b>{tr("An administrator can upload it in Administration, Sources & data, Knowledge base.")}</div></div>
         : src ? <iframe className="kb-frame2" title={meta?.title ?? tr("Knowledge base")} src={src} sandbox="allow-scripts allow-popups allow-modals allow-downloads" referrerPolicy="no-referrer" />
         : <div className="page"><Skeleton rows={4} /></div>}
