@@ -1,4 +1,4 @@
-"""Pilot board with the graduation gate (build 4 of docs/playbooks-into-the-platform-2026-12-05.md; gate from v2 section 8).
+"""Pilot board with the graduation gate (build 4 of docs/plans/playbooks-into-the-platform-2026-12-05.md; gate from v2 section 8).
 
 A pilot is registered before it starts: hypothesis, play, channel, linked lemlist campaigns, the pool (accounts and named people), the gate
 and the stop rule. Its figures count people, not events, the way campaign_results does, and opens never count:

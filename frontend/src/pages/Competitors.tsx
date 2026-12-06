@@ -10,7 +10,7 @@ import CompetitorClients from "./CompetitorClients";
 import CompetitorPressure from "./CompetitorPressure";
 import { CertKey, CertTick, DealGaps, Duel, Momentum, ScoreGrid, StandGap, StandRanges, standTally, standVerdicts, ThreatMatrix, WinLossUnits } from "./CompetitorVisuals";
 
-/* Competitor tracker (docs/competitor-tracker.md). Everything here is read from /api/competitors: tiers, overlap scores and pattern counts are
+/* Competitor tracker (docs/product/competitor-tracker.md). Everything here is read from /api/competitors: tiers, overlap scores and pattern counts are
    worked out by the server from the rows, so the page never shows a number the data does not support. Every value shows its source, its date
    and its grade (official, reported or our estimate). */
 
@@ -205,7 +205,7 @@ export default function Competitors({ canCampaign = false }: { canCampaign?: boo
 export type Ctx = { d: any; all: Comp[]; byKey: Record<string, Comp>; reload: () => void; asOf: string; fresh?: Fresh | null; refreshFresh?: () => void };
 const ProfileLink = ({ c, children }: { c: Comp; children?: ReactNode }) => <Link to={`/competitors/rival/${c.key}`}>{children ?? c.name}</Link>;
 
-/* ------------------------------------------------------------------ the seller's views (docs/usability-review-2026-12-05.md, 3.4)
+/* ------------------------------------------------------------------ the seller's views (docs/reviews/usability-review-2026-12-05.md, 3.4)
    Five tabs: Rivals (what changed that matters, who we meet, the price check, our record), What changed, Their clients, In our deals
    (one deal's rivals, and the record of who we met) and Market map (positions, side by side, pressure, where we stand). Each rival opens
    one page with tabs: battlecard, facts, moves, their clients, our record. */

@@ -12,7 +12,7 @@ from .db import Conn, jb, qa
 GROUPS = {"SRC": "buying route", "CAP": "capacity", "MAN": "new leader", "PRG": "funded programme", "COM": "business event", "REG": "deadline", "REL": "relationship",
           "VEN": "competitor's client"}
 # Rules whose family for the convergence bonus is not their prefix. SRC-08 (a competitor's case study names the account: it already buys
-# outsourced engineering; "VEN-01" in docs/buying-signals-research-2026-11-29.md) and SRC-09 (that competitor is in trouble; "VEN-02") are a
+# outsourced engineering; "VEN-01" in docs/research/buying-signals-research-2026-11-29.md) and SRC-09 (that competitor is in trouble; "VEN-02") are a
 # fit and route story of their own, not a buying route like a tender: on its own the account stays in "watch" (strength 1), and with a
 # real trigger from another family (hiring, a programme, a new leader) it adds a family, so the score gets the convergence bonus.
 # SRC-10 (their own job ad names an outside engineering partner, 4 Dec 2026) says the same thing in the company's own words: the same family.

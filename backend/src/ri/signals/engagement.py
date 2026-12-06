@@ -1,4 +1,4 @@
-"""Engagement signals from data we already hold (build 10 of docs/playbooks-into-the-platform-2026-12-05.md; AI 6, GP 14).
+"""Engagement signals from data we already hold (build 10 of docs/plans/playbooks-into-the-platform-2026-12-05.md; AI 6, GP 14).
 
 Three rules of the original tracker ("They already know us") could never fire because nothing produced their events. This makes one
 ``first_party_engagement`` event per engagement and lets the rules judge it:

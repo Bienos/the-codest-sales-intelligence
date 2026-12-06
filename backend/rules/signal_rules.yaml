@@ -750,7 +750,7 @@ rules:
     negative: {kind: soft_risk, effect: downgrade, scope_type: account, window_months: 6}
     min_verification: verified
     reason_code: pending_acquisition_before_close
-  # ---- added 30 Nov 2026 (extension rules, rules/signal_extensions.csv; docs/buying-signals-research-2026-11-29.md gaps 1 and 3)
+  # ---- added 30 Nov 2026 (extension rules, rules/signal_extensions.csv; docs/research/buying-signals-research-2026-11-29.md gaps 1 and 3)
   - id: SRC-07
     version: 1.0.0
     status: active

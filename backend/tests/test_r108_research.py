@@ -1,4 +1,4 @@
-"""Build 3: research and interview log, with a roll-up by audience group (docs/playbooks-into-the-platform-2026-12-05.md)."""
+"""Build 3: research and interview log, with a roll-up by audience group (docs/plans/playbooks-into-the-platform-2026-12-05.md)."""
 from __future__ import annotations
 
 from pathlib import Path

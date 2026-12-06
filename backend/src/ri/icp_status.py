@@ -1,4 +1,4 @@
-"""ICP status badges and the 60/40 split (build 16 of docs/playbooks-into-the-platform-2026-12-05.md; GP 10, Decision 7).
+"""ICP status badges and the 60/40 split (build 16 of docs/plans/playbooks-into-the-platform-2026-12-05.md; GP 10, Decision 7).
 
 Each of the five ICP segments (``ri.icp.SEGMENTS``) gets one status a manager sets: focus now, build next, research only or strategic
 track. Until Decision 7 is taken nothing is set, and every page says "not decided" instead of guessing from the map's priorities.

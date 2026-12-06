@@ -1,6 +1,6 @@
 """Versioned SQL migrations with checksum verification and an advisory lock.
 
-Forward-only by default (see docs/runbooks/RB-migrations.md). A previously applied migration whose
+Forward-only by default (see docs/runbooks/RUNBOOKS.md). A previously applied migration whose
 file changed on disk is a hard error - never silently re-run or edited history.
 """
 from __future__ import annotations

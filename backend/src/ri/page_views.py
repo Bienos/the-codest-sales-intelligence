@@ -1,4 +1,4 @@
-"""Which pages people open (docs/usability-review-2026-12-05.md, 3.6 "Measure before cutting").
+"""Which pages people open (docs/reviews/usability-review-2026-12-05.md, 3.6 "Measure before cutting").
 
 The app records a ``page_viewed`` product event each time a signed-in person opens a page (POST /api/telemetry/page-viewed, sent by the
 browser's router). After two to four weeks, ``page_use`` shows each page's views and the people who opened it, so a page nobody uses can be

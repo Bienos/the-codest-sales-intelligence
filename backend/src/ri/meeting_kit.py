@@ -1,4 +1,4 @@
-"""Meeting kit (build 9 of docs/playbooks-into-the-platform-2026-12-05.md; AI 10–11, GP 24).
+"""Meeting kit (build 9 of docs/plans/playbooks-into-the-platform-2026-12-05.md; AI 10–11, GP 24).
 
 Before the call
   * Readiness (GP 24): the technical team joins only once the problem is written down, the buyer is named, we know who attends from their

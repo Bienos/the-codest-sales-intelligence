@@ -1,7 +1,7 @@
 """Import the original 64-rule tracker UNCHANGED as canonical baseline (spec 03 §2, FR-002), and the extension rules next to it.
 
 Extension rules (``backend/rules/signal_extensions.csv``, same columns) are signals the original tracker did not have, added after its
-research (docs/data-freshness-review.md). They go into the same table so the rule list, names and versions work for them unchanged, but
+research (docs/reviews/data-freshness-review.md). They go into the same table so the rule list, names and versions work for them unchanged, but
 they never touch the original file or its rows: their IDs must be new, their ordinals start at EXTENSION_ORDINAL, and their
 ``source_sha256`` is ``extension:<hash of the extension file>``. Like the originals they are immutable once stored; changing one means a
 new ID, not an edit."""

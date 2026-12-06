@@ -1,6 +1,6 @@
 # What the live data says: buying signals, campaigns, tenders and competitors
 
-Written 5 Dec 2026 from the production database (read-only queries, counts only), as a companion to `docs/usability-review-2026-12-05.md`.
+Written 5 Dec 2026 from the production database (read-only queries, counts only), as a companion to `docs/reviews/usability-review-2026-12-05.md`.
 **No data was changed.** Companies are named where it helps; no person is named.
 
 **The short version.** The platform collects a lot (3,942 signals, 11,397 tender notices, 61,762 contract awards, 27,694 job ads), but very

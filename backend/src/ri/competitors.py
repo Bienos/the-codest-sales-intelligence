@@ -1,4 +1,4 @@
-"""Competitor tracker: who we compete with, what they changed, and where we meet them (docs/competitor-tracker.md).
+"""Competitor tracker: who we compete with, what they changed, and where we meet them (docs/product/competitor-tracker.md).
 
 Rows hold evidence; everything judged from them is worked out here on every read, so a number on the page always matches the rows behind it:
 

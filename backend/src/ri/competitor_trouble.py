@@ -1,4 +1,4 @@
-"""A competitor in trouble at a known client (rule SRC-09; "VEN-02" in docs/buying-signals-research-2026-11-29.md, gap 3).
+"""A competitor in trouble at a known client (rule SRC-09; "VEN-02" in docs/research/buying-signals-research-2026-11-29.md, gap 3).
 
 When a tracked competitor has a CONFIRMED move that means trouble for its clients (an ownership change, an investigation or restatement,
 cuts or a market exit, a sudden change at the top, falling demand), every account of ours that the app knows buys from that competitor

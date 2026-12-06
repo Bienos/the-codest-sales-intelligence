@@ -1,4 +1,4 @@
-"""AI-search visibility, checked quarterly (build 15 of docs/playbooks-into-the-platform-2026-12-05.md; AI 4-5, section 9.4).
+"""AI-search visibility, checked quarterly (build 15 of docs/plans/playbooks-into-the-platform-2026-12-05.md; AI 4-5, section 9.4).
 
 A fixed, versioned set of buyer questions (rules/ai_visibility.yaml: persona x market x language, never naming us) is put to Claude with
 web search, each RI_AI_VISIBILITY_RUNS times (default 10). For every answer the check records whether we are named, where we come among the

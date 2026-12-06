@@ -380,7 +380,7 @@ COMMITTEE_BY_SEGMENT: dict[str, dict[str, tuple[str, ...]]] = {
     "banks": {"C": ("CTO / VP Engineering", "Head of Integrations / Implementation"), "E": ("CFO / CEO",), "G": ("Procurement / IT vendor management",),
               "V": ("Security lead", "Domain compliance owner")},
 }
-# Titles in English, German, Polish and the Nordic languages (docs/playbooks-into-the-platform-2026-12-05.md, 9.5). Local words match as parts of
+# Titles in English, German, Polish and the Nordic languages (docs/plans/playbooks-into-the-platform-2026-12-05.md, 9.5). Local words match as parts of
 # words, so German compounds (Einkaufsleiter, Informationssicherheit) and Polish endings (dyrektora, zakupów) are caught.
 _G = re.compile(r"procure|purchas|sourcing|supplier|vendor manag|vendor risk|category manag|contracts? (manager|management|lead)|legal|counsel|lawyer|"
                 r"\b(head of|director of|vp) finance\b|finance (director|manager|controller)|controller|controlling|third[- ]party risk|\btprm\b|outsourcing|"

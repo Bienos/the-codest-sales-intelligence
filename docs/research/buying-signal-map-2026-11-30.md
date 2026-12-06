@@ -1,6 +1,6 @@
 # Buying signal map: taxonomy, new signals, and how to show them
 
-Written 30 Nov 2026. It builds on `docs/buying-signals-expansion.md` (27 Nov) and `docs/buying-signals-research-2026-11-29.md` (29 Nov) and does not repeat them. Nothing in the app changed. The mockups are a design canvas: https://claude.ai/artifact/CpCPKxHj32XtghBBZnZF1T (private until shared; all companies in it are fictional and every number is sample data).
+Written 30 Nov 2026. It builds on `docs/research/buying-signals-expansion.md` (27 Nov) and `docs/research/buying-signals-research-2026-11-29.md` (29 Nov) and does not repeat them. Nothing in the app changed. The mockups are a design canvas: https://claude.ai/artifact/CpCPKxHj32XtghBBZnZF1T (private until shared; all companies in it are fictional and every number is sample data).
 
 "Judgement" marks a claim with no source behind it. Dates were checked on 30 Nov 2026; items in **bold** in section 5 could not be confirmed.
 
@@ -131,7 +131,7 @@ Totals: 31 live, 19 in the backlog, 29 new.
 
 ### 3.1 Why the new ones earn a place
 
-Each new signal passes the five tests in `docs/buying-signals-expansion.md` §5 (dated, scoped, separable, observable, checkable). The ones worth building first, and the evidence:
+Each new signal passes the five tests in `docs/research/buying-signals-expansion.md` §5 (dated, scoped, separable, observable, checkable). The ones worth building first, and the evidence:
 
 | Signal | Why | Main false alarm | Evidence |
 |---|---|---|---|

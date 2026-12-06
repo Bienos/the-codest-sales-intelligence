@@ -2,7 +2,7 @@
 
 Written 4 Dec 2026, **for approval. Nothing in the app or in lemlist was changed.**
 
-This extends v1, `docs/signal-to-sequence-plan-2026-12-04.md`. Everything in v1 stands unless this document changes it. Section 1 lists the changes.
+This extends v1, `docs/plans/signal-to-sequence-plan-2026-12-04.md`. Everything in v1 stands unless this document changes it. Section 1 lists the changes.
 
 **How this was researched (4 Dec 2026):**
 - Four research rounds: independent evidence, relationship tracking, automation and operations, and conversion levers across the whole funnel.
@@ -1053,4 +1053,4 @@ v1's sources (its section 9) are not repeated here. Every page was read on 4 Dec
   - `backend/rules/email_rules.yaml`, `signal_rules.yaml`, `signal_verdicts.yaml`
   - `backend/src/ri/icp.py`, `outbound/enrol.py`, `crm/pipedrive.py`, `crm/relationships.py`, `connections/lemlist_sync.py`
   - migrations `0022_outbound`, `0053_user_connections`, `0061_email_consent`, `0088_lemlist_campaign_leads` and `0089_person_emails`
-  - `docs/buying-signal-map-2026-11-30.md`
+  - `docs/research/buying-signal-map-2026-11-30.md`

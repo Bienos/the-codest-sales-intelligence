@@ -5,7 +5,7 @@
 ## How this was done
 
 - **Running the app:** I ran the real backend locally against a fresh Postgres, migrated and seeded with `backend/scripts/seed_demo.py`. That data is synthetic and development-only. It produced 1 account, 3 opportunities, 64 signals and 89 sources. Nothing touched production.
-- **Fixture data:** screens the seed leaves empty (Leads list, Renewals, shortlist, deadlines, approvals, usage, verification, discovery, identity review, jobs, account brief and drafts) were filled through Playwright route interception. Every name in that data starts with `FIXTURE`. The fixture and capture scripts are in `docs/design-review-2026-11-23/tooling/`.
+- **Fixture data:** screens the seed leaves empty (Leads list, Renewals, shortlist, deadlines, approvals, usage, verification, discovery, identity review, jobs, account brief and drafts) were filled through Playwright route interception. Every name in that data starts with `FIXTURE`. The fixture and capture scripts are in `docs/reviews/design-review-2026-11-23/tooling/`.
 - **What was captured:** 51 screens and sub-tabs at 1440px and 390px (102 captures). Loading, error (HTTP 503) and empty states were captured for the screens with a single main data call (Today, Feed, Renewals, Search results, and others where an empty variant exists).
 - **Automated checks on every capture:**
   - axe-core (WCAG 2 A/AA plus best practice);
@@ -13,7 +13,7 @@
   - tap targets under 44px;
   - layout shift (CLS);
   - raw `snake_case` and internal codes in visible text.
-- **Screenshots:** in `docs/design-review-2026-11-23/before/` as `<screen>__<width>.jpg`. They are 1× JPEGs to keep the repo small; I'll take 2× ones for the after-pairs.
+- **Screenshots:** in `docs/reviews/design-review-2026-11-23/before/` as `<screen>__<width>.jpg`. They are 1× JPEGs to keep the repo small; I'll take 2× ones for the after-pairs.
 - **Dark mode:** captured too, but every dark screenshot is byte-identical to the light one, because the app has no dark theme. See finding V1.
 - **Code check:** every explanation proposed below was checked against `backend/src/ri/…`. File references are given where it matters. Anything I couldn't confirm is listed in section 4.
 
@@ -434,6 +434,6 @@ Each needs either a quick backend read I couldn't complete, or a product decisio
 10. **Accounts list and account tabs** (presets, filter collapse, tab consolidation).
 11. **Admin grouping, Approvals, Usage chart**, plus the remaining per-tab fixes.
 
-Each batch: `npm run build` (includes `tsc --noEmit`) must pass, then retake the affected screenshots and add before/after pairs to `docs/design-review-2026-11-23/after/`.
+Each batch: `npm run build` (includes `tsc --noEmit`) must pass, then retake the affected screenshots and add before/after pairs to `docs/reviews/design-review-2026-11-23/after/`.
 
 **Decisions I need from you before batch 4:** V1 (dark theme now or later) and V2 (primary button colour).

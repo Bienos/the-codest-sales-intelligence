@@ -23,7 +23,7 @@ Of the 64 tracker rules, 28 were active. Today 8 more were switched on, each wit
 
 ## 2. The vendor picture (the new function)
 
-"Who do they already buy from, and is something happening to that relationship" is a signal family of its own. It is now an on-page research function (see `docs/how-it-works.md`). The signals it surfaces, each tied to a tracker rule where one exists:
+"Who do they already buy from, and is something happening to that relationship" is a signal family of its own. It is now an on-page research function (see `docs/product/how-it-works.md`). The signals it surfaces, each tied to a tracker rule where one exists:
 
 | Vendor signal | Reads as | Tracker rule | How we see it |
 |---|---|---|---|

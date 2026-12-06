@@ -1,4 +1,4 @@
-"""Insights: one page that says how the four parts of the sales OS are doing (docs/usability-review-2026-12-05.md, "Insights").
+"""Insights: one page that says how the four parts of the sales OS are doing (docs/reviews/usability-review-2026-12-05.md, "Insights").
 
 Four panels (signals, campaigns, tenders, competitors). Each has three numbers, one chart and one action, and nothing more: a number that
 does not lead to an action does not belong here, and every number links (`to`) to the list behind it. Everything is read from what the app already holds; nothing is written. Signals and the

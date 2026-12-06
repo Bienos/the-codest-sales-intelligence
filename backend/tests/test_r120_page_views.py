@@ -1,4 +1,4 @@
-"""Page views (docs/usability-review-2026-12-05.md, 3.6 "Measure before cutting"): each page a person opens is recorded as a route, ids
+"""Page views (docs/reviews/usability-review-2026-12-05.md, 3.6 "Measure before cutting"): each page a person opens is recorded as a route, ids
 folded to :id, so after a few weeks an administrator sees which pages are used and which nobody opens."""
 from test_r4_crm_notify import mk_user
 

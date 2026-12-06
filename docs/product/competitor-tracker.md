@@ -44,7 +44,7 @@ How analyst firms compare IT services providers, and what we can copy from publi
 
 ## 4. Who we track
 
-Update, 5 Dec 2026: the seed now holds 84 firms. Thirty-six were added (21 Polish, 10 from elsewhere in Europe, 5 headquartered in the US with delivery in Europe, under a fourth origin) and Deviniti entered tier 1; see `docs/competitor-tab-research-2026-12-05.md` section 6. The table below is the original November list.
+Update, 5 Dec 2026: the seed now holds 84 firms. Thirty-six were added (21 Polish, 10 from elsewhere in Europe, 5 headquartered in the US with delivery in Europe, under a fourth origin) and Deviniti entered tier 1; see `docs/research/competitor-tab-research-2026-12-05.md` section 6. The table below is the original November list.
 
 The seed holds 36 firms: 24 Polish, 4 Ukrainian-born and 8 from elsewhere in Europe. Tiers today:
 
@@ -286,7 +286,7 @@ A sales executive should sponsor the programme; in the surveys above, a sponsor 
 
 ## 15. Build order
 
-1. **Pipedrive** (this week, no code): add a Competitor field (multi-select from the tracked list plus "Other") and make Lost reason required. The sales metrics design (`docs/sales-metrics-and-forecast.md`) asks for the same field. History cannot be recovered later.
+1. **Pipedrive** (this week, no code): add a Competitor field (multi-select from the tracked list plus "Other") and make Lost reason required. The sales metrics design (`docs/product/sales-metrics-and-forecast.md`) asks for the same field. History cannot be recovered later.
 2. **Lexicon**: add the 14 missing firms to `vendor_lexicon.yaml` so vendor intelligence tags them at accounts.
 3. **Tables and seed**: the migration in section 10; load `competitor-tracker-data.json`.
 4. **Weekly collection**: sitemap and headline checks, Exa news per tier, TED winners matched to tracked firms, the KRS change bulletin; then BZP and Find a Tender next to TED. Candidates go to a review queue.
@@ -336,6 +336,6 @@ The daily `competitor_watch` job (`backend/src/ri/competitor_watch.py` and `back
 | Partner pages | Thought Machine, 10x Banking and per-firm vendor pages that list partners in plain HTML | monthly | all |
 | Case studies (AI, `competitor_cases.py`) | Each case-study page read once: client, industry, country, what was built, technologies, programming languages, engagement, team, duration, publication date, ongoing or not; a client that is one of our accounts is linked | weekly tier 1, every two weeks tier 2, monthly tier 3; backlog a few pages a day | firms with a sitemap |
 
-Freshness (29 Nov 2026, `docs/data-freshness-review.md`): the page shows when every check last ran and what is late or failed (`GET /api/competitors/freshness`), each profile says when the firm was last checked, and "Check now" runs every per-firm check for one firm at once (`POST /api/competitors/{key}/refresh`).
+Freshness (29 Nov 2026, `docs/reviews/data-freshness-review.md`): the page shows when every check last ran and what is late or failed (`GET /api/competitors/freshness`), each profile says when the firm was last checked, and "Check now" runs every per-firm check for one firm at once (`POST /api/competitors/{key}/refresh`).
 
 Not covered, and why: LinkedIn (no permitted access), Salesforce, Microsoft, Google Cloud, Snowflake and Databricks partner directories (built in the browser or blocked), Clutch profile pages (Cloudflare; the widget is used instead), KRS financial statements (only as scanned documents).

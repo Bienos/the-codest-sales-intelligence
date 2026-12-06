@@ -1,5 +1,5 @@
 # How far each buying signal can be trusted to predict a company buying outside engineering help, from the audit of 30 Nov 2026
-# (docs/buying-signal-map-2026-11-30.md, section 10). Read by ri/signal_verdicts.py and shown on the Buying signals page.
+# (docs/research/buying-signal-map-2026-11-30.md, section 10). Read by ri/signal_verdicts.py and shown on the Buying signals page.
 #
 #   verdict   core  good evidence, or the signal is the purchase itself, and a source we can check: counts towards the ranking
 #             test  plausible; shown with a "Test" mark and measured against meetings in Pipedrive before it counts
