@@ -683,6 +683,7 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
     from .trust import register as register_trust; register_trust(app)                   # noqa: E702  (data trust, /healthz/freshness)
     from .competitors_api import register as register_competitors; register_competitors(app)      # noqa: E702  (competitor tracker: profiles, moves, where we meet them)
     from .ai_visibility import register as register_ai_visibility; register_ai_visibility(app)      # noqa: E702  (build 15: AI-search visibility)
+    from .geo_api import register as register_geo; register_geo(app)      # noqa: E702  (AI search & brand intelligence, /api/geo; off unless RI_GEO_ENABLED)
     from .icp_status import register as register_icp_status; register_icp_status(app)      # noqa: E702  (build 16: ICP status and the 60/40 split)
     from .oauth import register as register_oauth; register_oauth(app)      # noqa: E702  (sign-in for people's own Claude / ChatGPT: OAuth 2.1 + client registration)
     from .mcp import register as register_mcp; register_mcp(app)      # noqa: E702  (the MCP server those assistants talk to, read-only, as the person)

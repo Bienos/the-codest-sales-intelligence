@@ -49,6 +49,7 @@ jobs:
       RI_DEV_AUTH_SECRET: ui-check-only-not-a-real-secret-0000
       RI_PIPEDRIVE_PIPELINE_ID: "2"
       PIPEDRIVE_DOMAIN: example
+      RI_GEO_ENABLED: "true"            # the AI search pages, on synthetic fixture data only (no keys, paid runs off)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

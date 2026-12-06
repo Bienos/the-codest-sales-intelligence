@@ -73,4 +73,23 @@ for n in (0, 1):
                  "on conflict do nothing", (f"act_SampleAda{n}", "ada@helvetia.example", "cam_SampleRunning01", "DACH | Engineering Leadership | 2027",
                                             pid["ada@helvetia.example"], now - timedelta(days=6 - 3 * n), n))
 conn.commit()
+# AI search (dev only): approve the seeded pilot panel and run one SYNTHETIC batch through the fixture adapter, then find its gaps.
+# The pages label everything from this batch as synthetic test data.
+import dataclasses  # noqa: E402
+
+from ri.aisearch import collect as geo_collect, opportunities as geo_actions, registry as geo_registry  # noqa: E402
+from ri.aisearch.providers import FixtureAdapter  # noqa: E402
+from ri.config import Settings  # noqa: E402
+
+geo_st = dataclasses.replace(Settings.from_env(require_auth=False), env="development", geo_enabled=True)
+geo_registry.seed(conn)
+pilot = conn.execute("select id, status from geo_panels where key='pilot-30'").fetchone()
+if pilot["status"] == "draft":
+    geo_registry.approve_panel(conn, str(pilot["id"]), "ui-check@thecodest.co")
+geo_batch = geo_collect.submit(conn, geo_st, "ui-check@thecodest.co", panel_id=str(pilot["id"]), surfaces=[{"provider": "fixture", "mode": "natural_search"}],
+                               repetitions=2, seed=7)
+conn.commit()
+geo_collect.run_job(conn, {"id": None, "payload": {"batch_id": geo_batch["batch_id"]}}, factory=lambda p: FixtureAdapter(), st=geo_st)
+geo_actions.generate(conn, geo_batch["batch_id"], "ui-check@thecodest.co")
+conn.commit()
 print("sample data ready")
