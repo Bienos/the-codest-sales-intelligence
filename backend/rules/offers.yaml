@@ -5,15 +5,20 @@
 # is not here. Names and descriptions pass the brand check: no client names, no numbers but years, none of the avoid-list words.
 offers:
   rapid_ai_prototyping: {name: Rapid AI Prototyping, paid: true, funnel: BOFU entry offer, fits: [banks, enterprises, scale_ups],
-                         trigger: "A named app or AI workflow with an owner", price: to be set}
+                         trigger: "A named app or AI workflow with an owner", price: to be set,
+                         terms: [prototyp, proof of concept, PoC, proof of value, AI MVP]}
   ai_assisted_engineering: {name: AI-Assisted Engineering, funnel: MOFU to BOFU, fits: [banks, enterprises],
-                            trigger: "A review and testing backlog after an AI tool rollout", price: to be set}
+                            trigger: "A review and testing backlog after an AI tool rollout", price: to be set,
+                            terms: [AI-assisted, AI-augmented, AI-powered development, AI-native engineering, AI code review, copilot, coding agent]}
   ai_solutions_integration: {name: AI Solutions & Integration, funnel: BOFU then expansion, fits: [banks, enterprises, scale_ups],
-                             trigger: "An AI use case moving from pilot to production", price: to be set}
+                             trigger: "An AI use case moving from pilot to production", price: to be set,
+                             terms: [AI integration, AI solution, generative AI, GenAI, LLM, AI agent, RAG]}
   staff_augmentation: {name: Staff Augmentation, funnel: BOFU, fits: [scale_ups, enterprises],
-                       trigger: "A hiring push tied to a delivery date", price: to be set}
+                       trigger: "A hiring push tied to a delivery date", price: to be set,
+                       terms: [staff augmentation, team augmentation, team extension, outstaffing, body leasing, specialists on demand]}
   product_development: {name: Product Development / Team Extension, funnel: BOFU then expansion, fits: [enterprises, banks],
-                        trigger: "A defined module or workstream with acceptance criteria", price: to be set}
+                        trigger: "A defined module or workstream with acceptance criteria", price: to be set,
+                        terms: [product development, dedicated team, dedicated product team, product team]}
 
 # When a play's offer is not one of ours by name but follows from something else.
 derived:
@@ -23,13 +28,17 @@ derived:
 
 entry_offers:
   rapid_ai_prototyping: {name: Rapid AI Prototyping, leads_to: ai_solutions_integration, what: "A paid prototype of one named workflow with its owner",
-                         scope: to be set, price: to be set}
+                         scope: to be set, price: to be set,
+                         terms: [prototyp, proof of concept, PoC, proof of value, AI MVP]}
   evidence_review: {name: An evidence review, leads_to: product_development, fits: [banks],
-                    what: "A short review of one workstream against the bank's own acceptance criteria", scope: to be set, price: to be set}
+                    what: "A short review of one workstream against the bank's own acceptance criteria", scope: to be set, price: to be set,
+                    terms: [acceptance criteria, evidence review, technical audit, code audit, due diligence]}
   leader_review: {name: A short review for a new technology leader, leads_to: ai_assisted_engineering,
-                  what: "A short look at how the team builds, reviews and tests, for a leader in their first months", scope: to be set, price: to be set}
+                  what: "A short look at how the team builds, reviews and tests, for a leader in their first months", scope: to be set, price: to be set,
+                  terms: [engineering assessment, technical audit, code audit, engineering health, delivery review, team audit]}
   low_risk_start: {name: A low-risk start, leads_to: staff_augmentation, what: "One engineer for a short, agreed period before a longer commitment",
-                   scope: to be set, price: to be set}
+                   scope: to be set, price: to be set,
+                   terms: [risk-free, low-risk, free trial, trial period, try before]}
 
 assets:      # interest assets: not offers
   ai_banking_report: {name: AI Banking Report 2027, stage: TOFU, segments: [banks], problem: "Where AI is changing engineering work in banks"}

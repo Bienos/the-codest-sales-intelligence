@@ -1,4 +1,5 @@
-"""Offer matrix (build 7; LG 13–14): candidate offers scored 1–5 by several people, with the research behind each score.
+"""Offer matrix (build 7; LG 13–14): candidate offers scored 1–5 by several people, with the research behind each score, and a USP check
+per candidate (ri/usp_check.py: research, tracked competitors and our proof library, matched by search words).
 
 Each person scores a candidate on six criteria. The page shows per criterion the average, the spread (highest less lowest: 2 or more means
 the scorers disagree and should talk) and how many scored, and each score's note and the research answers it cites. Strategic fit is the
@@ -13,7 +14,7 @@ from typing import Any, Literal
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from .. import offers
+from .. import offers, usp_check
 from ..access import Principal, org_scope_sql
 from ..audit import audit
 from ..db import q1, qa
@@ -49,6 +50,10 @@ class ScoreIn(BaseModel):
 
 class ScoresIn(BaseModel):
     scores: dict[Criterion, ScoreIn]
+
+
+class TermsIn(BaseModel):
+    terms: list[str] = Field(default_factory=list, max_length=usp_check.MAX_TERMS)     # empty: back to the linked offer's words
 
 
 class CandidateIn(BaseModel):
@@ -148,6 +153,10 @@ def register(app: FastAPI) -> None:
             people = {r["email"]: r["name"] for r in qa(conn, "SELECT email, display_name AS name FROM users WHERE email = ANY(%s)",
                                                        (list({s["scorer"] for s in scores}),))} if scores else {}
             items = summarize(cands, scores, p.email, _quotes(conn, p, refs), people)
+            data = usp_check.load(conn, p) if cands else None
+            raw = {str(c["id"]): c for c in cands}
+            for it in items:
+                it["usp_check"] = usp_check.check(data, raw[it["id"]], it["criteria"]["usp"]["avg"])
         return {"criteria": [{"key": k, "label": label, "hint": hint} for k, label, hint in CRITERIA], "strategy_min": STRATEGY_MIN,
                 "disagree": DISAGREE, "candidates": items, "offers": [{"key": k, "name": v} for k, v in _offer_names().items()],
                 "can_manage": p.can("forecast.manage")}
@@ -177,6 +186,19 @@ def register(app: FastAPI) -> None:
                   detail={"from": {"name": c["name"], "description": c["description"], "offer_key": c["offer_key"]},
                           "to": {"name": body.name.strip(), "description": body.description, "offer_key": body.offer_key}})
             return {"ok": True}
+
+    @app.put("/api/offer-matrix/candidates/{cid}/terms")
+    def set_terms(cid: str, body: TermsIn, request: Request, p: Principal = Depends(require("draft.create"))):
+        """The words the USP check searches by. Who added the candidate, or sales leadership."""
+        with tx(request) as conn:
+            c = candidate(conn, cid)
+            if c["created_by"] != p.email and not p.can("forecast.manage"):
+                raise HTTPException(403, "only who added it or sales leadership")
+            terms = usp_check.clean_terms(body.terms)
+            conn.execute("UPDATE offer_candidates SET usp_terms=%s, updated_at=now() WHERE id=%s", (terms, c["id"]))
+            audit(conn, actor=p.email, operation="offer_usp_terms_set", record_type="offer_candidate", record_id=str(c["id"]),
+                  detail={"from": list(c.get("usp_terms") or []), "to": terms})
+            return {"terms": terms}
 
     @app.delete("/api/offer-matrix/candidates/{cid}")
     def archive_candidate(cid: str, request: Request, p: Principal = Depends(require("draft.create"))):
