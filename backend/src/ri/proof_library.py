@@ -92,11 +92,13 @@ def problems(*, segments: list[str], size_bands: list[str], trigger_rules: list[
 
 SEED_PATH = RULES / "proof_seed.yaml"
 SEED_COLS = ("title", "approved_audience", "client_name", "service_tags", "segments", "size_bands", "named_systems", "trigger_rules", "claim_ids",
-             "internal_note", "approval_owner", "source_doc", "effective_date", "restrictions")
+             "internal_note", "approval_owner", "approved_by", "source_doc", "effective_date", "restrictions")
+PUBLIC_SOURCE = "https://thecodest.co/"      # a seed entry may be cleared for clients only when the case is already published there
 
 
 def seed_rows(path: Path = SEED_PATH) -> tuple[list[dict[str, Any]], list[str]]:
-    """The seed file as proof_assets rows, and why any entry cannot be loaded. A seed entry is never cleared for clients."""
+    """The seed file as proof_assets rows, and why any entry cannot be loaded. A seed entry is cleared for clients (external_approved)
+    only when it names who approved it and the case is already public on our own website; everything else stays 1:1."""
     d = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
     dflt = d.get("defaults") or {}
     blocked = [n.casefold() for n in yaml.safe_load((RULES / "brand_claims.yaml").read_text(encoding="utf-8")).get("blocked_names") or []]
@@ -104,22 +106,29 @@ def seed_rows(path: Path = SEED_PATH) -> tuple[list[dict[str, Any]], list[str]]:
     for e in d.get("proofs") or []:
         key = str(e.get("key") or "").strip()
         named = bool((e.get("client") or "").strip())
+        cleared = e.get("audience") == "external_approved"
         v = {"seed_key": key, "title": " ".join(str(e.get("title") or "").split())[:160], "approved_audience": e.get("audience") or "internal_only",
              "client_name": (e.get("client") or "").strip() or None, "service_tags": clean_list(e.get("tags"), limit=10, length=40),
              "segments": [s for s in ICP_SEGMENTS if s in (e.get("segments") or [])] + [s for s in e.get("segments") or [] if s not in ICP_SEGMENTS],
              "size_bands": list(e.get("sizes") or []), "named_systems": clean_list(e.get("systems")),
              "trigger_rules": [str(r).strip().upper() for r in e.get("rules") or []], "claim_ids": [str(c).strip().upper() for c in e.get("claims") or []],
              "internal_note": " ".join(str(e.get("note") or "").split()) or None, "approval_owner": e.get("approval_owner") or dflt.get("approval_owner"),
-             "source_doc": e.get("source"), "effective_date": e.get("effective"),
-             "restrictions": " ".join(str(e.get("restrictions") or (dflt.get("restrictions_named") if named else "") or "").split()) or None}
+             "approved_by": (e.get("approved_by") or dflt.get("approved_by")) if cleared else None, "source_doc": e.get("source"),
+             "effective_date": e.get("effective"),
+             "restrictions": " ".join(str(e.get("restrictions") or (dflt.get("restrictions_cleared") if cleared else dflt.get("restrictions_named") if named else "")
+                                          or "").split()) or None}
         bad = problems(segments=v["segments"], size_bands=v["size_bands"], trigger_rules=v["trigger_rules"], claim_ids=v["claim_ids"],
                        audience=v["approved_audience"])
         if not key or key in seen:
             bad.append("missing or repeated key")
         if not v["title"]:
             bad.append("missing title")
-        if v["approved_audience"] == "external_approved":
-            bad.append("a seed entry is never cleared for clients: Marketing clears it in the app")
+        if cleared and not v["approved_by"]:
+            bad.append("cleared for clients without saying who approved it (approved_by)")
+        if cleared and not str(v["source_doc"] or "").startswith(PUBLIC_SOURCE):
+            bad.append(f"only a case already published on {PUBLIC_SOURCE} may be cleared for clients from the seed")
+        if cleared and not v["approval_owner"]:
+            bad.append("cleared for clients without an approval owner")
         text = " ".join(str(x) for x in (v["title"], v["client_name"], v["internal_note"], v["restrictions"], v["source_doc"]) if x).casefold()
         bad += [f"names a blocked client ({n})" for n in blocked if n in text]
         if len(v["internal_note"] or "") > 1000 or len(v["restrictions"] or "") > 500:

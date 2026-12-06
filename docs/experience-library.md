@@ -11,7 +11,7 @@ Compiled 6 Dec 2026 from three sources:
 >
 > **This file is for internal sales use only.** It is not approved external copy. Section 6 says what you may say about each case.
 >
-> **In the app:** all 28 cases are loaded into the proof library from `backend/rules/proof_seed.yaml` on every deploy (`ri.cli seed`), so a company's page shows the two best-matched cases. None is cleared for clients, so no case reaches an email draft until Marketing clears it in the app. B-01 and B-02 are stored without a client name. G-04 and G-05 are kept as `restricted` and never shown to sellers. Once Marketing edits or withdraws a case in the app, the seed leaves it alone. To change a case before then, edit the seed file. This document and the sales kit are also in the app's **Knowledge base** and its search (top bar and assistant): ask "Java logistics" or "lending" and you get the matching rows. Edits here go live with the next release.
+> **In the app:** all 28 cases are loaded into the proof library from `backend/rules/proof_seed.yaml` on every deploy (`ri.cli seed`), so a company's page shows the two best-matched cases. The 19 cases already published on thecodest.co (all C- cases except C-12 Bright and C-15 Yogobe) are **cleared for written use** on Sales leadership's decision of 6 Dec 2026, so they can go into email drafts and proposals, client name included. The rest stay 1:1. B-01 and B-02 are stored without a client name. G-04 and G-05 are kept as `restricted` and never shown to sellers. Once someone edits or withdraws a case in the app, the seed leaves it alone. To change a case before then, edit the seed file. This document and the sales kit are also in the app's **Knowledge base** and its search (top bar and assistant): ask "Java logistics" or "lending" and you get the matching rows. Edits here go live with the next release.
 
 ---
 
@@ -35,33 +35,33 @@ Compiled 6 Dec 2026 from three sources:
 
 Model: **SA** = staff augmentation · **TE** = team extension · **PD** = product development (we own the delivery or a layer of it) · **DT** = long-running dedicated / multidisciplinary team · **PR** = partner route
 
-Permission: **1:1 ⚠** = in conversation only, after a contract check and approval; never named or hinted in anything a prospect can keep · **1:1** = in conversation only until Marketing creates a register entry (this covers every named client today) · **Anon** = describe the work, don't name the client · **Blocked** = not for prospects
+Permission: **Cleared** = may be used in writing (emails, proposals), client named as on our website; never with a website figure · **1:1 ⚠** = in conversation only, after a contract check and approval; never named or hinted in anything a prospect can keep · **1:1** = in conversation only (not yet published, or the public page has problems) · **Anon** = describe the work, don't name the client · **Blocked** = not for prospects
 
 | ID | Client | Industry | HQ | Model | Core stack | Evidence | Permission |
 |---|---|---|---|---|---|---|---|
 | B-01 | *Global Tier-1 financial group (anonymised)* | Banking / capital markets (post-trade) | Global; teams in EU, UK, Canada | DT | Vue 3, Python, data engineering, QA automation, AWS | **Measured** (staffing record) + client scores | 1:1 ⚠ |
 | B-02 | *Enterprise online marketplace (anonymised)* | Digital commerce | TBC | PD (owns workstreams) | TBC | Not documented: the case file is missing | 1:1 ⚠ |
-| C-01 | SupplierPlus | Fintech: supply-chain / invoice finance | Tallinn, EE | SA / TE | Ruby on Rails, JS, Sidekiq, Docker | Client testimonial + our description | 1:1 |
-| C-02 | Ramp Network | Fintech: payments / Web3 | London, UK | PD (two-week sprints) | React, TypeScript, PostgreSQL | Our description | 1:1 |
-| C-03 | Avobis | Real estate / mortgage fintech | Switzerland | TE (senior, leadership) | Vue, TypeScript, Vuex, Mapbox, Chart.js | Our description | Website only |
-| C-04 | Kesko Senukai Digital | E-commerce (Baltics) | Vilnius, LT | TE (backend team) | Ruby on Rails, Docker, IaC | Client quote | Website only |
-| C-05 | KAYAK (through partner NFQ) | Travel / booking | Vilnius, LT (NFQ) | SA via partner | PHP, Symfony | Our description | Website only |
-| C-06 | US clothing subscription store | E-commerce | USA | SA (React lead) | React, Shopify, micro-frontends | Our description | Anon; never mention the US publicly |
-| C-07 | Helpling | Marketplace (home services) | Berlin, DE | TE | Rails 7/3, PostgreSQL, Redis, React, Apollo, GraphQL, AWS | Client quote | 1:1 (on the public list, no case material per the guide) |
-| C-08 | Mittmedia / Bonnier News ("Reacher") | AdTech / media | Stockholm, SE | PD | Ruby on Rails, Vue, AWS | Client quote | Website only |
-| C-09 | Yieldbird | AdTech (programmatic) | Warsaw, PL | PD (our own product heritage) | Ruby on Rails, PostgreSQL, GraphQL, Vue, Docker, AWS | Our description | Heritage only (CLM-002) |
-| C-10 | Agora Performance | AdTech (affiliate) | Warsaw, PL | PD (greenfield) | Ruby on Rails, Sinatra, Resque, MongoDB, PostgreSQL | Our description | Website only |
-| C-11 | Pixie | B2B SaaS (accounting) | London, UK | SA / PD (whole MVP frontend) | Vue 3, Composition API, TypeScript, Storybook | Client testimonial | 1:1 |
+| C-01 | SupplierPlus | Fintech: supply-chain / invoice finance | Tallinn, EE | SA / TE | Ruby on Rails, JS, Sidekiq, Docker | Client testimonial + our description | Cleared |
+| C-02 | Ramp Network | Fintech: payments / Web3 | London, UK | PD (two-week sprints) | React, TypeScript, PostgreSQL | Our description | Cleared |
+| C-03 | Avobis | Real estate / mortgage fintech | Switzerland | TE (senior, leadership) | Vue, TypeScript, Vuex, Mapbox, Chart.js | Our description | Cleared |
+| C-04 | Kesko Senukai Digital | E-commerce (Baltics) | Vilnius, LT | TE (backend team) | Ruby on Rails, Docker, IaC | Client quote | Cleared |
+| C-05 | KAYAK (through partner NFQ) | Travel / booking | Vilnius, LT (NFQ) | SA via partner | PHP, Symfony | Our description | Cleared |
+| C-06 | US clothing subscription store | E-commerce | USA | SA (React lead) | React, Shopify, micro-frontends | Our description | Cleared (anonymous: describe, don't name; never mention the US) |
+| C-07 | Helpling | Marketplace (home services) | Berlin, DE | TE | Rails 7/3, PostgreSQL, Redis, React, Apollo, GraphQL, AWS | Client quote | Cleared |
+| C-08 | Mittmedia / Bonnier News ("Reacher") | AdTech / media | Stockholm, SE | PD | Ruby on Rails, Vue, AWS | Client quote | Cleared |
+| C-09 | Yieldbird | AdTech (programmatic) | Warsaw, PL | PD (our own product heritage) | Ruby on Rails, PostgreSQL, GraphQL, Vue, Docker, AWS | Our description | Cleared (our own product, heritage (CLM-002)) |
+| C-10 | Agora Performance | AdTech (affiliate) | Warsaw, PL | PD (greenfield) | Ruby on Rails, Sinatra, Resque, MongoDB, PostgreSQL | Our description | Cleared |
+| C-11 | Pixie | B2B SaaS (accounting) | London, UK | SA / PD (whole MVP frontend) | Vue 3, Composition API, TypeScript, Storybook | Client testimonial | Cleared |
 | C-12 | Bright | EdTech (e-books + AI study tools) | Stockholm, SE | SA (one senior engineer, CTO-level advice) | Next.js, NestJS, AWS | Client testimonial + Clutch 5.0 | 1:1 |
-| C-13 | Consultport | Consulting marketplace | Berlin, DE | SA | Ruby on Rails | Client quote | Website only |
-| C-14 | Mixfit | Health tech + IoT device | Boston, US | SA → PD (backend) | Ruby on Rails, PostgreSQL, DevOps | Our description | Website only; never mention the US publicly |
+| C-13 | Consultport | Consulting marketplace | Berlin, DE | SA | Ruby on Rails | Client quote | Cleared |
+| C-14 | Mixfit | Health tech + IoT device | Boston, US | SA → PD (backend) | Ruby on Rails, PostgreSQL, DevOps | Our description | Cleared (never mention the US) |
 | C-15 | Yogobe | Wellness video platform | Stockholm, SE | TE (legacy work, upskilling) | Ruby, Rails, React | Client testimonial | 1:1; what we actually delivered is TBC |
-| C-16 | Estimote | IoT (BLE sensors) | NYC, US | PD (frontend + backend) | not published | Client quote | Website only |
-| C-17 | German data-protection SaaS | Data protection / GDPR | Germany | SA (Java tech lead) | Java, Angular, MySQL, AWS, Python | Our description | Anon |
-| C-18 | Min-Mave | Media / online community | Copenhagen, DK | PD + TE (API team) | PHP, MySQL, JavaScript, design | Client quote | Website only |
-| C-19 | BP2 (SOLROOF) | Manufacturing / construction / PV | Kraków, PL | PD | React, Three.js, Paper.js, Dexie, Workbox, jsPDF | Our description | Website only |
-| C-20 | Global automotive manufacturer | Automotive supply chain | Munich, DE | PD | Java, Kubernetes, ERP integration | Our description | Anon |
-| C-21 | Central-European logistics company | Logistics | Central Europe | PD | Java, React, Kubernetes, AWS, PostgreSQL | Our description | Anon |
+| C-16 | Estimote | IoT (BLE sensors) | NYC, US | PD (frontend + backend) | not published | Client quote | Cleared |
+| C-17 | German data-protection SaaS | Data protection / GDPR | Germany | SA (Java tech lead) | Java, Angular, MySQL, AWS, Python | Our description | Cleared (anonymous: describe, don't name) |
+| C-18 | Min-Mave | Media / online community | Copenhagen, DK | PD + TE (API team) | PHP, MySQL, JavaScript, design | Client quote | Cleared |
+| C-19 | BP2 (SOLROOF) | Manufacturing / construction / PV | Kraków, PL | PD | React, Three.js, Paper.js, Dexie, Workbox, jsPDF | Our description | Cleared |
+| C-20 | Global automotive manufacturer | Automotive supply chain | Munich, DE | PD | Java, Kubernetes, ERP integration | Our description | Cleared (anonymous: describe, don't name) |
+| C-21 | Central-European logistics company | Logistics | Central Europe | PD | Java, React, Kubernetes, AWS, PostgreSQL | Our description | Cleared (anonymous: describe, don't name) |
 | G-01 | Folkefinans | Fintech: consumer lending | Oslo, NO | PD (built from scratch) | Java, React, TypeScript, DatoCMS | Not documented | 1:1 |
 | G-02 | Mogo Finance | Fintech: car loans / consumer lending (14 countries) | TBC | not stated | Ruby on Rails, Vue, SOAP integration | Our description | 1:1 |
 | G-03 | Lynceus Partners | Wealth / alternative investments | TBC | SA (closest) | React, Next.js, Redux, Tailwind, Ruby on Rails, PostgreSQL | Our description | 1:1 |
@@ -292,7 +292,7 @@ We supplied one candidate through GFT; the candidate was accepted and a start wa
 
 ## 6. What you may say: rules from the field guide
 
-1. **Every client name is 1:1 only for now.** The brand-claims register quarantines every logo and testimonial until it has an entry. Follow the stricter rule: no names in anything written or forwardable until Marketing records an entry. B-01 and B-02 carry the extra rule: approval first, and never named or hinted.
+1. **Published cases are cleared; the rest are 1:1.** Since 6 Dec 2026 (Sales leadership's decision), the 19 cases marked **Cleared** may be used in writing with the client named as on our website. C-12, C-15 and the G- cases stay 1:1 (not published, or the page has problems). B-01 and B-02 carry the extra rule: approval first, and never named or hinted.
 2. **Don't quote any figure from the website.** Every headline number on thecodest.co (for example €2.5M, 67%, 85%, 5 h → 23 min, 50K+, 38%, 45%, 60%, €120K, 10 days, 55%, 68%, 40%, 33%, 42%, 71%) has no register entry, and several pages contradict themselves. Don't send those pages to prospects either. Talk about **the work**, not the outcomes. That is why this version of the file leaves out the headline results.
 3. **Quarantined statistics:** NPS 92, 71% faster, 42% lower costs, 85% of sprints on time, 99.9% uptime, 37% release time; "20+ countries", "top 3 globally", "top 5%".
 4. **Never say:** "senior-only", "a team in X days", "we can start next week" (without Delivery and Recruitment sign-off); "AI-first", "10x", guaranteed productivity gains; any certification (no ISO 27001); "since 2008" or "17+ years"; GFT or HSBC as clients; the US in any public material.
@@ -304,7 +304,7 @@ We supplied one candidate through GFT; the candidate was accepted and a start wa
 
 | Owner | Ask |
 |---|---|
-| Marketing | Register entries and consent for SupplierPlus, Ramp, Onventis, Mogo, Lynceus, Folkefinans, and for the Yogobe, Bright and Pixie testimonials; the B-02 case file; client sizes; a public product-development case; fix the figures on the website pages |
+| Marketing | Consent for the unpublished cases (Onventis, Mogo, Lynceus, Folkefinans) and for the Yogobe and Bright pages; the B-02 case file; client sizes; a public product-development case; fix the figures on the website pages |
 | Delivery | Our role at Onventis; who owned delivery at Ramp; what was delivered at Yogobe; model, team size and dates for the G cases; an approved AI prototype demo; records of start dates met; the B-01 start date |
 | Recruitment + Delivery | A definition of "senior" and evidence of team start times |
 | Sales leadership | Record loss reasons by vendor type in the CRM |

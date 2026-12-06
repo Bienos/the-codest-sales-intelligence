@@ -3,8 +3,9 @@
 *Internal. Ordered by how much each ask unlocks for sellers. From the field guide's open items and the experience library's gaps. Tick them off here as they close.*
 
 ## Priority 1: let sellers use what we already have
-- [ ] **Marketing: register entries and consent for the strongest named cases.** Order: SupplierPlus, Ramp Network, Helpling, Folkefinans, Kesko Senukai Digital, Pixie. Each one cleared in the app (approved audience "external_approved", with an owner and an approver) becomes usable in email drafts.
-- [ ] **Marketing: fix the public case-study pages.** Remove or source every headline figure, and fix the Bright page's contradicting timelines and the Yogobe page's "would be" wording. Until then, nobody can send those links.
+- [x] **Clear the published cases for written use.** Done 6 Dec 2026 by Sales leadership's decision: the 19 cases on thecodest.co (all C- cases except Bright and Yogobe) are usable in email drafts and proposals, with no website figures.
+- [ ] **Consent from the unpublished named clients**, strongest first: Folkefinans, Mogo Finance, Lynceus Partners. Each one cleared in the app (audience "external_approved", with an owner and an approver) becomes usable in drafts.
+- [ ] **Marketing: fix the public case-study pages.** Remove or source every headline figure, and fix the Bright page's contradicting timelines and the Yogobe page's "would be" wording. Until then, nobody can send those links, and Bright and Yogobe stay 1:1.
 - [ ] **Marketing: take the B-01 and B-02 clients' logos off the homepage, and the B-01 page out of the Portfolio PDF.** Then the rest of the Portfolio can be shared.
 - [ ] **Account owner + Business Growth & Partnerships Lead: approval route for B-01 and B-02** in 1:1 conversations, the contract check, and current B-01 figures.
 

@@ -2,8 +2,9 @@
 # Source: docs/experience-library.md (thecodest.co case studies + the internal Codest Sales Field Guide), 6 Dec 2026.
 #
 # Rules this file keeps (tests/test_r117_proof_seed.py checks them):
-#   * Nothing here is cleared for clients: no entry is external_approved, so no case reaches an email draft, and a draft that names
-#     one of these clients is blocked (ri/buyer/drafts.py). Marketing clears a case in the app once the claims register has an entry.
+#   * Cleared for clients (external_approved, usable in drafts, client name included): only cases already published on thecodest.co,
+#     on Sales leadership's decision of 6 Dec 2026 (no separate Marketing review). Still never with a website figure.
+#     Everything else stays 1:1, and a draft that names one of those clients is blocked (ri/buyer/drafts.py).
 #   * The two anonymised cases (b01, b02) carry no client name anywhere: not in client_name, title, note or source.
 #     The names in brand_claims.yaml blocked_names never appear in this file.
 #   * No result figure from the website: the register has no entry for any of them. Notes describe the work only.
@@ -16,7 +17,9 @@
 #         claims (claim ids that may appear in drafts), note (<=1000 chars, for the seller), restrictions (<=500), source, effective (YYYY-MM-DD)
 
 defaults:
-  approval_owner: Marketing
+  approval_owner: Sales leadership
+  approved_by: "Sales leadership decision, 6 Dec 2026 (published case; no separate Marketing review)"
+  restrictions_cleared: "Cleared for written use: describe the work and name the client as on our website. Never quote a website figure (%, €, days)."
   restrictions_named: "1:1 only: describe the work, do not name the client in anything written, until Marketing records a register entry. Do not quote website figures."
 
 proofs:
@@ -58,7 +61,7 @@ proofs:
 
   - key: c01-supplierplus
     title: "Supply-chain finance platform: Ruby on Rails team on a security-sensitive product"
-    audience: limited_audience
+    audience: external_approved
     client: SupplierPlus
     tags: [team_extension, staff_augmentation]
     segments: [fs]
@@ -73,7 +76,7 @@ proofs:
 
   - key: c02-ramp-network
     title: "Crypto on-ramp: companion app built alongside the client's main platform"
-    audience: limited_audience
+    audience: external_approved
     client: Ramp Network
     tags: [delivery_team, development]
     segments: [fs, specialist]
@@ -88,7 +91,7 @@ proofs:
 
   - key: c03-avobis
     title: "Swiss real-estate fintech: senior Vue engineers with leadership"
-    audience: limited_audience
+    audience: external_approved
     client: Avobis
     tags: [team_extension]
     segments: [fs]
@@ -101,7 +104,7 @@ proofs:
 
   - key: c04-kesko-senukai
     title: "Baltic e-commerce: backend team for bank payments, GDPR anonymisation and multi-market storefront"
-    audience: limited_audience
+    audience: external_approved
     client: Kesko Senukai Digital
     tags: [team_extension, development]
     segments: [commerce]
@@ -115,7 +118,7 @@ proofs:
 
   - key: c05-kayak-via-nfq
     title: "Travel booking platform via a partner: PHP/Symfony engineer placed in about three weeks"
-    audience: limited_audience
+    audience: external_approved
     client: KAYAK
     tags: [staff_augmentation, team_extension]
     segments: [commerce]
@@ -128,7 +131,7 @@ proofs:
 
   - key: c06-us-clothing-shopify
     title: "Clothing subscription store: React lead adding single-page features to Shopify"
-    audience: limited_audience
+    audience: external_approved
     tags: [staff_augmentation]
     segments: [commerce]
     systems: [Shopify]
@@ -138,11 +141,11 @@ proofs:
     note: >-
       Online try-before-you-buy clothing store. A React lead extended Shopify (Liquid) with single-page features using micro-frontends.
       Use for headless or hybrid Shopify work.
-    restrictions: "Client is anonymous. Never mention the client's home market in public material (CLM-015)."
+    restrictions: "Cleared for written use, but the client is anonymous: describe the work only. Never mention the client's home market (CLM-015) or quote a website figure."
 
   - key: c07-helpling
     title: "Home-services marketplace: Ruby team, partner white-labelling and Rails upgrade"
-    audience: limited_audience
+    audience: external_approved
     client: Helpling
     tags: [team_extension]
     segments: [commerce]
@@ -156,7 +159,7 @@ proofs:
 
   - key: c08-bonnier-reacher
     title: "Media group: one adtech platform replacing several systems (Reacher)"
-    audience: limited_audience
+    audience: external_approved
     client: Mittmedia
     tags: [delivery_team, development]
     segments: [specialist]
@@ -170,7 +173,7 @@ proofs:
 
   - key: c09-yieldbird-heritage
     title: "Product heritage: programmatic ad platform with ML optimisation (Yieldbird)"
-    audience: limited_audience
+    audience: external_approved
     client: Yieldbird
     tags: [delivery_team, ai, data]
     segments: [specialist]
@@ -184,7 +187,7 @@ proofs:
 
   - key: c10-agora-performance
     title: "Affiliate network built from scratch for a large media group"
-    audience: limited_audience
+    audience: external_approved
     client: Agora Performance
     tags: [delivery_team, development]
     segments: [specialist]
@@ -197,7 +200,7 @@ proofs:
 
   - key: c11-pixie
     title: "Accounting SaaS: whole MVP front end in Vue 3, launch blockers fixed"
-    audience: limited_audience
+    audience: external_approved
     client: Pixie
     tags: [staff_augmentation, development]
     segments: [software]
@@ -225,7 +228,7 @@ proofs:
 
   - key: c13-consultport
     title: "Consulting marketplace: senior Rails engineer placed urgently"
-    audience: limited_audience
+    audience: external_approved
     client: Consultport
     tags: [staff_augmentation]
     segments: [software]
@@ -238,7 +241,7 @@ proofs:
 
   - key: c14-mixfit
     title: "Nutrition tech with a smart device: Rails backend for health data (HIPAA)"
-    audience: limited_audience
+    audience: external_approved
     client: Mixfit
     tags: [staff_augmentation, development]
     segments: [specialist]
@@ -248,7 +251,7 @@ proofs:
     note: >-
       Digital health company with a countertop nutrient device. Backend for personal health data, fitness-tracker integrations, device
       synchronisation, ML recommendations, HIPAA. Stack: Ruby on Rails, PostgreSQL. Use for health data and connected devices.
-    restrictions: "1:1 only until Marketing records a register entry. Never mention the client's home market in public material (CLM-015)."
+    restrictions: "Cleared for written use: name the client and describe the work. Never mention the client's home market (CLM-015) or quote a website figure."
 
   - key: c15-yogobe
     title: "Wellness video platform: Ruby engineers on a legacy codebase with no tests"
@@ -266,7 +269,7 @@ proofs:
 
   - key: c16-estimote
     title: "IoT sensors: office-space platform with real-time distance alerts and contact tracing"
-    audience: limited_audience
+    audience: external_approved
     client: Estimote
     tags: [delivery_team, development]
     segments: [specialist]
@@ -276,11 +279,11 @@ proofs:
     note: >-
       Bluetooth sensor company. We built frontend and backend: distance alerts, contact tracing, real-time data at scale, encrypted health data,
       under time pressure. The CEO praises quality and transparent estimates. Use for IoT and real-time platforms.
-    restrictions: "1:1 only until Marketing records a register entry. Never mention the client's home market in public material (CLM-015)."
+    restrictions: "Cleared for written use: name the client and describe the work. Never mention the client's home market (CLM-015) or quote a website figure."
 
   - key: c17-data-protection-java-lead
     title: "Data-protection SaaS: senior Java engineer who led the project"
-    audience: limited_audience
+    audience: external_approved
     tags: [staff_augmentation]
     segments: [software]
     rules: [CAP-03]
@@ -289,11 +292,11 @@ proofs:
     note: >-
       German GDPR-management product. A senior Java engineer from our own bench, onboarded in about a month, then led the project.
       Stack: Java, Angular, MySQL, AWS, Python. Use for Java leadership and DACH software companies.
-    restrictions: "Client is anonymous: describe the work only. Do not quote website figures."
+    restrictions: "Cleared for written use, but the client is anonymous: describe the work only. Do not quote website figures."
 
   - key: c18-min-mave
     title: "Online community: decades-old PHP systems consolidated and redesigned"
-    audience: limited_audience
+    audience: external_approved
     client: Min-Mave
     tags: [delivery_team, team_extension]
     segments: [software]
@@ -306,7 +309,7 @@ proofs:
 
   - key: c19-bp2-roof-planner
     title: "Construction manufacturer: 3D roof planner and quote tool connected to the ERP"
-    audience: limited_audience
+    audience: external_approved
     client: BP2
     tags: [delivery_team, development]
     segments: []
@@ -319,7 +322,7 @@ proofs:
 
   - key: c20-automotive-supply-chain
     title: "Global automotive manufacturer: supply-chain and procurement platform"
-    audience: limited_audience
+    audience: external_approved
     tags: [delivery_team, development]
     segments: [software]
     rules: [PRG-11, COM-05]
@@ -328,11 +331,11 @@ proofs:
     note: >-
       Munich-based manufacturer. Procurement and supplier-management automation, secure handling of financial data, real-time ERP integration.
       Stack: Java, Kubernetes. Use for enterprise Java and ERP integration.
-    restrictions: "Client is anonymous: describe the work only. Do not quote website figures."
+    restrictions: "Cleared for written use, but the client is anonymous: describe the work only. Do not quote website figures."
 
   - key: c21-logistics-platform
     title: "Central-European logistics company: tracking, routing and inventory platform"
-    audience: limited_audience
+    audience: external_approved
     tags: [delivery_team, development, data]
     segments: [software]
     rules: [PRG-02, COM-08]
@@ -341,7 +344,7 @@ proofs:
     note: >-
       Order automation, real-time shipment tracking, route optimisation, predictive inventory, ERP and WMS integration. Stack: Java, React,
       Kubernetes, AWS, PostgreSQL. Use for logistics and enterprise Java on Kubernetes.
-    restrictions: "Client is anonymous: describe the work only. Do not quote website figures."
+    restrictions: "Cleared for written use, but the client is anonymous: describe the work only. Do not quote website figures."
 
   - key: g01-folkefinans
     title: "Nordic consumer lender: online loan-management service built from scratch"
