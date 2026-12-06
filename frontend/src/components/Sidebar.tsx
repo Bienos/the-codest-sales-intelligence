@@ -53,9 +53,9 @@ const OPEN_KEY = "ri_nav_open";          // sections unfolded with their arrow, 
 const REFRESH_MS = 5 * 60_000;
 
 /** The sections in the sidebar (docs/usability-review-2026-12-05.md, 3.1): four places for a seller (Today, Accounts, Tenders, Market), then
- *  Insights and a manager's Reports (campaign results, forecast, clients, growth board). Pages edited a few times a year (ICP status, Offer matrix, Proof library) are not in the menu: the Library
+ *  Insights and a manager's Reports (campaign results, forecast, clients). Pages edited a few times a year (ICP status, Offer matrix, Proof library) are not in the menu: the Library
  *  (account menu) links to them as the playbook, and each company page links to the proof that fits it.
- *  Champions, Meeting kit, Pilots, All news and Renewals (public bodies' contracts; Today shows a rival's contract ending at one of our accounts)
+ *  Champions, Meeting kit, Pilots, All news, Growth board and Renewals (public bodies' contracts; Today shows a rival's contract ending at one of our accounts)
  *  are not in the menu either, and keep their addresses: a champion who moves shows on Today,
  *  Buying signals links to All news, and the assistant reads the same news (its findings tool). Each groups the pages that answer one job; those pages show as tabs at the top of the page
  *  (SectionTabs), and every page keeps its own address, so old links still work. A tab shows only with its permission; a section with no tab
@@ -79,8 +79,7 @@ export function sections(can: (p: string) => boolean, n: Counts | null = null): 
     { key: "reports", label: "Reports", icon: "forecast", tabs: [
       { to: "/campaigns?view=results", label: "Campaign results", show: can("draft.create"), on: results },
       { to: "/forecast", label: "Forecast", show: can("forecast.read"), on: starts("/forecast") },
-      { to: "/clients", label: "Clients", show: can("forecast.read"), on: starts("/clients") },
-      { to: "/growth", label: "Growth board", show: can("accounts.read"), on: starts("/growth") }] },
+      { to: "/clients", label: "Clients", show: can("forecast.read"), on: starts("/clients") }] },
   ] as Section[]).map((x) => ({ ...x, tabs: x.tabs.filter((t) => t.show) })).filter((x) => x.tabs.length > 0);
 }
 
