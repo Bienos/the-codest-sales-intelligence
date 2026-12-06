@@ -140,7 +140,7 @@ export default function App() {
           <Route path="/clients" element={<div className="page">{can("forecast.read") ? <Clients /> : <Navigate to="/" replace />}</div>} />
           <Route path="/icp-status" element={<div className="page">{can("accounts.read") ? <IcpStatus /> : <Navigate to="/" replace />}</div>} />
           <Route path="/growth" element={<div className="page">{can("accounts.read") ? <GrowthBoard /> : <Navigate to="/" replace />}</div>} />
-          <Route path="/competitors" element={<Navigate to="/competitors/briefing" replace />} />
+          <Route path="/competitors" element={<Navigate to="/competitors/rivals" replace />} />
           <Route path="/competitors/:view/:key?" element={<div className="page"><Competitors canCampaign={can("draft.create")} /></div>} />
           <Route path="/people" element={<div className="page"><People /></div>} />
           <Route path="/people/:id" element={<div className="page"><Person key={loc.pathname} canConsent={can("draft.create")} /></div>} />
