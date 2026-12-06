@@ -17,6 +17,17 @@ def _seed_competitors(conn) -> dict[str, int]:
     return load_seed(conn)
 
 
+def _seed_proofs(conn) -> dict:
+    """The proof library's reviewed case studies (rules/proof_seed.yaml); never overwrites a row a person edited. A failure here is reported
+    and rolled back on its own, so it can never stop the service from starting."""
+    from .proof_library import load_seed
+    try:
+        with conn.transaction():
+            return load_seed(conn)
+    except Exception as exc:  # noqa: BLE001 - the seed must not block a deploy
+        return {"error": f"{type(exc).__name__}: {exc}"[:300]}
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="ri")
     ap.add_argument("cmd", choices=["migrate", "seed", "import-sheets", "import-dry-run", "sync-crm", "backfill-deal-history", "repair-lemlist-people", "fold-linkedin-duplicates", "sheet-writeback", "schedule", "worker", "digest", "serve"])
@@ -63,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
             from .sources.registry import seed_registry
             for em in s.bootstrap_admin_emails:
                 conn.execute("INSERT INTO users(email, display_name, role, team) VALUES (%s,%s,'admin','default') ON CONFLICT (email) DO NOTHING", (em, em.split("@")[0]))
-            print({"bootstrap_admins": list(s.bootstrap_admin_emails), "legacy_signals_inserted": import_baseline(conn), "extension_rules_inserted": import_extensions(conn), "rules": sync_rule_versions(conn), "sources_seeded": seed_registry(conn), "competitors": _seed_competitors(conn)})
+            print({"bootstrap_admins": list(s.bootstrap_admin_emails), "legacy_signals_inserted": import_baseline(conn), "extension_rules_inserted": import_extensions(conn), "rules": sync_rule_versions(conn), "sources_seeded": seed_registry(conn), "competitors": _seed_competitors(conn), "proof_library": _seed_proofs(conn)})
             conn.commit()
         elif a.cmd == "import-sheets":
             from .sheets.client import ConnectorBlocked, GoogleSheetsClient
