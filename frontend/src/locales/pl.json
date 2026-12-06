@@ -8673,5 +8673,6 @@
   "Reply rate is {}%, up {} points on the 90 days before.": "Odpowiedzi: {}%, o {} pkt proc. więcej niż w poprzednich 90 dniach.",
   "Reply rate is {}%, down {} points on the 90 days before.": "Odpowiedzi: {}%, o {} pkt proc. mniej niż w poprzednich 90 dniach.",
   "{} tenders from our ICP are being prepared: talk to the buyers before the notice.": "Przetargi z naszego ICP w przygotowaniu: {}. Porozmawiaj z zamawiającymi przed ogłoszeniem.",
-  "Best reply rate: {} at {}%.": "Najlepszy odsetek odpowiedzi: {} ({}%)."
+  "Best reply rate: {} at {}%.": "Najlepszy odsetek odpowiedzi: {} ({}%).",
+  "average week": "średni tydzień"
 }

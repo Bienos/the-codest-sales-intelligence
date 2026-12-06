@@ -53,7 +53,10 @@ def test_numbers_carry_their_context_and_the_page_leads_with_what_stands_out(wor
     assert len(s["companies"]["spark"]) == WEEKS and s["companies"]["spark_kind"] == "line"
     assert s["with_deal"]["of"] == s["companies"]["value"]
     weeks = out["signals"]["chart"]["bars"]
-    assert out["signals"]["chart"]["ref"]["value"] == round(sum(b["value"] for b in weeks) / WEEKS, 1)
+    from ri.insights import _average_since_first
+    assert out["signals"]["chart"]["ref"]["value"] == _average_since_first([b["value"] for b in weeks])
+    assert _average_since_first([0, 0, 0, 0, 0, 43, 96, 639]) == 259.3       # the weeks before the first signal are not quiet weeks
+    assert _average_since_first([0, 0]) is None
     c = {n["key"]: n for n in out["campaigns"]["numbers"]}
     assert c["bounce_rate"]["limits"] == [2.0, 5.0]
     t = {n["key"]: n for n in out["tenders"]["numbers"]}
