@@ -41,8 +41,9 @@ def _seed_geo(conn) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="ri")
-    ap.add_argument("cmd", choices=["migrate", "seed", "import-sheets", "import-dry-run", "sync-crm", "backfill-deal-history", "repair-lemlist-people", "fold-linkedin-duplicates", "sheet-writeback", "schedule", "worker", "digest", "serve"])
+    ap.add_argument("cmd", choices=["migrate", "seed", "import-sheets", "import-dry-run", "sync-crm", "backfill-deal-history", "repair-lemlist-people", "fold-linkedin-duplicates", "sheet-writeback", "schedule", "worker", "digest", "daily-brief", "serve"])
     ap.add_argument("arg", nargs="?")
+    ap.add_argument("--send", action="store_true", help="daily-brief: send it now (even on a quiet day) instead of printing it")
     a = ap.parse_args(argv)
     s = Settings.from_env(require_auth=(a.cmd == "serve"))      # only the web app handles logins; worker/scheduler/migrate must not need them
     if a.cmd == "migrate":
@@ -231,6 +232,14 @@ def main(argv: list[str] | None = None) -> int:
             except Exception as exc:  # noqa: BLE001  (a notification failure must never stop scheduling)
                 conn.rollback()
                 res["competitor_digest_error"] = f"{type(exc).__name__}: {exc}"[:200]
+            try:      # the daily brief email, only to RI_DAILY_BRIEF_TO; once per person per working day from RI_DAILY_BRIEF_AT
+                from .competitor_digest import email_sink as brief_sink
+                from .notify.daily_brief import step as daily_brief_step
+                res.update(daily_brief_step(conn, s, brief_sink("Your day")))
+                conn.commit()
+            except Exception as exc:  # noqa: BLE001  (a notification failure must never stop scheduling)
+                conn.rollback()
+                res["daily_brief_error"] = f"{type(exc).__name__}: {exc}"[:200]
             if s.slack_webhook_url and os.environ.get("RI_BASE_URL") and os.environ.get("RI_LINK_SECRET"):     # the digest dedupes by material change, so calling it each tick is safe
                 try:
                     from .notify.digest import SlackWebhookSink, send_digest
@@ -355,6 +364,25 @@ def main(argv: list[str] | None = None) -> int:
                                  daemon=True).start()
             print(f"page-watch lane: {threads} threads; database connections held by this worker: {threads + 3} (lanes and the job waker)")
             lane("background", conn, lambda all_: [k for k in all_ if k not in INTERACTIVE and k not in PAGE_WATCH])
+        elif a.cmd == "daily-brief":      # ri daily-brief <user email> [--send]: print one person's brief, or send it now
+            from .competitor_digest import email_sink
+            from .db import q1
+            from .notify.daily_brief import compose, deliver, render
+            user = q1(conn, "SELECT * FROM users WHERE active AND lower(email)=lower(%s)", (a.arg or "",))
+            if not user:
+                print("usage: ri daily-brief <email of an active user> [--send]", file=sys.stderr)
+                return 2
+            if a.send:
+                sink = email_sink("Your day")
+                if not sink:
+                    print("BLOCKED: set RI_SMTP_HOST and RI_SMTP_FROM (and RI_SMTP_USER / RI_SMTP_PASSWORD) to send email", file=sys.stderr)
+                    return 3
+                print(deliver(conn, s, user, sink, force=True))
+            else:
+                msg = render(compose(conn, s, user), s.public_url or "")
+                print("Subject:", msg["subject"], "\n")
+                print(msg["text"])
+            conn.commit()
         elif a.cmd == "digest":
             from .notify.digest import SlackWebhookSink, send_digest
             from .sheets.client import ConnectorBlocked

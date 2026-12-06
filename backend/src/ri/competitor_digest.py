@@ -31,9 +31,15 @@ class SmtpSink:
         self.host, self.port, self.user, self.password, self.sender, self.subject = host, port, user, password, sender, subject
 
     def send(self, recipient: str, text: str) -> None:
+        self.send_message(recipient, self.subject, text)
+
+    def send_message(self, recipient: str, subject: str, text: str, html: str | None = None) -> None:
+        """Plain text, plus an HTML alternative when given (the daily brief)."""
         msg = EmailMessage()
-        msg["From"], msg["To"], msg["Subject"] = self.sender, recipient, self.subject
+        msg["From"], msg["To"], msg["Subject"] = self.sender, recipient, subject
         msg.set_content(text)
+        if html:
+            msg.add_alternative(html, subtype="html")
         with smtplib.SMTP(self.host, self.port, timeout=20) as s:
             s.starttls(context=ssl.create_default_context())
             if self.user and self.password:
@@ -41,11 +47,11 @@ class SmtpSink:
             s.send_message(msg)
 
 
-def email_sink() -> SmtpSink | None:
+def email_sink(subject: str = "Competitor digest") -> SmtpSink | None:
     host, sender = os.environ.get("RI_SMTP_HOST"), os.environ.get("RI_SMTP_FROM")
     if not host or not sender:
         return None
-    return SmtpSink(host, int(os.environ.get("RI_SMTP_PORT") or 587), os.environ.get("RI_SMTP_USER") or None, read_secret("RI_SMTP_PASSWORD"), sender)
+    return SmtpSink(host, int(os.environ.get("RI_SMTP_PORT") or 587), os.environ.get("RI_SMTP_USER") or None, read_secret("RI_SMTP_PASSWORD"), sender, subject)
 
 
 def build(conn: Conn, now: datetime) -> dict[str, Any]:

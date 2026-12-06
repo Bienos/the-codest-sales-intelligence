@@ -19,10 +19,12 @@ const Ico = {
   person: L(<><circle cx="12" cy="8" r="3.5" /><path d="M5 20c.6-3.6 3.2-5.5 7-5.5s6.4 1.9 7 5.5" /></>),
   lock: L(<><rect x="5" y="11" width="14" height="10" /><path d="M8 11V8a4 4 0 018 0v3" /></>),
   db: L(<><path d="M5 6c0-1.7 3.1-3 7-3s7 1.3 7 3-3.1 3-7 3-7-1.3-7-3z" /><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3" /></>),
+  calendar: L(<><rect x="3" y="5" width="18" height="16" /><path d="M3 10h18M8 3v4M16 3v4" /></>),
+  sun: L(<><circle cx="12" cy="12" r="4" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" /></>),
 };
 
 /* ------------------------------------------------------------------ small helpers */
-type Provider = "gmail" | "lemlist" | "bluedot";
+type Provider = "gmail" | "lemlist" | "bluedot" | "gcal";
 type Conn = { provider: Provider; status: "connected" | "needs_attention" | "disconnected"; account_label?: string | null; connected_at?: string | null;
   last_sync_at?: string | null; last_error?: string | null; settings?: { share_email_gist?: boolean }; has_webhook?: boolean; stored?: number };
 type Overview = { vault_ready: boolean; gmail_ready: boolean; items: Conn[] };
@@ -52,6 +54,7 @@ const UNITS: Record<Provider, (n: number) => string> = {
   gmail: (n) => counted(n, ["email", "emails"], ["e-mail", "e-maile", "e-maili"]),
   lemlist: (n) => counted(n, ["campaign event", "campaign events"], ["zdarzenie kampanii", "zdarzenia kampanii", "zdarzeń kampanii"]),
   bluedot: (n) => counted(n, ["meeting summary", "meeting summaries"], ["podsumowanie spotkania", "podsumowania spotkań", "podsumowań spotkań"]),
+  gcal: () => "",                                                   // nothing from the calendar is kept
 };
 
 /** "12 Nov", or "12 Nov 2025" when it is not this year. */
@@ -89,8 +92,9 @@ export default function Connections() {
   // coming back from Google: say how it went once, then clear the address so a reload does not say it again
   const [banner] = useState<Note>(() => {
     const ok = sp.get("connected"), bad = sp.get("error");
-    if (bad) return { kind: "err", text: tr("Gmail was not connected: {}", tr(bad)) };
+    if (bad) return { kind: "err", text: sp.get("via") === "gcal" ? tr("Google Calendar was not connected: {}", tr(bad)) : tr("Gmail was not connected: {}", tr(bad)) };
     if (ok === "gmail") return { kind: "ok", text: tr("Gmail is connected. The first sync is running and can take a few minutes.") };
+    if (ok === "gcal") return { kind: "ok", text: tr("Google Calendar is connected. Your meetings will show in your daily brief.") };
     return null;
   });
   useEffect(() => { if (sp.has("connected") || sp.has("error")) setSp({}, { replace: true }); }, []);
@@ -101,7 +105,7 @@ export default function Connections() {
   const tries = useRef(0);
   useEffect(() => {
     if (!d || tries.current >= 20) return;
-    if (!d.items.some((c) => c.provider !== "bluedot" && c.status === "connected" && !c.last_sync_at)) return;
+    if (!d.items.some((c) => (c.provider === "gmail" || c.provider === "lemlist") && c.status === "connected" && !c.last_sync_at)) return;
     const t = window.setTimeout(() => { tries.current += 1; void load(); }, 6000);
     return () => window.clearTimeout(t);
   }, [d]);
@@ -140,7 +144,9 @@ export default function Connections() {
         <GmailCard c={get("gmail")} vault={vault} ready={d.gmail_ready} reload={load} watch={watchSync} />
         <LemlistCard c={get("lemlist")} vault={vault} reload={load} watch={watchSync} />
         <BluedotCard c={get("bluedot")} vault={vault} reload={load} />
+        <GcalCard c={get("gcal")} vault={vault} ready={d.gmail_ready} reload={load} />
       </div>
+      <DailyBriefSection />
       <SignatureSection />
     </>}
     <AiSection />
@@ -184,7 +190,8 @@ function Status({ c, who }: { c: Conn; who: string }) {
       <p>{tr("Connect again to fix this.")}</p></div></div>}
     {c.account_label && <p className="cn-who"><i className={`cn-dot${c.status === "connected" ? " ok" : ""}`} aria-hidden="true" />{who} <b>{c.account_label}</b></p>}
     <p className="cn-meta">
-      {c.last_sync_at ? tr("Last sync {}.", fmtDateTime(c.last_sync_at)) : tr("Waiting for the first sync. This can take a few minutes.")}
+      {c.provider === "gcal" ? (c.last_sync_at ? tr("Last read {}.", fmtDateTime(c.last_sync_at)) : tr("Read each morning when your daily brief is put together."))
+        : c.last_sync_at ? tr("Last sync {}.", fmtDateTime(c.last_sync_at)) : tr("Waiting for the first sync. This can take a few minutes.")}
       {stored > 0 && <> {tr("Kept so far: {}.", UNITS[c.provider](stored))}</>}
     </p>
   </div>;
@@ -287,6 +294,69 @@ function LemlistCard({ c, vault, reload, watch }: CardProps & { watch: (p: Provi
     <Msg n={note} />
     {live && <Disconnect name="Lemlist" c={c} busy={busy !== null} onConfirm={disconnect} />}
   </Card>;
+}
+
+function GcalCard({ c, vault, ready, reload }: CardProps & { ready: boolean }) {
+  const { busy, note, run } = useAct();
+  const live = c.status !== "disconnected";
+  const off = !vault || !ready;
+  const start = () => run("start", async () => {
+    const r = await post<{ url?: string }>("/api/me/connections/gcal/start");
+    if (!r?.url || !/^https:\/\//i.test(r.url)) throw new ApiError(500, "no address");
+    window.location.href = r.url;
+    await new Promise(() => undefined);                           // the page is leaving: keep the button busy
+  });
+  const disconnect = () => run("disconnect", async () => {
+    await post("/api/me/connections/gcal/disconnect", {});
+    await reload();
+    return tr("Google Calendar is disconnected. We forgot your access.");
+  });
+  return <Card id="gcal" name="Google Calendar" Icon={Ico.calendar} c={c} purpose={tr("Puts today's meetings in your daily brief email, with the companies from our database that are invited.")}
+    keep={<Keep keeps={[tr("Nothing. Today's events are read when your brief is put together, then dropped."), tr("Only your own primary calendar.")]}
+      never={tr("Access is read-only: we cannot create, change or delete events.")} />}>
+    <Status c={c} who={tr("Connected as")} />
+    <div className="cn-actions">
+      {c.status !== "connected" && <button type="button" className="primary" disabled={off || busy !== null} onClick={start}>{busy === "start" ? tr("Opening Google…") : c.status === "needs_attention" ? tr("Connect again with Google") : tr("Connect with Google")}</button>}
+    </div>
+    {off && <p className="cn-hint m-0">{!vault ? tr("Not available yet: an administrator has to switch connections on first.") : tr("Not available yet: an administrator has to finish the Google setup first.")}</p>}
+    <Msg n={note} />
+    {live && <Disconnect name="Google Calendar" c={c} busy={busy !== null} onConfirm={disconnect} />}
+  </Card>;
+}
+
+type Brief = { on: boolean; sender_ready: boolean; send_at: string; time_zone: string; days: string; quiet: boolean; calendar_connected: boolean;
+  subject: string; text: string; html: string };
+
+/** The daily brief email: whether it is on for you, a preview of today's, and a test send. The preview is worked out on request (it reads a lot). */
+function DailyBriefSection() {
+  const { busy, note, run } = useAct();
+  const [b, setB] = useState<Brief | null>(null);
+  const [err, setErr] = useState<unknown>(null);
+  const load = () => run("load", async () => { setErr(null); try { setB(await api<Brief>("/api/me/daily-brief")); } catch (e) { setErr(e); } });
+  const send = () => run("send", async () => { const r = await post<{ to?: string }>("/api/me/daily-brief/send"); return tr("Sent to {}. It should arrive within a minute.", r?.to ?? ""); });
+  return <section className="cn-card cn-brief" aria-labelledby="cn-brief">
+    <header className="cn-head">
+      <span className="cn-glyph" aria-hidden="true"><Ico.sun /></span>
+      <h2 id="cn-brief">{tr("Daily brief email")}</h2>
+      {b && <span className={`badge ${b.on ? "ok" : ""}`}>{b.on ? tr("On") : tr("Off")}</span>}
+    </header>
+    <p className="cn-for">{tr("Each working morning: your plan for the day, today's meetings, tenders, what changed on your accounts and the market, in one email.")}</p>
+    <div className="cn-body"><div className="cn-main">
+      {b && <p className="cn-meta m-0">{b.on ? tr("Sent at {} ({}), {}.", b.send_at, b.time_zone, tr(b.days)) : tr("Off for you. An administrator turns it on by adding your address to RI_DAILY_BRIEF_TO.")}</p>}
+      {b && b.on && !b.sender_ready && <p className="cn-warn"><Ico.alert /><span>{tr("Email is not set up on the server yet (RI_SMTP_HOST and RI_SMTP_FROM), so nothing is sent.")}</span></p>}
+      {b && !b.calendar_connected && <p className="cn-hint m-0">{tr("Connect Google Calendar above to see your meetings in it.")}</p>}
+      <div className="cn-actions">
+        <button type="button" disabled={busy !== null} onClick={load}>{busy === "load" ? tr("Putting it together…") : b ? tr("Refresh the preview") : tr("Preview today's email")}</button>
+        {b?.on && b.sender_ready && <button type="button" className="primary" disabled={busy !== null} onClick={send}>{busy === "send" ? tr("Sending…") : tr("Send it to me now")}</button>}
+      </div>
+      {err ? <Err e={err} onRetry={load} /> : null}
+      <Msg n={note} />
+      {b && <>
+        <p className="cn-meta m-0"><b>{b.subject}</b>{b.quiet ? " · " + tr("A quiet day: on a day like this no email is sent (Mondays always go).") : ""}</p>
+        <iframe className="cn-brief-frame" title={tr("Preview of today's email")} sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={b.html} />
+      </>}
+    </div></div>
+  </section>;
 }
 
 type Delivery = { received_at: string; handled: boolean; note?: string | null; payload?: unknown };

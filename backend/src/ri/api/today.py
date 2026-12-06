@@ -705,13 +705,14 @@ def _hidden(conn: Conn, p: Principal, now: datetime) -> set[str]:
     return {r["key"] for r in rows if r["outcome"] in DONE_DAYS and r["at"] > now - timedelta(days=DONE_DAYS[r["outcome"]])}
 
 
-def _visit(conn: Conn, p: Principal, now: datetime) -> tuple[datetime, datetime | None]:
+def _visit(conn: Conn, p: Principal, now: datetime, record: bool = True) -> tuple[datetime, datetime | None]:
     """Where "new" starts: the person's last visit before today (at most 14 days back, at least a day), or a week on a first visit.
-    Records this visit."""
+    Records this visit, unless `record` is False (the daily brief email reads the same list without counting as a visit)."""
     start_of_day = now.replace(hour=0, minute=0, second=0, microsecond=0)
     row = q1(conn, "SELECT max(at) AS at FROM product_events WHERE user_id=%s AND event='today_viewed' AND at < %s", (p.user_id, start_of_day))
     last = row["at"] if row else None
-    conn.execute("INSERT INTO product_events(user_id, event, detail) VALUES (%s,'today_viewed',%s)", (p.user_id, jb({"where": "today"})))
+    if record:
+        conn.execute("INSERT INTO product_events(user_id, event, detail) VALUES (%s,'today_viewed',%s)", (p.user_id, jb({"where": "today"})))
     if last is None:
         return now - timedelta(days=FIRST_VISIT_DAYS), None
     return max(min(last, now - timedelta(days=1)), now - timedelta(days=MAX_SINCE_DAYS)), last
@@ -734,13 +735,13 @@ def _next_up(conn: Conn, targets: dict[str, dict[str, Any]], skip: set[str], con
 
 # ------------------------------------------------------------------ the brief
 
-def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: Any = None, conversations: bool = True) -> dict[str, Any]:
+def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: Any = None, conversations: bool = True, record_visit: bool = True) -> dict[str, Any]:
     from ..outbound.signal_campaigns import ANGLES, DEFAULT_ANGLE
 
     now = now or datetime.now(timezone.utc)
     today = now.date()
     contacts = p.can("contacts.read")
-    since, last_visit = _visit(conn, p, now)
+    since, last_visit = _visit(conn, p, now, record_visit)
     hidden = _hidden(conn, p, now)
     done_today = _done_today(conn, p, now)
     # a company whose news was marked done or "not now" stays quiet for that while: its other news does not take the empty place

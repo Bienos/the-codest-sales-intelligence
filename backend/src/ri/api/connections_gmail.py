@@ -6,7 +6,11 @@ GET  /api/me/connections/gmail/callback   -> where Google sends the browser back
                                              who pressed "Connect". It swaps the code for tokens, stores the refresh token sealed (`store.connect`),
                                              writes an audit entry, queues a first sync and sends the browser to /connections?connected=gmail
                                              (or /connections?error=<plain reason>). No token ever appears in an address, a response or a log.
-The scope is exactly gmail.readonly (plus openid email). The settings, sync and disconnect routes belong to api/connections_api.py; its disconnect
+The scope is exactly gmail.readonly (plus openid email).
+
+Google Calendar (read-only, for the daily brief) uses the SAME flow and the SAME callback address, so the Google client needs no new
+redirect address: POST /api/me/connections/gcal/start signs a state naming provider "gcal", and the callback stores the token under that
+provider after checking that the calendar scope (connections/gcal_api.CALENDAR_SCOPE) was granted. Calendar events are never stored. The settings, sync and disconnect routes belong to api/connections_api.py; its disconnect
 calls `gmail_api.revoke_token` to ask Google to forget the token first."""
 from __future__ import annotations
 
@@ -28,7 +32,7 @@ from fastapi.responses import RedirectResponse
 from .. import vault
 from ..access import Principal
 from ..audit import audit
-from ..connections import gmail_api, gmail_sync, store
+from ..connections import gcal_api, gmail_api, gmail_sync, store
 from ..db import q1
 from .auth import principal_dep, session_key
 
@@ -51,6 +55,9 @@ MSG_VAULT = "Connections are not set up yet: an administrator needs to set the s
 MSG_SECRET = "Gmail is not set up yet: an administrator needs to add the Google client secret."
 MSG_CLIENT = "Gmail is not set up yet: Google sign-in is not configured on the server."
 MSG_SESSIONS = "Gmail cannot be connected yet: sign-in sessions are not configured on the server."
+MSG_NO_CAL_SCOPE = "Calendar read access was not allowed, so nothing was connected. Tick the calendar box on Google's screen and try again."
+OAUTH_PROVIDERS = ("gmail", "gcal")                 # the Google connections this flow serves
+NAME = {"gmail": "Gmail", "gcal": "Google Calendar"}
 
 
 # ---------------------------------------------------------------- the signed `state`
@@ -67,12 +74,14 @@ def _state_key(settings: Any) -> bytes | None:
     return hmac.new(base.encode(), b"gmail-oauth-state-v1", hashlib.sha256).digest() if base else None
 
 
-def make_state(settings: Any, user_id: str, redirect_uri: str, *, now: float | None = None) -> str:
+def make_state(settings: Any, user_id: str, redirect_uri: str, *, now: float | None = None, provider: str = "gmail") -> str:
     """A signed token naming the person and the exact redirect address, valid for 10 minutes."""
     key = _state_key(settings)
     if not key:
         raise HTTPException(409, MSG_SESSIONS)
-    payload = {"p": "gmail", "u": user_id, "r": redirect_uri, "x": int((now if now is not None else time.time()) + STATE_TTL_S), "n": secrets.token_urlsafe(6)}
+    if provider not in OAUTH_PROVIDERS:
+        raise ValueError(f"unknown provider {provider}")
+    payload = {"p": provider, "u": user_id, "r": redirect_uri, "x": int((now if now is not None else time.time()) + STATE_TTL_S), "n": secrets.token_urlsafe(6)}
     body = _b64(json.dumps(payload, separators=(",", ":")).encode())
     return f"{body}.{_b64(hmac.new(key, body.encode(), hashlib.sha256).digest())}"
 
@@ -89,7 +98,7 @@ def read_state(settings: Any, state: str, *, now: float | None = None) -> dict[s
         payload = json.loads(_unb64(body))
     except (ValueError, TypeError):
         return None
-    if not isinstance(payload, dict) or payload.get("p") != "gmail" or not isinstance(payload.get("u"), str) or not isinstance(payload.get("r"), str):
+    if not isinstance(payload, dict) or payload.get("p") not in OAUTH_PROVIDERS or not isinstance(payload.get("u"), str) or not isinstance(payload.get("r"), str):
         return None
     if not isinstance(payload.get("x"), int) or payload["x"] < (now if now is not None else time.time()):
         return None
@@ -128,8 +137,9 @@ def _setup_problem(settings: Any) -> str | None:
     return None
 
 
-def _back(error: str | None = None) -> RedirectResponse:
-    return RedirectResponse("/connections?" + (urlencode({"error": error}) if error else "connected=gmail"), status_code=302)
+def _back(error: str | None = None, provider: str = "gmail") -> RedirectResponse:
+    q = {"error": error, **({"via": provider} if provider != "gmail" else {})} if error else {"connected": provider}
+    return RedirectResponse("/connections?" + urlencode(q), status_code=302)
 
 
 def register_gmail(app, settings) -> None:
@@ -141,45 +151,57 @@ def register_gmail(app, settings) -> None:
         uri = redirect_uri(request, settings)
         return {"url": gmail_api.consent_url(settings.google_client_id, uri, make_state(settings, p.user_id, uri), login_hint=p.email)}
 
+    @app.post("/api/me/connections/gcal/start")
+    def gcal_start(request: Request, p: Principal = Depends(principal_dep)):
+        problem = _setup_problem(settings)
+        if problem:
+            raise HTTPException(409, problem.replace("Gmail", "Google Calendar"))
+        uri = redirect_uri(request, settings)
+        return {"url": gmail_api.consent_url(settings.google_client_id, uri, make_state(settings, p.user_id, uri, provider="gcal"), login_hint=p.email,
+                                             scopes=gcal_api.SCOPES)}
+
     @app.get(CALLBACK_PATH, include_in_schema=False)
     def gmail_callback(request: Request, code: str = "", state: str = "", error: str = ""):
         claims = read_state(settings, state[:2000])
         if not claims:
             return _back(MSG_LINK)
-        uid = claims["u"]
+        uid, prov = claims["u"], claims["p"]
+        back = lambda msg=None: _back(msg.replace("Gmail", NAME[prov]) if msg and prov != "gmail" else msg, prov)      # noqa: E731
         with request.app.state.db.tx() as conn:
             user = q1(conn, "SELECT email, active FROM users WHERE id::text=%s", (uid,))
         if not user or not user["active"]:
-            return _back(MSG_NO_USER)
+            return back(MSG_NO_USER)
         if error:                                                   # Google sends ?error=access_denied when the person pressed "Cancel" or "Deny"
-            return _back(MSG_DENIED if error == "access_denied" else MSG_GOOGLE_STOPPED)
+            return back(MSG_DENIED if error == "access_denied" else MSG_GOOGLE_STOPPED)
         problem = _setup_problem(settings)
         if problem:
-            return _back(problem)                                   # checked before the code is used, so it is not wasted
+            return back(problem)                                   # checked before the code is used, so it is not wasted
         if not code:
-            return _back(MSG_GOOGLE_STOPPED)
+            return back(MSG_GOOGLE_STOPPED)
         try:
             tokens = gmail_api.exchange_code(code[:2048], client_id=settings.google_client_id, client_secret=settings.google_client_secret, redirect_uri=claims["r"])
         except gmail_api.GmailUnavailable:
-            return _back(MSG_UNREACHABLE)
+            return back(MSG_UNREACHABLE)
         except gmail_api.GmailError as exc:
             log.warning("gmail connect: Google refused the code (%s)", exc.reason or "no reason given")
-            return _back(MSG_SETTINGS if exc.reason in ("invalid_client", "unauthorized_client", "redirect_uri_mismatch") else MSG_REFUSED)
+            return back(MSG_SETTINGS if exc.reason in ("invalid_client", "unauthorized_client", "redirect_uri_mismatch") else MSG_REFUSED)
         granted = str(tokens.get("scope") or "")
-        if gmail_api.GMAIL_SCOPE not in granted.split():
-            return _back(MSG_NO_SCOPE)
+        need = gcal_api.CALENDAR_SCOPE if prov == "gcal" else gmail_api.GMAIL_SCOPE
+        if need not in granted.split():
+            return back(MSG_NO_CAL_SCOPE if prov == "gcal" else MSG_NO_SCOPE)
         refresh = tokens.get("refresh_token")
         if not isinstance(refresh, str) or not refresh:
-            return _back(MSG_NO_REFRESH)
+            return back(MSG_NO_REFRESH)
         address = gmail_api.account_address(tokens, settings.google_client_id)
         if not address:
-            return _back(MSG_NO_ADDRESS)
+            return back(MSG_NO_ADDRESS)
         try:
             with request.app.state.db.tx() as conn:
-                store.connect(conn, settings.vault_key, uid, "gmail", secret=refresh, label=address, scopes=" ".join(granted.split())[:300])
-                audit(conn, actor=user["email"], operation="connection_connected", record_type="user_connection", record_id=f"{uid}:gmail",
-                      detail={"provider": "gmail", "account": address})
-                gmail_sync.queue_sync(conn, uid)
+                store.connect(conn, settings.vault_key, uid, prov, secret=refresh, label=address, scopes=" ".join(granted.split())[:300])
+                audit(conn, actor=user["email"], operation="connection_connected", record_type="user_connection", record_id=f"{uid}:{prov}",
+                      detail={"provider": prov, "account": address})
+                if prov == "gmail":
+                    gmail_sync.queue_sync(conn, uid)
         except vault.VaultError:
-            return _back(MSG_VAULT)
-        return _back()
+            return back(MSG_VAULT)
+        return back()

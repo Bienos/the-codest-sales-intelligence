@@ -1,6 +1,31 @@
 # Daily brief by email: design
 
-Status: proposal, not built. Date: 2026-12-06.
+Status: **first version built** (see "What is built" below). Date: 2026-12-06.
+
+## What is built (first version)
+
+- **Email**: `backend/src/ri/notify/daily_brief.py`. English only. Plan for the day (from the Today list, with time estimates),
+  "In your calendar" (Google Calendar + Pipedrive activities due today), tenders closing and new, what changed on your accounts,
+  confirmed competitor moves (last day; last week on Mondays), and a data note when a feed is late. Plain text + HTML.
+- **Who gets it**: only the addresses in `RI_DAILY_BRIEF_TO` that belong to active app users. The brief is worked out as that person.
+- **When**: from `RI_DAILY_BRIEF_AT` (07:30) in `RI_DAILY_BRIEF_TZ` (Europe/Warsaw), Monday to Friday, once a day, from the 5-minute
+  scheduler. A quiet day sends nothing (Mondays always go). Reading the brief does not count as a Today visit.
+- **Google Calendar connection**: Connections page, "Google Calendar" card. Read-only scope `calendar.events.readonly`; events are read
+  live each morning and never stored. It reuses the Gmail sign-in and its callback address, so the Google client needs no new redirect.
+- **Preview and test**: Connections page, "Daily brief email": preview today's email, and "Send it to me now" for people on the list.
+  Command line: `python -m ri.cli daily-brief <email>` prints it; add `--send` to send it now.
+
+### To switch it on in production (once)
+
+1. Render, env group `ri-secrets`: set `RI_SMTP_HOST` (e.g. `smtp.gmail.com`), `RI_SMTP_USER` and `RI_SMTP_PASSWORD` (a Google
+   Workspace app password for a sending mailbox such as `sales-os@thecodest.co`), `RI_SMTP_FROM`, and `RI_DAILY_BRIEF_TO` (the
+   recipient's address in the app). Redeploy the scheduler.
+2. Google Cloud project of the sign-in client: switch on the **Google Calendar API**, and add the `calendar.events.readonly` scope to
+   the OAuth consent screen.
+3. The recipient opens Connections, connects Google Calendar, presses "Preview today's email", then "Send it to me now".
+
+Not built yet (later phases below): Done/Snooze buttons in the email, manager and analyst editions, the AI note, the Friday recap,
+per-person settings in the app.
 
 ## The idea in one line
 

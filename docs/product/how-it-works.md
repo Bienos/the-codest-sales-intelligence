@@ -42,8 +42,9 @@ Rules for every page: robots.txt and AI content signals are obeyed, no login is 
 | Find hard-to-fill roles | Scheduler, once a day: engineering ads at our accounts still open after 60 days, or posted again after an earlier ad for the same role closed (rule CAP-03) | Yes |
 | Expire old signals, move programmes on | Scheduler | Yes |
 | Daily digest to Slack | Scheduler, only if a Slack webhook is set | If set |
+| Daily brief email (plan for the day, today's meetings from Google Calendar and Pipedrive, tenders, account news, market) | Scheduler, Monday to Friday from 07:30 Warsaw, once a day, only to the addresses in `RI_DAILY_BRIEF_TO` | If `RI_SMTP_*` and `RI_DAILY_BRIEF_TO` are set |
 | Import the workbooks | A person uploads them, or Google Sheets sync | Manual unless sync is set up |
-| Send an email | Nothing. The platform never sends | Never |
+| Send an email to a contact | Nothing. The platform never sends to customers or prospects (the daily brief above goes only to our own people) | Never |
 | Add someone to a Lemlist campaign | A seller, then a second person approves. The country email rules are checked when it is requested and again just before the push | Never by itself |
 | Approve a draft | A second person | Always a person |
 

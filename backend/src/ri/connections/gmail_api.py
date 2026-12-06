@@ -131,8 +131,9 @@ def _retryable(r: httpx.Response) -> bool:
 
 
 # ---------------------------------------------------------------- OAuth: code exchange, account address, revoke
-def consent_url(client_id: str, redirect_uri: str, state: str, login_hint: str | None = None) -> str:
-    params = {"client_id": client_id, "redirect_uri": redirect_uri, "response_type": "code", "scope": " ".join(SCOPES), "access_type": "offline", "prompt": "consent",
+def consent_url(client_id: str, redirect_uri: str, state: str, login_hint: str | None = None, scopes: tuple[str, ...] = SCOPES) -> str:
+    """Google's consent page. `scopes` defaults to Gmail's read-only set; the calendar connection passes its own (connections/gcal_api.py)."""
+    params = {"client_id": client_id, "redirect_uri": redirect_uri, "response_type": "code", "scope": " ".join(scopes), "access_type": "offline", "prompt": "consent",
               "state": state}
     if login_hint:
         params["login_hint"] = login_hint

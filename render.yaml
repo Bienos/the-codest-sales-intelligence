@@ -17,7 +17,11 @@ envVarGroups:
       - {key: COMPANIES_HOUSE_API_KEY, sync: false}      # free key (developer.company-information.service.gov.uk): UK company numbers and new technology leaders (MAN-01)
       - {key: SLACK_WEBHOOK_URL, sync: false}            # optional daily digest; also gets the Monday competitor digest
       - {key: RI_VAULT_KEY, sync: false}                 # seals each person's own credentials (Gmail, Lemlist, their own Anthropic key for the assistant); generate with `python -c "from ri.vault import new_key; print(new_key())"`
-      - {key: RI_SMTP_PASSWORD, sync: false}             # optional: Monday competitor digest by email (with RI_SMTP_HOST, RI_SMTP_USER, RI_SMTP_FROM)
+      - {key: RI_SMTP_PASSWORD, sync: false}             # optional: Monday competitor digest and the daily brief by email (with RI_SMTP_HOST, RI_SMTP_USER, RI_SMTP_FROM)
+      - {key: RI_SMTP_HOST, sync: false}                 # e.g. smtp.gmail.com (port 587, RI_SMTP_PORT) with an app password, or smtp-relay.gmail.com
+      - {key: RI_SMTP_USER, sync: false}                 # the mailbox that sends, e.g. sales-os@thecodest.co
+      - {key: RI_SMTP_FROM, sync: false}                 # the From line, e.g. "Sales OS <sales-os@thecodest.co>"
+      - {key: RI_DAILY_BRIEF_TO, sync: false}            # who gets the daily brief email: comma-separated addresses of app users; empty = nobody
 services:
   - type: web
     name: ri-api
@@ -61,6 +65,9 @@ services:
       - {key: RI_GEO_PAID_RUNS_ENABLED, value: "true"}      # paid answers, inside the cap below
       - {key: RI_GEO_MONTHLY_CAP_USD, value: "50"}          # hard monthly cap for GEO collection; 0 = nothing paid runs
       - {key: RI_GEO_SCHEDULE_ENABLED, value: "false"}      # weekly benchmark: turn on once the first manual batch has been checked
+      # Daily brief email (docs/plans/daily-brief-email-2026-12-06.md): to RI_DAILY_BRIEF_TO only, Monday to Friday from this local time.
+      - {key: RI_DAILY_BRIEF_AT, value: "07:30"}
+      - {key: RI_DAILY_BRIEF_TZ, value: "Europe/Warsaw"}
       # People's own Claude / ChatGPT connect to https://<app>/mcp (OAuth sign-in through this app). Sign-ins may only return to claude.ai, claude.com,
       # chatgpt.com, openai.com or the person's own computer; widen with RI_MCP_REDIRECT_HOSTS (comma-separated hosts). RI_MCP_REFRESH_DAYS (default 30).
       - {fromGroup: ri-secrets}
