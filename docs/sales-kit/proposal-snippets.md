@@ -1,9 +1,9 @@
 # Proposal and RFP snippets: "Relevant experience"
 
-*Internal drafts. **Marketing must clear each snippet before it goes into anything a prospect keeps.** Source cases are listed in brackets for you, not for the prospect: delete them before sending.*
+*Ready to use. Snippets built on **Cleared** cases (see the experience library index) may go into proposals and emails as they are; since 6 Dec 2026 they need no separate Marketing review. A snippet that leans on a 1:1 case (C-12, C-15, any G- case) stays in conversation. Source cases are listed in brackets for you, not for the prospect: delete them before sending.*
 
 Rules these drafts keep:
-- **No client names.** Every client is 1:1 only until Marketing records a register entry.
+- **Client names only for Cleared cases**, written as on our website. The snippets below describe the work; add a cleared name where it helps. Never name a 1:1 case.
 - **No result figures.** The register has no entry for any website figure.
 - **The bank and marketplace engagements (B-01, B-02) are left out entirely**, even unnamed: they must never be named or hinted at in material a prospect keeps.
 - No US locations. Wording follows `backend/rules/brand_claims.yaml` (no "seamless", "robust", "end-to-end", "leverage" and so on).

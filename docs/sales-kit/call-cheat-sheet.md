@@ -9,11 +9,11 @@
 
 | What we have | What you say | Then |
 |---|---|---|
-| **Direct proof** (same kind of problem) | "Yes. For a [type of company] we [the work]. I can walk you through how we set it up." | Describe the work. Don't name the client or quote figures. |
+| **Direct proof** (same kind of problem) | "Yes. For a [type of company] we [the work]. I can walk you through how we set it up." | Describe the work. Name the client only if the case is Cleared (in writing too); never quote figures. |
 | **Adjacent proof** (same skill, different setting) | "Not that exact case, but the closest is [case]: [why it transfers]." | Say plainly what is the same and what differs. |
 | **Nothing recorded** | "I don't have a case I can point to for that. Let me check who on our bench has done it, and come back by [date]." | Ask Delivery. **This is not a reason to drop the lead.** |
 
-## Quick lookup (describe the work, never the client)
+## Quick lookup (describe the work; name the client only for Cleared cases)
 
 | They need… | Say this (case) | Don't |
 |---|---|---|
