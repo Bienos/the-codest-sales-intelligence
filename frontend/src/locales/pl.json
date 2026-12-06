@@ -8546,5 +8546,22 @@
   "{} planned tenders from our ICP, {} in all. Talk to the buyer before the notice is out.": "Planowane przetargi z naszego ICP: {}, wszystkich: {}. Porozmawiaj z zamawiającym, zanim ogłoszenie się ukaże.",
   "{} planned tenders for software work. Talk to the buyer before the notice is out.": "Planowane przetargi na oprogramowanie: {}. Porozmawiaj z zamawiającym, zanim ogłoszenie się ukaże.",
   "Showing {} of {}. Each one is also a buying signal on Buying signals.": "Pokazano {} z {}. Każdy z nich jest też sygnałem zakupowym na stronie Sygnały zakupowe.",
-  "Every open tender worth bidding for already has a summary.": "Każdy otwarty przetarg, w którym warto złożyć ofertę, ma już podsumowanie."
+  "Every open tender worth bidding for already has a summary.": "Każdy otwarty przetarg, w którym warto złożyć ofertę, ma już podsumowanie.",
+  "A rival's contract ends": "Kończy się umowa konkurenta",
+  "A rival's contract ends in {} days": "Umowa konkurenta kończy się za {} dni",
+  "News at an open deal, {}": "Nowość przy otwartej szansie sprzedaży, {}",
+  "{} holds this public contract and it ends soon. The buyer will re-tender or extend it: a second supplier is heard in the months before.": "{} realizuje tę umowę publiczną i wkrótce się ona kończy. Zamawiający ogłosi nowy przetarg albo ją przedłuży: w miesiącach przed tym drugi dostawca ma szansę zostać wysłuchany.",
+  "A rival": "Konkurent",
+  "We already have a deal open here ({}). This news is a reason to move it.": "Mamy tu już otwartą szansę sprzedaży ({}). Ta wiadomość to powód, by ją ruszyć.",
+  "It fits us well and there is time to prepare. Decide now: bid or no bid.": "Dobrze do nas pasuje i jest czas na przygotowanie. Zdecyduj teraz: składamy ofertę czy nie.",
+  "{} holds it: {}": "{} realizuje: {}",
+  "Open the award notice": "Otwórz ogłoszenie o udzieleniu zamówienia",
+  "Rival contract ends": "Koniec umowy konkurenta",
+  "Bid or no bid": "Oferta czy nie",
+  "All contracts ending": "Wszystkie kończące się umowy",
+  "Bid": "Składamy ofertę",
+  "No bid": "Bez oferty",
+  "Bidding": "Składamy ofertę",
+  "Why no bid?": "Dlaczego bez oferty?",
+  "Why is it not relevant?": "Dlaczego to nieistotne?"
 }

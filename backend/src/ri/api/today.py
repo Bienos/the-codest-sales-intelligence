@@ -78,12 +78,15 @@ CONTACTS_SHOWN = 3      # people shown per company
 NEWS_DAYS = 30          # "accounts with news this month"
 FIRST_VISIT_DAYS = 7
 MAX_SINCE_DAYS = 14
-DONE_DAYS = {"done": 30, "later": 3}
+DONE_DAYS = {"done": 30, "later": 3, "dismissed": 90, "bid": 120, "no_bid": 120}   # how long each answer keeps an item off the list
+SHOWN_DONE = ("done", "later", "bid", "no_bid")        # what "Done today" lists ("not relevant" lets the next item take the place)
+DECIDE_DAYS = 60       # a strong-fit ICP tender this many days from its deadline already asks for a bid or no-bid
 REPLY_TYPES = ("emailsReplied", "emailsInterested", "interested", "linkedinReplied")
 FOLLOW_TYPES = ("emailsOpened", "emailsClicked")
 # someone who answered, bounced or asked to stop is not a follow-up
 STOP_TYPES = (*REPLY_TYPES, "emailsBounced", "emailsUnsubscribed", "emailsNotInterested", "notInterested")
-KINDS = ("reply", "tender", "signal", "follow_up")
+KINDS = ("reply", "tender", "signal", "follow_up", "rival")
+RIVAL_CAP = 2          # at most this many rival contracts ending in "Do today"
 SYNC_COOLDOWN_S = 120   # "Sync now" at most once in this many seconds per person: the syncs the last press started are still on their way
 SYNC_RUNNING_FOR = timedelta(minutes=30)   # a sync job older than this that never finished no longer counts as running (it would block the button)
 _PRIORITY = {"P1": 0, "P2": 1, "P3": 2}
@@ -662,7 +665,7 @@ def _done_today(conn: Conn, p: Principal, now: datetime) -> list[dict[str, Any]]
         ORDER BY pe.detail->>'key', pe.at DESC""", (p.user_id, start))
     out = []
     for r in sorted(rows, key=lambda r: r["at"]):
-        if r["outcome"] not in DONE_DAYS:
+        if r["outcome"] not in SHOWN_DONE:
             continue
         kind = r["kind"] if r["kind"] in KINDS else {"reply": "reply", "tender": "tender", "follow": "follow_up"}.get(r["key"].split(":")[0], "signal")
         out.append({"key": r["key"], "outcome": r["outcome"], "kind": kind, "slot": "next" if r["slot"] == "next" else "today",
@@ -819,8 +822,11 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: An
                 "deadline": deadline, "days_left": days_left, "source": {"name": t.get("source"), "url": url}, "strength": 3,
                 "fit": ((summary.get("fit") or {}).get("level")) if isinstance(summary.get("fit"), dict) else None,
                 "value_eur": t.get("value_eur"), "tender_id": t.get("notice_id"), "offer": for_rules(["SRC-01"])}      # a public tender: the supplier-entry play
+        item["decide"] = item["fit"] in ("strong", "possible")          # bid or no bid: the answer is the action (ItemIn outcome bid / no_bid)
         if days_left is not None and days_left <= TENDER_DAYS:
             candidates.append({**item, "rank": (1 if days_left <= 7 else 2, days_left)})
+        elif days_left is not None and item["fit"] == "strong" and days_left <= DECIDE_DAYS:
+            candidates.append({**item, "rank": (2.6, days_left)})      # a strong fit: decide while there is time to prepare
         published = datetime.fromisoformat(t["published"]) if isinstance(t.get("published"), str) else t.get("published")
         if published and published >= since:
             news.append({"key": key, "kind": "tender", "at": published, "organization": item["organization"], "buyer": item["buyer"],
@@ -947,6 +953,36 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: An
                                          "Is that work covered, or would an extra team help?",
                                "rank": (3.6, days_left, _PRIORITY.get(targets[ev["oid"]]["list_priority"] or "", 9))})
 
+    # 6. a tracked rival's public contract that ends within six months (ri.openings.rival_endings): at a target account, or a buyer in our
+    # markets. The buyer re-tenders or extends; a second supplier is heard in the months before. After fresh news, before ordinary news.
+    from ..openings import open_deals, rival_endings
+    for r in rival_endings(conn, list(targets), today=today):
+        o = targets.get(r["organization_id"]) if r["organization_id"] else None
+        url = _safe_url(r["url"])
+        rivals = ", ".join(r["rivals"])
+        key = f"rival:{r['notice_id']}"
+        candidates.append({"key": key, "kind": "rival", "organization": _org(o, contacts), "buyer": _clean(r["buyer"]) or None,
+                           "title": _clean(r["title"]) or None, "rivals": r["rivals"],
+                           "text": f"{rivals} won this contract on {r['awarded_on']:%d %b %Y}; it is due to end on {r['ends']:%d %b %Y}. "
+                                   "The buyer will re-tender or extend it: a second supplier gets a hearing in the months before." if r["awarded_on"]
+                                   else f"{rivals} holds this contract; it is due to end on {r['ends']:%d %b %Y}.",
+                           "happened": None, "deadline": datetime.combine(r["ends"], datetime.min.time(), tzinfo=timezone.utc),
+                           "days_left": r["days_left"], "strength": 2, "source": {"name": _host(url), "url": url} if url else None,
+                           "opener": "Your contract for this work comes up for renewal soon. Before you decide how to buy it again, would a second "
+                                     "view of the work help: what it costs, how it could be split, and who could run it?",
+                           "opener_kind": "line", "rule_id": None, "more": 0,
+                           "rank": (3.5 if o else 3.7, r["days_left"])})
+
+    # a company we already have an open deal with: the news is a reason to move that deal, ahead of news from companies we never spoke to
+    deals = open_deals(conn, list({oid for c in candidates if (oid := (c.get("organization") or {}).get("id"))}))
+    for c in candidates:
+        d = deals.get((c.get("organization") or {}).get("id") or "")
+        if not d or c["kind"] == "reply":
+            continue
+        c["deal"] = {"title": d["title"], "stage": d["stage"], "url": f"https://{domain}/deal/{d['crm_id']}" if domain else None}
+        if c["kind"] == "signal" and c["rank"][0] >= 3:
+            c["rank"] = (2.5, *c["rank"][1:])
+
     # choose: most urgent first, one item per company, nothing the person put aside; at most TENDER_CAP tenders and FOLLOW_CAP
     # follow-ups in today's list, so fresh signals still show. Today's list holds DO_LIMIT items less those already dealt with today,
     # so it does not refill while the person works through it. What does not fit waits in `queue` in the same order.
@@ -966,7 +1002,7 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: An
         eligible.append({k: v for k, v in c.items() if k != "rank"})
     done_kinds = [d["kind"] for d in done_today if d["slot"] == "today"]
     limit = max(0, DO_LIMIT - len(done_kinds))
-    caps = {"tender": TENDER_CAP, "follow_up": FOLLOW_CAP}
+    caps = {"tender": TENDER_CAP, "follow_up": FOLLOW_CAP, "rival": RIVAL_CAP}
     deadlines_done = sum(1 for d in done_today if d["slot"] == "today" and d["key"].startswith("deadline:"))
     actions: list[dict[str, Any]] = []
     rest: list[dict[str, Any]] = []
@@ -1094,12 +1130,12 @@ def sync_now(conn: Conn, p: Principal, settings: Any, now: datetime | None = Non
 
 class ItemIn(BaseModel):
     key: str = Field(pattern=KEY_PATTERN)
-    outcome: str = Field(pattern="^(done|later|undo|opened)$")
+    outcome: str = Field(pattern="^(done|later|undo|opened|dismissed|bid|no_bid)$")
     organization_id: str | None = Field(default=None, pattern=r"^[0-9a-fA-F-]{36}$")
     # for the "done today" list: what the item was called (a buyer without a company record has only its name), its kind, and
     # whether it was on today's list or in "up next"
     label: str | None = Field(default=None, max_length=160)
-    kind: str | None = Field(default=None, pattern="^(reply|tender|signal|follow_up)$")
+    kind: str | None = Field(default=None, pattern="^(reply|tender|signal|follow_up|rival)$")
     slot: str | None = Field(default=None, pattern="^(today|next)$")
 
 
@@ -1157,7 +1193,8 @@ def register_today(app: FastAPI) -> None:
 
     @app.post("/api/today/brief/items")
     def today_item(body: ItemIn, request: Request, p: Principal = Depends(require("today.read"))):
-        """Mark one "Do today" item as done (hidden for 30 days), "not now" (3 days), undo either, or note that its link was opened.
+        """Mark one "Do today" item as done (hidden for 30 days), "not now" (3 days), not relevant (90 days: the next item takes its place;
+        the page records why with /api/feedback), a tender as bid or no bid (120 days), undo any of these, or note that its link was opened.
         Recorded as a product event."""
         with request.app.state.db.tx() as conn:
             org = None

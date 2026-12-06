@@ -417,3 +417,10 @@ a.td-g:hover { border-color: var(--navy); }
   .td-glance { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .td-g { padding: 12px 14px; }
 }
+
+/* the open deal at this company, and the reasons asked for "not relevant" or "no bid" */
+.td-b-deal { margin: 6px 0 0; font-size: var(--fs-sm); color: var(--muted); }
+.td-b-deal a { font-weight: 600; }
+.td-b-whynot { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: var(--fs-sm); }
+.td-b-whynot .sfb-chip { font: inherit; font-size: var(--fs-sm); min-height: 32px; padding: 4px 12px; border: 1px solid var(--line); background: var(--white); color: var(--navy); cursor: pointer; }
+.td-b-whynot .sfb-chip:hover { border-color: var(--navy); }
