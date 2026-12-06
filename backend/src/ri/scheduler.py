@@ -100,6 +100,10 @@ LANES: tuple[Lane, ...] = (
     Lane("competitor_snapshot", "Quarterly competitor snapshot",
          "Once a week, checks that this quarter's snapshot of every tracked firm exists (tier, overlap, map position, scorecard) and stores the missing ones. "
          "The map uses them to show who moved since last quarter. Append-only: a quarter's snapshot is never rewritten.", WEEK, can_pause=True),
+    Lane("market_pulse", "Market pulse history",
+         "Once a week, stores each tracked firm's open roles, Clutch reviews and headcount for the week, so Market trends can show which groups of rivals "
+         "hire or shrink. When a new quarter's results can be out, also queues the reader of US-listed IT services firms' revenue from SEC filings. "
+         "Append-only: a week's reading is never rewritten.", WEEK, can_pause=True, queues="market_sec"),
     Lane("competitor_trouble", "Competitor trouble at our accounts",
          "Every hour, crosses confirmed competitor moves that mean trouble (ownership change, investigation, cuts, sudden change at the top, falling demand) with that competitor's known clients among our accounts; each becomes a SRC-09 signal for 120 days.",
          HOUR, can_pause=True, main=True),
@@ -218,7 +222,7 @@ def _figures(r: Any) -> dict[str, Any]:
 
 PREFIXED_LANES = ("account_match", "candidates", "candidates_qualified", "market_search", "signal_coverage", "source_autopause", "exa_followup", "scan_rotation",
                   "freshness", "dead_letters_replayed", "new_rules_backfilled", "competitor_trouble", "people_autosearch", "date_windows",
-                  "heat_snapshot", "signals_rechecked", "competitor_snapshot")         # lanes whose result figures are named for the lane in the scheduler's output ("scan_rotation_queued"), so they cannot clash with another step's
+                  "heat_snapshot", "signals_rechecked", "competitor_snapshot", "market_pulse")         # lanes whose result figures are named for the lane in the scheduler's output ("scan_rotation_queued"), so they cannot clash with another step's
 MORE_WORK = "system:more-work"      # a slow lane that stopped at its batch limit runs again at the next tick, not an hour later
 
 
@@ -547,6 +551,8 @@ def run_maintenance(conn: Conn, now: datetime | None = None) -> dict:
     step("competitor_cases", lambda: schedule_competitor_cases(conn, now))
     from .competitors import snapshot as competitor_snapshot
     step("competitor_snapshot", lambda: competitor_snapshot(conn, now))
+    from .market_pulse import schedule as schedule_market_pulse
+    step("market_pulse", lambda: schedule_market_pulse(conn, now))
     from .competitor_trouble import schedule as schedule_competitor_trouble
     step("competitor_trouble", lambda: schedule_competitor_trouble(conn, now))
     from .discovery.market_search import schedule as schedule_market_search

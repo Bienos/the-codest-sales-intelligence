@@ -155,6 +155,8 @@ def open_roles(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datet
                       source=f"https://justjoin.it/job-offers/all-locations?keyword={job_slug(c)}#{now.date().isoformat()}", grade="reported", impact=1,
                       actor="collector:jobs")
     remember(conn, "_all", "jobs", {"offers": len(urls)}, now)
+    from .market_pulse import record_job_market
+    record_job_market(conn, len(urls), source, now)          # the whole Polish IT job board's size, for Market trends
     return counts
 
 

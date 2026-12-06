@@ -268,10 +268,12 @@ def reviews(conn: Conn) -> dict[str, Any] | None:
 
 
 def market_trends(conn: Conn, p: Principal, *, now: datetime | None = None) -> dict[str, Any]:
+    from .market_pulse import pulse
     return {
         "checked": CHECKED, "sources_read": SOURCES_READ,
         "short": SHORT, "tiles": TILES, "growth": GROWTH, "split": SPLIT, "segments": SEGMENTS, "shifts": SHIFTS, "deadlines": DEADLINES,
         "firms": FIRMS, "journey": JOURNEY, "buyers": BUYERS, "fintech": FINTECH, "actions": ACTIONS, "reports": REPORTS,
         "signals": signals(conn, p, now=now) if p.can("accounts.read") else None,
         "reviews": reviews(conn) if p.can("competitors.read") else None,
+        "pulse": pulse(conn, p, now=now),
     }

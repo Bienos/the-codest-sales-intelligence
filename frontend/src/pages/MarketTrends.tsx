@@ -4,6 +4,7 @@ import { api } from "../api";
 import { getLanguage, number, tr } from "../locale";
 import { Err, Skeleton } from "../components/ui";
 import { signalName } from "../components/Signals";
+import { Demand, ListedFirms, RivalFocus, RivalGroups, type Pulse } from "./MarketPulse";
 import "../styles/market-trends.css";
 
 /* Market trends (backend: ri/market_trends.py, GET /api/market-trends). How much banks and insurers spend on technology, where that money
@@ -37,6 +38,7 @@ type Data = {
   reports: Report[];
   signals: { days: number; companies: number; rules: { rule: string; n: number }[] } | null;
   reviews: { ours: number; rival: string; rival_key: string; theirs: number } | null;
+  pulse: Pulse;
 };
 
 const TOPICS: [string, string][] = [["all", "All"], ["money", "Money"], ["spend", "Spending"], ["rivals", "Rivals"], ["buyers", "Buyers"], ["fintech", "Fintech"]];
@@ -165,6 +167,7 @@ function WhoWins({ d }: { d: Data }) {
         <Source src={d.firms.note_src} url={d.firms.note_url} />
       </div>
     </div>
+    <ListedFirms p={d.pulse} />
   </section>;
 }
 
@@ -270,15 +273,15 @@ export default function MarketTrends({ canCompetitors }: { canCompetitors: boole
     return () => window.clearTimeout(t);
   }, [d]);
   if (err && !d) return <Err e={err} onRetry={load} />;
-  const jump: [string, string][] = [["short", "The short version"], ["money", "The money"], ["where", "Where it goes"], ["who", "Who wins"],
-    ["buyers", "How buyers choose"], ["signals", "Our signals"], ["reports", "Reports"], ...(canCompetitors ? [["patterns", "Rival patterns"], ["ai-search", "AI search"]] as [string, string][] : [])];
+  const jump: [string, string][] = [["short", "The short version"], ["money", "The money"], ["where", "Where it goes"], ["who", "Who wins"], ["rivals", "Rival groups"], ["moves", "What rivals do"],
+    ["buyers", "How buyers choose"], ["signals", "Our signals"], ["demand", "Demand"], ["reports", "Reports"], ...(canCompetitors ? [["patterns", "Rival patterns"], ["ai-search", "AI search"]] as [string, string][] : [])];
   return <div className="mk">
     <header className="mk-head">
       <span className="mk-eyebrow">{d ? tr("{} published sources · checked {}", d.sources_read, day(d.checked)) : tr("Published sources")}</span>
       <h1>{tr("Market trends")}</h1>
       <p className="mk-lede">{tr("How much banks and insurers spend on technology, where that money goes, who is winning it, and how buyers now pick a supplier. Every number names its source and date.")}</p>
       <nav className="mk-jump" aria-label={tr("On this page")}>
-        {jump.filter(([k]) => k !== "signals" || d?.signals).map(([k, label]) => <a key={k} href={`#${k}`}
+        {jump.filter(([k]) => (k !== "signals" || d?.signals) && (k !== "demand" || d?.pulse.demand) && (!["rivals", "moves"].includes(k) || d?.pulse.segments)).map(([k, label]) => <a key={k} href={`#${k}`}
           onClick={(e) => { e.preventDefault(); document.getElementById(k)?.scrollIntoView({ behavior: "smooth", block: "start" }); history.replaceState(null, "", `#${k}`); }}>{tr(label)}</a>)}
       </nav>
     </header>
@@ -295,11 +298,14 @@ export default function MarketTrends({ canCompetitors }: { canCompetitors: boole
       <Money d={d} />
       <WhereItGoes d={d} />
       <WhoWins d={d} />
+      <RivalGroups p={d.pulse} />
+      <RivalFocus p={d.pulse} />
       <Buyers d={d} />
       <div className="mk-two is-top">
         {d.signals && <OurSignals s={d.signals} />}
-        <Fintech d={d} />
+        <Demand p={d.pulse} />
       </div>
+      <Fintech d={d} />
       <Actions d={d} />
       <Library d={d} />
       {canCompetitors && <Suspense fallback={<Skeleton rows={4} />}>
