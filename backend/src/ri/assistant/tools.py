@@ -459,7 +459,9 @@ def build_tools(app: FastAPI) -> dict[str, Tool]:
                        "How the sales OS is doing, in four panels: buying signals (companies with fresh core signals, how many have an open deal, "
                        "signals found each week), campaigns (people reached, reply and bounce rates, reply rate by campaign), tenders (open software "
                        "tenders in our markets by fit, planned tenders from our ICP, bid and no-bid decisions) and competitors (rival contracts ending, "
-                       "accounts whose supplier is in trouble, contracts each rival won). Each panel has three numbers, one chart and the one action to take."))
+                       "accounts whose supplier is in trouble, contracts each rival won). Each panel has three numbers, one chart and the one action to take. "
+                       "Numbers carry how they moved against the period before (change) and the weekly series behind them (spark); "
+                       "highlights lists the few things worth reading first, most important first."))
 
     # ---- signal campaigns: what can become a campaign, what the list would be, and (in-app only, after a yes) the draft itself
     add(_endpoint_tool(app, "campaign_signals", "Signals for a campaign", "/api/signal-campaigns/options",

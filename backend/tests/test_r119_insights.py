@@ -32,3 +32,37 @@ def test_four_panels_with_three_numbers_a_chart_and_an_action_each(world, conn):
     assert c["ending"] == 1                                                             # A1 only
     assert out["competitors"]["chart"]["bars"] == [{"label": "Rivalsoft", "value": 3, "key": "rivalsoft"}]
     assert world["c"].get("/api/insights", headers=world["h"]("nobody")).status_code in (401, 403)
+
+
+def test_numbers_carry_their_context_and_the_page_leads_with_what_stands_out(world, conn):  # noqa: F811
+    """Each number may say how it moved and carry a small graph; the signal weeks count expired signals too (else old weeks shrink);
+    the highlights rank what matters and each links to its list."""
+    from ri.insights import WEEKS, _change, _highlights
+    assert _change(12, 10, vs="x") == {"value": 20, "unit": "%", "vs": "x", "prev": 10, "better": True}
+    assert _change(3.1, 2.0, vs="x", unit="pt", good="down")["better"] is False          # a bounce rate going up is bad news
+    assert _change(5, 0, vs="x") is None and _change(None, 4, vs="x") is None
+    from ri.signal_verdicts import is_core
+    first = world["c"].get("/api/insights", headers=world["h"]("bdm")).json()
+    # a core signal that has since expired still counts in the week it was found (counting only active ones shrinks the weeks gone by)
+    src = next(r for r in conn.execute("select id, rule_id from signals where status = 'active' and organization_id is not null").fetchall() if is_core(r["rule_id"]))
+    conn.execute("update signals set status = 'expired' where id = %s", (src["id"],))
+    conn.commit()
+    out = world["c"].get("/api/insights", headers=world["h"]("bdm")).json()
+    assert sum(b["value"] for b in out["signals"]["chart"]["bars"]) == sum(b["value"] for b in first["signals"]["chart"]["bars"]) >= 1
+    s = {n["key"]: n for n in out["signals"]["numbers"]}
+    assert len(s["companies"]["spark"]) == WEEKS and s["companies"]["spark_kind"] == "line"
+    assert s["with_deal"]["of"] == s["companies"]["value"]
+    weeks = out["signals"]["chart"]["bars"]
+    assert out["signals"]["chart"]["ref"]["value"] == round(sum(b["value"] for b in weeks) / WEEKS, 1)
+    c = {n["key"]: n for n in out["campaigns"]["numbers"]}
+    assert c["bounce_rate"]["limits"] == [2.0, 5.0]
+    t = {n["key"]: n for n in out["tenders"]["numbers"]}
+    assert len(t["open"]["spark"]) == WEEKS and t["open"]["spark_kind"] == "columns"
+    assert all(h["to"].startswith("/") and h["tone"] in ("warn", "up", "down", "info") and h["text"] for h in out["highlights"])
+    assert "_facts" not in out["signals"] and len(out["highlights"]) <= 4
+    # ranking: a bad bounce rate comes before a good campaign
+    hl = _highlights({"companies": 5, "with_deal": 0, "several": 0, "change": None},
+                     {"bounce": 6.0, "bounce_state": "bad", "warn": 2, "reply": 3.0, "reply_change": None, "best": {"label": "Nordic banks", "value": 7.9}},
+                     {"soon": 2, "planned": 0}, {"first": None, "trouble": 0})
+    assert [h["key"] for h in hl] == ["bounce", "tenders_soon", "best_campaign"]
+    assert hl[1]["text"] == "2 strong-fit tenders close within 14 days: decide bid or no bid."
