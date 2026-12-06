@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OfferLine, type Offer } from "../components/OfferLine";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { api, post } from "../api";
 import { counted, getLanguage, number, tr, useLanguage } from "../locale";
 import { AccountTier, Err, Skeleton, safeHref, useLogo } from "../components/ui";
@@ -12,9 +12,11 @@ import type { ReplyInfo } from "../components/Replies";
 import { countryName } from "./targetMarket";
 import "../styles/today.css";
 import "../styles/today-v3.css";
+import "../styles/today-v4.css";
 
-/** Today: a work cockpit. A short ranked list of who to contact today (left) and the brief for the one you picked (right): what
- *  happened, who to write to, the opening line and one next step. Above it, tender deadlines for the next two weeks and what is new. */
+/** Today: a work cockpit. One sentence on the day and a ring that fills as items are done; then today's items as cards, most urgent
+ *  first, each with its next step on the card (filter chips narrow them to one kind of work). "Details" opens the full brief in a
+ *  drawer: what happened, who to write to, the opening line. The side panel holds tender deadlines, what is new and the latest email. */
 
 type Org = { id: string; name: string; country: string | null; region: string; priority: string | null; relationship: string | null; tier?: AccountTierInfo | null;
   people: number | null; people_with_email: number | null; logo_url?: string | null };
@@ -79,6 +81,8 @@ const SYNC_POLL_FOR_MS = 180_000;       // after this the page stops asking; the
 const NUDGE_KEY = "ri_today_gmail_nudge";
 const NEW_SHOWN = 8;
 const DEADLINES_SHOWN = 6;
+const CONV_SHOWN = 5;
+const WORTH_SHOWN = 3;
 const RELATIONSHIP: Record<string, string> = { client: "Client", past_client: "Past client", in_talks: "In talks" };
 
 /* ------------------------------------------------------------------ small helpers (local copies, so this page owns its look) */
@@ -180,7 +184,7 @@ function whyLong(a: Action): string {
   if (a.regulation) return a.days_left == null ? tr("Legal deadline") : tr("Legal deadline in {} days", a.days_left);
   if (a.asked) return tr("Wrote to us {}", ago(a.happened));
   if (a.kind === "rival") return a.days_left == null ? tr("A rival's contract ends") : tr("A rival's contract ends in {} days", a.days_left);
-  if (a.deal) return tr("News at an open deal, {}", ago(a.happened));
+  if (a.deal && a.kind === "signal") return tr("News at an open deal, {}", ago(a.happened));
   return w === "strong" ? tr("Strong signal, {}", ago(a.happened)) : tr("New signal, {}", ago(a.happened));
 }
 /** One plain sentence: why this item is on today's list. */
@@ -188,7 +192,7 @@ function whyReason(a: Action): string {
   if (a.regulation) return tr("A law gives them a fixed date for this work. Ask whether it is covered.");
   if (a.asked) return tr("They contacted us themselves. Answer today: how fast we answer matters most here.");
   if (a.kind === "rival") return tr("{} holds this public contract and it ends soon. The buyer will re-tender or extend it: a second supplier is heard in the months before.", (a.rivals ?? []).join(", ") || tr("A rival"));
-  if (a.deal) return tr("We already have a deal open here ({}). This news is a reason to move it.", a.deal.stage ?? tr("open"));
+  if (a.deal && a.kind === "signal") return tr("We already have a deal open here ({}). This news is a reason to move it.", a.deal.stage ?? tr("open"));
   if (a.kind === "tender" && a.decide && (a.days_left ?? 0) > 30) return tr("It fits us well and there is time to prepare. Decide now: bid or no bid.");
   switch (whyOf(a)) {
     case "reply": return a.via === "gmail" ? tr("They wrote to your Gmail. Replies go cold fast, so they come first.")
@@ -317,44 +321,43 @@ function MoreMenu({ items }: { items: { label: string; to?: string; href?: strin
 }
 
 /* ------------------------------------------------------------------ the header: the day at a glance, and progress */
-function Header({ name, segments, done, total, next, sync }: { name: string | null; segments: { key: string; w: Why; done: boolean; label: string }[];
-  done: number; total: number; next: string | null; sync?: React.ReactNode }) {
+/** The header: the greeting, one sentence on the day (how much is left and where to start), a ring that fills as items are done, and the sync line. */
+function Header({ name, summary, done, total, sync }: { name: string | null; summary: React.ReactNode; done: number; total: number; sync?: React.ReactNode }) {
   const today = new Date().toLocaleDateString(loc(), { weekday: "long", day: "numeric", month: "long" });
+  const pct = total ? Math.round((done / total) * 100) : 0;
   return <header className="td-top">
     <div className="page td-top-in">
       <div className="td-hello">
         <p className="td-today">{today}</p>
         <h1>{(() => { const t = name ? `${greeting()}, ${name}` : greeting(); const i = t.lastIndexOf(" "); return i > 0 ? <>{t.slice(0, i)} <em>{t.slice(i + 1)}</em></> : t; })()}</h1>
-        <p className="td-purpose">{tr("Who to contact today, and why. Pick one, act on it, mark it done.")}</p>
+        <p className="td-purpose" aria-live="polite">{summary}</p>
       </div>
-      {total > 0 && <div className="td-progress">
-        <div className="td-squares" aria-hidden="true">
-          {segments.map((s) => <span key={s.key} className={`td-sq td-w-${s.w}${s.done ? " is-done" : ""}`} title={s.label} />)}
-        </div>
-        <p className="td-progress-t" aria-live="polite">
-          <b>{done === total ? tr("All {} done", total) : tr("{} of {} done", done, total)}</b>
-          <span>{next ? tr("Next: {}", next) : done === total ? tr("Nice work. The list fills again tomorrow.") : ""}</span>
-        </p>
+      {total > 0 && <div className="td-ringbox">
+        <span className="td-ring" style={{ "--p": `${pct}%` } as React.CSSProperties} role="img" aria-label={tr("{} of {} done", done, total)}>
+          <b aria-hidden="true">{done}/{total}</b></span>
+        <span className="td-ring-t"><b>{done === total ? tr("All {} done", total) : tr("Done today")}</b>
+          <span>{done === total ? tr("Nice work. The list fills again tomorrow.") : tr("{} of {} done", done, total)}</span></span>
       </div>}
       {sync}
     </div>
   </header>;
 }
 
-/* ------------------------------------------------------------------ the day at a glance: four numbers above the list */
-function Glance({ left, replies, tenders, done, total }: { left: number; replies: number; tenders: number; done: number; total: number }) {
-  const tiles: { k: string; label: string; n: number; note: string; to?: string; lead?: boolean }[] = [
-    { k: "left", label: tr("To do today"), n: left, note: left ? tr("Most urgent first") : total ? tr("All done") : tr("Nothing urgent"), lead: true },
-    { k: "replies", label: tr("Replies waiting"), n: replies, note: replies ? tr("People who answered your outreach") : tr("Nobody is waiting for an answer") },
-    { k: "tenders", label: tr("Tenders closing"), n: tenders, note: tr("In the next two weeks"), to: "/tenders" },
-    { k: "done", label: tr("Done today"), n: done, note: total ? tr("{} of {} on today's list", done, total) : tr("Nothing on the list yet") },
-  ];
-  return <section className="td-glance" aria-label={tr("Today at a glance")}>
-    {tiles.map((t) => {
-      const body = <><span className="td-g-l">{t.label}</span><b className="td-g-n">{number(t.n)}</b><span className="td-g-s">{t.note}</span></>;
-      return t.to ? <Link key={t.k} to={t.to} className="td-g">{body}</Link> : <div key={t.k} className={`td-g${t.lead ? " is-lead" : ""}`}>{body}</div>;
-    })}
-  </section>;
+/* ------------------------------------------------------------------ the filters above the list: one chip per kind of work, with how many are open */
+type Filter = "all" | "replies" | "follow" | "tenders" | "deals" | "news" | "openings";
+const groupOf = (a: Action): Exclude<Filter, "all"> => (a.kind === "reply" || a.asked ? "replies" : a.kind === "follow_up" ? "follow" : a.kind === "tender" ? "tenders"
+  : a.kind === "rival" ? "openings" : a.deal ? "deals" : "news");
+const FILTERS: [Filter, string][] = [["all", "Everything"], ["replies", "Replies waiting"], ["follow", "Follow-ups"], ["tenders", "Tenders"],
+  ["deals", "News at open deals"], ["news", "Fresh news"], ["openings", "Openings"]];
+
+function Filters({ items, on, onPick }: { items: Action[]; on: Filter; onPick: (f: Filter) => void }) {
+  const n = (f: Filter) => (f === "all" ? items.length : items.filter((a) => groupOf(a) === f).length);
+  const shown = FILTERS.filter(([f]) => f === "all" || f === on || n(f) > 0);
+  if (shown.length < 3 && on === "all") return null;          // one kind of work only: the chips would say nothing
+  return <nav className="td-filters" aria-label={tr("Show only")}>
+    {shown.map(([f, label]) => <button key={f} type="button" className={`td-filter${on === f ? " is-on" : ""}`} aria-pressed={on === f} onClick={() => onPick(f)}>
+      {tr(label)} <b>{n(f)}</b></button>)}
+  </nav>;
 }
 
 /* ------------------------------------------------------------------ keeping the list current: when Lemlist and Gmail were last read, and "Sync now" */
@@ -386,73 +389,42 @@ function Target({ m, className, label, onPick, children }: { m: Deadline; classN
   return <Link className={className} data-tip={label} aria-label={label} to={m.organization_id ? `/accounts/${m.organization_id}` : "/tenders"}>{children}</Link>;
 }
 
-function Week({ d, sinceLabel, openKind, phone, onKind, onPick }: { d: Brief; sinceLabel: string; openKind: NewKind | null; phone: boolean;
-  onKind: (k: NewKind) => void; onPick: (key: string, slot: Slot) => void }) {
-  const start = new Date(`${d.week.start}T12:00:00`);
-  const days = Array.from({ length: d.week.days }, (_, i) => { const x = new Date(start); x.setDate(start.getDate() + i); return x; });
-  const iso = (x: Date) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
-  const byDay = new Map<string, Deadline[]>();
-  for (const dl of d.week.deadlines) byDay.set(dl.date, [...(byDay.get(dl.date) ?? []), dl]);
+/** The side panel's deadlines: tenders closing in the next two weeks, as a short dated list. */
+function Deadlines({ d, onPick }: { d: Brief; onPick: (key: string, slot: Slot) => void }) {
+  const list = d.week.deadlines;
+  const labelOf = (m: Deadline) => tr("{}: tender closes {}", m.name ?? "", day(m.date));
+  return <section className="td-rl" aria-labelledby="td-rl-dl">
+    <h2 id="td-rl-dl">{tr("Deadlines, next two weeks")}</h2>
+    {list.length === 0 ? <p className="td-note">{tr("No tender closes in the next two weeks.")}</p>
+      : <ol className="td-rl-dls">
+        {list.slice(0, DEADLINES_SHOWN).map((m) => <li key={m.key}>
+          <Target m={m} className="td-rl-dl" label={labelOf(m)} onPick={onPick}>
+            <span className={`td-rl-day${m.days_left <= 7 ? " is-soon" : ""}`} aria-hidden="true">
+              <small>{day(m.date, { weekday: "short" })}</small><b>{new Date(`${m.date}T12:00:00`).getDate()}</b></span>
+            <span className="td-rl-t"><b>{m.name ?? tr("Unknown buyer")}</b>{m.title && <span>{m.title}</span>}<small>{inDays(m.days_left)}</small></span>
+          </Target>
+        </li>)}
+      </ol>}
+    {list.length > DEADLINES_SHOWN && <Link className="td-rl-all" to="/tenders">{tr("See all {} open tenders", number(list.length))} →</Link>}
+  </section>;
+}
+
+/** What came in since the last visit, as counts; each opens the list of those items above the cards. */
+function NewSince({ d, sinceLabel, openKind, onKind }: { d: Brief; sinceLabel: string; openKind: NewKind | null; onKind: (k: NewKind) => void }) {
   const tiles: { k: NewKind; label: string }[] = [
     { k: "signal", label: tr("buying signals") }, { k: "tender", label: tr("tenders") },
     { k: "reply", label: tr("replies") }, { k: "campaign", label: tr("campaigns started") },
   ];
-  const anyNew = tiles.some((t) => (d.week.new[t.k] ?? 0) > 0);
-  const labelOf = (m: Deadline) => tr("{}: tender closes {}", m.name ?? "", day(m.date));
-  return <section className="td-week" aria-label={tr("This week")}>
-    <div className="td-tl">
-      <div className="td-sec">
-        <h2>{tr("Tender deadlines, next two weeks")}</h2>
-        <p>{d.week.deadlines.length
-          ? tr("{} close soon. Pick one to open it.", counted(d.week.deadlines.length, ["tender", "tenders"], ["przetarg", "przetargi", "przetargów"]))
-          : tr("No tender closes in the next two weeks.")}</p>
-      </div>
-      <ol className="td-days">
-        {days.map((x, i) => {
-          const marks = byDay.get(iso(x)) ?? [];
-          const weekend = x.getDay() === 0 || x.getDay() === 6;
-          const month = i === 0 || x.getDate() === 1;
-          return <li key={i} className={`td-day${i === 0 ? " is-today" : ""}${weekend ? " is-weekend" : ""}${marks.length ? " has-marks" : ""}`}>
-            <span className="td-dow" aria-hidden="true">{x.toLocaleDateString(loc(), { weekday: "narrow" })}</span>
-            <span className="td-dom"><span className="td-sr">{day(iso(x), { weekday: "long", day: "numeric", month: "long" })}</span>
-              <span aria-hidden="true">{x.getDate()}{month && <small>{x.toLocaleDateString(loc(), { month: "short" })}</small>}</span></span>
-            {marks.length > 0 && <span className="td-pins" aria-hidden={phone || undefined}>
-              {phone
-                ? <>{marks.slice(0, 2).map((m) => <span key={m.key} className="td-pin"><Mono name={m.name ?? "?"} size="xs" /></span>)}{marks.length > 2 && <span className="td-pin td-pin-more">+{marks.length - 2}</span>}</>
-                : <>{marks.slice(0, 3).map((m) => <Target key={m.key} m={m} className="td-pin" label={labelOf(m)} onPick={onPick}><Mono name={m.name ?? "?"} size="xs" logo={m.logo_url} /></Target>)}
-                  {marks.length > 3 && <Link className="td-pin td-pin-more" to="/tenders" aria-label={tr("{} more tenders", marks.length - 3)}>+{marks.length - 3}</Link>}</>}
-            </span>}
-          </li>;
-        })}
-      </ol>
-      {phone && d.week.deadlines.length > 0 && <ul className="td-dl">
-        {d.week.deadlines.slice(0, DEADLINES_SHOWN).map((m) => <li key={m.key}>
-          <Target m={m} className="td-dl-row" label={labelOf(m)} onPick={onPick}>
-            <Mono name={m.name ?? "?"} size="sm" logo={m.logo_url} />
-            <span className="td-dl-t"><b>{m.name ?? tr("Unknown buyer")}</b>{m.title && <span>{m.title}</span>}</span>
-            <span className="td-dl-d"><b>{day(m.date, { weekday: "short", day: "numeric", month: "short" })}</b><small>{inDays(m.days_left)}</small></span>
-          </Target>
+  const any = tiles.some((t) => (d.week.new[t.k] ?? 0) > 0);
+  return <section className="td-rl" aria-labelledby="td-rl-new">
+    <h2 id="td-rl-new">{sinceLabel}</h2>
+    {!any ? <p className="td-note">{tr("Nothing new has come in yet.")}</p>
+      : <ul className="td-rl-new">
+        {tiles.filter((t) => (d.week.new[t.k] ?? 0) > 0).map((t) => <li key={t.k}>
+          <button type="button" className={`td-count td-c-${t.k}`} aria-expanded={openKind === t.k} aria-controls="td-newlist" onClick={() => onKind(t.k)}>
+            <b>{number(d.week.new[t.k] ?? 0)}</b><span>{t.label}</span></button>
         </li>)}
-        {d.week.deadlines.length > DEADLINES_SHOWN && <li><Link className="td-dl-all" to="/tenders">{tr("See all {} open tenders", number(d.week.deadlines.length))}</Link></li>}
       </ul>}
-    </div>
-    <div className="td-counts">
-      <div className="td-sec">
-        <h2>{sinceLabel}</h2>
-        <p>{anyNew ? tr("What came in. Pick a number to see the list.") : tr("Nothing new has come in yet.")}</p>
-      </div>
-      {anyNew && <ul>
-        {tiles.map((t) => {
-          const n = d.week.new[t.k] ?? 0;
-          return <li key={t.k}>
-            {n > 0
-              ? <button type="button" className={`td-count td-c-${t.k}`} aria-expanded={openKind === t.k} aria-controls="td-newlist" onClick={() => onKind(t.k)}>
-                  <b>{number(n)}</b><span>{t.label}</span></button>
-              : <span className="td-count is-zero"><b>0</b><span>{t.label}</span></span>}
-          </li>;
-        })}
-      </ul>}
-    </div>
   </section>;
 }
 
@@ -498,31 +470,71 @@ function NewList({ d, kind, onPick, onClose }: { d: Brief; kind: NewKind; onPick
   </section>;
 }
 
-/* ------------------------------------------------------------------ the queue */
-function Row({ a, rank, selected, onSelect }: { a: Action; rank: number; selected: boolean; onSelect: () => void }) {
+/* ------------------------------------------------------------------ the list: one card per item, with its next step on the card */
+/** The short tag on a card: what kind of work this is. */
+function tagOf(a: Action): string {
   const w = whyOf(a);
-  const soon = a.kind === "tender" && (a.days_left ?? 99) <= 7;
+  return a.regulation ? tr("Legal deadline") : a.asked ? tr("Wrote to us") : a.kind === "rival" ? tr("Rival contract ends")
+    : a.deal && a.kind === "signal" ? tr("Open deal") : a.decide && a.kind === "tender" && (a.days_left ?? 0) > 30 ? tr("Bid or no bid") : tr(WHY_SHORT[w]);
+}
+
+/** One item: who, what happened, why it matters, and the next step. Most items can be dealt with from the card; "Details" opens the full brief. */
+function Card({ a, selected, onOpen, onReply, onMark, onDismiss }: { a: Action; selected: boolean; onOpen: () => void; onReply: () => void;
+  onMark: (a: Action, m: Mark) => void; onDismiss: (a: Action, m: "dismissed" | "no_bid", reason: string) => void }) {
+  const [asking, setAsking] = useState<"dismissed" | "no_bid" | null>(null);
+  const w = whyOf(a);
+  const soon = (a.kind === "tender" || a.kind === "rival" || a.regulation) && (a.days_left ?? 99) <= 7;
   const line = rowLine(a);
-  const fit = a.fit?.name;
-  return <li>
-    <button type="button" id={`td-row-${a.key}`} className={`td-row td-w-${w}${selected ? " is-sel" : ""}`} aria-current={selected ? "true" : undefined}
-      onClick={onSelect}>
-      <span className="td-rank" aria-hidden="true">{rank}</span>
-      <Mono name={nameOf(a)} size="sm" logo={a.organization?.logo_url} />
-      <span className="td-row-main">
-        <span className="td-row-name">{nameOf(a)} <AccountTier t={a.organization?.tier} /></span>
-        <span className="td-row-why">
-          <Chip w={w}>{a.regulation ? tr("Legal deadline") : a.asked ? tr("Wrote to us") : a.kind === "rival" ? tr("Rival contract ends")
-            : a.deal ? tr("Open deal") : a.decide && a.kind === "tender" && (a.days_left ?? 0) > 30 ? tr("Bid or no bid") : tr(WHY_SHORT[w])}</Chip>
-          {a.kind === "reply" && a.via === "gmail" && <span className="td-via">{tr("Gmail")}</span>}
-          <span className={`td-row-cue${soon ? " is-soon" : ""}`}>{cue(a)}</span>
-        </span>
-        {line && <span className="td-row-line">{line}</span>}
-        <span className="td-row-who"><span>{rowWho(a)}</span>{fit && <span>{fit}</span>}</span>
+  const go = primary(a);
+  const opened = () => { track(a, "opened").catch(() => undefined); };
+  const gmailHref = a.kind === "reply" && a.via === "gmail" ? safeHref(a.gmail?.url) : undefined;
+  const canReplyHere = a.kind === "reply" && a.person && a.via !== "gmail" && a.reply && !a.reply.answered;
+  const decide = a.kind === "tender" && Boolean(a.decide);
+  const dismissable = a.kind === "signal" || a.kind === "tender" || a.kind === "rival";
+  const chips = [a.deal ? tr("Deal: {}", a.deal.stage ? `${a.deal.title} · ${a.deal.stage}` : a.deal.title) : null,
+    a.fit?.name ?? null, rowWho(a)].filter(Boolean) as string[];
+  return <article className={`td-card td-w-${w}${selected ? " is-sel" : ""}`} data-key={a.key} aria-labelledby={`td-row-${a.key}`}>
+    <Mono name={nameOf(a)} size="md" logo={a.organization?.logo_url} />
+    <div className="td-card-main">
+      <p className="td-card-top">
+        <Chip w={w}>{tagOf(a)}</Chip>
+        <b className="td-card-org">{nameOf(a)}</b>
+        <AccountTier t={a.organization?.tier} />
+        {a.kind === "reply" && a.via === "gmail" && <span className="td-via">{tr("Gmail")}</span>}
+        <span className={`td-card-cue${soon ? " is-soon" : ""}`}>{cue(a)}</span>
+      </p>
+      <h3><button type="button" id={`td-row-${a.key}`} className="td-card-open" aria-haspopup="dialog" onClick={onOpen}>{line || nameOf(a)}</button></h3>
+      <p className="td-card-why">{whyReason(a)}</p>
+      {chips.length > 0 && <ul className="td-card-chips" aria-label={tr("Details")}>{chips.map((c) => <li key={c}>{c}</li>)}</ul>}
+      {asking && <div className="td-b-whynot" role="group" aria-label={asking === "no_bid" ? tr("Why no bid?") : tr("Why is it not relevant?")}>
+        <span>{asking === "no_bid" ? tr("Why no bid?") : tr("Why is it not relevant?")}</span>
+        {FEEDBACK_REASONS.filter(([k]) => asking !== "no_bid" || k !== "ghost_job").map(([k, label]) =>
+          <button key={k} type="button" className="sfb-chip" onClick={() => { setAsking(null); onDismiss(a, asking, k); }}>{tr(label)}</button>)}
+        <button type="button" className="td-btn td-btn-quiet" onClick={() => setAsking(null)}>{tr("Cancel")}</button>
+      </div>}
+    </div>
+    <div className="td-card-acts">
+      {gmailHref
+        ? <a className="btn primary" href={gmailHref} target="_blank" rel="noopener noreferrer" onClick={opened}>{tr("Open in Gmail")} ↗</a>
+        : canReplyHere
+        ? <button type="button" className="btn primary" onClick={() => { opened(); onReply(); }}>{tr("Reply to {}", firstName(a.person!.name))}</button>
+        : go.href
+        ? <a className="btn primary" href={go.href} target="_blank" rel="noopener noreferrer" onClick={opened}>{go.label} ↗</a>
+        : <Link className="btn primary" to={go.to!} onClick={opened}>{go.label}</Link>}
+      {decide
+        ? <span className="td-card-pair">
+            <button type="button" className="td-btn td-done" onClick={() => onMark(a, "bid")}>{ICON.check}{tr("Bid")}</button>
+            <button type="button" className="td-btn" aria-expanded={asking === "no_bid"} onClick={() => setAsking(asking === "no_bid" ? null : "no_bid")}>{tr("No bid")}</button>
+          </span>
+        : <button type="button" className="td-btn td-done" onClick={() => onMark(a, "done")}>{ICON.check}{tr("Mark done")}</button>}
+      <span className="td-card-quiet">
+        <button type="button" className="td-link" aria-haspopup="dialog" onClick={onOpen}>{tr("Details")}</button>
+        <button type="button" className="td-link" onClick={() => onMark(a, "later")}>{tr("Not now")}</button>
+        {!decide && dismissable && <button type="button" className="td-link" aria-expanded={asking === "dismissed"}
+          onClick={() => setAsking(asking === "dismissed" ? null : "dismissed")}>{tr("Not relevant")}</button>}
       </span>
-      <span className="td-row-go" aria-hidden="true">{ICON.chevron}</span>
-    </button>
-  </li>;
+    </div>
+  </article>;
 }
 
 function DoneRow({ label, kind, outcome, logo, answer, onUndo }: { label: string; kind: Kind; outcome: Mark | "answered"; logo?: string | null;
@@ -556,8 +568,8 @@ function GmailNudge({ onClose }: { onClose: () => void }) {
 }
 
 /* ------------------------------------------------------------------ the brief for the selected item */
-function BriefPanel({ a, rank, total, slot, canCampaign, canNote, onMark, onBack }: { a: Action; rank: number; total: number; slot: Slot; canCampaign: boolean; canNote: boolean;
-  onMark: (a: Action, m: Mark) => void; onBack?: () => void }) {
+function BriefPanel({ a, rank, total, slot, canCampaign, canNote, autoCompose = 0, onMark, onBack }: { a: Action; rank: number; total: number; slot: Slot; canCampaign: boolean;
+  canNote: boolean; autoCompose?: number; onMark: (a: Action, m: Mark) => void; onBack?: () => void }) {
   const org = a.organization;
   const name = nameOf(a);
   const w = whyOf(a);
@@ -597,7 +609,7 @@ function BriefPanel({ a, rank, total, slot, canCampaign, canNote, onMark, onBack
   const gmailHref = safeHref(gm?.url);
   const alsoIn = a.kind === "reply" && (a.channels?.length ?? 0) > 1
     ? (a.via === "gmail" ? tr("They also answered your campaign in Lemlist.") : tr("Their reply is in your Gmail too.")) : null;
-  const [compose, setCompose] = useState(0);
+  const [compose, setCompose] = useState(autoCompose);
   const [asking, setAsking] = useState<"dismissed" | "no_bid" | null>(null);
   useEffect(() => setAsking(null), [a.key]);
   const decide = a.kind === "tender" && Boolean(a.decide);
@@ -644,7 +656,7 @@ function BriefPanel({ a, rank, total, slot, canCampaign, canNote, onMark, onBack
   return <article className={`td-brief td-w-${w}`} aria-labelledby="td-brief-h">
     {onBack && <div className="td-sheet-bar">
       <button type="button" className="td-btn td-btn-quiet td-back" onClick={onBack} autoFocus>{ICON.back}{tr("Back to the list")}</button>
-      <span>{tr("{} of {}", rank, total)}</span>
+      <span>{slot === "today" ? tr("{} of {} today", rank, total) : tr("Up next, number {}", rank)}</span>
     </div>}
     <div className="td-b-scroll">
       <header className="td-b-head">
@@ -769,7 +781,7 @@ function statusLabel(c: Conversation): string {
 const CHANNEL: Record<Channel, string> = { gmail: "Gmail", lemlist: "Lemlist" };
 
 function RecentConversations({ c }: { c: Conversations }) {
-  return <section className="td-conv" aria-labelledby="td-conv-h">
+  return <section className="td-conv" id="td-conv" aria-labelledby="td-conv-h">
     <div className="td-conv-head">
       <h2 id="td-conv-h">{tr("Recent conversations")}</h2>
       <p>{tr("Email with your contacts in the last {} days, from your Gmail and Lemlist. Newest first.", c.days)}</p>
@@ -804,23 +816,49 @@ function RecentConversations({ c }: { c: Conversations }) {
   </section>;
 }
 
+/** The side panel's version: the five latest people, one line each, and a way to the full list. */
+function ConvMini({ c, open, onToggle }: { c: Conversations; open: boolean; onToggle: () => void }) {
+  const top = c.items.slice(0, CONV_SHOWN);
+  return <section className="td-rl" aria-labelledby="td-rl-conv">
+    <h2 id="td-rl-conv">{tr("Latest conversations")}</h2>
+    {top.length === 0 ? <p className="td-note">{tr("No emails with your contacts in the last {} days.", c.days)}</p>
+      : <ol className="td-rl-conv">
+        {top.map((x) => {
+          const e = x.events[0];
+          return <li key={x.person.id}>
+            <Face name={x.person.name} />
+            <span className="td-rl-t">
+              <Link to={`/people/${x.person.id}`}><b>{x.person.name}</b></Link>
+              <span>{[x.organization?.name, e ? `${wayLabel(e)}${e.subject || e.campaign ? `: ${e.subject ?? e.campaign}` : ""}` : null].filter(Boolean).join(" · ")}</span>
+              {x.status && <small className={`td-conv-st is-${x.status}`}>{statusLabel(x)}</small>}
+            </span>
+            <time dateTime={x.last_at}>{agoShort(x.last_at)}</time>
+          </li>;
+        })}
+      </ol>}
+    {c.items.length > 0 && <button type="button" className="td-rl-all" aria-expanded={open} aria-controls="td-conv" onClick={onToggle}>
+      {open ? tr("Hide the full list") : tr("See all {}", number(c.items.length + c.more))}</button>}
+  </section>;
+}
+
 /* ------------------------------------------------------------------ empty and finished */
-function AllDone({ done, queue, onMore }: { done: number; queue: number; onMore: () => void }) {
+function AllDone({ done }: { done: number }) {
   return <div className="td-state td-state-done" role="status">
     <span className="td-state-mark" aria-hidden="true">{ICON.check}</span>
     <h2>{tr("All done for today")}</h2>
     <p>{tr("You dealt with {} today. The list fills again tomorrow morning.", counted(done, ["item", "items"], ["sprawę", "sprawy", "spraw"]))}</p>
-    {queue > 0 && <button type="button" className="td-btn" onClick={onMore}>{tr("Take the next one from up next")}</button>}
     <p className="td-state-links"><Link to="/signals">{tr("Look through buying signals")}</Link><Link to="/tenders">{tr("See open tenders")}</Link></p>
   </div>;
 }
 
-function NothingUrgent({ d }: { d: Brief }) {
+/** Nothing on today's list: instead of zeros, the strongest items from up next (cards, given by the page), else the top-priority companies. */
+function NothingUrgent({ d, worth }: { d: Brief; worth: boolean }) {
   return <div className="td-state">
     <h2>{tr("Nothing urgent today")}</h2>
-    <p>{d.next_up.length > 0 ? tr("No tender closes soon, nobody is waiting for an answer and no strong new signal came in. These top-priority companies are a good place to start.")
+    <p>{worth ? tr("No tender closes soon, nobody is waiting for an answer and no strong new signal came in. These are worth a look: the freshest news nobody has acted on.")
+      : d.next_up.length > 0 ? tr("No tender closes soon, nobody is waiting for an answer and no strong new signal came in. These top-priority companies are a good place to start.")
       : tr("No tender closes soon, nobody is waiting for an answer and no strong new signal came in.")}</p>
-    {d.next_up.length > 0 && <ol className="td-nextup">
+    {!worth && d.next_up.length > 0 && <ol className="td-nextup">
       {d.next_up.map((x) => <li key={x.organization.id}>
         <Mono name={x.organization.name} size="sm" logo={x.organization.logo_url} />
         <div>
@@ -830,14 +868,13 @@ function NothingUrgent({ d }: { d: Brief }) {
         </div>
       </li>)}
     </ol>}
-    <p className="td-state-links"><Link to="/signals">{tr("Look through buying signals")}</Link><Link to="/tenders">{tr("See open tenders")}</Link></p>
+    {!worth && <p className="td-state-links"><Link to="/signals">{tr("Look through buying signals")}</Link><Link to="/tenders">{tr("See open tenders")}</Link></p>}
   </div>;
 }
 
 /* ------------------------------------------------------------------ the page */
 export default function Today({ canCampaign = false, canNote = false }: { canReview?: boolean; canCampaign?: boolean; canNote?: boolean }) {
   useLanguage();
-  const navigate = useNavigate();
   const [d, setD] = useState<Brief | null>(null);
   const [err, setErr] = useState<unknown>(null);
   const [revision, setRevision] = useState(0);
@@ -847,6 +884,10 @@ export default function Today({ canCampaign = false, canNote = false }: { canRev
   const [showNext, setShowNext] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
+  const [compose, setCompose] = useState<{ key: string; n: number } | null>(null);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [lastMark, setLastMark] = useState<string | null>(null);
+  const [allConv, setAllConv] = useState(false);
   const [newKind, setNewKind] = useState<NewKind | null>(null);
   const [phone, setPhone] = useState(() => typeof window !== "undefined" && window.matchMedia?.(PHONE).matches);
   const [sync, setSync] = useState<SyncStatus | null>(null);
@@ -917,26 +958,27 @@ export default function Today({ canCampaign = false, canNote = false }: { canRev
   const queue = d?.queue ?? [];
   const openToday = actions.filter((a) => !marks[a.key]);
   const openNext = queue.filter((a) => !marks[a.key]);
-  const order = [...openToday, ...(showNext ? openNext : [])];
+  const inFilter = (a: Action) => filter === "all" || groupOf(a) === filter;
+  const order = [...openToday, ...(showNext ? openNext : [])].filter(inFilter);
   const serverDone = (d?.done_today ?? []).filter((x) => !undone.has(x.key));
   const doneTodayCount = serverDone.filter((x) => x.slot === "today").length + actions.filter((a) => marks[a.key]).length;
   const total = actions.length + serverDone.filter((x) => x.slot === "today").length;
 
-  // keep a sensible selection: the first open item, and the next one after an item is marked
+  // the item the keyboard and the drawer work on; the drawer itself opens only on request
   const current = [...actions, ...queue].find((a) => a.key === selected && !marks[a.key]) ?? null;
-  useEffect(() => {
-    if (d && !current && !phone) setSelected(openToday[0]?.key ?? null);
-  }, [d, current, phone, openToday]);
+  useEffect(() => { if (!current && sheet) setSheet(false); }, [current, sheet]);
 
   // the sidebar's count beside Today follows the list as items are marked
   useEffect(() => { if (d) window.dispatchEvent(new CustomEvent("ri:today-left", { detail: openToday.length })); }, [d, openToday.length]);
 
   const slotOf = (key: string): Slot => (queue.some((a) => a.key === key) ? "next" : "today");
-  const select = useCallback((key: string, slot?: Slot, focus = false) => {
+  /** Pick an item; `open` also opens its brief in the drawer, `focus` moves the keyboard to its card. */
+  const select = useCallback((key: string, slot?: Slot, focus = false, open = false) => {
     if (slot === "next") setShowNext(true);
+    setFilter("all");
     setSelected(key);
-    if (window.matchMedia?.(PHONE).matches) setSheet(true);
-    if (focus) window.setTimeout(() => document.getElementById(`td-row-${key}`)?.focus(), 0);
+    if (open) setSheet(true);
+    if (focus && !open) window.setTimeout(() => document.getElementById(`td-row-${key}`)?.focus(), 0);
   }, []);
 
   const onMark = (a: Action, m: Mark) => {
@@ -945,8 +987,9 @@ export default function Today({ canCampaign = false, canNote = false }: { canRev
     const i = order.findIndex((x) => x.key === a.key);
     const next = order.filter((x) => x.key !== a.key)[Math.min(Math.max(i, 0), order.length - 2)] ?? null;
     setMarks((s) => ({ ...s, [a.key]: m }));
+    setLastMark(a.key);
     setSelected(next && (slot === "next" || slotOf(next.key) === "today") ? next.key : null);
-    if (!next || phone) setSheet(false);
+    if (!next || phone) setSheet(false);           // on a wide screen an open drawer moves on to the next item
     track(a, m, slot).catch((e) => {
       setMarkErr(e);
       setMarks((s) => { const x = { ...s }; delete x[a.key]; return x; });
@@ -956,6 +999,11 @@ export default function Today({ canCampaign = false, canNote = false }: { canRev
     setMarks((s) => { const x = { ...s }; delete x[a.key]; return x; });
     track(a, "undo").catch((e) => { setMarkErr(e); setMarks((s) => ({ ...s, [a.key]: marks[a.key] })); });
   };
+  // "Not relevant" or "No bid" with a reason: the reason tells the Library which rules mislead; the item then leaves the list for 90 days
+  const dismiss = (a: Action, m: "dismissed" | "no_bid", reason: string) => {
+    if (canRate(a.key)) void post("/api/feedback", { key: a.key, useful: false, reason, shown_on: "today" }).catch(() => undefined);
+    onMark(a, m);
+  };
   const onUndoServer = (x: Done) => {
     setUndone((s) => new Set(s).add(x.key));
     post("/api/today/brief/items", { key: x.key, outcome: "undo" }).then(() => setRevision((n) => n + 1)).catch((e) => {
@@ -964,130 +1012,130 @@ export default function Today({ canCampaign = false, canNote = false }: { canRev
     });
   };
 
-  // keyboard: up and down move through the list, Enter opens, D marks done, N puts aside
+  // keyboard: up and down move through the cards, Enter opens the brief, D marks done, N puts aside, Escape closes the brief
   const onMarkRef = useRef(onMark);
   onMarkRef.current = onMark;
-  const keyState = useRef({ order, current, phone, sheet });
-  keyState.current = { order, current, phone, sheet };
+  const keyState = useRef({ order, current, sheet });
+  keyState.current = { order, current, sheet };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
       const t = e.target as HTMLElement;
+      const { order: list, current: cur, sheet: open } = keyState.current;
+      if (e.key === "Escape" && open) { setSheet(false); return; }
       if (t.closest?.("input, textarea, select, [contenteditable='true'], [role=menu], .nav")) return;
-      const row = t.closest?.(".td-row")?.id.replace(/^td-row-/, "") ?? null;
-      const free = t === document.body || Boolean(row);
-      const { order: list, current: cur, phone: small, sheet: open } = keyState.current;
+      const row = (t.closest?.("[data-key]") as HTMLElement | null)?.dataset.key ?? null;
+      const free = t === document.body || t.classList?.contains("td-card-open");
       const i = list.findIndex((x) => x.key === (row ?? cur?.key));
       if ((e.key === "ArrowDown" || e.key === "j" || e.key === "ArrowUp" || e.key === "k") && free && !open && list.length) {
         e.preventDefault();
         const down = e.key === "ArrowDown" || e.key === "j";
-        const n = list[Math.min(list.length - 1, Math.max(0, i + (down ? 1 : -1)))];
+        const n = list[i < 0 ? 0 : Math.min(list.length - 1, Math.max(0, i + (down ? 1 : -1)))];
         setSelected(n.key);
-        if (t !== document.body) document.getElementById(`td-row-${n.key}`)?.focus();
-      } else if (e.key === "Enter" && free && cur && (!row || row === cur.key)) {
+        document.getElementById(`td-row-${n.key}`)?.focus();
+      } else if (e.key === "Enter" && t === document.body && cur && !open) {
         e.preventDefault();
-        if (small) { setSheet(true); return; }
-        const go = primary(cur);
-        track(cur, "opened").catch(() => undefined);
-        if (go.href) window.open(go.href, "_blank", "noopener,noreferrer"); else navigate(go.to!);
-      } else if ((e.key === "d" || e.key === "D" || e.key === "n" || e.key === "N") && cur && (free || Boolean(t.closest?.(".td-brief")))
-        && !t.closest?.("a, button:not(.td-row)")) {
+        setSheet(true);
+      } else if ((e.key === "d" || e.key === "D" || e.key === "n" || e.key === "N") && cur && (free || (open && Boolean(t.closest?.(".td-brief"))))
+        && !t.closest?.("a, button:not(.td-card-open)")) {
         e.preventDefault();
         onMarkRef.current(cur, e.key.toLowerCase() === "d" ? "done" : "later");
-      } else if (e.key === "Escape" && open) {
-        setSheet(false);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [navigate]);
+  }, []);
 
-  // the phone sheet: lock the page behind it, and bring focus back to the row on close
+  // the drawer: lock the page behind it, and bring focus back to the card on close
   useEffect(() => {
-    if (!sheet || !phone) return;
+    if (!sheet) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const key = selected;
     return () => { document.body.style.overflow = prev; if (key) document.getElementById(`td-row-${key}`)?.focus(); };
-  }, [sheet, phone, selected]);
+  }, [sheet, selected]);
+  useEffect(() => { if (!sheet) setCompose(null); }, [sheet]);
 
   const sinceLabel = d ? (d.last_visit
     ? tr("New since {}", (daysSince(d.since) ?? 0) < 6 ? new Date(d.since).toLocaleDateString(loc(), { weekday: "long" }) : day(d.since, { day: "numeric", month: "short" }))
     : tr("New in the last 7 days")) : "";
-  const segments = [
-    ...serverDone.filter((x) => x.slot === "today").map((x) => ({ key: x.key, w: whyOf({ kind: x.kind, strength: 3 }), done: true, label: x.label ?? "" })),
-    ...actions.map((a) => ({ key: a.key, w: whyOf(a), done: Boolean(marks[a.key]), label: nameOf(a) })),
-  ];
   const rankOf = (a: Action) => {
     const i = actions.findIndex((x) => x.key === a.key);
     return i >= 0 ? i + 1 + serverDone.filter((x) => x.slot === "today").length : total + queue.findIndex((x) => x.key === a.key) + 1;
   };
-  const extraDone = serverDone.filter((x) => x.slot === "next");
   const hasReplies = [...actions, ...queue].some((a) => a.kind === "reply") || serverDone.some((x) => x.kind === "reply");
+  const pick = (k: string, s: Slot) => select(k, s, true, true);
 
-  // on a phone the list comes first (it is the job of the page); the deadlines and what is new follow it
-  const weekEl = d ? <>
-    <Week d={d} sinceLabel={sinceLabel} openKind={newKind} phone={phone} onKind={(k) => setNewKind((v) => (v === k ? null : k))} onPick={(k, s) => select(k, s, true)} />
-    {newKind && <NewList d={d} kind={newKind} onPick={(k, s) => select(k, s, true)} onClose={() => setNewKind(null)} />}
-  </> : null;
+  // the sentence under the greeting: how much is left, and where to start
+  const first = openToday[0];
+  const summary = !d ? "" : first
+    ? <><b>{tr("To do today: {}.", counted(openToday.length, ["item", "items"], ["sprawa", "sprawy", "spraw"]))}</b> {tr("Start with {}: {}.", nameOf(first), whyLong(first).toLowerCase())}</>
+    : total > 0 ? tr("All {} done. The list fills again tomorrow morning.", total) : tr("Nothing urgent on the list today.");
+
+  // what the list shows: today's items (filtered), up next behind a toggle, and when today is empty the best of up next as "worth a look"
+  const match = (a: Action) => filter === "all" || groupOf(a) === filter;
+  const emptyToday = actions.length === 0 && serverDone.every((x) => x.slot !== "today");
+  const worth = emptyToday ? openNext.slice(0, WORTH_SHOWN) : [];
+  const listToday = (emptyToday ? worth : openToday).filter(match);
+  const listNext = (emptyToday ? openNext.slice(WORTH_SHOWN) : openNext).filter(match);
+  const doneAll = [
+    ...serverDone.map((x) => ({ key: x.key, label: x.label ?? tr("Item"), kind: x.kind, outcome: x.outcome, logo: x.logo_url, answer: x.answer, undo: () => onUndoServer(x) })),
+    ...[...actions, ...queue].filter((a) => marks[a.key]).map((a) => ({ key: a.key, label: nameOf(a), kind: a.kind, outcome: marks[a.key] as Mark | "answered",
+      logo: a.organization?.logo_url, answer: null, undo: () => onUndoLocal(a) })),
+  ];
+  const last = lastMark ? [...actions, ...queue].find((a) => a.key === lastMark && marks[a.key]) : null;
+  const card = (a: Action) => <Card key={a.key} a={a} selected={current?.key === a.key} onOpen={() => select(a.key, slotOf(a.key), false, true)}
+    onReply={() => { setCompose((c) => ({ key: a.key, n: (c?.n ?? 0) + 1 })); select(a.key, slotOf(a.key), false, true); }} onMark={onMark} onDismiss={dismiss} />;
 
   return <div className="td">
-    <Header name={d?.name ?? null} segments={segments} done={doneTodayCount} total={total}
-      next={openToday[0] ? nameOf(openToday[0]) : null}
+    <Header name={d?.name ?? null} summary={summary} done={doneTodayCount} total={total}
       sync={sync ? <SyncBar s={sync} busy={syncBusy} note={syncNote} onSync={() => void runSync()} /> : null} />
     <div className="page td-body">
       {err ? <Err e={err} onRetry={() => setRevision((n) => n + 1)} /> : !d ? <Skeleton rows={8} label={tr("Loading today's list")} /> : <>
-        <Glance left={openToday.length} replies={[...openToday, ...openNext].filter((a) => a.kind === "reply").length}
-          tenders={d.week.deadlines.length} done={doneTodayCount} total={total} />
-        {!phone && weekEl}
         <Err e={markErr} />
-        <div className="td-work">
-          {!(phone && actions.length === 0 && serverDone.length === 0 && queue.length === 0) && <section className="td-queue" aria-labelledby="td-queue-h">
-            <div className="td-q-head">
-              <h2 id="td-queue-h">{tr("Today’s list")}</h2>
-              <span>{openToday.length ? tr("{} left", openToday.length) : total ? tr("All done") : ""}</span>
-            </div>
-            <p className="td-note">{tr("Most urgent first: replies, close deadlines, then the strongest fresh news.")}</p>
+        <div className="td-grid">
+          <section className="td-list" aria-labelledby="td-list-h">
+            <h2 id="td-list-h" className="td-list-h">{emptyToday ? tr("Worth a look") : tr("Your list, most urgent first")}</h2>
+            {!emptyToday && <Filters items={openToday} on={filter} onPick={setFilter} />}
             {nudge && sync && !sync.gmail.connected && hasReplies && <GmailNudge onClose={closeNudge} />}
-            {total === 0 && actions.length === 0
-              ? <p className="td-q-empty">{tr("Nothing on the list today.")}</p>
-              : <ol className="td-q">
-                  {serverDone.filter((x) => x.slot === "today").map((x) => <DoneRow key={x.key} label={x.label ?? tr("Item")} kind={x.kind} outcome={x.outcome} logo={x.logo_url} answer={x.answer} onUndo={() => onUndoServer(x)} />)}
-                  {actions.map((a) => marks[a.key]
-                    ? <DoneRow key={a.key} label={nameOf(a)} kind={a.kind} outcome={marks[a.key]} logo={a.organization?.logo_url} onUndo={() => onUndoLocal(a)} />
-                    : <Row key={a.key} a={a} rank={rankOf(a)} selected={current?.key === a.key} onSelect={() => select(a.key)} />)}
-                </ol>}
-            {(queue.length > 0 || extraDone.length > 0) && <div className="td-next">
+            {newKind && <NewList d={d} kind={newKind} onPick={pick} onClose={() => setNewKind(null)} />}
+            {last && <p className="td-undo-bar" role="status">
+              <span>{tr("{}: {}.", nameOf(last), tr(MARK_LABEL[marks[last.key]]))}</span>
+              <button type="button" className="td-link" onClick={() => { onUndoLocal(last); setLastMark(null); }}>{tr("Undo")}</button></p>}
+            {emptyToday && <NothingUrgent d={d} worth={worth.length > 0} />}
+            {!emptyToday && openToday.length === 0 && <AllDone done={doneTodayCount} />}
+            {listToday.length > 0 && <div className="td-cards">{listToday.map(card)}</div>}
+            {filter !== "all" && listToday.length === 0 && <p className="td-q-empty">{tr("Nothing of this kind on today’s list.")}</p>}
+            {listNext.length > 0 && <div className="td-next">
               <button type="button" className="td-next-t" aria-expanded={showNext} aria-controls="td-next-list" onClick={() => setShowNext((v) => !v)}>
-                {ICON.chevron}<span>{tr("Up next")}</span><small>{tr("{} more, if you have time", openNext.length)}</small>
+                {ICON.chevron}<span>{tr("Up next")}</span><small>{tr("{} more, if you have time", listNext.length)}</small>
               </button>
-              {showNext && <ol className="td-q td-q-next" id="td-next-list">
-                {extraDone.map((x) => <DoneRow key={x.key} label={x.label ?? tr("Item")} kind={x.kind} outcome={x.outcome} logo={x.logo_url} answer={x.answer} onUndo={() => onUndoServer(x)} />)}
-                {queue.map((a) => marks[a.key]
-                  ? <DoneRow key={a.key} label={nameOf(a)} kind={a.kind} outcome={marks[a.key]} logo={a.organization?.logo_url} onUndo={() => onUndoLocal(a)} />
-                  : <Row key={a.key} a={a} rank={rankOf(a)} selected={current?.key === a.key} onSelect={() => select(a.key)} />)}
-              </ol>}
+              {showNext && <div className="td-cards td-cards-next" id="td-next-list">{listNext.map(card)}</div>}
               {showNext && d.more_actions > queue.length && <p className="td-note">
                 {tr("{} more companies have news from the last three weeks.", number(d.more_actions - queue.length))} <Link to="/signals">{tr("See buying signals")}</Link></p>}
             </div>}
+            {doneAll.length > 0 && <section className="td-donelist" aria-labelledby="td-done-h">
+              <h2 id="td-done-h">{tr("Done today")} <span>{number(doneAll.length)}</span></h2>
+              <ol className="td-q">{doneAll.map((x) => <DoneRow key={x.key} label={x.label} kind={x.kind} outcome={x.outcome} logo={x.logo} answer={x.answer} onUndo={x.undo} />)}</ol>
+            </section>}
             {order.length > 1 && <p className="td-keys" aria-hidden="true">
               <kbd>↑</kbd><kbd>↓</kbd> {tr("move")} <kbd>Enter</kbd> {tr("open")} <kbd>D</kbd> {tr("done")} <kbd>N</kbd> {tr("not now")}</p>}
-          </section>}
+          </section>
 
-          <div className={`td-detail${current ? " has-item" : ""}${sheet && current ? " is-open" : ""}`}
-            {...(phone && current && sheet ? { role: "dialog", "aria-modal": true, "aria-labelledby": "td-brief-h" } : {})}>
-            {current
-              ? <BriefPanel key={current.key} a={current} rank={rankOf(current)} total={total} slot={slotOf(current.key)} canCampaign={canCampaign} canNote={canNote}
-                  onMark={onMark} onBack={phone ? () => setSheet(false) : undefined} />
-              : actions.length === 0 && serverDone.length === 0
-                ? <NothingUrgent d={d} />
-                : openToday.length === 0
-                  ? <AllDone done={doneTodayCount} queue={openNext.length} onMore={() => { if (openNext[0]) select(openNext[0].key, "next", true); }} />
-                  : null}
-          </div>
+          <aside className="td-rail" aria-label={tr("This week")}>
+            <Deadlines d={d} onPick={pick} />
+            <NewSince d={d} sinceLabel={sinceLabel} openKind={newKind} onKind={(k) => setNewKind((v) => (v === k ? null : k))} />
+            {d.conversations && <ConvMini c={d.conversations} open={allConv} onToggle={() => setAllConv((v) => !v)} />}
+          </aside>
         </div>
-        {d.conversations && <RecentConversations c={d.conversations} />}
-        {phone && weekEl}
+        {d.conversations && allConv && <RecentConversations c={d.conversations} />}
+
+        {current && sheet && <div className="td-scrim" aria-hidden="true" onClick={() => setSheet(false)} />}
+        <div className={`td-detail${current && sheet ? " is-open" : ""}`}
+          {...(current && sheet ? { role: "dialog", "aria-modal": true, "aria-labelledby": "td-brief-h" } : { hidden: true })}>
+          {current && sheet && <BriefPanel key={current.key} a={current} rank={rankOf(current)} total={total} slot={slotOf(current.key)} canCampaign={canCampaign}
+            canNote={canNote} autoCompose={compose?.key === current.key ? compose.n : 0} onMark={onMark} onBack={() => setSheet(false)} />}
+        </div>
       </>}
     </div>
   </div>;
