@@ -24,6 +24,7 @@ const ICON = {
   deadlines: S("M4 13a8 8 0 1 0 16 0a8 8 0 1 0-16 0M12 9v4l3 2M9 2h6"),
   forecast: S("M3 17l6-6 4 4 8-8M15 7h6v6"),
   clients: S("M3 7h18v13H3zM9 7V4h6v3M3 12h18"),
+  trends: S("M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M3.6 9h16.8M3.6 15h16.8M12 3c2.6 2.8 3.6 6 3.6 9s-1 6.2-3.6 9M12 3c-2.6 2.8-3.6 6-3.6 9s1 6.2 3.6 9"),
   competitors: S("M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M7 12a5 5 0 1 0 10 0a5 5 0 1 0-10 0M11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0"),
   search: S("M4 11a7 7 0 1 0 14 0a7 7 0 1 0-14 0M20 20l-4-4"),
   ask: S("M4 5h16v11H9l-5 4zM8 10h.01M12 10h.01M16 10h.01"),
@@ -74,6 +75,8 @@ export function sections(can: (p: string) => boolean, n: Counts | null = null): 
       { to: "/calendar", label: "Deadlines", show: can("accounts.read"), on: starts("/calendar") }] },
     { key: "market", label: "Competitors", icon: "competitors", tabs: [
       { to: "/competitors", label: "Competitors", show: can("competitors.read"), on: starts("/competitors") }] },
+    { key: "trends", label: "Market trends", icon: "trends", tabs: [
+      { to: "/market", label: "Market trends", show: can("today.read"), on: starts("/market") }] },
     { key: "insights", label: "Insights", icon: "results", tabs: [
       { to: "/insights", label: "Insights", show: can("today.read"), on: starts("/insights") }] },
     { key: "reports", label: "Reports", icon: "forecast", tabs: [

@@ -36,7 +36,7 @@ export default function CompetitorClients({ canCampaign }: { canCampaign: boolea
     <div className="cc-intro">
       <h2 id="cc-h">{tr("Signals at their clients")}</h2>
       <p className="sub">{tr("Companies a rival names in its own case studies already buy outside engineering. When one of them shows a buying signal of its own, it is worth a call: be the credible second option.")}</p>
-      <p className="cc-links"><Link to="/competitors/pressure">{tr("Which of their rivals are under pressure")} →</Link></p>
+      <p className="cc-links"><Link to="/competitors/map?mode=pressure">{tr("Which of their rivals are under pressure")} →</Link></p>
     </div>
     <div className="cc-kpis" role="list">
       <div role="listitem"><span className="ct-label">{tr("Their clients on our list")}</span><b>{number(d.clients)}</b><span className="xs muted">{tr("named by {}", counted(d.rivals, ["rival", "rivals"], ["konkurenta", "konkurentów", "konkurentów"]))}</span></div>
@@ -70,7 +70,7 @@ function ClientCard({ c, i, canCampaign }: { c: Client; i: number; canCampaign: 
     <div className="cc-rivals">
       <span className="ct-label">{tr("Named by")}</span>
       <ul>{c.rivals.map((r) => <li key={r.key}>
-        <Link to={`/competitors/profile/${r.key}`}>{r.name}</Link>
+        <Link to={`/competitors/rival/${r.key}`}>{r.name}</Link>
         {r.cases.slice(0, 2).map((x) => <a key={x.url} className="cc-case" href={x.url} target="_blank" rel="noopener noreferrer"
           aria-label={tr("{}'s case study on {} (opens in a new tab)", r.name, host(x.url))}>
           {tr("case study")}{x.year ? ` ${x.year}` : x.published ? ` ${x.published.slice(0, 4)}` : ""}{x.ongoing ? ` · ${tr("ongoing")}` : ""} ↗</a>)}

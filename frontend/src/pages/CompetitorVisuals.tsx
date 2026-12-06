@@ -186,7 +186,7 @@ export function Duel({ d, rivalKey, setRival }: { d: any; rivalKey: string; setR
           <select aria-label={tr("Rival to compare with")} value={them.key} onChange={(e) => setRival(e.target.value)}>
             {rivals.map((c) => <option key={c.key} value={c.key}>{c.name} · T{c.tier}</option>)}
           </select></div>
-        <div className="cv-side them"><span className="ct-label">{tr("Tier {}", them.tier)} · {tr("overlap {}", them.overlap?.total)}</span><b><Link to={`/competitors/profile/${them.key}`}>{them.name}</Link></b><span className="cv-tally">{themWins}</span></div>
+        <div className="cv-side them"><span className="ct-label">{tr("Tier {}", them.tier)} · {tr("overlap {}", them.overlap?.total)}</span><b><Link to={`/competitors/rival/${them.key}`}>{them.name}</Link></b><span className="cv-tally">{themWins}</span></div>
       </div>
       <p className="xs muted cv-dnote">{tr("The big number is how many measures each side leads on. Size, open roles and moves are shown but not counted: bigger is not better.")}</p>
       <div className="cv-drows">
@@ -243,7 +243,7 @@ export function ScoreGrid({ d, extra = [] }: { d: any; extra?: string[] }) {
         </tr></thead>
         <tbody>{rows.map((c) => (
           <tr key={c.key} className={c.tier === 0 ? "us" : ""}>
-            <th className="nm">{c.tier === 0 ? <b>{c.name}</b> : <Link to={`/competitors/profile/${c.key}`}>{c.name}</Link>}<span className="xs muted">{c.tier === 0 ? tr("Us") : `T${c.tier} · ${c.overlap?.total}`}</span></th>
+            <th className="nm">{c.tier === 0 ? <b>{c.name}</b> : <Link to={`/competitors/rival/${c.key}`}>{c.name}</Link>}<span className="xs muted">{c.tier === 0 ? tr("Us") : `T${c.tier} · ${c.overlap?.total}`}</span></th>
             {ms.map((m) => { const v = c.score?.[m.key]; return <td key={m.key} style={shade(m, v)} className={v == null ? "na" : evCls(c, m.key).trim()} title={v == null ? tr("Not found") : tr("{}: higher than {}% of tracked firms", fmtV(m.key, v), Math.round(pct(m.key, v) * 100)) + evNote(c, m.key)}>{fmtV(m.key, v)}</td>; })}
           </tr>
         ))}</tbody>
@@ -284,7 +284,7 @@ export function Momentum({ d, limit = 12 }: { d: any; limit?: number }) {
 
 function Row({ c, mv, months, idx, setTip, tip }: { c: Comp; mv: any[]; months: number[]; idx: (s: string) => number | null; setTip: (s: string) => void; tip: string }) {
   return <>
-    <Link className="cv-mn" to={`/competitors/profile/${c.key}`}>{c.name}<span className="xs muted"> T{c.tier}</span></Link>
+    <Link className="cv-mn" to={`/competitors/rival/${c.key}`}>{c.name}<span className="xs muted"> T{c.tier}</span></Link>
     {months.map((m) => {
       const here = mv.filter((x) => idx(x.date) === m);
       return <span key={m} className="cv-mc">{here.map((x) => {
