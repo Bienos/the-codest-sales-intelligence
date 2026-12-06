@@ -150,7 +150,7 @@ def family_counts(conn, org_ids: list[str], days: int) -> dict[str, dict[str, in
         FROM signals s JOIN events e ON e.id=s.event_id
         WHERE s.organization_id = ANY(%s::uuid[]) AND s.status='active' AND s.verification_status='verified' AND (s.expires_at IS NULL OR s.expires_at > now())
           AND e.verification_status='verified' AND e.lifecycle_status='active' AND NOT e.is_historical_replay AND s.rule_id NOT LIKE 'NEG-%%'
-          AND coalesce(e.event_at, e.pub_at, s.effective_from) > now() - make_interval(days => %s)
+          AND (CASE WHEN e.event_at > now() THEN s.effective_from ELSE coalesce(e.event_at, e.pub_at, s.effective_from) END) > now() - make_interval(days => %s)
         GROUP BY 1, 2""", (org_ids, days)):
         out.setdefault(r["org"], {})[r["fam"]] = int(r["n"])
     return out

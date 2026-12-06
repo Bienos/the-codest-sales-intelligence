@@ -55,34 +55,77 @@ def test_the_lane_turns_long_open_and_reposted_roles_into_signals_once(conn, org
 
     out = hiring.emit_hard_to_fill(conn, NOW)
     conn.commit()
-    assert out == {"hard_to_fill_events": 3, "hard_to_fill_signals": 3, "hard_to_fill_more": 0}
+    assert out == {"hard_to_fill_events": 3, "hard_to_fill_signals": 2, "hard_to_fill_more": 0}
     got = {s["attrs"]["job_id"]: s for s in signals(conn, "CAP-03")}
-    assert set(got) == {"1", "4", "10"}
-    assert got["1"]["attrs"]["days_open"] == 80 and not got["1"]["attrs"]["reposted"] and got["1"]["summary"].endswith("still open after 80 days.")
+    # ad 1 became hard to fill 50 days ago (the day it passed 30 days open): it has its event, but that is old news, not a signal now
+    assert set(got) == {"4", "10"}
+    old = q1(conn, "select event_at, pub_at, attrs, summary, verification_status, proven from events where event_type='job_hard_to_fill' and attrs->>'job_id'='1'")
+    assert old["attrs"]["days_open"] == 80 and not old["attrs"]["reposted"] and old["summary"].endswith("still open after 80 days.")
+    assert old["event_at"] == NOW - timedelta(days=50) and old["pub_at"] == NOW - timedelta(days=1)
+    assert old["verification_status"] == "verified" and old["proven"]
     assert got["4"]["attrs"]["reposted"] and got["4"]["attrs"]["previous_closed_at"] and "posted again" in got["4"]["summary"]
-    assert got["1"]["demand_tier"] == "D3" and got["1"]["strength"] == 1
-    a = got["1"]["attrs"]
-    assert a["fit"]["service"] == "team_extension" and a["summary_pl"].endswith("otwarte od 80 dni.") and a["summary_pl_checked"]
-    ev = q1(conn, "select verification_status, proven from events where event_type='job_hard_to_fill' and attrs->>'job_id'='1'")
-    assert ev["verification_status"] == "verified" and ev["proven"]
+    assert got["4"]["effective_from"] == NOW - timedelta(days=5)                           # a repost: from the day it was first seen
+    assert got["10"]["effective_from"] == NOW - timedelta(days=5)                          # 35 days open: it passed 30 days five days ago
+    assert got["10"]["expires_at"] == NOW + timedelta(days=25)
+    assert got["10"]["demand_tier"] == "D3" and got["10"]["strength"] == 1
+    a = got["10"]["attrs"]
+    assert a["fit"]["service"] == "team_extension" and a["summary_pl"].endswith("otwarte od 35 dni.") and a["summary_pl_checked"]
     from ri.events.fit import pending
     assert pending(conn, 100) == [] or all(r["event_type"] != "job_hard_to_fill" for r in pending(conn, 100))     # no AI fit spend on these
 
     again = hiring.emit_hard_to_fill(conn, NOW + timedelta(days=1))
-    assert again["hard_to_fill_events"] == 0 and len(signals(conn, "CAP-03")) == 3                        # one event per ad, ever
+    assert again["hard_to_fill_events"] == 0 and len(signals(conn, "CAP-03")) == 2                        # one event per ad, ever
+
+
+def test_a_role_is_dated_when_it_became_hard_to_fill_not_when_we_noticed():
+    """The 30 Nov 2026 spike: a newly read job board brought hundreds of ads open for months, all dated the day of the check."""
+    seen = datetime(2026, 9, 1, tzinfo=timezone.utc)
+    assert hiring.became_hard_to_fill(seen - timedelta(days=10), seen, False) == seen + timedelta(days=20)    # posted before we first saw it
+    assert hiring.became_hard_to_fill(None, seen, False) == seen + timedelta(days=30)                         # no posting date: from first seen
+    assert hiring.became_hard_to_fill(seen + timedelta(days=3), seen, False) == seen + timedelta(days=30)     # a later "posted" never moves it on
+    assert hiring.became_hard_to_fill(seen - timedelta(days=90), seen, True) == seen                           # a repost: the day we saw it
+
+
+def test_the_migration_redates_old_signals_and_lets_them_lapse(conn, org):
+    """0116 does to signals made before the fix what the lane now does: dated when the role became hard to fill, expired 30 days on."""
+    from pathlib import Path
+    from ri.events.store import store_event
+    from ri.signals.engine import load_rules
+    today = datetime.now(timezone.utc).replace(microsecond=0)
+    made = {}
+    for job, posted, first, reposted in (("old", 120, 120, False), ("fresh", 40, 40, False), ("again", 200, 3, True)):
+        attrs = {"provider": "greenhouse", "board": "fjordbank", "job_id": job, "title": "Java Engineer", "reposted": reposted,
+                 "posted_at": (today - timedelta(days=posted)).isoformat(), "first_seen_at": (today - timedelta(days=first)).isoformat()}
+        eid, _ = store_event(conn, event_type="job_hard_to_fill", subject_name="Synthetic Fjord Bank", subject_org_id=org, summary=job, attrs=attrs,
+                             key_parts=("greenhouse", "fjordbank", job, "m116"), event_at=today, pub_at=today, claim_ids=[], document_ids=[],
+                             origin_group=f"official:{job}")
+        made[job] = str(conn.execute(
+            "insert into signals(event_id, rule_id, rule_version, organization_id, strength, demand_tier, verification_status, effective_from, expires_at, reason_code) "
+            "values (%s,'CAP-03',%s,%s,1,'D3','verified',%s,%s,'hard_to_fill_role') returning id",
+            (eid, next(r["version"] for r in load_rules() if r["id"] == "CAP-03"), org, today, today + timedelta(days=30))).fetchone()["id"])
+    ahead = q1(conn, "select id from signals where id=%s", (made["fresh"],))["id"]
+    conn.execute("update signals set rule_id='COM-02', effective_from=%s where id=%s", (today + timedelta(days=25), ahead))
+    conn.commit()
+    conn.execute(Path(__file__).resolve().parents[1].joinpath("migrations", "0116_cap03_dates_and_future_signals.sql").read_text())
+    conn.commit()
+    rows = {r["id"]: r for r in qa(conn, "select id::text, status, effective_from, expires_at from signals where id = any(%s::uuid[])", (list(made.values()),))}
+    assert rows[made["old"]]["status"] == "expired" and rows[made["old"]]["effective_from"] == today - timedelta(days=90)
+    assert rows[made["again"]]["status"] == "active" and rows[made["again"]]["effective_from"] == today - timedelta(days=3)
+    assert rows[made["fresh"]]["effective_from"] <= datetime.now(timezone.utc)                           # never starts in the future
+    assert q1(conn, "select count(*) n from audit_events where operation='signal_expired' and record_id=%s", (made["old"],))["n"] == 1
 
 
 def test_customer_facing_and_off_market_roles_are_not_hard_to_fill(conn, org):
     """Hand-check of 5 Dec 2026: value, implementation and professional-services "engineers" are customer-facing work, and a role based only
     outside the UK, DACH, the Nordics, Poland, the rest of Europe and the US is not one we would fill. A US or remote role is kept."""
     where = {"1": "Oslo, Norway", "2": "London", "3": "United States", "4": "TCMi - Bengaluru", "5": "US - Seattle", "6": "Remote", "7": "Toronto"}
-    ad(conn, org, "1", "Senior Java Engineer", posted_days=60)
-    ad(conn, org, "2", "Lead Value Engineer", posted_days=60)
-    ad(conn, org, "3", "Integration Engineer, Professional Services", posted_days=60)
-    ad(conn, org, "4", "Site Reliability Engineer", posted_days=60)
-    ad(conn, org, "5", "Staff Software Engineer", posted_days=60)
-    ad(conn, org, "6", "Platform Engineer", posted_days=60)
-    ad(conn, org, "7", "Backend / API Engineer", posted_days=60)
+    ad(conn, org, "1", "Senior Java Engineer", posted_days=40)
+    ad(conn, org, "2", "Lead Value Engineer", posted_days=40)
+    ad(conn, org, "3", "Integration Engineer, Professional Services", posted_days=40)
+    ad(conn, org, "4", "Site Reliability Engineer", posted_days=40)
+    ad(conn, org, "5", "Staff Software Engineer", posted_days=40)
+    ad(conn, org, "6", "Platform Engineer", posted_days=40)
+    ad(conn, org, "7", "Backend / API Engineer", posted_days=40)
     for job_id, loc in where.items():
         conn.execute("update job_postings set location=%s where job_id=%s", (loc, job_id))
     conn.commit()
@@ -134,9 +177,10 @@ def test_new_south_wales_is_australia_not_wales():
 
 
 def test_a_closed_role_ends_its_hard_to_fill_signal(conn, org):
-    rid = ad(conn, org, "1", "Senior Java Engineer", posted_days=70)
+    rid = ad(conn, org, "1", "Senior Java Engineer", posted_days=45)
     conn.commit()
     hiring.emit_hard_to_fill(conn, NOW)
+    assert [s["status"] for s in signals(conn, "CAP-03")] == ["active"]
     conn.execute("update job_postings set open_status='closed', closed_at=%s where id=%s", (NOW, rid))
     eid = emit_job_event(conn, rid, "closed", now=NOW)
     finish_event(conn, eid, now=NOW)

@@ -260,7 +260,9 @@ def _warm(happened: Any, until: Any, now: datetime) -> dict[str, Any]:
 
 def _strength(signals: list[dict[str, Any]]) -> tuple[int, str]:
     """How strongly one company's signals point to a need right now (1 to 3), and the main reason, as a code the page turns into words."""
-    kinds = len({s["rule_id"] for s in signals})
+    # several kinds lift the level only when they come from different families: three hiring rules read from the same job ads are one
+    # story (CAP-01, CAP-03 and CAP-06 at one company), hiring and a new product line are two
+    kinds = len({s["rule_id"][:3] for s in signals})
     top = max((s["strength"] for s in signals), default=1)
     if any(s["tender"] or s["intent"] == "outside_demand" for s in signals):
         return 3, "outside_demand"
@@ -286,7 +288,7 @@ def _signals(conn: Conn, p: Principal, *, days: int, q: str, org_ids: list[str] 
                l.signal AS rule_name, l.grp AS rule_group, l.ordinal, l.who_to_contact,
                e.id::text AS event_id, e.event_type, e.summary, e.attrs->'fit' AS fit,
                e.attrs->>'summary_en' AS summary_en, e.attrs->>'summary_pl' AS summary_pl,
-               coalesce(e.event_at, e.pub_at, s.effective_from) AS happened, s.expires_at,
+               (CASE WHEN e.event_at > now() THEN s.effective_from ELSE coalesce(e.event_at, e.pub_at, s.effective_from) END) AS happened, s.expires_at,
                o.id::text AS organization_id, o.country_code, o.canonical_domain AS org_domain, coalesce(st.stopped, false) AS stopped,
                ev.excerpt, ev.translation, ev.url, ev.source_name, ev.published_at, ev.source_tier, ev.official_url
         FROM signals s
@@ -313,14 +315,14 @@ def _signals(conn: Conn, p: Principal, *, days: int, q: str, org_ids: list[str] 
           AND e.verification_status='verified' AND e.lifecycle_status='active' AND NOT e.is_historical_replay
           AND e.lane IS DISTINCT FROM 'public' AND s.rule_id NOT LIKE 'NEG-%%'
           AND (s.demand_tier IN ('D1','D2') OR s.strength >= 3 OR s.rule_id = ANY(%s))
-          AND coalesce(e.event_at, e.pub_at, s.effective_from) > now() - make_interval(days => %s)
-          AND coalesce(e.event_at, e.pub_at, s.effective_from) <= now()
+          AND (CASE WHEN e.event_at > now() THEN s.effective_from ELSE coalesce(e.event_at, e.pub_at, s.effective_from) END) > now() - make_interval(days => %s)
+          AND (CASE WHEN e.event_at > now() THEN s.effective_from ELSE coalesce(e.event_at, e.pub_at, s.effective_from) END) <= now()
           AND (e.event_type NOT IN ('engineering_job_opened','contractor_job_opened','job_hard_to_fill')
                OR (coalesce(e.attrs->>'title','') !~* %s AND (NOT (e.attrs ? 'job_id') OR EXISTS (
                    SELECT 1 FROM job_postings j WHERE j.provider=e.attrs->>'provider' AND j.board=e.attrs->>'board'
                    AND j.job_id=e.attrs->>'job_id' AND j.open_status='open'))))
           AND ({where}) AND {companies} AND ({match})
-        ORDER BY s.demand_tier, s.strength DESC, coalesce(e.event_at, e.pub_at, s.effective_from) DESC, s.id
+        ORDER BY s.demand_tier, s.strength DESC, (CASE WHEN e.event_at > now() THEN s.effective_from ELSE coalesce(e.event_at, e.pub_at, s.effective_from) END) DESC, s.id
         LIMIT 600
         """, [list(HIGH_INTENT_RULES), days, non_engineering_title_sql_pattern(), *args, *cargs, *search_args])      # noqa: S608
 

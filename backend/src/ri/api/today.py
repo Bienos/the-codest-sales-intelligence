@@ -532,13 +532,13 @@ def _asked_us(conn: Conn, p: Principal, targets: dict[str, dict[str, Any]], now:
     where, params = org_scope_sql(p, "s.organization_id")
     return qa(conn, f"""
         SELECT s.id::text AS sid, s.organization_id::text AS oid, s.strength, e.summary, e.attrs, pe.full_name,
-               coalesce(e.event_at, e.pub_at, s.effective_from) AS happened
+               (CASE WHEN e.event_at > now() THEN s.effective_from ELSE coalesce(e.event_at, e.pub_at, s.effective_from) END) AS happened
         FROM signals s JOIN events e ON e.id = s.event_id AND e.subject_org_id = s.organization_id
         LEFT JOIN people pe ON pe.id = (e.attrs->>'person_id')::uuid AND pe.erased_at IS NULL
         WHERE s.rule_id = 'REL-07' AND s.status = 'active' AND (s.expires_at IS NULL OR s.expires_at > now()) AND e.lifecycle_status = 'active'
           AND NOT coalesce(pe.suppressed, false) AND ({where})
           AND (s.organization_id = ANY(%s::uuid[]) OR ((e.attrs->>'deal_owner_id') IS NOT NULL AND (e.attrs->>'deal_owner_id')::bigint = %s))
-        ORDER BY coalesce(e.event_at, e.pub_at, s.effective_from) DESC LIMIT 30""",          # noqa: S608
+        ORDER BY (CASE WHEN e.event_at > now() THEN s.effective_from ELSE coalesce(e.event_at, e.pub_at, s.effective_from) END) DESC LIMIT 30""",          # noqa: S608
               [*params, list(targets), p.pipedrive_user_id or -1])
 
 
@@ -566,13 +566,13 @@ def _champion_moves(conn: Conn, org_ids: list[str], now: datetime) -> list[dict[
         return []
     return qa(conn, """
         SELECT s.id::text AS sid, s.organization_id::text AS oid, s.strength, e.summary, e.attrs, pe.full_name,
-               coalesce(e.event_at, e.pub_at, s.effective_from) AS happened
+               (CASE WHEN e.event_at > now() THEN s.effective_from ELSE coalesce(e.event_at, e.pub_at, s.effective_from) END) AS happened
         FROM signals s JOIN events e ON e.id = s.event_id AND e.subject_org_id = s.organization_id
         JOIN people pe ON pe.id = (e.attrs->>'person_id')::uuid AND pe.erased_at IS NULL AND NOT pe.suppressed
         WHERE s.rule_id = 'REL-03' AND s.status = 'active' AND (s.expires_at IS NULL OR s.expires_at > now())
           AND e.lifecycle_status = 'active' AND (e.attrs->>'former_champion')::boolean
-          AND s.organization_id = ANY(%s::uuid[]) AND coalesce(e.event_at, e.pub_at, s.effective_from) BETWEEN %s AND %s
-        ORDER BY coalesce(e.event_at, e.pub_at, s.effective_from) DESC LIMIT 50""", (org_ids, now - timedelta(days=FRESH_DAYS), now))
+          AND s.organization_id = ANY(%s::uuid[]) AND (CASE WHEN e.event_at > now() THEN s.effective_from ELSE coalesce(e.event_at, e.pub_at, s.effective_from) END) BETWEEN %s AND %s
+        ORDER BY (CASE WHEN e.event_at > now() THEN s.effective_from ELSE coalesce(e.event_at, e.pub_at, s.effective_from) END) DESC LIMIT 50""", (org_ids, now - timedelta(days=FRESH_DAYS), now))
 
 
 def _words(text: Any) -> set[str]:
@@ -835,6 +835,8 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: An
         if not o:
             continue
         with_news.add(org["id"])
+        if c.get("verdict") != "core" and int(c["strength"]) < 2:
+            continue      # only weak test signals (a role left open on its own): on Buying signals, not on today's list
         s = c["signals"][0]
         happened = s.get("happened")
         age = s.get("age_days")

@@ -26,7 +26,7 @@ verdicts:
   # hiring
   CAP-01: {verdict: test, evidence: A, note: "Weak: 20%+ more job openings gave only 7% more purchases (Bloomberry 2025, software)."}
   CAP-02: {verdict: core, evidence: D, note: "Contract engineering roles: they already buy outside engineers."}
-  CAP-03: {verdict: core, evidence: B, note: "Access to talent is the top reason to outsource, ahead of cost (Deloitte outsourcing survey)."}
+  CAP-03: {verdict: test, evidence: B, note: "Access to talent is the top reason to outsource (Deloitte outsourcing survey), but a role left open is a weak hint on its own: 60% of all signals in Dec 2026 came from it. It counts alongside a signal of another family."}
   CAP-04: {verdict: test, evidence: A, note: "Merged into CAP-01: stack match is a weight, not a signal on its own."}
   CAP-05: {verdict: core, evidence: A, note: "Firms that bought an enterprise AI tool made 46% more purchases (Bloomberry 2025, a proxy)."}
   CAP-06: {verdict: test, evidence: C, note: "QA and reliability roles: plausible, not yet measured."}

@@ -207,6 +207,10 @@ def evaluate(rule: dict[str, Any], ev: EvalEvent, now: datetime, *, cluster_coun
     if expires is not None and expires <= now:
         return None, "expired"
     ref = ev.event_at or ev.pub_at or now
+    if ref > now:
+        # A date ahead (an acquisition "completing on 31 December", a launch "in March") is when it will happen, not when we learnt it:
+        # a signal starts when it was published, never in the future (it would sort above everything as "newest" and age backwards).
+        ref = ev.pub_at if ev.pub_at is not None and ev.pub_at <= now else now
     if rule["kind"] == "negative":
         neg = dict(rule["negative"])
         months = neg.get("window_months")
