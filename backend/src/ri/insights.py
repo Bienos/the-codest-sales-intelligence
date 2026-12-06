@@ -53,6 +53,12 @@ def _change(cur: float | None, prev: float | None, *, vs: str, unit: str = "%", 
     return {"value": d, "unit": unit, "vs": vs, "prev": prev, "better": None if d == 0 else (d > 0) == (good == "up")}
 
 
+def _average_since_first(series: list[int]) -> float | None:
+    """The average of a weekly series from its first week with anything in it: weeks before the app found anything are not quiet weeks."""
+    first = next((i for i, n in enumerate(series) if n), None)
+    return None if first is None else round(sum(series[first:]) / len(series[first:]), 1)
+
+
 def _signals(conn: Conn, p: Principal, now: datetime) -> dict[str, Any]:
     from .signal_verdicts import is_core
     where, args = org_scope_sql(p, "s.organization_id")
@@ -99,7 +105,7 @@ def _signals(conn: Conn, p: Principal, now: datetime) -> dict[str, Any]:
              "note": "the strongest reason to write", "to": "/signals?days=30&sort=strength", "of": len(families)},
         ],
         "chart": {"kind": "columns", "title": "Core signals found each week", "unit": "signals", "labels": "week", "bars": weeks,
-                  "ref": {"value": round(sum(found) / WEEKS, 1), "label": "8-week average"}},
+                  "ref": {"value": _average_since_first(found), "label": "average week"}},
         "action": {"label": "Start a campaign from the strongest signals", "to": "/campaigns/new", "count": len(companies)},
         "_facts": {"companies": len(companies), "with_deal": with_deal, "several": several,
                    "change": _change(len(found_now), len(found_before), vs="the 30 days before")},
