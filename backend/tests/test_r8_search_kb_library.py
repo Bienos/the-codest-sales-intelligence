@@ -139,7 +139,7 @@ def test_missing_kb_files_are_a_normal_state(api, tmp_path, monkeypatch):
     monkeypatch.setattr(kb, "KB_DIR", tmp_path)
     try:
         items = c.get("/api/kb", headers=h("bdm")).json()["items"]
-        assert items and not any(i["available"] for i in items)
+        assert items and not any(i["available"] for i in items if not i["built_in"])          # uploaded documents only; the repository's Markdown is always there
         assert c.post("/api/kb/icp/link", headers=h("bdm")).status_code == 404
         assert c.get("/api/search?q=procurement sponsor", headers=h("bdm")).status_code == 200      # search must not break
         assert not any(g["key"] == "kb" for g in c.get("/api/search?q=procurement sponsor", headers=h("bdm")).json()["groups"])
