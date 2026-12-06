@@ -4,6 +4,7 @@ import { api, fmtDate, post, put } from "../api";
 import { number, tr } from "../locale";
 import { Badge, Empty, Err, Skeleton } from "../components/ui";
 import { GROUP } from "../components/ResearchLog";
+import UspCheck, { UspBadge } from "../components/UspCheck";
 import "../styles/forecast.css";
 import "../styles/pilots.css";
 import "../styles/research.css";
@@ -114,7 +115,7 @@ export default function OfferMatrix() {
     <div className="page-head">
       <div className="eyebrow">{tr("Outreach")}</div>
       <h1>{tr("Offer matrix")}</h1>
-      <p className="sub">{tr("Candidate offers, scored 1 to 5 by several people. Strategic fit comes first: an offer under 3 on it is set aside, whatever its other scores. Each score can cite what buyers told us in research. It feeds the entry-offer workshop.")}</p>
+      <p className="sub">{tr("Candidate offers, scored 1 to 5 by several people. Strategic fit comes first: an offer under 3 on it is set aside, whatever its other scores. Each score can cite what buyers told us in research. The USP check crosses each offer with research, tracked competitors and our case studies. It feeds the entry-offer workshop.")}</p>
     </div>
     {err ? <Err e={err} /> : null}
     {d.candidates.length === 0 ? <Empty title="No candidate offers yet">{tr("Add the offers you are weighing, then ask two or three colleagues to score them.")}</Empty>
@@ -125,16 +126,21 @@ export default function OfferMatrix() {
           <tr key={c.id} className={c.status === "set_aside" ? "is-aside" : ""}>
             <th scope="row"><button type="button" className="om-name" aria-expanded={open === c.id} onClick={() => setOpen(open === c.id ? "" : c.id)}>{c.name}</button>
               {c.offer_name && c.offer_name !== c.name && <small>{tr("Leads to {}", c.offer_name)}</small>}
-              <span className="row gap-2"><Badge kind={sk}>{st}</Badge><small>{c.scorers === 1 ? tr("1 person scored") : tr("{} people scored", c.scorers)}</small></span></th>
+              <span className="row gap-2"><Badge kind={sk}>{st}</Badge><small>{c.scorers === 1 ? tr("1 person scored") : tr("{} people scored", c.scorers)}</small></span>
+              <UspBadge u={c.usp_check} /></th>
             {d.criteria.map((k: any) => <td key={k.key}><Cell c={c.criteria[k.key]} /></td>)}
             <td><b className="om-value">{fmt(c.value)}</b>{c.value != null && !c.value_complete && <small className="muted"> {tr("partial")}</small>}</td>
           </tr>,
           open === c.id ? <tr key={c.id + "-d"} className="om-open"><td colSpan={d.criteria.length + 2}>
             {c.description && <p className="m-0">{c.description}</p>}
+            <p className="small m-0"><a href={`#usp-${c.id}`}>{tr("USP check")}: {tr("see below the table")}</a></p>
             <Detail cand={c} d={d} onSaved={load} />
             <button type="button" className="ghost" onClick={() => void archive(c.id)}>{tr("Take off the matrix")}</button>
           </td></tr> : null]; })}</tbody>
       </table></div>}
+    {d.candidates.filter((c: any) => c.id === open).map((c: any) => <div key={c.id} id={`usp-${c.id}`}>
+      <h2 className="rs-h2">{tr("USP check")}: {c.name}</h2>
+      <UspCheck cand={c} onSaved={load} /></div>)}
     <form className="om-add" onSubmit={add}>
       <h2 className="rs-h2">{tr("Add a candidate offer")}</h2>
       <div className="om-add-row">
