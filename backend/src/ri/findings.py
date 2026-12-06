@@ -66,6 +66,9 @@ def findings(conn: Conn, p: Principal, *, scope: str, days: int, limit: int, pag
             WHERE ({where}) AND {eligible} AND ({region_clause}) AND ({match}) AND {_EVIDENCE}
             AND (%s::uuid IS NULL OR o.id=%s::uuid) AND e.verification_status='verified'
             AND e.lifecycle_status='active' AND NOT e.is_historical_replay
+            -- only open tenders asked for: only tender events can be one (the filter below keeps the rest out anyway, but only after
+            -- every finding of the window was built; on the shared database that cost seconds for a handful of tenders)
+            AND (%s <> 'tender' OR e.event_type IN ('procurement_published','procurement_amended'))
             AND (({target} AND e.event_type IN ('procurement_published','procurement_amended') AND ({_OPEN}))
                  OR (e.lane IS DISTINCT FROM 'public' AND e.event_type NOT LIKE 'procurement_%%'
                      AND e.event_type NOT IN ('crm_buyer_response','relationship_changed','first_party_engagement')
@@ -89,7 +92,7 @@ def findings(conn: Conn, p: Principal, *, scope: str, days: int, limit: int, pag
                  CASE WHEN %s='today' THEN (tender->>'deadline')::timestamptz END NULLS LAST,
                  happened DESC, id
         LIMIT %s OFFSET %s
-        """, [*args, *region_args, *search_args, organization_id, organization_id, non_engineering_title_sql_pattern(), days, scope, kind, kind,
+        """, [*args, *region_args, *search_args, organization_id, organization_id, kind, non_engineering_title_sql_pattern(), days, scope, kind, kind,
               rule, rule, event, event, scope, scope, limit + 1, (page - 1) * limit])
     names = {x["id"]: x for x in qa(conn, "SELECT id, signal, strength, grp FROM legacy_signals WHERE id = ANY(%s)",
                                     (sorted({x for r in rows for x in (r["rules"] or [])}),))} if rows else {}
