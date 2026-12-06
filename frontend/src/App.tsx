@@ -122,7 +122,7 @@ export default function App() {
   // Claude or ChatGPT sent the person here to approve a connection: a focused page, no navigation around it
   if (loc.pathname === "/connect/authorize") return <Suspense fallback={null}><ConnectAuthorize /></Suspense>;
   const can = (p: string) => me.permissions.includes(p);
-  const admin = can("admin.sources") || can("sources.read") || can("audit.read") || can("admin.costs");
+  const admin = can("admin.sources") || can("sources.read") || can("audit.read") || can("admin.costs") || can("competitors.manage");
   return (
     <div className="shell">
       <Sidebar me={me} can={can} admin={admin} waiting={waiting} onSignOut={() => { setMe(null); setNeedLogin(true); }} />

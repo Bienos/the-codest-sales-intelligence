@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Link, NavLink, useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, patch, post, put } from "../api";
 import { tr, useLanguage } from "../locale";
 import { Err, Skeleton } from "../components/ui";
 import { centreOpenTabs } from "../components/Sidebar";
 import "../styles/competitors.css";
+import "../styles/competitors-v2.css";
 import CompetitorClients from "./CompetitorClients";
 import CompetitorPressure from "./CompetitorPressure";
-import AiVisibility from "./AiVisibility";
 import { CertKey, CertTick, DealGaps, Duel, Momentum, ScoreGrid, StandGap, StandRanges, standTally, standVerdicts, ThreatMatrix, WinLossUnits } from "./CompetitorVisuals";
 
 /* Competitor tracker (docs/competitor-tracker.md). Everything here is read from /api/competitors: tiers, overlap scores and pattern counts are
@@ -104,7 +104,7 @@ function FreshStrip({ f, manage }: { f: Fresh | null; manage?: boolean }) {
       {late > 0 && <span className="warn">{tr("Late checks: {}", late)}</span>}
       {errors > 0 && <span className="warn">{tr("Failed on the last try: {}", errors)}</span>}
       {f.cases.read > 0 && <span>{tr("Case studies read: {}", f.cases.read)}</span>}
-      {f.review.waiting > 0 && <span className="warn">{manage ? <Link to="/competitors/review">{tr("Waiting for review: {}", f.review.waiting)}</Link> : tr("Waiting for review: {}", f.review.waiting)}</span>}
+      {f.review.waiting > 0 && <span className="warn">{manage ? <Link to="/admin/competitor-moves">{tr("Waiting for review: {}", f.review.waiting)}</Link> : tr("Waiting for review: {}", f.review.waiting)}</span>}
       <span className="more">{tr("Details")}</span>
     </summary>
     <p className="xs muted">{tr("Facts with a date (headcount, revenue, homepage headline) show the date of their source. Collectors re-check every firm on the schedule below; what they find about moves waits for a reviewer before it shows here, so a long review queue means this page is behind what was collected.")}</p>
@@ -142,187 +142,411 @@ function FreshBadge({ c, f, refresh }: { c: Comp; f: Fresh | null; refresh: () =
   </div>;
 }
 
-export default function Competitors({ canCampaign = false }: { canCampaign?: boolean }) {
-  const { view = "rivals", key } = useParams();
+/** Old addresses (the thirteen analysis tabs) and where each now lives. */
+const MOVED: Record<string, string> = {
+  briefing: "/competitors/map?mode=stand", profiles: "/competitors/rivals?tab=all", landscape: "/competitors/map", compare: "/competitors/map?mode=compare",
+  pressure: "/competitors/map?mode=pressure", moves: "/competitors/changed?period=all", "head-to-head": "/competitors/deals?mode=record",
+  patterns: "/market#patterns", "ai-search": "/market#ai-search", method: "/admin/competitor-method", review: "/admin/competitor-moves",
+};
+
+/** Loads the tracker once (GET /api/competitors); `children` renders it. Shared by this page, Market trends and the admin pages. */
+export function useCompetitors(): { d: any; err: unknown; reload: () => void } {
   const [d, setD] = useState<any>(null);
   const [err, setErr] = useState<unknown>(null);
   const [n, setN] = useState(0);
-  const reload = () => setN((x) => x + 1);
-  const [fresh, refreshFresh] = useFresh(reload);
   const lang = useLanguage();          // the text is translated on the server; switching language fetches it again
   useEffect(() => { setErr(null); api(`/api/competitors?lang=${lang}`).then(setD).catch(setErr); }, [n, lang]);
+  return { d, err, reload: () => setN((x) => x + 1) };
+}
+
+export default function Competitors({ canCampaign = false }: { canCampaign?: boolean }) {
+  const { view = "rivals", key } = useParams();
+  const { d, err, reload } = useCompetitors();
+  const [fresh, refreshFresh] = useFresh(reload);
   useEffect(() => { centreOpenTabs(); }, [view, d]);
+  if (view === "profile") return <Navigate to={key ? `/competitors/rival/${key}?tab=facts` : "/competitors/rivals?tab=all"} replace />;
+  if (view === "deal") return <Navigate to={key ? `/competitors/deals/${key}` : "/competitors/deals"} replace />;
+  if (MOVED[view]) return <Navigate to={MOVED[view]} replace />;
+  if (!["rivals", "rival", "changed", "clients", "deals", "map"].includes(view)) return <Navigate to="/competitors/rivals" replace />;
   if (err) return <Err e={err} onRetry={reload} />;
   if (!d) return <Skeleton rows={6} />;
   if (d.empty) return <div className="empty"><b>{tr("No competitors loaded yet")}</b>{tr("The research seed loads when the server starts (ri seed). Ask an administrator to run it.")}</div>;
   const all: Comp[] = [d.us, ...d.competitors];
   const byKey: Record<string, Comp> = Object.fromEntries(all.map((c) => [c.key, c]));
-  const current = view === "profile" ? "profiles" : view;
-  const extra: [string, string][] = [["method", "Method"], ...(d.can?.manage ? [["review", d.waiting ? tr("Review ({})", d.waiting) : "Review"] as [string, string]] : [])];
-  const tab = ([k, l]: [string, string]) => <NavLink key={k} to={`/competitors/${k}`} className={() => (k === current ? "active" : "")} aria-current={k === current ? "page" : undefined}>{tr(l)}</NavLink>;
   const ctx = { d, all, byKey, reload, asOf: d.asOf as string, fresh, refreshFresh };
-  const sellerTab = ([k, l]: [string, string]) => { const on = k === current || (k === "rivals" && current === "rival");
-    return <Link key={k} to={`/competitors/${k}`} className={on ? "active" : undefined} aria-current={on ? "page" : undefined}>{tr(l)}</Link>; };
-  if (["rivals", "rival", "changed", "clients"].includes(current)) {
-    const rival = current === "rival" && key ? byKey[key] : null;
-    return (
-      <div className="ct ct-seller">
-        <div className="ct-shead">
-          <div><h1>{tr("Competitors")}</h1>
-            <p className="small muted">{tr("Who we meet in deals, what to say against each, and what they changed lately.")}</p></div>
-          <Link to="/competitors/briefing" className="small ct-analysis">{tr("Analysis")} →</Link>
-        </div>
-        <nav className="ct-stabs" aria-label={tr("Views")}>{SELLER.map(sellerTab)}</nav>
-        {current === "rivals" && <Rivals {...ctx} />}
-        {current === "rival" && (rival && rival.tier !== 0 ? <Battlecard c={rival} asOf={ctx.asOf} />
-          : <div className="empty"><b>{tr("No such firm")}</b><Link to="/competitors/rivals">{tr("All rivals")}</Link></div>)}
-        {current === "changed" && <WhatChanged {...ctx} />}
-        {current === "clients" && <CompetitorClients canCampaign={canCampaign} />}
-      </div>
-    );
+  if (view === "rival") {
+    const c = key ? byKey[key] : null;
+    return <div className="ct ct-seller">{c ? <RivalPage c={c} {...ctx} />
+      : <div className="empty"><b>{tr("No such firm")}</b><Link to="/competitors/rivals">{tr("All rivals")}</Link></div>}</div>;
   }
+  const sellerTab = ([k, l]: [string, string]) => <Link key={k} to={`/competitors/${k}`} className={k === view ? "active" : undefined} aria-current={k === view ? "page" : undefined}>{tr(l)}</Link>;
+  const matter = d.competitors.reduce((n: number, c: Comp) => n + c.moves.filter((m: Move) => m.impact >= 2).length, 0);
+  const moves = d.competitors.reduce((n: number, c: Comp) => n + c.moves.length, 0);
   return (
-    <div className="ct">
-      <p className="small mt-0"><Link to="/competitors/rivals">← {tr("Rivals")}</Link></p>
-      <div className="page-head">
-        <div className="eyebrow">{tr("Competitors")}</div>
-        <h1>{tr("Competitor analysis")}</h1>
-        <p className="sub">{d.lede}</p>
-        <div className="ct-meta">
-          <span><b>{tr("Profiles as of {}", fmtD(d.asOf))}</b> · {tr("{} companies", d.competitors.length)} · {tr("{} dated moves", d.competitors.reduce((s: number, c: Comp) => s + c.moves.length, 0))}</span>
-          <span className="ct-legend">
-            <span><i className="ct-gr official" />{tr("Official: their own site or filing")}</span>
-            <span><i className="ct-gr reported" />{tr("Reported: press, rankings, review sites")}</span>
-            <span><i className="ct-gr estimate" />{tr("Estimate: our judgement")}</span>
-            <span className="ct-age stale">{tr("older than 18 months")}</span>
-          </span>
-          <details className="ct-legend-d"><summary>{tr("Where the data comes from")}</summary>
-          <span className="ct-legend ct-legend-in">
-            <span><i className="ct-gr official" />{tr("Official: their own site or filing")}</span>
-            <span><i className="ct-gr reported" />{tr("Reported: press, rankings, review sites")}</span>
-            <span><i className="ct-gr estimate" />{tr("Estimate: our judgement")}</span>
-            <span className="ct-age stale">{tr("older than 18 months")}</span>
-          </span>
-          </details>
-        </div>
+    <div className="ct ct-seller">
+      <div className="ct-shead">
+        <div><h1>{tr("Competitors")}</h1>
+          <p className="ct-lede">{tr("We track {} rivals and have recorded {} of their moves.", d.competitors.length, moves)}{" "}
+            <b>{tr("Only the {} that change something for us are shown first;", matter)}</b>{" "}{tr("homepage edits and press mentions stay in the archive.")}</p></div>
+        <Link to="/market" className="ct-analysis">{tr("Market trends")} →</Link>
       </div>
-      <FreshStrip f={fresh} manage={d.can?.manage} />
-      <nav className="ct-tabs ct-atabs" aria-label={tr("Analysis views")}>
-        {[...ANALYSIS.filter(([k]) => k !== "method"), ...extra].map(tab)}
-      </nav>
-      {current === "deal" && <DealFocus {...ctx} picked={key} />}
-      {current === "briefing" && <Briefing {...ctx} />}
-      {current === "landscape" && <Landscape {...ctx} />}
-      {current === "compare" && <Compare {...ctx} />}
-      {current === "profiles" && <Profiles {...ctx} selected={key} />}
-      {current === "moves" && <Moves {...ctx} />}
-      {current === "patterns" && <Patterns {...ctx} />}
-      {current === "head-to-head" && <HeadToHead {...ctx} />}
-      {current === "pressure" && <CompetitorPressure />}
-      {current === "ai-search" && <AiVisibility />}
-      {current === "method" && <Method {...ctx} />}
-      {current === "review" && d.can?.manage && <Review {...ctx} />}
+      <nav className="ct-stabs" aria-label={tr("Views")}>{SELLER.map(sellerTab)}</nav>
+      {view === "rivals" && <RivalsHome {...ctx} />}
+      {view === "changed" && <WhatChanged {...ctx} />}
+      {view === "clients" && <CompetitorClients canCampaign={canCampaign} />}
+      {view === "deals" && <InDeals {...ctx} picked={key} />}
+      {view === "map" && <MarketMap {...ctx} />}
+      {(view === "rivals" || view === "map") && <FreshStrip f={fresh} manage={d.can?.manage} />}
       <p className="ct-foot small muted">{tr("Research seed from public sources ({}): company sites, registry filings, ITwiz BEST100, Clutch, press and buyer studies. Scores, tiers and map placements are judgements and are labelled as such.", fmtD(d.seedAsOf))}</p>
     </div>
   );
 }
 
-type Ctx = { d: any; all: Comp[]; byKey: Record<string, Comp>; reload: () => void; asOf: string; fresh?: Fresh | null; refreshFresh?: () => void };
-const ProfileLink = ({ c, children }: { c: Comp; children?: ReactNode }) => <Link to={`/competitors/profile/${c.key}`}>{children ?? c.name}</Link>;
+export type Ctx = { d: any; all: Comp[]; byKey: Record<string, Comp>; reload: () => void; asOf: string; fresh?: Fresh | null; refreshFresh?: () => void };
+const ProfileLink = ({ c, children }: { c: Comp; children?: ReactNode }) => <Link to={`/competitors/rival/${c.key}`}>{children ?? c.name}</Link>;
 
-/* ------------------------------------------------------------------ Rivals: the seller's view (docs/usability-review-2026-12-05.md, 3.4)
-   Three tabs instead of thirteen: Rivals (one row per firm we meet, each opening a one-screen battlecard), What changed (dated moves of the
-   last three months) and Their clients. The other views are analysis for whoever owns positioning, behind one link. */
-const SELLER: [string, string][] = [["rivals", "Rivals"], ["changed", "What changed"], ["clients", "Their clients"]];
-const ANALYSIS: [string, string][] = [["briefing", "Briefing"], ["profiles", "Profiles"], ["deal", "Deal focus"], ["head-to-head", "Head-to-head"],
-  ["landscape", "Landscape"], ["compare", "Compare"], ["patterns", "Patterns"], ["moves", "All moves"], ["ai-search", "AI search"], ["pressure", "Pressure"], ["method", "Method"]];
+/* ------------------------------------------------------------------ the seller's views (docs/usability-review-2026-12-05.md, 3.4)
+   Five tabs: Rivals (what changed that matters, who we meet, the price check, our record), What changed, Their clients, In our deals
+   (one deal's rivals, and the record of who we met) and Market map (positions, side by side, pressure, where we stand). Each rival opens
+   one page with tabs: battlecard, facts, moves, their clients, our record. */
+const SELLER: [string, string][] = [["rivals", "Rivals"], ["changed", "What changed"], ["clients", "Their clients"], ["deals", "In our deals"], ["map", "Market map"]];
 const CHANGED_MONTHS = 3;
+const MATTERS = 2;                       // a move of medium or high impact changes something for us
 const newest = (a: Move, b: Move) => String(b.date).localeCompare(String(a.date));
 const byOverlap = (a: Comp, b: Comp) => (b.overlap?.total ?? 0) - (a.overlap?.total ?? 0) || a.name.localeCompare(b.name);
-function recordLine(h: any): string | null {
-  if (!h || !h.met) return null;
-  return h.win_rate == null ? tr("Met in {} deals: {} won, {} lost.", h.met, h.won, h.lost)
-    : tr("Met in {} deals: {} won, {} lost, win rate {}%.", h.met, h.won, h.lost, Math.round(h.win_rate * 100));
+/** The smallest project a firm takes, from Clutch ("$25,000+"), as a number; null when Clutch has no figure. */
+function minJob(c: Comp): number | null {
+  const m = String(c?.clutch?.min ?? "").match(/\$\s?([\d,]+)/);
+  return m ? Number(m[1].replace(/,/g, "")) : null;
+}
+const usd = (n: number | null) => (n == null ? "–" : n >= 1000 ? `$${Math.round(n / 1000)}k` : `$${n}`);
+const known = (f: any) => Boolean(f && f.value != null && f.value !== "" && !/^(not found|add from)/i.test(String(f.value)));
+/** Headcount in a few characters ("250+", "~200") for tables and figures; the sourced sentence stays in Facts. */
+function people(c: Comp): string {
+  if (!known(c.headcount)) return "–";
+  const v = String(c.headcount.value).trim();
+  const m = v.match(/\d{1,3}(?:,\d{3})*(?:\s?[-–]\s?\d{1,3}(?:,\d{3})*|\+)?/);
+  if (m && (m.index ?? 99) < 25) return (/^(about|around|nearly|just over|over|roughly|ok\.|około|ponad|prawie)/i.test(v) ? "~" : "") + m[0].replace(/\s/g, "");
+  return c.headcount.n ? `~${c.headcount.n.toLocaleString()}` : "–";
+}
+const city = (hq?: string) => String(hq || "").split(/[,(]| with /)[0].trim();
+/** Revenue direction in a few words: "↓ revenue −14%" when the source gives a percentage, else the direction alone. */
+function trendLine(c: Comp): { text: string; dir: string } {
+  const t = c.revenue?.trend;
+  const pct = String(c.revenue?.value ?? "").match(/\b(up|down)\s+(?:about\s+)?(\d+(?:\.\d+)?)\s?%/i);
+  if (pct) return pct[1].toLowerCase() === "up" ? { text: tr("↑ revenue +{}%", pct[2]), dir: "up" } : { text: tr("↓ revenue −{}%", pct[2]), dir: "down" };
+  if (t === "up") return { text: tr("↑ revenue growing"), dir: "up" };
+  if (t === "down") return { text: tr("↓ revenue falling"), dir: "down" };
+  if (t === "flat") return { text: tr("→ revenue flat"), dir: "flat" };
+  return { text: tr("trend unknown"), dir: "none" };
+}
+/** What a seller can do about a move, by its kind: a rival in trouble means their clients; a price change means the price; the rest, the battlecard. */
+function moveAction(m: Move, c: Comp): { label: string; to: string } {
+  if (["leadership", "capital", "ma_sold", "hiring"].includes(m.type)) return { label: tr("See their clients we could reach"), to: `/competitors/rival/${c.key}?tab=clients` };
+  if (m.type === "pricing" || m.type === "results") return { label: tr("Compare their price and size with ours"), to: `/competitors/rival/${c.key}?tab=facts` };
+  return { label: tr("Open the battlecard"), to: `/competitors/rival/${c.key}` };
 }
 
-function Rivals({ d }: Ctx) {
-  const [more, setMore] = useState(false);
-  const t1 = d.competitors.filter((c: Comp) => c.tier === 1).sort(byOverlap);
-  const t2 = d.competitors.filter((c: Comp) => c.tier === 2).sort(byOverlap);
+/** The Competitors home: the moves that change something for us, who we meet most, the price check and our record against them. */
+function RivalsHome({ d, byKey, reload }: Ctx) {
+  const [params, setParams] = useSearchParams();
+  const tab = (params.get("tab") as "closest" | "next" | "all") || "closest";
+  const types = d.moveTypes || {};
+  const top: any[] = d.competitors.flatMap((c: Comp) => c.moves.filter((m: Move) => m.impact >= MATTERS && m.sowhat).map((m: Move) => ({ ...m, c })))
+    .sort(newest).slice(0, 3);
+  const matter = d.competitors.reduce((n: number, c: Comp) => n + c.moves.filter((m: Move) => m.impact >= MATTERS).length, 0);
+  const list = d.competitors.filter((c: Comp) => tab === "all" || c.tier === (tab === "closest" ? 1 : 2)).sort((a: Comp, b: Comp) => a.tier - b.tier || byOverlap(a, b));
+  const TABS: [string, string][] = [["closest", tr("Closest")], ["next", tr("Next closest")], ["all", tr("All {}", d.competitors.length)]];
   const row = (c: Comp) => {
-    const m: Move | undefined = c.moves.slice().sort(newest)[0];
-    const rec = recordLine(c.h2h);
-    const o = c.overlap?.total ?? null;
-    return <li key={c.key}><Link to={`/competitors/rival/${c.key}`} className="rv-row">
-      <span className="rv-name"><b>{c.name}</b><span className="rv-one">{c.oneLiner}</span></span>
-      <span className="rv-olap" title={o == null ? undefined : tr("Overlap with us: {} of 100", o)}><b>{o ?? "–"}</b>
-        <span className="rv-olap-bar" aria-hidden="true"><i style={{ width: `${o ?? 0}%` }} /></span></span>
-      <span className="rv-last">{m ? <><span className="rv-date">{fmtD(m.date)}</span> {m.headline}</> : <span className="muted">{tr("No dated move yet")}</span>}</span>
-      <span className="rv-rec">{rec ?? <span className="muted">{tr("Not in a recorded deal yet")}</span>}</span>
+    const m: Move | undefined = c.moves.filter((x: Move) => x.impact >= MATTERS).sort(newest)[0];
+    const t = trendLine(c);
+    const cl = c.clutch || {};
+    return <li key={c.key}><Link to={`/competitors/rival/${c.key}`} className="rh-row">
+      <span className="rh-c rh-name"><b>{c.name}</b><span>{city(c.hq)}{tab === "all" && c.tier ? ` · T${c.tier}` : ""}</span></span>
+      <span className="rh-c rh-wins"><span className="rh-one">{c.oneLiner}</span>{m && <span className="rh-latest">{m.headline} · {fmtD(m.date)}</span>}</span>
+      <span className="rh-c rh-size"><b title={known(c.headcount) ? String(c.headcount.value) : undefined}>{people(c)}</b><span className={`rh-trend ${t.dir}`}>{t.text}</span></span>
+      <span className="rh-c rh-clutch"><b>{cl.rating ?? "–"}</b><span>{cl.reviews ? tr("{} reviews", cl.reviews) : tr("no reviews")}</span></span>
+      <span className="rh-c rh-min"><b>{usd(minJob(c))}</b><span className="rh-mlabel">{tr("smallest job")}</span></span>
     </Link></li>;
   };
-  return <section className="rv">
-    <div className="rv-cols" aria-hidden="true"><span>{tr("Firm")}</span><span>{tr("Overlap")}</span><span>{tr("Latest move")}</span><span>{tr("Our record")}</span></div>
-    <ul className="rv-list" aria-label={tr("Firms we meet most often")}>{t1.map(row)}</ul>
-    {t2.length > 0 && <>
-      <button type="button" className="ct-more" aria-expanded={more} onClick={() => setMore((v) => !v)}>
-        {more ? tr("Hide the firms we meet less often") : tr("Show {} firms we meet less often", t2.length)}</button>
-      {more && <ul className="rv-list" aria-label={tr("Firms we meet less often")}>{t2.map(row)}</ul>}</>}
+  return <>
+    <section className="rh-moves" aria-labelledby="rh-moves-h">
+      <div className="rh-h"><h2 id="rh-moves-h">{tr("What changed, and what it means for us")}</h2>
+        <Link to="/competitors/changed?period=all">{tr("All {} moves that matter", matter)} →</Link></div>
+      {top.length === 0 ? <p className="muted">{tr("No move with an impact on us has been confirmed yet.")}</p>
+        : <div className="rh-cards">{top.map((m) => { const act = moveAction(m, m.c); return <article key={m.id} className={`rh-card imp${m.impact}`}>
+          <p className="rh-card-top"><span className="rh-type">{tr(types[m.type]?.label || m.type)}</span><Link to={`/competitors/rival/${m.c.key}`}><b>{m.c.name}</b></Link>
+            <span className="rh-when">{fmtD(m.date)}</span></p>
+          <h3>{m.headline}</h3>
+          <div className="rh-forus"><span>{tr("For us")}</span><p>{m.sowhat}</p></div>
+          <Link className="rh-act" to={act.to}>{act.label} →</Link>
+        </article>; })}</div>}
+    </section>
+    <div className="rh-grid">
+      <section className="rh-rivals" aria-labelledby="rh-rivals-h">
+        <div className="rh-h"><h2 id="rh-rivals-h">{tr("Who we meet most")}</h2>
+          <div className="rh-tabs" role="group" aria-label={tr("Which rivals")}>{TABS.map(([k, l]) => <button key={k} type="button" aria-pressed={tab === k}
+            onClick={() => setParams(k === "closest" ? {} : { tab: k }, { replace: true })}>{l}</button>)}</div></div>
+        <div className="rh-table">
+          <div className="rh-cols" aria-hidden="true"><span>{tr("Rival")}</span><span>{tr("Where they win")}</span><span>{tr("Size")}</span><span>{tr("Clutch")}</span><span>{tr("Smallest job")}</span></div>
+          <ul className="rh-list" aria-label={tr("Rivals")}>{list.map(row)}</ul>
+          <p className="rh-foot">{tr("Each row opens the rival page: battlecard, facts with sources, moves, their clients and our record.")}</p>
+        </div>
+        {tab === "all" && d.can?.manage && <AddFirm reload={reload} />}
+      </section>
+      <aside className="rh-side">
+        <PriceCheck d={d} />
+        <OurRecord d={d} byKey={byKey} />
+      </aside>
+    </div>
+  </>;
+}
+
+/** Price check: the smallest project the closest rivals take on Clutch, as columns; our own column marked. */
+function PriceCheck({ d }: { d: any }) {
+  const close = d.competitors.filter((c: Comp) => c.tier === 1 || c.tier === 2);
+  const priced = close.map((c: Comp) => ({ c, v: minJob(c) })).filter((x: any) => x.v != null) as { c: Comp; v: number }[];
+  const ours = minJob(d.us);
+  if (priced.length < 3) return null;
+  const cap = 100_000;
+  const bins = [...new Set([...priced.map((x) => Math.min(x.v, cap)), ...(ours != null ? [Math.min(ours, cap)] : [])])].sort((a, b) => a - b);
+  const cols = bins.map((b) => ({ b, who: priced.filter((x) => Math.min(x.v, cap) === b).map((x) => x.c.name), us: ours != null && Math.min(ours, cap) === b }));
+  const top = Math.max(...cols.map((x) => x.who.length), 1);
+  const above = ours == null ? 0 : priced.filter((x) => x.v > ours).length;
+  const ourRate = String(d.us.clutch?.rate ?? "").replace(/\/hr$/, "");
+  const sameRate = ourRate ? close.filter((c: Comp) => String(c.clutch?.rate ?? "").replace(/\/hr$/, "") === ourRate).length : 0;
+  const label = (b: number) => (b >= cap ? `${usd(cap)}+` : usd(b));
+  return <section className="rh-box" aria-labelledby="rh-price-h">
+    <h2 id="rh-price-h">{tr("Price check")}</h2>
+    <p className="rh-note">{tr("Smallest project the {} closest rivals take, from Clutch.", priced.length)}{sameRate > 0 && <> {tr("{} of them charge {} an hour, as we do.", sameRate, ourRate)}</>}</p>
+    <div className="pc-plot" role="img" aria-label={cols.map((x) => tr("{}: {} rivals", label(x.b), x.who.length) + (x.us ? ` (${tr("us")})` : "")).join(", ")}>
+      {cols.map((x) => <div key={x.b} className={`pc-col${x.us ? " is-us" : ""}`} tabIndex={0} aria-label={`${label(x.b)}: ${x.who.join(", ") || tr("no rival")}${x.us ? `, ${tr("and us")}` : ""}`}>
+        <span className="pc-n">{x.who.length}</span>
+        <i style={{ height: `${Math.max(3, (x.who.length / top) * 100)}%` }} />
+        <span className="pc-tip" role="tooltip">{x.who.length ? x.who.join(", ") : tr("No rival")}{x.us ? ` · ${tr("and us")}` : ""}</span>
+      </div>)}
+    </div>
+    <div className="pc-axis" aria-hidden="true">{cols.map((x) => <span key={x.b} className={x.us ? "is-us" : undefined}>{label(x.b)}{x.us && <small>{tr("us")}</small>}</span>)}</div>
+    {ours != null && <p className="rh-say"><b>{tr("We start at {}.", usd(ours))}</b> {tr("{} of them only take larger projects: a small first project is our easiest way in.", above)}</p>}
   </section>;
 }
 
-/** One rival on one screen: what to say, how we win, what to ask, their strong and weak points, our record and their latest moves. */
-function Battlecard({ c, asOf }: { c: Comp; asOf: string }) {
-  const three = (a?: string[]) => (a && a.length ? <ul className="ct-ul">{a.slice(0, 3).map((x, i) => <li key={i}>{x}</li>)}</ul>
-    : <p className="small muted">{tr("Not enough evidence yet.")}</p>);
-  const moves: Move[] = c.moves.slice().sort(newest).slice(0, 3);
-  return <article className="bc">
-    <header className="bc-head">
-      <div>
-        <Link to="/competitors/rivals" className="small">← {tr("All rivals")}</Link>
-        <h2>{tr("Against {}", c.name)}</h2>
-        <p className="bc-one">{c.oneLiner}</p>
-        <p className="small muted">{c.url && <><a href={c.url} target="_blank" rel="noopener noreferrer">{host(c.url)}</a> · </>}{tr(TIER[c.tier] || "")}
-          {c.overlap && <> · {tr("overlap {} of 100", c.overlap.total)}</>}</p>
+/** Our record against them: wins and losses by rival once deals name them; until then, the one step that starts it. */
+function OurRecord({ d, byKey }: { d: any; byKey: Record<string, Comp> }) {
+  const h = d.headToHead || {};
+  const rows = Object.entries((h.by_competitor || {}) as Record<string, any>).filter(([k]) => byKey[k]).sort((a, b) => b[1].met - a[1].met).slice(0, 6);
+  return <section className="rh-box" aria-labelledby="rh-rec-h">
+    <h2 id="rh-rec-h">{tr("Our record against them")}</h2>
+    {rows.length === 0 ? <>
+      <p className="rh-note">{tr("No deal names a rival yet, so we cannot say who we beat. One step per deal (“who else is in this?”) turns this into win rates by rival.")}</p>
+      {d.can?.record && <Link className="btn rh-cta" to="/competitors/deals?mode=record">{tr("Name rivals in open deals")}</Link>}
+    </> : <>
+      <ul className="rh-rec">{rows.map(([k, x]) => <li key={k}><Link to={`/competitors/rival/${k}?tab=record`}>{byKey[k].name}</Link>
+        <span>{tr("{} won · {} lost", x.won, x.lost)}{x.win_rate != null ? ` · ${Math.round(x.win_rate * 100)}%` : ""}</span></li>)}</ul>
+      <Link className="rh-more" to="/competitors/deals?mode=record">{tr("Record and results")} →</Link>
+    </>}
+  </section>;
+}
+
+/* ------------------------------------------------------------------ the rival page: one firm, five tabs */
+type RivalTab = "card" | "facts" | "moves" | "clients" | "record";
+function RivalPage({ c, d, asOf, reload, fresh, refreshFresh }: Ctx & { c: Comp }) {
+  const [params, setParams] = useSearchParams();
+  const us = d.us;
+  const isUs = c.tier === 0;
+  const tab: RivalTab = isUs ? "facts" : ((params.get("tab") as RivalTab) || "card");
+  const moves: Move[] = c.moves.slice().sort(newest);
+  const TABS: [RivalTab, string][] = [["card", tr("Battlecard")], ["facts", tr("Facts")], ["moves", tr("Moves · {}", moves.length)],
+    ["clients", c.clients?.length ? tr("Their clients · {}", c.clients.length) : tr("Their clients")], ["record", tr("Our record")]];
+  const ratio = c.headcount?.n && us.headcount?.n ? c.headcount.n / us.headcount.n : null;
+  const size = ratio == null ? "" : ratio >= 1.8 ? tr("{} times us", Math.round(ratio)) : ratio <= 0.6 ? tr("smaller than us") : tr("about our size");
+  const t = trendLine(c);
+  const rev = known(c.revenue) ? String(c.revenue.value).split(/\s\(|;/)[0] : tr("Not published");
+  const chips = [city(c.hq), tr(TIER[c.tier] || ""), (c.markets || []).join(" · "), ...(c.certs || []).slice(0, 2)].filter(Boolean) as string[];
+  return <article className="rp">
+    <Link to="/competitors/rivals" className="rp-back">← {tr("Competitors")}</Link>
+    <header className="rp-head">
+      <div className="rp-id">
+        <span className="rp-eyebrow">{isUs ? tr("Us") : tr("Rival")}{c.archetype ? ` · ${c.archetype}` : ""}</span>
+        <h1>{c.name}</h1>
+        <p className="rp-one">{c.oneLiner}</p>
+        <ul className="rp-chips">{chips.map((x) => <li key={x}>{x}</li>)}<li><a href={c.url} target="_blank" rel="noopener noreferrer">{host(c.url)} ↗</a></li></ul>
       </div>
-      <div className="bc-actions"><button type="button" className="btn" onClick={() => window.print()}>{tr("Print")}</button>
-        <Link className="btn" to={`/competitors/profile/${c.key}`}>{tr("Full profile")}</Link></div>
+      <dl className="rp-figs">
+        <div><dt>{tr("People")}</dt><dd><b title={known(c.headcount) ? String(c.headcount.value) : undefined}>{people(c)}</b><span>{isUs ? "" : size}</span></dd></div>
+        <div><dt>{tr("Revenue")}</dt><dd><b>{rev}</b><span className={`rh-trend ${t.dir}`}>{t.dir === "none" ? "" : t.text}</span></dd></div>
+        <div><dt>{tr("Smallest job")}</dt><dd><b>{usd(minJob(c))}</b><span>{isUs ? tr("on Clutch") : tr("ours: {}", usd(minJob(us)))}</span></dd></div>
+      </dl>
     </header>
-    {c.quickDismiss && <div className="bc-say"><div className="ct-label">{tr("If the buyer mentions them, say")}</div><p>{c.quickDismiss}</p></div>}
-    <div className="bc-grid">
-      <section><h3>{tr("How we win")}</h3>{three(c.howWeWin)}</section>
-      <section><h3>{tr("Ask the buyer")}</h3>{three(c.questions)}</section>
-      <section><h3>{tr("Why buyers pick them")}</h3>{three(c.strengths)}</section>
-      <section><h3>{tr("Where they are weaker")}</h3>{three(c.weaknesses)}</section>
-    </div>
-    <div className="bc-grid bc-low">
-      <section><h3>{tr("Our record against them")}</h3><p className="small">{recordLine(c.h2h) ?? tr("No Pipedrive deal names them yet.")}</p></section>
-      <section><h3>{tr("Latest moves")}</h3>{moves.length ? <ul className="bc-moves">{moves.map((m) => <li key={m.id}>
-        <span className="rv-date">{fmtD(m.date)}</span> {m.headline} <Src f={{ source: m.source, grade: m.grade }} asOf={asOf} /></li>)}</ul>
-        : <p className="small muted">{tr("No dated move yet")}</p>}</section>
-    </div>
-    <p className="ct-note">{tr("Internal draft for sellers. Before any of this reaches a prospect, check it against the brand claims register: only cleared claims, no client names, no unapproved numbers.")}</p>
+    {!isUs && <nav className="rp-tabs" aria-label={tr("Rival sections")}>
+      {TABS.map(([k, l]) => <Link key={k} to={`?tab=${k}`} replace className={tab === k ? "active" : undefined} aria-current={tab === k ? "page" : undefined}
+        onClick={(e) => { e.preventDefault(); setParams(k === "card" ? {} : { tab: k }, { replace: true }); }}>{l}</Link>)}
+    </nav>}
+    {tab === "card" && <RivalCard c={c} />}
+    {tab === "facts" && <RivalFacts c={c} d={d} asOf={asOf} reload={reload} fresh={fresh ?? null} refreshFresh={refreshFresh ?? (() => undefined)} />}
+    {tab === "moves" && <section className="rp-sec">
+      {moves.length === 0 ? <p className="muted">{tr("No dated moves found in the last 18 months.")}</p>
+        : <ol className="rp-tl">{moves.map((m) => <li key={m.id} className={`imp${m.impact}`}>
+          <span className="rp-tl-when">{fmtD(m.date)}</span><i aria-hidden="true" />
+          <div><p className="rp-tl-h"><b>{m.headline}</b> <Imp n={m.impact} /> <span className="ct-chip">{tr(d.moveTypes[m.type]?.label || m.type)}</span></p>
+            {m.sowhat && <p className="rp-tl-so"><span>{tr("For us:")}</span> {m.sowhat}</p>}
+            {m.detail && <details className="ct-det"><summary>{tr("Details")}</summary><p className="small">{m.detail}</p></details>}
+            <Src f={{ source: m.source, grade: m.grade }} asOf={asOf} /></div>
+        </li>)}</ol>}
+      <SuggestMove c={c} d={d} reload={reload} />
+    </section>}
+    {tab === "clients" && <RivalClients c={c} />}
+    {tab === "record" && <section className="rp-sec">{c.h2h?.met
+      ? <div className="rp-rec">
+          <div><span>{tr("Deals met")}</span><b>{c.h2h.met}</b></div><div><span>{tr("Won")}</span><b>{c.h2h.won}</b></div><div><span>{tr("Lost")}</span><b>{c.h2h.lost}</b></div>
+          <div><span>{tr("Win rate")}</span><b>{c.h2h.win_rate == null ? "–" : `${Math.round(c.h2h.win_rate * 100)}%`}</b>
+            {c.h2h.win_rate == null && <small>{tr("Shows after {} decided deals", d.headToHead?.min_decided ?? 5)}</small>}</div>
+        </div>
+      : <div className="rp-empty"><h2>{tr("No deals against {} recorded yet", c.name)}</h2>
+          <p>{tr("Once deals name the rivals we meet, this tab shows wins and losses against them and the reasons buyers gave.")}</p>
+          {d.can?.record && <Link className="btn" to="/competitors/deals?mode=record">{tr("Name rivals in open deals")}</Link>}</div>}
+    </section>}
   </article>;
 }
 
-/** Dated moves of the firms we meet, last three months, newest first; small moves only on request. */
+/** The battlecard: what to say, how we win, what to leave with the buyer, where they are strong and weak. */
+function RivalCard({ c }: { c: Comp }) {
+  const list = (a: string[] | undefined, quote = false) => (a && a.length ? <ul className="ct-ul">{a.map((x, i) => <li key={i}>{quote ? `“${x}”` : x}</li>)}</ul>
+    : <p className="small muted">{tr("Not enough evidence yet.")}</p>);
+  return <section className="rp-sec rp-card">
+    {c.quickDismiss && <div className="bc-say"><div className="ct-label">{tr("If the buyer mentions them, say")}</div><p>{c.quickDismiss}</p></div>}
+    <div className="rp-card-grid">
+      <section className="q-win"><h2>{tr("How we win")}</h2>{c.howWeWin?.length ? <ol className="ct-ul">{c.howWeWin.map((x: string, i: number) => <li key={i}>{x}</li>)}</ol> : list(c.howWeWin)}</section>
+      <section className="q-ask"><h2>{tr("Questions to leave with the buyer")}</h2>{list(c.questions, true)}</section>
+      <section className="q-strong"><h2>{tr("Where they are strong")}</h2>{list(c.strengths)}</section>
+      <section className="q-weak"><h2>{tr("Weak spots")}</h2>{list(c.weaknesses)}</section>
+    </div>
+    <div className="rp-card-foot">
+      <p className="ct-note">{tr("Internal draft for sellers. Before any of this reaches a prospect, check it against the brand claims register: only cleared claims, no client names, no unapproved numbers.")}</p>
+      <button type="button" className="btn" onClick={() => window.print()}>{tr("Print")}</button>
+    </div>
+  </section>;
+}
+
+/** Facts: every value with its grade, source and date; then how the firm overlaps with us, what it sells, and how it is tracked. */
+function RivalFacts({ c, d, asOf, reload, fresh, refreshFresh }: { c: Comp; d: any; asOf: string; reload: () => void; fresh: Fresh | null; refreshFresh: () => void }) {
+  const cl = c.clutch;
+  const rows: [string, any][] = [
+    ["People", c.headcount], ["Revenue", c.revenue], ["Ownership", c.ownership],
+    ["Price", cl ? { value: [cl.rate, minJob(c) != null ? tr("smallest project {}", usd(minJob(c))) : null].filter(Boolean).join("; ") || null, source: cl.source, asOf: cl.asOf, grade: cl.grade } : null],
+    ["Reviews", cl ? { value: cl.rating != null ? tr("{} from {} reviews", cl.rating, cl.reviews ?? 0) + (c.reviewsGained ? ` (${tr("{}{} since {}", c.reviewsGained.n >= 0 ? "+" : "", c.reviewsGained.n, c.reviewsGained.since)})` : "") : null,
+      source: cl.source, asOf: cl.asOf, grade: cl.grade } : null],
+    ["AI offer", c.ai], ["Finance", c.fs ? { ...c.fs, value: c.fs.note } : null], ["Homepage headline", c.hero?.value ? { ...c.hero, value: `“${c.hero.value}”` } : null],
+    ["Open roles on justjoin.it", c.jobs], ...(c.roleMix ? [["Roles on their own job system", c.roleMix] as [string, any]] : []), ...(c.aws ? [["AWS partner", c.aws] as [string, any]] : []),
+  ];
+  return <section className="rp-sec">
+    {c.tier !== 0 && <FreshBadge c={c} f={fresh} refresh={refreshFresh} />}
+    <dl className="rp-facts">{rows.map(([k, f]) => <div key={k}>
+      <dt>{tr(k)}</dt><dd className="fv"><Val f={f} /></dd><dd className="fs"><Src f={f} asOf={asOf} /></dd>
+    </div>)}
+      <div><dt>{tr("Founded")}</dt><dd className="fv">{c.founded || <span className="muted">{tr("Not found")}</span>}</dd><dd className="fs" /></div>
+      <div><dt>{tr("Offices")}</dt><dd className="fv">{c.offices || c.hq || <span className="muted">{tr("Not found")}</span>}</dd><dd className="fs" /></div>
+    </dl>
+    <p className="xs muted rp-legend"><span><i className="ct-gr official" />{tr("Official: their own site or filing")}</span>
+      <span><i className="ct-gr reported" />{tr("Reported: press, rankings, review sites")}</span><span><i className="ct-gr estimate" />{tr("Estimate: our judgement")}</span>
+      <span className="ct-age stale">{tr("older than 18 months")}</span></p>
+    {c.overlap && <div className="card"><div className="ct-row spread"><h3 className="ct-h">{tr("Overlap with us")}</h3>{c.history && <Spark h={c.history} />}</div>
+      <Overlap o={c.overlap} big />{c.relevance && <p className="small muted">{c.relevance}</p>}
+      {c.tierWhy && <details className="ct-det"><summary>{tr("Why this tier")}</summary><p className="small">{c.tierWhy}</p></details>}<MoverChip c={c} /></div>}
+    <div className="ct-g2">
+      <div className="card"><h3 className="ct-h">{tr("Offer")}</h3>
+        <div className="ct-label">{tr("Services")}</div><Chips a={c.services} />
+        <div className="ct-label">{tr("Engagement models")}</div><Chips a={c.models} />
+        {c.entryOffer && <><div className="ct-label">{tr("First step they sell")}</div><p className="small">{c.entryOffer}</p></>}
+        <div className="ct-label">{tr("AI")} <Meter n={c.ai?.score ?? 0} /></div></div>
+      <div className="card"><h3 className="ct-h">{tr("Focus")}</h3>
+        <div className="ct-label">{tr("Financial services")} <Meter n={c.fs?.score ?? 0} /></div>
+        <div className="ct-label mt-2">{tr("Markets")}</div><Markets c={c} />
+        <div className="ct-label">{tr("Certifications and partners")}</div><Chips a={c.certs} /></div>
+    </div>
+    {c.tier !== 0 && <Tracking c={c} />}
+    {c.tier !== 0 && <Certificates c={c} d={d} reload={reload} />}
+    {d.can?.manage && c.tier !== 0 && <EditFacts c={c} reload={reload} />}
+    {c.edited_by && <p className="xs muted">{tr("Last changed by {}", c.edited_by)}</p>}
+  </section>;
+}
+
+/** Their clients: who they name in public, what they build for them, and where we meet them (our accounts, public contracts). */
+function RivalClients({ c }: { c: Comp }) {
+  const [pres, setPres] = useState<any>(null);
+  useEffect(() => { api(`/api/competitors/${c.key}/presence`).then(setPres).catch(() => setPres({ error: true })); }, [c.key]);
+  return <section className="rp-sec">
+    <p className="rp-intro">{tr("Clients they name in public. A client of theirs we already know is the warmest way in.")}</p>
+    {c.clients?.length ? <ul className="rp-clients">{c.clients.map((x: string) => <li key={x}>{x}</li>)}</ul> : <p className="small muted">{tr("They name no clients in public.")}</p>}
+    <div className="card"><h3 className="ct-h">{tr("Where we meet them")}</h3>
+      {!pres ? <Skeleton rows={2} /> : pres.error ? <p className="small muted">{tr("Could not load this list.")}</p> : <>
+        <p className="xs muted">{tr("Accounts you can see where account research names them as a supplier, and public IT contracts they won (TED award notices).")}</p>
+        {pres.accounts.length === 0 && pres.awards.length === 0 && <p className="small muted">{tr("Not seen at any of your accounts or in public contract awards yet. This fills in as account research runs.")}</p>}
+        {pres.accounts.length > 0 && <div className="ct-scroll"><table className="ct-data"><thead><tr><th>{tr("Account")}</th><th>{tr("Relationship")}</th><th>{tr("Evidence")}</th></tr></thead><tbody>
+          {pres.accounts.map((a: any) => <tr key={a.organization_id}><td><Link to={`/accounts/${a.organization_id}`}>{a.name}</Link></td><td className="small">{a.relationship}{a.role ? ` · ${a.role}` : ""}</td>
+            <td className="small">{a.quote ? <q>{a.quote}</q> : null} {a.source && <a href={a.source} target="_blank" rel="noopener noreferrer">{host(a.source)}</a>} {a.date && <span className="ct-age">{fmtD(a.date)}</span>}</td></tr>)}</tbody></table></div>}
+        {pres.awards.length > 0 && <div className="ct-scroll"><table className="ct-data mt-2"><thead><tr><th>{tr("Public award")}</th><th>{tr("Awarded")}</th><th>{tr("Expected end")}</th></tr></thead><tbody>
+          {pres.awards.slice(0, 20).map((a: any) => <tr key={a.notice_id}><td className="small">{a.url ? <a href={a.url} target="_blank" rel="noopener noreferrer">{a.buyer}</a> : a.buyer} ({a.country})</td><td className="small">{fmtD(a.awarded_on)}</td>
+            <td className="small">{fmtD(a.expected_end)}{a.end_basis === "assumed" ? ` (${tr("estimate")})` : ""}</td></tr>)}</tbody></table></div>}
+      </>}
+    </div>
+    <WhatTheyBuild c={c} />
+  </section>;
+}
+
+/** What changed: dated moves, newest first. The last three months by default; every move on request; small moves only when asked. */
 function WhatChanged({ d, asOf }: Ctx) {
+  const [params, setParams] = useSearchParams();
+  const allTime = params.get("period") === "all";
   const [small, setSmall] = useState(false);
   const today = new Date().toISOString().slice(0, 10);
-  const recent = d.competitors.filter((c: Comp) => c.tier === 1 || c.tier === 2)
-    .flatMap((c: Comp) => c.moves.map((m: Move) => ({ ...m, c })))
-    .filter((m: any) => (monthsOld(m.date, today) ?? 99) <= CHANGED_MONTHS);
-  const shown = recent.filter((m: any) => small || m.impact >= 2).sort(newest);
-  const hidden = recent.length - recent.filter((m: any) => m.impact >= 2).length;
+  const pool = d.competitors.flatMap((c: Comp) => c.moves.map((m: Move) => ({ ...m, c })))
+    .filter((m: any) => allTime || ((m.c.tier === 1 || m.c.tier === 2) && (monthsOld(m.date, today) ?? 99) <= CHANGED_MONTHS));
+  const shown = pool.filter((m: any) => small || m.impact >= MATTERS).sort(newest);
+  const hidden = pool.length - pool.filter((m: any) => m.impact >= MATTERS).length;
   return <section className="wc">
+    <div className="rh-tabs wc-period" role="group" aria-label={tr("Period")}>
+      <button type="button" aria-pressed={!allTime} onClick={() => setParams({}, { replace: true })}>{tr("Last three months, closest rivals")}</button>
+      <button type="button" aria-pressed={allTime} onClick={() => setParams({ period: "all" }, { replace: true })}>{tr("Every rival, every date")}</button>
+    </div>
+    {allTime && <div className="card"><h3 className="ct-h">{tr("Who is moving")}</h3><Momentum d={d} limit={12} /></div>}
     {shown.length === 0 ? <p className="muted">{tr("Nothing important changed in the last three months.")}</p>
       : <ul className="wc-list">{shown.map((m: any) => <li key={m.id} className={m.impact === 3 ? "is-high" : undefined}>
         <span className="rv-date">{fmtD(m.date)}</span>
         <div><Link to={`/competitors/rival/${m.c.key}`}><b>{m.c.name}</b></Link>{m.impact === 3 && <span className="wc-high">{tr("High impact")}</span>}
-          <p className="wc-what">{m.headline}</p>{m.sowhat && <p className="small"><b>{tr("So what:")}</b> {m.sowhat}</p>}
+          <span className="ct-chip">{tr(d.moveTypes[m.type]?.label || m.type)}</span>
+          <p className="wc-what">{m.headline}</p>{m.sowhat && <p className="small"><b>{tr("For us:")}</b> {m.sowhat}</p>}
           <Src f={{ source: m.source, grade: m.grade }} asOf={asOf} /></div></li>)}</ul>}
     {hidden > 0 && <button type="button" className="ct-more" aria-expanded={small} onClick={() => setSmall((v) => !v)}>
       {small ? tr("Hide small moves") : tr("Show {} small moves too", hidden)}</button>}
+  </section>;
+}
+
+/** Market map: one place for the analysis views. Positions (the map), side by side, who is under pressure, and where we stand. */
+const MAP_MODES: [string, string][] = [["positions", "Positions"], ["compare", "Side by side"], ["pressure", "Under pressure"], ["stand", "Where we stand"]];
+function MarketMap(ctx: Ctx) {
+  const [params, setParams] = useSearchParams();
+  const mode = MAP_MODES.some(([k]) => k === params.get("mode")) ? params.get("mode")! : "positions";
+  return <section>
+    <div className="rh-tabs mm-modes" role="group" aria-label={tr("Map view")}>{MAP_MODES.map(([k, l]) => <button key={k} type="button" aria-pressed={mode === k}
+      onClick={() => setParams(k === "positions" ? {} : { mode: k }, { replace: true })}>{tr(l)}</button>)}</div>
+    {mode === "positions" && <Landscape {...ctx} />}
+    {mode === "compare" && <Compare {...ctx} />}
+    {mode === "pressure" && <CompetitorPressure />}
+    {mode === "stand" && <Briefing {...ctx} />}
+  </section>;
+}
+
+/** In our deals: one deal and the rivals in it, or the record of who we met in which deal and how it ended. */
+function InDeals(ctx: Ctx & { picked?: string }) {
+  const [params, setParams] = useSearchParams();
+  const mode = params.get("mode") === "record" ? "record" : "deal";
+  return <section>
+    <div className="rh-tabs mm-modes" role="group" aria-label={tr("Deals view")}>
+      <button type="button" aria-pressed={mode === "deal"} onClick={() => setParams({}, { replace: true })}>{tr("One deal")}</button>
+      <button type="button" aria-pressed={mode === "record"} onClick={() => setParams({ mode: "record" }, { replace: true })}>{tr("Record and results")}</button>
+    </div>
+    {mode === "deal" ? <DealFocus {...ctx} /> : <HeadToHead {...ctx} />}
   </section>;
 }
 
@@ -377,14 +601,14 @@ function Briefing({ d, asOf }: Ctx) {
         <div className="ct-kpi2"><span className="ct-label">{tr("High-impact moves")}</span><b>{moves12.filter((m: any) => m.impact === 3).length}</b>
           <span className="ct-qbars" role="img" aria-label={tr("By quarter, oldest first: {}", quarters.join(", "))}>{quarters.map((n, i) => <i key={i} className={i === 3 ? "now" : ""} style={{ height: `${Math.max(4, (n / qTop) * 100)}%` }} />)}</span>
           <span className="xs">{tr("in the last 12 months, by quarter")}</span></div>
-        {rival && <Link className="ct-kpi2 ct-rival" to={`/competitors/profile/${rival.key}`}>
+        {rival && <Link className="ct-kpi2 ct-rival" to={`/competitors/rival/${rival.key}`}>
           <svg viewBox="0 0 64 64" width="72" height="72" aria-hidden="true"><circle cx="32" cy="32" r="26" className="ring-bg" /><circle cx="32" cy="32" r="26" className="ring" strokeDasharray={`${(rival.overlap.total / 100) * 163.4} 163.4`} transform="rotate(-90 32 32)" />
             <text x="32" y="38" textAnchor="middle">{rival.overlap.total}</text></svg>
           <span><span className="ct-label">{tr("Closest rival")}</span><b className="nm">{rival.name}</b><span className="xs">{tr("overlap {} of 100", rival.overlap.total)}</span></span>
         </Link>}
       </div>
 
-      <div className="card ct-card2"><div className="ct-row spread"><h3 className="ct-h2">{tr("Us against the tier 1 median")}</h3><Link className="small" to="/competitors/compare">{tr("Go head to head")}</Link></div>
+      <div className="card ct-card2"><div className="ct-row spread"><h3 className="ct-h2">{tr("Us against the tier 1 median")}</h3><Link className="small" to="/competitors/map?mode=compare">{tr("Go head to head")}</Link></div>
         <p className="xs muted">{tr("Bar length is how far we are from the median of the {} direct competitors. What we are behind on comes first: that is what to fix. Grey rows (size, price, hiring) are not better or worse.", t1.length)}</p>
         <StandGap d={d} />
         <button type="button" className="ct-more" aria-expanded={ranges} onClick={() => setRanges((v) => !v)}>{ranges ? tr("Hide every firm's value") : tr("Show every firm's value")}</button>
@@ -392,7 +616,7 @@ function Briefing({ d, asOf }: Ctx) {
       </div>
 
       <div className="ct-stack">
-        <div className="card ct-card2"><div className="ct-row spread"><h3 className="ct-h2">{tr("Who meets us in a deal")}</h3><Link className="small" to="/competitors/compare">{tr("Compare side by side")}</Link></div>
+        <div className="card ct-card2"><div className="ct-row spread"><h3 className="ct-h2">{tr("Who meets us in a deal")}</h3><Link className="small" to="/competitors/map?mode=compare">{tr("Compare side by side")}</Link></div>
           <div className="ct-olap-keys" aria-hidden="true"><span><i className="k1" />{tr("Same buyers")}</span><span><i className="k2" />{tr("Same way of selling")}</span><span><i className="k3" />{tr("Same markets")}</span><span><i className="k4" />{tr("Similar size")}</span></div>
           <ol className="ct-rank">{t1.map((c: Comp, i: number) => <li key={c.key}>
             <span className={`rk${i === 0 ? " top" : ""}`}>{i + 1}</span>
@@ -402,13 +626,13 @@ function Briefing({ d, asOf }: Ctx) {
             <Trend t={c.revenue?.trend} quiet />
           </li>)}</ol>
         </div>
-        <div className="card ct-card2"><div className="ct-row spread"><h3 className="ct-h2">{tr("Who is moving")}</h3><Link className="small" to="/competitors/moves">{tr("All moves")}</Link></div>
+        <div className="card ct-card2"><div className="ct-row spread"><h3 className="ct-h2">{tr("Who is moving")}</h3><Link className="small" to="/competitors/changed?period=all">{tr("All moves")}</Link></div>
           <p className="xs muted">{tr("Every confirmed move in the last 12 months, by month. The firms at the top changed the most.")}</p>
           <Momentum d={d} limit={8} />
         </div>
       </div>
 
-      <div className="card ct-card2"><div className="ct-row spread"><h3 className="ct-h2">{tr("Biggest moves, and what they mean for us")}</h3><Link className="small" to="/competitors/moves">{tr("All moves")}</Link></div>
+      <div className="card ct-card2"><div className="ct-row spread"><h3 className="ct-h2">{tr("Biggest moves, and what they mean for us")}</h3><Link className="small" to="/competitors/changed?period=all">{tr("All moves")}</Link></div>
         <div className={`ct-mcards${allMoves ? "" : " ct-clip"}`}>{recent.map((m: any) => <article key={m.id} className={`ct-mcard imp${m.impact}`}>
           <div className="ct-row spread"><ProfileLink c={m.c}><b>{m.c.name}</b></ProfileLink><span className="xs muted">{fmtD(m.date)}</span></div>
           <p className="what">{m.headline}</p>
@@ -429,16 +653,6 @@ function Briefing({ d, asOf }: Ctx) {
       </div>
     </section>
   );
-}
-
-function MoveRow({ m, c, asOf, types }: { m: Move; c?: Comp; asOf: string; types?: Record<string, any> }) {
-  return <div className={`ct-mv imp${m.impact}`}><span className="when">{fmtD(m.date)}</span><div className="body">
-    <div className="ct-row">{c && <><Dot c={c} /><ProfileLink c={c}><b>{c.name}</b></ProfileLink></>}<Imp n={m.impact} />{types && <span className="ct-chip">{tr(types[m.type]?.label || m.type)}</span>}</div>
-    <div className="what">{m.headline}</div>
-    {m.sowhat && <p className="ct-so"><b>{tr("So what:")}</b> {m.sowhat}</p>}
-    {m.detail && <details className="ct-det"><summary>{tr("Details")}</summary><p className="small">{m.detail}</p></details>}
-    <Src f={{ source: m.source, grade: m.grade }} asOf={asOf} />
-  </div></div>;
 }
 
 /* ------------------------------------------------------------------ Landscape */
@@ -501,7 +715,7 @@ function Landscape({ d, all, asOf }: Ctx) {
                   : c.origin === "US" ? <polygon className="pt" points={`${x},${y - r * 1.25} ${x + r * 1.2},${y + r * 0.85} ${x - r * 1.2},${y + r * 0.85}`} fill={fill} />
                   : <circle className="pt" cx={x} cy={y} r={r} fill={fill} />}
                 <circle className="hit" cx={x} cy={y} r={Math.max(13, r + 4)} tabIndex={0} role="img" aria-label={c.name} onMouseEnter={() => setTip({ c, x, y })} onFocus={() => setTip({ c, x, y })}
-                  onMouseLeave={() => setTip(null)} onBlur={() => setTip(null)} onClick={() => c.tier !== 0 && nav(`/competitors/profile/${c.key}`)} onKeyDown={(e) => { if (e.key === "Enter" && c.tier !== 0) nav(`/competitors/profile/${c.key}`); }} />
+                  onMouseLeave={() => setTip(null)} onBlur={() => setTip(null)} onClick={() => c.tier !== 0 && nav(`/competitors/rival/${c.key}`)} onKeyDown={(e) => { if (e.key === "Enter" && c.tier !== 0) nav(`/competitors/rival/${c.key}`); }} />
               </g>; })}
             {pts.filter(({ c }) => ((c.tier === 1 || names || c.mover?.from) && vis(c)) || c.tier === 0).map(({ c, x, y, r }) => { const right = x > W - R - 150; const dx = (c.tier === 0 ? r + 9 : r + 5);
               return <text key={c.key} className={`nm${c.tier === 0 ? " us" : ""}${c.tier > 1 ? " minor" : ""}`} x={right ? x - dx : x + dx} y={y + 4} textAnchor={right ? "end" : "start"}>{c.name}</text>; })}
@@ -669,104 +883,6 @@ function Tracking({ c }: { c: Comp }) {
   </details>;
 }
 
-/* ------------------------------------------------------------------ Profiles */
-function Profiles({ d, byKey, reload, asOf, selected, fresh, refreshFresh }: Ctx & { selected?: string }) {
-  const nav = useNavigate();
-  const [q, setQ] = useState(""); const [tier, setTier] = useState("all");
-  const c = (selected && byKey[selected]) || d.competitors.slice().sort((a: Comp, b: Comp) => b.overlap.total - a.overlap.total)[0];
-  const list = d.competitors.filter((x: Comp) => (tier === "all" || String(x.tier) === tier) && (!q || x.name.toLowerCase().includes(q.toLowerCase())))
-    .sort((a: Comp, b: Comp) => a.tier - b.tier || a.name.localeCompare(b.name));
-  return (
-    <section className="ct-view">
-      <div className="ct-prof">
-        <div className="ct-stack">
-          <div className="ct-filters"><input type="search" aria-label={tr("Find a company")} placeholder={tr("Find a company")} value={q} onChange={(e) => setQ(e.target.value)} />
-            <span className="ct-seg">{["all", "1", "2", "3"].map((t) => <button key={t} type="button" aria-pressed={tier === t} onClick={() => setTier(t)}>{t === "all" ? tr("All") : "T" + t}</button>)}</span></div>
-          <div className="ct-plist">{[d.us, ...list].map((x: Comp) => <button key={x.key} type="button" aria-current={x.key === c.key} onClick={() => nav(`/competitors/profile/${x.key}`)}>
-            <Dot c={x} /><span className="pn">{x.name}</span><span className="xs muted">{x.tier === 0 ? tr("Us") : "T" + x.tier}</span><span className="pm">{x.archetype}</span></button>)}</div>
-          {d.can?.manage && <AddFirm reload={reload} />}
-        </div>
-        <Profile key={c.key} c={c} d={d} asOf={asOf} reload={reload} fresh={fresh ?? null} refreshFresh={refreshFresh ?? (() => undefined)} />
-      </div>
-    </section>
-  );
-}
-
-function Profile({ c, d, asOf, reload, fresh, refreshFresh }: { c: Comp; d: any; asOf: string; reload: () => void; fresh: Fresh | null; refreshFresh: () => void }) {
-  const [pres, setPres] = useState<any>(null);
-  useEffect(() => { if (c.tier !== 0) api(`/api/competitors/${c.key}/presence`).then(setPres).catch(() => setPres({ error: true })); }, [c.key, c.tier]);
-  const fact = (label: string, f: Fact) => <div className="ct-fact"><span className="ct-label">{tr(label)}</span><span className="fv"><Val f={f} /></span><Src f={f} asOf={asOf} /></div>;
-  const ul = (a?: string[]) => (a && a.length ? <ul className="ct-ul small">{a.map((x, i) => <li key={i}>{x}</li>)}</ul> : <p className="small muted">{tr("Not enough evidence yet.")}</p>);
-  const hasCard = c.tier === 1 || [c.strengths, c.weaknesses, c.howWeWin, c.questions].some((a) => a && a.length);
-  const h = c.h2h;
-  return (
-    <div className="ct-stack">
-      <div className="card">
-        <div className="ct-phead"><div>
-          <div className="ct-row">{c.tier === 0 ? <span className="ct-chip">{tr("Us")}</span> : <TierChip c={c} />}<span className="ct-chip dim"><Dot c={c} /> {tr(ORIGIN[c.origin])}</span>{c.archetype && <span className="ct-chip dim">{c.archetype}</span>}<MoverChip c={c} /></div>
-          <h2>{c.name}</h2>
-          <p className="small"><a href={c.url} target="_blank" rel="noopener noreferrer">{host(c.url)}</a> · {c.hq}{c.founded ? ` · ${tr("founded")} ${c.founded}` : ""}</p>
-        </div>{c.overlap && <div className="ct-score"><span className="ct-label">{tr("Overlap with us")}</span><b>{c.overlap.total}</b><span className="xs muted">{tr("out of 100")}</span>{c.history && <Spark h={c.history} />}</div>}</div>
-        {c.tier !== 0 && <FreshBadge c={c} f={fresh} refresh={refreshFresh} />}
-        {c.overlap && <Overlap o={c.overlap} big />}
-        <p className="ct-one">{c.oneLiner}</p>
-        {c.relevance && <p className="small muted">{c.relevance}</p>}
-        {c.tierWhy && <details className="ct-det"><summary>{tr("Why this tier")}</summary><p className="small">{c.tierWhy}</p></details>}
-        {c.edited_by && <p className="xs muted">{tr("Last changed by {}", c.edited_by)}</p>}
-        {c.hero?.value && <div className="mt-2"><div className="ct-label">{tr("Homepage headline, word for word")}</div><blockquote className="ct-hero">“{c.hero.value}”</blockquote><Src f={c.hero} asOf={asOf} /></div>}
-      </div>
-      <div className="ct-facts">{fact("Ownership", c.ownership)}{fact("Headcount", c.headcount)}{fact("Revenue", c.revenue)}
-        {fact("Clutch", c.clutch ? { value: `${c.clutch.rating ?? "–"} · ${tr("{} reviews", c.clutch.reviews ?? "–")}${c.reviewsGained ? ` (${tr("{}{} since {}", c.reviewsGained.n >= 0 ? "+" : "", c.reviewsGained.n, c.reviewsGained.since)})` : ""} · ${c.clutch.rate || ""}`, source: c.clutch.source, asOf: c.clutch.asOf, grade: c.clutch.grade } : null)}
-        {fact("Open roles on justjoin.it", c.jobs || { value: tr("Not counted") })}
-        {c.roleMix && fact("Roles on their own job system", c.roleMix)}{c.aws && fact("AWS partner", c.aws)}</div>
-      {c.tier !== 0 && <Tracking c={c} />}
-      {c.tier !== 0 && <Certificates c={c} d={d} reload={reload} />}
-      {d.can?.manage && c.tier !== 0 && <EditFacts c={c} reload={reload} />}
-      {c.tier !== 0 && hasCard && <div className="card"><h3 className="ct-h">{tr("Battlecard")}</h3>
-        {c.quickDismiss && <div className="ct-kill"><div className="ct-label">{tr("If the buyer mentions them, say")}</div><p>{c.quickDismiss}</p></div>}
-        <div className="ct-bc4">
-          <div className="q pick"><div className="ct-label">{tr("Why buyers pick them")}</div>{ul(c.strengths)}</div><div className="q weak"><div className="ct-label">{tr("Where they are weaker")}</div>{ul(c.weaknesses)}</div>
-          <div className="q win"><div className="ct-label">{tr("How we compete")}</div>{ul(c.howWeWin)}</div><div className="q ask"><div className="ct-label">{tr("Questions to ask the buyer")}</div>{ul(c.questions)}</div>
-        </div>
-        <div className="ct-label mt-2">{tr("Track record against them")}</div>
-        <p className="small">{!h ? tr("No Pipedrive deal names them yet. Record it on the Head-to-head tab.") : h.win_rate == null
-          ? tr("Met in {} deals: {} won, {} lost. A win rate shows after {} decided deals.", h.met, h.won, h.lost, d.headToHead.min_decided)
-          : tr("Met in {} deals: {} won, {} lost, win rate {}%.", h.met, h.won, h.lost, Math.round(h.win_rate * 100))}</p>
-        <p className="ct-note">{tr("Internal draft for sellers. Before any of this reaches a prospect, check it against the brand claims register: only cleared claims, no client names, no unapproved numbers.")}</p>
-      </div>}
-      <div className="ct-g2">
-        <div className="card"><h3 className="ct-h">{tr("Offer")}</h3>
-          <div className="ct-label">{tr("Services")}</div><Chips a={c.services} />
-          <div className="ct-label">{tr("Engagement models")}</div><Chips a={c.models} />
-          {c.entryOffer && <><div className="ct-label">{tr("First step they sell")}</div><p className="small">{c.entryOffer}</p></>}
-          <div className="ct-label">{tr("AI")} <Meter n={c.ai?.score ?? 0} /></div><p className="small">{c.ai?.value || tr("Not found")}</p><Src f={c.ai} asOf={asOf} /></div>
-        <div className="card"><h3 className="ct-h">{tr("Focus")}</h3>
-          <div className="ct-label">{tr("Financial services")} <Meter n={c.fs?.score ?? 0} /></div><p className="small">{c.fs?.note || tr("Not found")}</p><Src f={c.fs} asOf={asOf} />
-          <div className="ct-label mt-2">{tr("Markets")}</div><Markets c={c} />{c.offices && <p className="small">{c.offices}</p>}
-          <div className="ct-label">{tr("Named clients")}</div><Chips a={c.clients} />
-          <div className="ct-label">{tr("Certifications and partners")}</div><Chips a={c.certs} /></div>
-      </div>
-      {c.tier !== 0 && <WhatTheyBuild c={c} />}
-      {c.tier !== 0 && <div className="card"><h3 className="ct-h">{tr("Where we meet them")}</h3>
-        {!pres ? <Skeleton rows={2} /> : pres.error ? <p className="small muted">{tr("Could not load this list.")}</p> : <>
-          <p className="xs muted">{tr("Accounts you can see where account research names them as a supplier, and public IT contracts they won (TED award notices).")}</p>
-          {pres.accounts.length === 0 && pres.awards.length === 0 && <p className="small muted">{tr("Not seen at any of your accounts or in public contract awards yet. This fills in as account research runs.")}</p>}
-          {pres.accounts.length > 0 && <table className="ct-data"><thead><tr><th>{tr("Account")}</th><th>{tr("Relationship")}</th><th>{tr("Evidence")}</th></tr></thead><tbody>
-            {pres.accounts.map((a: any) => <tr key={a.organization_id}><td><Link to={`/accounts/${a.organization_id}`}>{a.name}</Link></td><td className="small">{a.relationship}{a.role ? ` · ${a.role}` : ""}</td>
-              <td className="small">{a.quote ? <q>{a.quote}</q> : null} {a.source && <a href={a.source} target="_blank" rel="noopener noreferrer">{host(a.source)}</a>} {a.date && <span className="ct-age">{fmtD(a.date)}</span>}</td></tr>)}</tbody></table>}
-          {pres.awards.length > 0 && <table className="ct-data mt-2"><thead><tr><th>{tr("Public award")}</th><th>{tr("Awarded")}</th><th>{tr("Expected end")}</th></tr></thead><tbody>
-            {pres.awards.slice(0, 20).map((a: any) => <tr key={a.notice_id}><td className="small">{a.url ? <a href={a.url} target="_blank" rel="noopener noreferrer">{a.buyer}</a> : a.buyer} ({a.country})</td><td className="small">{fmtD(a.awarded_on)}</td>
-              <td className="small">{fmtD(a.expected_end)}{a.end_basis === "assumed" ? ` (${tr("estimate")})` : ""}</td></tr>)}</tbody></table>}
-        </>}
-      </div>}
-      <div className="card"><h3 className="ct-h">{tr("Moves")}</h3>
-        {c.moves.length ? c.moves.map((m: Move) => <MoveRow key={m.id} m={m} asOf={asOf} types={d.moveTypes} />) : <p className="small muted">{tr("No dated moves found in the last 18 months.")}</p>}
-        {c.tier !== 0 && <SuggestMove c={c} d={d} reload={reload} />}
-      </div>
-    </div>
-  );
-}
-
 /* ------------------------------------------------------------------ What they build (ri/competitor_cases.py) */
 const ENGAGE: Record<string, string> = { team_extension: "Team extension", dedicated_team: "Dedicated team", fixed_scope: "Fixed-scope project", consulting: "Consulting" };
 const Counts = ({ a, fmt }: { a?: { name: string; n: number }[]; fmt?: (s: string) => string }) => (a && a.length
@@ -871,7 +987,7 @@ function EditFacts({ c, reload }: { c: Comp; reload: () => void }) {
 function AddFirm({ reload }: { reload: () => void }) {
   const nav = useNavigate();
   const [f, setF] = useState({ name: "", origin: "PL", url: "" }); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState("");
-  const save = () => { setBusy(true); setMsg(""); post("/api/competitors", f).then((r: any) => { reload(); nav(`/competitors/profile/${r.key}`); }).catch((e) => setMsg(errText(e))).finally(() => setBusy(false)); };
+  const save = () => { setBusy(true); setMsg(""); post("/api/competitors", f).then((r: any) => { reload(); nav(`/competitors/rival/${r.key}`); }).catch((e) => setMsg(errText(e))).finally(() => setBusy(false)); };
   return <Form title="Track a new firm" onSubmit={save} busy={busy} msg={msg}>
     <div className="ct-fgrid">
       <label className="wide">{tr("Name")}<input required minLength={2} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
@@ -881,31 +997,9 @@ function AddFirm({ reload }: { reload: () => void }) {
   </Form>;
 }
 
-/* ------------------------------------------------------------------ Moves */
-function Moves({ d, asOf }: Ctx) {
-  const [imp, setImp] = useState(0); const [tier, setTier] = useState("all"); const [type, setType] = useState("all");
-  const allMoves = d.competitors.flatMap((c: Comp) => c.moves.map((m: Move) => ({ ...m, c })));
-  const types = [...new Set(allMoves.map((m: any) => m.type))] as string[];
-  const shown = allMoves.filter((m: any) => m.impact >= imp && (tier === "all" || String(m.c.tier) === tier) && (type === "all" || m.type === type))
-    .sort((a: any, b: any) => String(b.date).localeCompare(String(a.date)));
-  return (
-    <section className="ct-view">
-      <p className="sub">{tr("Dated things competitors did, each with its source. Impact is about The Codest: high means it changes how we compete for banks, insurers and fintechs in our four markets. Anyone can suggest a move from a profile; a reviewer confirms it.")}</p>
-      <div className="card"><h3 className="ct-h">{tr("Who is moving")}</h3><Momentum d={d} limit={20} /></div>
-      <div className="ct-filters">
-        <span className="ct-label">{tr("Impact")}</span><span className="ct-seg">{[[0, "Any"], [2, "Medium and high"], [3, "High only"]].map(([v, l]) => <button key={v} type="button" aria-pressed={imp === v} onClick={() => setImp(v as number)}>{tr(l as string)}</button>)}</span>
-        <span className="ct-label">{tr("Tier")}</span><span className="ct-seg">{["all", "1", "2", "3"].map((t) => <button key={t} type="button" aria-pressed={tier === t} onClick={() => setTier(t)}>{t === "all" ? tr("All") : t}</button>)}</span>
-        <select aria-label={tr("Type of move")} value={type} onChange={(e) => setType(e.target.value)}><option value="all">{tr("Every type of move")}</option>{types.map((t) => <option key={t} value={t}>{tr(d.moveTypes[t]?.label || t)}</option>)}</select>
-        <span className="small muted">{tr("{} moves", shown.length)}</span>
-      </div>
-      <div className="card">{shown.length ? shown.map((m: any) => <MoveRow key={m.id} m={m} c={m.c} asOf={asOf} types={d.moveTypes} />) : <p className="muted">{tr("No moves match these filters.")}</p>}</div>
-    </section>
-  );
-}
-
 /* ------------------------------------------------------------------ Patterns */
 const SR: Record<string, number> = { strong: 0, emerging: 1, weak: 2 };
-function Patterns({ d, asOf }: Ctx) {
+export function Patterns({ d, asOf }: Ctx) {
   const bw = d.bellwethers as any[];
   const max = Math.max(1, ...bw.map((b) => Math.abs(b.growth)));
   const W = 640, rowH = 34, L = 170, R = 70, mid = L + (W - L - R) / 2, half = (W - L - R) / 2, H = bw.length * rowH + 30;
@@ -1059,7 +1153,7 @@ function DealFocus({ d, byKey, asOf, picked }: Ctx & { picked?: string }) {
   const keys = String(picked || "").split(",").filter((k) => byKey[k] && byKey[k].tier !== 0).slice(0, 3);
   const [deals, setDeals] = useState<any[] | null>(null); const [q, setQ] = useState("");
   useEffect(() => { if (!d.can?.record) return; const t = setTimeout(() => api(`/api/competitors/deals${q ? `?q=${encodeURIComponent(q)}` : ""}`).then((r) => setDeals(r.items)).catch(() => setDeals([])), q ? 300 : 0); return () => clearTimeout(t); }, [q, d.can?.record]);
-  const go = (ks: string[]) => nav(`/competitors/deal${ks.length ? `/${ks.join(",")}` : ""}`);
+  const go = (ks: string[]) => nav(`/competitors/deals${ks.length ? `/${ks.join(",")}` : ""}`);
   const add = (k: string) => { if (k && !keys.includes(k)) go([...keys, k].slice(0, 3)); };
   const opts = d.competitors.slice().sort((a: Comp, b: Comp) => a.tier - b.tier || a.name.localeCompare(b.name));
   const withRivals = (deals || []).filter((x) => x.status === "open" && x.competitors.length);
@@ -1080,7 +1174,7 @@ function DealFocus({ d, byKey, asOf, picked }: Ctx & { picked?: string }) {
         {d.can?.record && <div className="mt-2">
           <div className="ct-row spread"><span className="ct-label">{tr("Or start from an open Pipedrive deal that names a competitor")}</span>
             <input type="search" aria-label={tr("Find a deal")} placeholder={tr("Find a deal")} value={q} onChange={(e) => setQ(e.target.value)} /></div>
-          {!deals ? <Skeleton rows={1} /> : withRivals.length === 0 ? <p className="xs muted">{tr("No open deal names a competitor yet. Record them on the Head-to-head tab.")}</p>
+          {!deals ? <Skeleton rows={1} /> : withRivals.length === 0 ? <p className="xs muted">{tr("No open deal names a competitor yet. Record them under Record and results.")}</p>
             : <div className="ct-chips">{withRivals.slice(0, 12).map((x) => <button key={x.id} type="button" className="ct-chip" onClick={() => go(x.competitors.filter((k: string) => byKey[k]).slice(0, 3))}>
               <b>{x.title}</b> <span className="muted">· {x.competitors.map((k: string) => byKey[k]?.name || k).join(", ")}</span></button>)}</div>}
         </div>}
@@ -1114,7 +1208,7 @@ function DealFocus({ d, byKey, asOf, picked }: Ctx & { picked?: string }) {
 }
 
 /* ------------------------------------------------------------------ Review (competitors.manage) */
-function Review({ d, reload }: Ctx) {
+export function Review({ d, reload }: Ctx) {
   const [items, setItems] = useState<any[] | null>(null); const [err, setErr] = useState<unknown>(null); const [n, setN] = useState(0);
   const [sw, setSw] = useState<Record<string, string>>({}); const [msg, setMsg] = useState<Record<string, string>>({});
   const [bySource, setBySource] = useState<{ source: string; n: number }[]>([]);
@@ -1149,7 +1243,7 @@ function Review({ d, reload }: Ctx) {
 }
 
 /* ------------------------------------------------------------------ Method */
-function Method({ d }: Ctx) {
+export function Method({ d }: Ctx) {
   const M = d.method || {};
   const rub = (rows?: string[][]) => <table className="ct-rub"><tbody>{(rows || []).map((r, i) => <tr key={i}><td>{r[0]}</td><td>{r[1]}</td></tr>)}</tbody></table>;
   const lst = (rows?: string[]) => <ul className="ct-ul small">{(rows || []).map((r, i) => <li key={i}>{r}</li>)}</ul>;
