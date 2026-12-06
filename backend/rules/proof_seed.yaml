@@ -1,0 +1,411 @@
+# The proof library's starting case studies, loaded by `python -m ri.cli seed` (every deploy runs it) into proof_assets.
+# Source: docs/experience-library.md (thecodest.co case studies + the internal Codest Sales Field Guide), 6 Dec 2026.
+#
+# Rules this file keeps (tests/test_r117_proof_seed.py checks them):
+#   * Nothing here is cleared for clients: no entry is external_approved, so no case reaches an email draft, and a draft that names
+#     one of these clients is blocked (ri/buyer/drafts.py). Marketing clears a case in the app once the claims register has an entry.
+#   * The two anonymised cases (b01, b02) carry no client name anywhere: not in client_name, title, note or source.
+#     The names in brand_claims.yaml blocked_names never appear in this file.
+#   * No result figure from the website: the register has no entry for any of them. Notes describe the work only.
+#   * restricted = kept for the record but never matched or shown to sellers (our role is unconfirmed, or the claim is blocked).
+#   * client_name is only a distinctive name: drafts are blocked when it appears in them, so a common word would block innocent drafts.
+#
+# A seed run inserts new keys and refreshes rows it still owns. Once a person edits or withdraws a row in the app, the seed leaves it alone.
+#
+# Fields: key, title, audience, client (optional), tags, segments (fs|software|commerce|specialist|banks), sizes, systems, rules (signal rule ids),
+#         claims (claim ids that may appear in drafts), note (<=1000 chars, for the seller), restrictions (<=500), source, effective (YYYY-MM-DD)
+
+defaults:
+  approval_owner: Marketing
+  restrictions_named: "1:1 only: describe the work, do not name the client in anything written, until Marketing records a register entry. Do not quote website figures."
+
+proofs:
+  - key: b01-tier1-bank-multidisciplinary
+    title: "Tier-1 financial group: multidisciplinary engineering team grown from 1 to 34 FTE"
+    audience: internal_only
+    tags: [team_extension, staff_augmentation, data_engineering, qa, ai]
+    segments: [banks, fs]
+    sizes: [5000_plus]
+    rules: [CAP-01, CAP-06, SRC-06, PRG-02]
+    claims: [CLM-003, CLM-017, CLM-004]
+    effective: 2026-07-01
+    source: "Internal case study B-01 (anonymised); see docs/experience-library.md"
+    note: >-
+      Global Tier-1 financial group, since 2021. Grew from one Vue engineer to 34 FTE at peak (31 in Jul 2026: Vue, Python, data engineering,
+      QA, DevOps; plus Scrum Master and BA). Post-trade processing (trade-file ingestion, validation, enrichment, reconciliation, external
+      venues), three new outbound integrations to a fixed go-live date, a shared Python test-automation framework, a Vue 3 design system,
+      AWS pipelines, AI-assisted engineering. Client scores Jun 2026: 4.67/5 for backend, QA and data. The client directs the work: proof of
+      fit inside regulated teams, not of owning outcomes. Use with banks worried that external engineers will not fit.
+    restrictions: >-
+      Never name or hint at the client in anything a prospect can keep (no country, cities or system names). Naming in a 1:1 call only after a
+      contract check and approval by the Business Growth & Partnerships Lead; check current figures with the account owner first.
+
+  - key: b02-enterprise-marketplace-workstreams
+    title: "Enterprise online marketplace: owning agreed workstreams inside a large programme"
+    audience: internal_only
+    tags: [delivery_team, development]
+    segments: [commerce, software]
+    rules: [PRG-03, PRG-11, PRG-16]
+    claims: [CLM-003]
+    source: "Internal case file B-02 (anonymised; Guidebook S6, file pending from Marketing)"
+    note: >-
+      Our only documented enterprise case of owning a module: agreed workstreams delivered inside the client's existing platform, across
+      dependencies with other teams. Problem, stack, team and result are not in our sources yet. Use with an enterprise thinking of handing
+      one defined module of a large programme to a supplier, and only after reading the case file.
+    restrictions: >-
+      Never name or hint at the client in anything a prospect can keep. Naming in a 1:1 call only after a contract check and approval by the
+      Business Growth & Partnerships Lead.
+
+  - key: c01-supplierplus
+    title: "Supply-chain finance platform: Ruby on Rails team on a security-sensitive product"
+    audience: limited_audience
+    client: SupplierPlus
+    tags: [team_extension, staff_augmentation]
+    segments: [fs]
+    rules: [CAP-04, PRG-04]
+    claims: [CLM-003]
+    source: "https://thecodest.co/en/case-studies/providing-a-team-of-ruby-developers-for-a-fintech-company/"
+    note: >-
+      Multi-bank supply-chain finance platform (Tallinn) that releases cash from unpaid invoices. Our dedicated Rails team built inside it:
+      digital documents, e-signatures, automatic data exchange, multi-factor authentication, encryption, QA before launch. Stack: Ruby on Rails,
+      JavaScript, Sidekiq, Docker. Use with fintech or payments scale-ups needing Rails capacity on a regulated product; not as proof for a bank
+      or a 1,000+ enterprise (client size unknown).
+
+  - key: c02-ramp-network
+    title: "Crypto on-ramp: companion app built alongside the client's main platform"
+    audience: limited_audience
+    client: Ramp Network
+    tags: [delivery_team, development]
+    segments: [fs, specialist]
+    rules: [PRG-06, PRG-11]
+    claims: [CLM-003]
+    source: "https://thecodest.co/en/case-studies/software-development-services-for-a-blockchain-company/"
+    note: >-
+      London crypto on-ramp. App next to the main platform, under the client's API and code rules: host registration, verification, real-time
+      transaction monitoring, API key management, branding; later liquidity and invoicing. Two-week sprints with a demo each; unit and
+      integration tests. Stack: React, TypeScript, PostgreSQL. Use with a UK fintech building a new product on an existing platform.
+      Who owned delivery is unconfirmed (ask Delivery).
+
+  - key: c03-avobis
+    title: "Swiss real-estate fintech: senior Vue engineers with leadership"
+    audience: limited_audience
+    client: Avobis
+    tags: [team_extension]
+    segments: [fs]
+    rules: [CAP-04, PRG-03]
+    claims: [CLM-003]
+    source: "https://thecodest.co/en/case-studies/team-extension-for-real-estate-fintech-company-with-vue-js-developers/"
+    note: >-
+      Real-estate and mortgage platform, Switzerland. Senior Vue/TypeScript engineers chosen for leadership: less duplicated code, shared
+      conventions, a stronger focus on quality in the team. Stack: Vue, TypeScript, Vuex, Mapbox, Chart.js. Use for DACH fintech and Vue leadership.
+
+  - key: c04-kesko-senukai
+    title: "Baltic e-commerce: backend team for bank payments, GDPR anonymisation and multi-market storefront"
+    audience: limited_audience
+    client: Kesko Senukai Digital
+    tags: [team_extension, development]
+    segments: [commerce]
+    rules: [PRG-06, COM-03]
+    claims: [CLM-003]
+    source: "https://thecodest.co/en/case-studies/next-level-e-commerce-building-payment-gateways-data-security/"
+    note: >-
+      Largest e-commerce platform in the Baltics. Our Rails backend team: GDPR database anonymisation, a staging environment per branch built
+      with infrastructure as code, Citadele MultiLink and Inbank payment integrations with Baltic banks, a multilingual localised storefront.
+      Stack: Ruby on Rails, Docker. Use for payment and bank integrations, GDPR and multi-market retail.
+
+  - key: c05-kayak-via-nfq
+    title: "Travel booking platform via a partner: PHP/Symfony engineer placed in about three weeks"
+    audience: limited_audience
+    client: KAYAK
+    tags: [staff_augmentation, team_extension]
+    segments: [commerce]
+    rules: [SRC-04, CAP-03]
+    claims: [CLM-003]
+    source: "https://thecodest.co/en/case-studies/providing-php-development-to-a-booking-platform-project/"
+    note: >-
+      Delivered through partner NFQ (Vilnius). An experienced PHP/Symfony backend engineer vetted and placed in about three weeks; kept the
+      project moving and helped upskill the client team. Use for booking and travel platforms, PHP, and partner or subcontract routes.
+
+  - key: c06-us-clothing-shopify
+    title: "Clothing subscription store: React lead adding single-page features to Shopify"
+    audience: limited_audience
+    tags: [staff_augmentation]
+    segments: [commerce]
+    systems: [Shopify]
+    rules: [CAP-02]
+    claims: [CLM-003]
+    source: "https://thecodest.co/en/case-studies/delivering-a-react-expert-to-an-e-commerce-clothing-platform/"
+    note: >-
+      Online try-before-you-buy clothing store. A React lead extended Shopify (Liquid) with single-page features using micro-frontends.
+      Use for headless or hybrid Shopify work.
+    restrictions: "Client is anonymous. Never mention the client's home market in public material (CLM-015)."
+
+  - key: c07-helpling
+    title: "Home-services marketplace: Ruby team, partner white-labelling and Rails upgrade"
+    audience: limited_audience
+    client: Helpling
+    tags: [team_extension]
+    segments: [commerce]
+    rules: [CAP-01, CAP-04, COM-03]
+    claims: [CLM-003]
+    source: "https://thecodest.co/en/case-studies/team-extension-for-company-with-household-cleaning-services-platform/"
+    note: >-
+      Berlin marketplace. Several Ruby engineers in the client team: partner white-labelling (design tokens, admin forms, permissions), design
+      consolidation, GA4 to server-side tracking. Stack: Rails 7/3, PostgreSQL, Redis, React, Apollo, GraphQL, AWS, Heroku, Docker.
+      Use for marketplaces, multi-tenant or white-label products, and Rails upgrades.
+
+  - key: c08-bonnier-reacher
+    title: "Media group: one adtech platform replacing several systems (Reacher)"
+    audience: limited_audience
+    client: Mittmedia
+    tags: [delivery_team, development]
+    segments: [specialist]
+    rules: [PRG-03, COM-06]
+    claims: [CLM-003]
+    source: "https://thecodest.co/en/case-studies/cooperation-with-largest-media-groups-in-sweden/"
+    note: >-
+      Swedish regional media group (later part of Bonnier News). We built Reacher: create, book, run and report on campaigns in one place,
+      integrated with DSPs, SSPs and CRMs, with real-time previews. Nominated for INMA 2019. Stack: Ruby on Rails, Vue, AWS. Use with
+      publishers and for consolidating several systems into one.
+
+  - key: c09-yieldbird-heritage
+    title: "Product heritage: programmatic ad platform with ML optimisation (Yieldbird)"
+    audience: limited_audience
+    client: Yieldbird
+    tags: [delivery_team, ai, data]
+    segments: [specialist]
+    rules: [PRG-10]
+    claims: [CLM-002]
+    source: "https://thecodest.co/en/case-studies/tailoring-yieldbird-s-platform-for-optimal-ad-revenue-returns/"
+    note: >-
+      Our own product heritage, not a client case: header bidding and real-time bidding, neural-network revenue optimisation, DSP/SSP
+      integrations, analytics dashboards, AWS infrastructure we ran. Stack: Rails, PostgreSQL, GraphQL, Vue, Docker, AWS. Use as "we built
+      products first" (CLM-002, verify each number before public use).
+
+  - key: c10-agora-performance
+    title: "Affiliate network built from scratch for a large media group"
+    audience: limited_audience
+    client: Agora Performance
+    tags: [delivery_team, development]
+    segments: [specialist]
+    rules: [COM-06]
+    claims: [CLM-003]
+    source: "https://thecodest.co/en/case-studies/tackling-complex-affiliate-management-challenges-with-a-tailored-system-solution/"
+    note: >-
+      Greenfield affiliate platform: affiliate management, real-time traffic detection, reporting. Stack: Ruby on Rails, Sinatra, Resque,
+      MongoDB, PostgreSQL. Use for performance marketing and greenfield builds.
+
+  - key: c11-pixie
+    title: "Accounting SaaS: whole MVP front end in Vue 3, launch blockers fixed"
+    audience: limited_audience
+    client: Pixie
+    tags: [staff_augmentation, development]
+    segments: [software]
+    rules: [PRG-16]
+    claims: [CLM-003]
+    source: "https://thecodest.co/en/case-studies/accelerating-the-development-of-a-management-platform/"
+    note: >-
+      London software company serving accountancy firms. We built the whole MVP front end: replaced Vuex with composables, moved to TypeScript,
+      added Storybook, designed the backend communication, fixed what was blocking launch. The founder's testimonial names our staff
+      augmentation. Use with a SaaS scale-up whose front end is blocking a launch.
+
+  - key: c12-bright
+    title: "E-book and AI study platform: senior engineer with CTO-level advice"
+    audience: limited_audience
+    client: "Bright (e-book platform)"
+    tags: [staff_augmentation, ai]
+    segments: [software]
+    rules: [PRG-10, COM-01]
+    claims: [CLM-003]
+    source: "https://thecodest.co/en/case-studies/how-the-codest-helped-bright-launch-a-scalable-edtech-platform/"
+    note: >-
+      Stockholm digital bookstore with AI study tools. One senior engineer from Jan 2024 (per the Clutch review): frontend and backend features,
+      AWS cost reduction, automated book import from publishers, CTO-level advice while AI study tools were added. Co-founder testimonial;
+      Clutch 5.0 (Apr 2025). Stack: Next.js, NestJS, AWS. Use with scale-ups wanting a senior engineer who also advises.
+
+  - key: c13-consultport
+    title: "Consulting marketplace: senior Rails engineer placed urgently"
+    audience: limited_audience
+    client: Consultport
+    tags: [staff_augmentation]
+    segments: [software]
+    rules: [CAP-03, CAP-04]
+    claims: [CLM-003]
+    source: "https://thecodest.co/en/case-studies/delivering-ruby-on-rails-talent-for-fast-integration/"
+    note: >-
+      Berlin marketplace for freelance consultants. A senior Rails backend engineer placed fast into a project at a critical stage; the CTO
+      credits higher team productivity. Never promise a number of days without Delivery and Recruitment sign-off (CLM-008).
+
+  - key: c14-mixfit
+    title: "Nutrition tech with a smart device: Rails backend for health data (HIPAA)"
+    audience: limited_audience
+    client: Mixfit
+    tags: [staff_augmentation, development]
+    segments: [specialist]
+    rules: [CAP-04]
+    claims: [CLM-003]
+    source: "https://thecodest.co/en/case-studies/delivering-a-senior-ruby-on-rails-developer-to-a-nutrition-technology-company/"
+    note: >-
+      Digital health company with a countertop nutrient device. Backend for personal health data, fitness-tracker integrations, device
+      synchronisation, ML recommendations, HIPAA. Stack: Ruby on Rails, PostgreSQL. Use for health data and connected devices.
+    restrictions: "1:1 only until Marketing records a register entry. Never mention the client's home market in public material (CLM-015)."
+
+  - key: c15-yogobe
+    title: "Wellness video platform: Ruby engineers on a legacy codebase with no tests"
+    audience: limited_audience
+    client: Yogobe
+    tags: [team_extension]
+    segments: [software]
+    rules: [CAP-06, PRG-16]
+    claims: [CLM-003]
+    source: "https://thecodest.co/en/case-studies/upskilling-the-team-of-a-yoga-and-meditation-platform-with-ruby-developers/"
+    note: >-
+      Stockholm platform with 2,000+ yoga and exercise videos. Legacy Ruby app with no tests and an outdated framework; our engineers worked
+      with and upskilled the client team. What was actually delivered is unconfirmed: until Delivery confirms, say only "our Ruby engineers
+      worked on a legacy codebase with no tests and an outdated framework".
+
+  - key: c16-estimote
+    title: "IoT sensors: office-space platform with real-time distance alerts and contact tracing"
+    audience: limited_audience
+    client: Estimote
+    tags: [delivery_team, development]
+    segments: [specialist]
+    rules: [COM-03]
+    claims: [CLM-003]
+    source: "https://thecodest.co/en/case-studies/scaling-iot-solutions-for-office-space-management/"
+    note: >-
+      Bluetooth sensor company. We built frontend and backend: distance alerts, contact tracing, real-time data at scale, encrypted health data,
+      under time pressure. The CEO praises quality and transparent estimates. Use for IoT and real-time platforms.
+    restrictions: "1:1 only until Marketing records a register entry. Never mention the client's home market in public material (CLM-015)."
+
+  - key: c17-data-protection-java-lead
+    title: "Data-protection SaaS: senior Java engineer who led the project"
+    audience: limited_audience
+    tags: [staff_augmentation]
+    segments: [software]
+    rules: [CAP-03]
+    claims: [CLM-003]
+    source: "https://thecodest.co/en/case-studies/providing-a-java-tech-lead-to-a-data-protection-platform/"
+    note: >-
+      German GDPR-management product. A senior Java engineer from our own bench, onboarded in about a month, then led the project.
+      Stack: Java, Angular, MySQL, AWS, Python. Use for Java leadership and DACH software companies.
+    restrictions: "Client is anonymous: describe the work only. Do not quote website figures."
+
+  - key: c18-min-mave
+    title: "Online community: decades-old PHP systems consolidated and redesigned"
+    audience: limited_audience
+    client: Min-Mave
+    tags: [delivery_team, team_extension]
+    segments: [software]
+    rules: [PRG-03]
+    claims: [CLM-003]
+    source: "https://thecodest.co/en/case-studies/providing-web-development-services-for-biggest-denmark-based-parenting-platform/"
+    note: >-
+      Denmark's largest online community for parents. Systems untouched for about 20 years consolidated into one platform, redesigned,
+      content moved without losing SEO, API team staffed. Stack: PHP, MySQL, JavaScript. Use for legacy migration in the Nordics.
+
+  - key: c19-bp2-roof-planner
+    title: "Construction manufacturer: 3D roof planner and quote tool connected to the ERP"
+    audience: limited_audience
+    client: BP2
+    tags: [delivery_team, development]
+    segments: []
+    rules: [COM-06]
+    claims: [CLM-003]
+    source: "https://thecodest.co/en/case-studies/empowering-growth-elevating-sales-with-smart-solutions/"
+    note: >-
+      Roofing and photovoltaic manufacturer (SOLROOF). 3D roof design on maps, tile optimiser, quotes generated and sent to the ERP for
+      production, offline support. Stack: React, Three.js, Paper.js, IndexedDB, service workers, jsPDF. Use for configure-price-quote tools.
+
+  - key: c20-automotive-supply-chain
+    title: "Global automotive manufacturer: supply-chain and procurement platform"
+    audience: limited_audience
+    tags: [delivery_team, development]
+    segments: [software]
+    rules: [PRG-11, COM-05]
+    claims: [CLM-003]
+    source: "https://thecodest.co/en/case-studies/building-a-scalable-supply-chain-platform-for-global-operations/"
+    note: >-
+      Munich-based manufacturer. Procurement and supplier-management automation, secure handling of financial data, real-time ERP integration.
+      Stack: Java, Kubernetes. Use for enterprise Java and ERP integration.
+    restrictions: "Client is anonymous: describe the work only. Do not quote website figures."
+
+  - key: c21-logistics-platform
+    title: "Central-European logistics company: tracking, routing and inventory platform"
+    audience: limited_audience
+    tags: [delivery_team, development, data]
+    segments: [software]
+    rules: [PRG-02, COM-08]
+    claims: [CLM-003]
+    source: "https://thecodest.co/en/case-studies/transforming-logistics-with-a-custom-digital-platform/"
+    note: >-
+      Order automation, real-time shipment tracking, route optimisation, predictive inventory, ERP and WMS integration. Stack: Java, React,
+      Kubernetes, AWS, PostgreSQL. Use for logistics and enterprise Java on Kubernetes.
+    restrictions: "Client is anonymous: describe the work only. Do not quote website figures."
+
+  - key: g01-folkefinans
+    title: "Nordic consumer lender: online loan-management service built from scratch"
+    audience: limited_audience
+    client: Folkefinans
+    tags: [delivery_team, development]
+    segments: [fs]
+    rules: [PRG-04, PRG-03]
+    claims: [CLM-003]
+    source: "Codest Sales Field Guide (internal), proof library"
+    note: >-
+      Oslo consumer lender. We built a new online service for managing consumer loans from scratch, a loan price calculator and a customised
+      DatoCMS. Stack: Java, React, TypeScript. Our clearest Nordic lending product. The 350,000-customer figure is the client's size, not our
+      result. Model, team and dates unconfirmed (ask Delivery).
+
+  - key: g02-mogo-finance
+    title: "Consumer-lending group: car-loan ERP forms and a third-party SOAP integration"
+    audience: limited_audience
+    client: Mogo Finance
+    tags: [development]
+    segments: [fs]
+    rules: [PRG-04]
+    claims: [CLM-003]
+    source: "Codest Sales Field Guide (internal), proof library"
+    note: >-
+      International used-car financing and consumer-lending group (14 countries). We improved the ERP, built interactive forms for the
+      car-loan process and integrated a third-party SOAP API. Stack: Ruby on Rails, Vue. Use with lenders that have legacy back-office systems;
+      not proof of owning a product.
+
+  - key: g03-lynceus-partners
+    title: "Wealth-management boutique: new features plus refactoring of the client web app"
+    audience: limited_audience
+    client: Lynceus Partners
+    tags: [team_extension]
+    segments: [fs]
+    rules: [PRG-03]
+    claims: [CLM-003]
+    source: "Codest Sales Field Guide (internal), proof library"
+    note: >-
+      Alternative-investment and wealth boutique. New features and usability, refactoring to reduce complexity, more test coverage, daily work
+      with the client's business team. Stack: React, Next.js, Redux, Tailwind, Ruby on Rails, PostgreSQL. Use with wealth or investment firms
+      with an ageing web app.
+
+  - key: g04-onventis
+    title: "E-procurement SaaS: engagement on record, our role unconfirmed"
+    audience: restricted
+    client: Onventis
+    tags: [development]
+    segments: [software]
+    claims: [CLM-003]
+    source: "Codest Sales Field Guide (internal), proof library"
+    note: >-
+      Cloud e-procurement software (Ruby on Rails, AWS). The Portfolio describes their AI spend-analysis product, not what we did.
+    restrictions: "Not usable until Delivery confirms our role. Never use as AI proof."
+
+  - key: g05-gft-partner-route
+    title: "Partner route through a global integrator to a bank: one candidate placed"
+    audience: restricted
+    client: GFT
+    tags: [staff_augmentation]
+    segments: [banks]
+    rules: [SRC-04, SRC-08]
+    source: "Codest Sales Field Guide (internal), proof library"
+    note: >-
+      One candidate supplied through an integrator to its bank client; accepted, start planned, start unconfirmed. Internal context on
+      partner routes only.
+    restrictions: "Blocked: never present the integrator or the bank as our clients (CLM-016)."

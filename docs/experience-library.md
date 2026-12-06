@@ -10,6 +10,8 @@ Compiled 6 Dec 2026 from three sources:
 > **How to read this.** It lists what we have **shown** we can do, not everything we **can** do. A missing technology or industry means we have no recorded proof for it yet. It does not mean we can't deliver it. When the closest match is only adjacent, say so, and check the current bench (Delivery and Recruitment) before qualifying the lead in or out.
 >
 > **This file is for internal sales use only.** It is not approved external copy. Section 6 says what you may say about each case.
+>
+> **In the app:** all 28 cases are loaded into the proof library from `backend/rules/proof_seed.yaml` on every deploy (`ri.cli seed`), so a company's page shows the two best-matched cases. None is cleared for clients, so no case reaches an email draft until Marketing clears it in the app. B-01 and B-02 are stored without a client name. G-04 and G-05 are kept as `restricted` and never shown to sellers. Once Marketing edits or withdraws a case in the app, the seed leaves it alone. To change a case before then, edit the seed file.
 
 ---
 
