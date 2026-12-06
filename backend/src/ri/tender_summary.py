@@ -6,10 +6,12 @@ official field for them (lots, contract length, framework, price weight, languag
 is (buyer_sector, from a fixed set). Advisory only: it never changes a notice, and the official notice stays the record and is always linked.
 
 Summarised are the notices that may be from our ICP (ri.tender_sector): banks, other financial services and the other ICP sectors, and the
-notices whose sector the rules could not tell, for which the model's buyer_sector decides; and every software notice from our core markets
+notices whose sector the rules could not tell, for which the model's buyer_sector decides; every software notice from our core markets
 (UK, DACH, Nordics, Poland) whoever the buyer, because the list's default view ("Worth a look") shows good-fit work from any buyer there and
-needs the fit check to do it. Notices the rules are sure are not ICP from outside our markets are never sent to the model. A summary written before the facts were asked for (version 1)
-is written again, for ICP notices only, within the same caps.
+needs the fit check to do it; and, last in the queue, every other software notice still worth bidding for (more than 3 days left), so the
+"Everything" list and other regions have a fit check too (until 6 Dec 2026 these 671 public-sector notices outside our markets had none). Notices
+the rules are sure are not ICP, from outside our markets and closing within 3 days, are never sent to the model. A summary written before the facts
+were asked for (version 1) is written again, for ICP notices only, within the same caps.
 
 Cost controls: every model call reserves Anthropic tokens first (jobs.modelcall.make_call); notices go in batches; banks, then other
 financial services, then the rest, and within each our markets and the soonest deadline come first; a run handles at most RUN_CAP notices; and a run stops before the last 30% of the monthly model budget,
@@ -26,7 +28,7 @@ from typing import Any
 from .db import Conn, jb, q1, qa
 from .market import ALPHA3, CORE, alpha2
 from .tender_sector import ICP, MODEL_SECTORS, classify_open
-from .tenders import SOURCE_LABEL, open_relevant_sql
+from .tenders import SOURCE_LABEL, WORTH_DAYS, open_relevant_sql
 
 SUMMARY_VERSION = 2        # 2: adds buyer_sector, buyer_note and the "is it worth it" facts
 DETAIL_VERSION = 2         # 2: adds procedure, framework, languages, place, award criteria, renewals, dates, contact (TED)
@@ -113,15 +115,16 @@ _WEIGHTS = {"per-exa", "per-mid", "poi-exa", "poi-mid", "dec-exa", "dec-mid"}
 
 # ------------------------------------------------------------------------------------------------ which notices
 def _due_sql() -> tuple[str, list[Any]]:
-    """Open software tenders that may be from our ICP (the rules say so, or cannot tell), or are from our core markets, and have no current
-    summary: never written, the notice changed, written before the current version, or skipped a week ago or more."""
+    """Open software tenders that may be from our ICP (the rules say so, or cannot tell), are from our core markets, or have more than
+    WORTH_DAYS days left, and have no current summary: never written, the notice changed, written before the current version, or skipped a week ago or more."""
     rel, args = open_relevant_sql("n")
     return (f"""{rel}
-          AND (n.buyer_sector = ANY(%s) OR n.sector_sure IS FALSE OR upper(coalesce(n.country, '')) = ANY(%s))
+          AND (n.buyer_sector = ANY(%s) OR n.sector_sure IS FALSE OR upper(coalesce(n.country, '')) = ANY(%s)
+               OR n.deadline_at > now() + make_interval(days => %s))
           AND (n.summary_basis IS DISTINCT FROM {BASIS}
                OR (n.summary IS NOT NULL AND n.summary_skipped IS NULL AND coalesce(n.summary->>'v', '1') <> %s)
                OR (n.summary_skipped IS NOT NULL AND n.summary_at < now() - make_interval(days => %s)))""",
-            [*args, list(ICP), CORE_CODES, str(SUMMARY_VERSION), RETRY_SKIPPED_DAYS])
+            [*args, list(ICP), CORE_CODES, WORTH_DAYS, str(SUMMARY_VERSION), RETRY_SKIPPED_DAYS])
 
 
 def pending(conn: Conn, limit: int = RUN_CAP, exclude: list[str] | tuple[str, ...] = ()) -> list[dict[str, Any]]:

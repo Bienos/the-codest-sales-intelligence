@@ -648,6 +648,15 @@ def register_feed(app: FastAPI) -> None:
         last = max((s["last_success_at"] for s in sources if s["last_success_at"]), default=None)
         return {**out, "page": page, "sources": sources, "last_updated": last, "refreshing": refreshing, "summaries": summaries}
 
+    @app.get("/api/tenders/planned")
+    def planned_tenders(request: Request, limit: int = Query(40, ge=1, le=200), p: Principal = Depends(principal_dep)):
+        """Tenders being prepared (prior information notices, market consultations) for software work, our ICP first (ri.tenders.planned)."""
+        from ..tenders import planned
+        if not (p.can("today.read") or p.can("explorer.read")):
+            raise HTTPException(403, "missing permission today.read")
+        with tx(request) as conn:
+            return planned(conn, p, limit=limit)
+
     @app.post("/api/tenders/summarise")
     def summarise_tenders(request: Request, p: Principal = Depends(require("admin.sources"))):
         """Write the plain-language summaries for waiting tenders now instead of waiting for the two-hourly run. The run is capped and

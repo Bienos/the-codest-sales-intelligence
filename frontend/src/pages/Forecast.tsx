@@ -371,14 +371,14 @@ export default function Forecast({ canManage }: { canManage: boolean }) {
     setBusy("sync"); setNote("");
     try { await post("/api/people/sync/pipedrive"); setNote(tr("Pipedrive sync started. It takes a minute or two; then press Recalculate.")); } catch (e) { setErr(e); } finally { setBusy(""); }
   };
-  if (err && !d) return <><PageHeader eyebrow="Revenue" title="Forecast" /><Err e={err} onRetry={() => setRetry((n) => n + 1)} /></>;
-  if (!d) return <><PageHeader eyebrow="Revenue" title="Forecast" /><Skeleton rows={6} /></>;
+  if (err && !d) return <><PageHeader eyebrow="Reports" title="Forecast" /><Err e={err} onRetry={() => setRetry((n) => n + 1)} /></>;
+  if (!d) return <><PageHeader eyebrow="Reports" title="Forecast" /><Skeleton rows={6} /></>;
   const y = d.result.year, chance = d.result.chance_of_target, h = d.health;
   const b = d.result.buckets.slice(1) as any[];
   const openShare = y.mean > 0 ? b.reduce((a: number, q: any) => a + q.open, 0) / y.mean : 0;
   return (
     <>
-      <PageHeader eyebrow="Revenue" title="Forecast" sub={tr("Closed-won revenue for {}: the open Pipedrive pipeline plus the deals outbound and inbound should bring, played out {} times.", d.year, String(d.runs))}
+      <PageHeader eyebrow="Reports" title="Forecast" sub={tr("Closed-won revenue for {}: the open Pipedrive pipeline plus the deals outbound and inbound should bring, played out {} times.", d.year, String(d.runs))}
         right={<div className="row fc-actions">
           {d.can?.sync && <button type="button" className="fc-btn" onClick={() => void sync()} disabled={!!busy || !d.sources?.pipedrive?.configured} title={d.sources?.pipedrive?.configured ? undefined : tr("Pipedrive is not connected")}>{busy === "sync" ? tr("Starting") : tr("Sync Pipedrive")}</button>}
           <button type="button" className="fc-btn is-primary" onClick={() => void recalc()} disabled={!!busy}>{busy === "recalc" ? tr("Recalculating") : tr("Recalculate now")}</button>

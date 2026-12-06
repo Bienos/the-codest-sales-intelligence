@@ -1,6 +1,6 @@
 import { RiMark } from "../components/RiMark";
 import { ClipboardEvent, DragEvent, FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, api, getToken, patch, post, renewSession } from "../api";
 import { getLanguage, tr } from "../locale";
 import { Err, Skeleton } from "../components/ui";
@@ -169,6 +169,13 @@ export default function Assistant({ email }: { email: string }) {
   const [loading, setLoading] = useState(false);
   const [openErr, setOpenErr] = useState<unknown>(null);
   const [draft, setDraft] = useState("");
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {          // another page asks a question for the reader (Insights: "read these numbers"): put it in the box, do not send it
+    const ask = params.get("ask");
+    if (!ask) return;
+    setDraft(ask.slice(0, 8000));
+    setParams((p) => { p.delete("ask"); return p; }, { replace: true });
+  }, [params, setParams]);
   const [busy, setBusy] = useState(false);
   const [live, setLive] = useState<Step[]>([]);
   const [stream, setStream] = useState<{ step: number; text: string; intro: string }>({ step: -1, text: "", intro: "" });

@@ -168,7 +168,7 @@ def test_default_view_is_our_icp_banks_first_then_financial_services_then_other_
     assert [i["notice_id"] for i in get("sector=banking")["items"]] == ["4-2026", "3-2026"]
     assert [i["notice_id"] for i in get("sector=finance")["items"]] == ["4-2026", "3-2026", "2-2026", "ocds-1"]
     city_item = next(i for i in every["items"] if i["id"] == city)
-    assert city_item["summary_state"] == "not_needed" and city_item["value_eur"] == 2_000_000
+    assert city_item["summary_state"] == "waiting" and city_item["value_eur"] == 2_000_000       # a public body in our markets: the job writes it
     assert next(i for i in every["items"] if i["id"] == bank_late)["summary_state"] == "waiting"
     assert c.get("/api/tenders?sector=fintech", headers=h("bdm")).status_code == 422
     assert insurer and bank_soon and uk
@@ -202,12 +202,13 @@ def test_the_summary_job_spends_on_icp_and_our_markets_and_lets_the_model_decide
     insurer = notice(conn, "2-2026", "Versicherungskammer Bayern", days=5)
     unclear = notice(conn, "3-2026", "Liseberg AB", days=6, country="SWE")
     home = notice(conn, "6-2026", "Stadt Kiel", days=10)                               # a public body in our markets: "Worth a look" needs its fit
-    city = notice(conn, "4-2026", "Ville d'Exemple", days=4, country="FRA")           # public bodies outside our markets: never sent
-    kk = notice(conn, "5-2026", "Caisse primaire d'assurance maladie", days=4, country="FRA")
+    city = notice(conn, "4-2026", "Ville d'Exemple", days=2, country="FRA")           # public bodies outside our markets closing within 3 days:
+    kk = notice(conn, "5-2026", "Caisse primaire d'assurance maladie", days=2, country="FRA")     # never sent
+    abroad = notice(conn, "7-2026", "Comune di Esempio", days=25, country="ITA")      # outside our markets with time to bid: last in the queue
     conn.commit()
     sec.classify_open(conn)
-    # banks first, then financial services, then the unclear ones and the rest of our markets
-    assert [str(r["id"]) for r in ts.pending(conn)] == [bank, insurer, unclear, home]
+    # banks first, then financial services, then the unclear ones and the rest of our markets, then everyone else still worth bidding for
+    assert [str(r["id"]) for r in ts.pending(conn)] == [bank, insurer, unclear, home, abroad]
     model = FakeModel()
     model_sector = {unclear: "public_sector"}
 
@@ -220,9 +221,9 @@ def test_the_summary_job_spends_on_icp_and_our_markets_and_lets_the_model_decide
                 i["buyer_sector"] = model_sector[i["id"]]
         return json.dumps({"items": items}), tin, tout, m
     out = ts.summarise(conn, call, run)
-    assert out["summarised"] == 4 and out["waiting"] == 0
+    assert out["summarised"] == 5 and out["waiting"] == 0
     seen = {i["id"] for b in model.batches for i in b}
-    assert seen == {bank, insurer, unclear, home} and city not in seen and kk not in seen     # public bodies outside our markets never reach the model
+    assert seen == {bank, insurer, unclear, home, abroad} and city not in seen and kk not in seen     # closing too soon outside our markets: never sent
     rows = {str(r["id"]): r for r in conn.execute("select id, buyer_sector, sector_source, summary from procurement_notices")}
     assert rows[unclear]["buyer_sector"] == "not_icp" and rows[unclear]["sector_source"] == "model"
     assert rows[bank]["summary"]["v"] == ts.SUMMARY_VERSION and rows[city]["summary"] is None
@@ -264,3 +265,25 @@ def test_ted_facts_are_read_from_the_official_fields():
     o = ts.ted_detail({**n, "award-criterion-number-weight-lot": ["ord-imp", "ord-imp", "ord-imp"]})
     assert o["award"] == {"price": None, "quality": None}
     assert all(k in ts.TED_DETAIL_FIELDS for k in ("procedure-type", "framework-agreement-lot", "submission-language", "award-criterion-number-lot"))
+
+
+# ------------------------------------------------------------------------------------------------ planned tenders
+def test_planned_tenders_get_a_buyer_sector_and_our_icp_comes_first(world):
+    """Prior information notices (status 'planning') had no buyer sector, so nobody could see which banks were preparing a tender."""
+    c, h = world["c"], world["h"]
+    with world["app"].state.db.tx() as conn:
+        city = notice(conn, "p1-2026", "Stadt Beispiel", days=0)
+        bank = notice(conn, "p2-2026", "Kreissparkasse Köln", days=0)
+        abroad = notice(conn, "p3-2026", "Banca di Esempio", days=0, country="ITA")
+        works = notice(conn, "p4-2026", "Sparkasse Hannover", days=0, cpv=("45000000",))           # building work: not ours
+        old = notice(conn, "p5-2026", "Volksbank Mittelhessen eG", days=0)
+        conn.execute("update procurement_notices set status='planning', deadline_at=null where id = any(%s::uuid[])", ([city, bank, abroad, works, old],))
+        conn.execute("update procurement_notices set published_at = now() - interval '400 days' where id=%s", (old,))
+    out = c.get("/api/tenders/planned", headers=h("bdm")).json()
+    assert [i["id"] for i in out["items"]] == [bank, abroad, city]                  # banks first, our markets before others; recent software work only
+    assert out["items"][0]["sector"] == "banking" and out["items"][0]["group"] == "banks" and out["items"][0]["sector_kind"] == "savings_bank"
+    assert out["counts"] == {**out["counts"], "total": 3, "icp": 2, "core": 2, "icp_core": 1}
+    with world["app"].state.db.tx() as conn:
+        rows = {str(r["id"]): r for r in conn.execute("select id, buyer_sector from procurement_notices where id = any(%s::uuid[])", ([city, old],))}
+    assert rows[city]["buyer_sector"] == "not_icp" and rows[old]["buyer_sector"] is None          # older than a year: left alone
+    assert c.get("/api/tenders/planned", headers=h("nobody")).status_code in (401, 403)

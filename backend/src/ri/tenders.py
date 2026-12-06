@@ -9,16 +9,17 @@ time is always shown. ICP notices carry a plain English and Polish summary and t
 Values are shown in euros (roughly, at the fixed rates below) next to the notice's own amount and currency."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from .access import Principal, org_scope_sql
 from .db import Conn, qa
-from .market import alpha2, region_for
+from .market import CORE, alpha2, region_for
 from .tender_sector import ICP, SECTOR_RANK, classify_open
 
 # Main service code (CPV) for development and IT services: 72000000 IT services, 722xxxxx software programming, consultancy, development.
 RELEVANT_CPV = r"^72(0|2)"
+WORTH_DAYS = 3        # a software notice from any buyer is summarised while more than this many days are left (ri.tender_summary)
 # These two collectors already keep only software notices when they read the feed.
 SOFTWARE_ONLY_SOURCES = ("procurement-uk-fts", "procurement-uk-contracts-finder")
 # "Our markets": where The Codest sells. The tender list starts here; every other region stays one click away.
@@ -67,13 +68,51 @@ def in_region(reg: str, region: str) -> bool:
     return reg == region
 
 
-def open_relevant_sql(a: str = "n") -> tuple[str, list[Any]]:
-    """Open notices with a future deadline and an official link, whose main service is software or IT work: the rule the list and the summary job share."""
-    return (f"""{a}.status IN ('open', 'amended') AND {a}.deadline_at > now() AND {a}.official_url ~* '^https?://'
+def software_sql(a: str = "n") -> tuple[str, list[Any]]:
+    """Notices with an official link whose main service is software or IT work."""
+    return (f"""{a}.official_url ~* '^https?://'
           AND ({a}.source_id = ANY(%s) OR coalesce({a}.service_codes[1], '') ~ %s
                OR EXISTS (SELECT 1 FROM event_documents ed JOIN events e ON e.id = ed.event_id
                           WHERE ed.document_id = {a}.document_id AND e.attrs->>'relevant_services' = 'true'))""",
             [list(SOFTWARE_ONLY_SOURCES), RELEVANT_CPV])
+
+
+def open_relevant_sql(a: str = "n") -> tuple[str, list[Any]]:
+    """Open notices with a future deadline and an official link, whose main service is software or IT work: the rule the list and the summary job share."""
+    sw, args = software_sql(a)
+    return f"{a}.status IN ('open', 'amended') AND {a}.deadline_at > now() AND {sw}", args
+
+
+def planned(conn: Conn, p: Principal, *, limit: int = 40) -> dict[str, Any]:
+    """Tenders being prepared: prior information notices and market consultations for software work published in the last PLANNED_DAYS
+    days (status 'planning'), our ICP first (banks, then other financial services, then the other ICP sectors), our markets next, newest
+    first. A buyer of our ICP preparing a tender is the earliest point to talk to them: before the notice, the specification is still open."""
+    from .tender_sector import GROUP_RANK, PLANNED_DAYS, group_of
+    classify_open(conn)
+    sw, args = software_sql("n")
+    where, wargs = org_scope_sql(p, "o.id")
+    rows = qa(conn, f"""
+        SELECT n.id, n.source_id, n.notice_id, n.title, n.buyer_name, n.country, n.official_url, n.buyer_sector, n.buyer_kind,
+               coalesce(n.published_at, n.first_seen_at) AS published, o.id AS org_id, o.display_name AS org_name
+        FROM procurement_notices n LEFT JOIN organizations o ON o.id = n.buyer_org_id
+        WHERE n.status = 'planning' AND coalesce(n.published_at, n.first_seen_at) > now() - make_interval(days => %s) AND {sw}
+          AND (n.buyer_org_id IS NULL OR ({where}))""", [PLANNED_DAYS, *args, *wargs])      # noqa: S608
+    items = []
+    for r in rows:
+        country = alpha2(r["country"])
+        sec = r["buyer_sector"] or "not_icp"
+        own, category = split_title(r["title"])
+        items.append({"id": str(r["id"]), "notice_id": r["notice_id"], "title": own, "category": category, "buyer": r["buyer_name"],
+                      "sector": sec, "sector_kind": r["buyer_kind"], "group": group_of(sec, r["buyer_kind"]), "country": country,
+                      "region": region_for(country), "published": r["published"], "url": r["official_url"],
+                      "source": SOURCE_LABEL.get(r["source_id"], r["source_id"]),
+                      "account": {"id": str(r["org_id"]), "name": r["org_name"]} if r["org_id"] else None})
+    items.sort(key=lambda i: (SECTOR_RANK.get(i["sector"], 3), i["country"] not in CORE, -i["published"].timestamp(), i["id"]))
+    icp = [i for i in items if i["sector"] in ICP]
+    return {"items": items[:limit], "counts": {"total": len(items), "icp": len(icp), "core": sum(1 for i in items if i["country"] in CORE),
+                                               "icp_core": sum(1 for i in icp if i["country"] in CORE),
+                                               "groups": {g: sum(1 for i in items if i["group"] == g) for g in sorted(GROUP_RANK, key=GROUP_RANK.get)}},
+            "days": PLANNED_DAYS}
 
 
 def notice_value(source_id: str, value_if_reported: Any, detail: dict[str, Any] | None) -> tuple[float | None, str | None, str | None]:
@@ -264,7 +303,8 @@ def open_tenders(conn: Conn, p: Principal, *, q: str = "", region: str = "", buy
         own, category = split_title(r["title"])
         checked = r["last_status_check_at"]
         icp = sec in ICP or r["sector_sure"] is False
-        state = "written" if summarised else ("skipped" if r["summary_skipped"] else "waiting" if icp else "not_needed")
+        due = icp or country in CORE or r["deadline_at"] - now > timedelta(days=WORTH_DAYS)     # the summary job's scope (tender_summary._due_sql)
+        state = "written" if summarised else ("skipped" if r["summary_skipped"] else "waiting" if due else "not_needed")
         published = r["published_at"] or datetime.min.replace(tzinfo=timezone.utc)
         item = {"id": str(r["id"]), "notice_id": r["notice_id"], "title": own, "category": category, "buyer": r["buyer_name"], "buyer_kind": kind,
                 "sector": sec, "sector_kind": r["buyer_kind"], "sector_public": bool(r["buyer_public"]), "sector_sure": r["sector_sure"] is not False,

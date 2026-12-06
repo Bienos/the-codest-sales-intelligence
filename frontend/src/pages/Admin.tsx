@@ -6,7 +6,7 @@ import { api, post, put, upload, patch } from "../api";
 import { Badge, Err, humanize, IconPeople, lab, Meter, Skeleton } from "../components/ui";
 import Library from "./Library";
 import { DataHealth, Fold, Health, HEALTH_PARTS, JobHistory, KnowledgeAdmin, Kind, MUST_BE_ZERO, Pager, Pick, Quiet, Say, SourceChecks, useLoad, useQueryState, when, windows } from "./PipelineStatus";
-import Usage, { PaidCalls, SpendTotals } from "./Usage";
+import Usage, { PageUse, PaidCalls, SpendTotals } from "./Usage";
 import { Discovery, Verification } from "./Pipeline";
 import "../styles/admin.css";
 
@@ -46,7 +46,7 @@ function sectionsFor(p: (x: string) => boolean, waiting: number): Section[] {
     { key: "data", label: "Sources & data", Icon: IcoData, blurb: "Where our information comes from: the sources we read, your workbooks, saved web searches and internal documents.",
       tabs: [{ path: "/admin/sources", label: "Sources", show: p("sources.read") }, { path: "/admin/data-health", label: "Data health", show: p("sources.read") }, { path: "/admin/source-checks", label: "Source checks", show: p("sources.read") }, { path: "/admin/imports", label: "Workbooks", show: p("admin.sources") }, { path: "/admin/discovery", label: "Web search", show: p("admin.costs") }, { path: "/admin/knowledge", label: "Knowledge base", show: p("admin.sources") }] },
     { key: "usage", label: "Usage & cost", Icon: IcoUsage, blurb: "What AI reading, web search and Apollo contact credits cost, measured against the monthly limits, down to every single paid call.",
-      tabs: [{ path: "/admin/usage", label: "This month", show: p("admin.costs") }, { path: "/admin/usage/calls", label: "Every paid call", show: p("admin.costs") }, { path: "/admin/usage/limits", label: "Limits and totals", show: p("admin.costs") }] },
+      tabs: [{ path: "/admin/usage", label: "This month", show: p("admin.costs") }, { path: "/admin/usage/calls", label: "Every paid call", show: p("admin.costs") }, { path: "/admin/usage/limits", label: "Limits and totals", show: p("admin.costs") }, { path: "/admin/usage/pages", label: "Page use", show: p("admin.costs") }] },
     { key: "health", label: "System health", Icon: IcoHealth, blurb: "Whether the background work is running and finding things, and a record of every job it ran.",
       tabs: [{ path: "/admin/health", label: "Health checks", show: p("admin.jobs") || p("admin.rules") }, { path: "/admin/job-history", label: "Job history", show: p("admin.jobs") }] },
     { key: "team", label: "Team & access", Icon: IcoTeam, blurb: "Who can sign in, which outside services we are connected to, and a record of every change.",
@@ -1010,6 +1010,7 @@ export default function Admin({ me, waiting, refreshApprovals }: { me: AdminUser
         <Route path="usage" element={<Sec s={usage}><Usage /></Sec>} />
         <Route path="usage/calls" element={<Sec s={usage}><PaidCalls /></Sec>} />
         <Route path="usage/limits" element={<Sec s={usage}><BudgetDetails /><SpendTotals /></Sec>} />
+        <Route path="usage/pages" element={<Sec s={usage}><PageUse /></Sec>} />
         <Route path="budgets" element={<Navigate to="/admin/usage/limits" replace />} />
         <Route path="costs" element={<Navigate to="/admin/usage" replace />} />
         <Route path="health/:part?" element={<HealthRoute s={health} can={p} />} />

@@ -151,7 +151,8 @@ function SignalsTab({ q, setQ, view, setView, canCampaign }: { q: string; setQ: 
   </>;
 }
 
-export default function LibraryHub({ canCampaign = false }: { canCampaign?: boolean }) {
+/** `playbook`: the pages edited a few times a year, kept out of the sidebar and linked from here: [address, label], those the reader may open. */
+export default function LibraryHub({ canCampaign = false, playbook = [] }: { canCampaign?: boolean; playbook?: [string, string][] }) {
   const [sp, setSp] = useSearchParams();
   const requested = sp.get("tab");
   const tab: Tab = requested === "signals" || requested === "urls" ? requested : "sources";
@@ -163,7 +164,9 @@ export default function LibraryHub({ canCampaign = false }: { canCampaign?: bool
   return (
     <>
       <div className="page-head"><div className="eyebrow">{tr("Reference")}</div><h1>{tr("Library")}</h1>
-        <p className="sub">{tr("Every buying signal we look for, every source we read, and every page and feed we watch.")}</p></div>
+        <p className="sub">{tr("Every buying signal we look for, every source we read, and every page and feed we watch.")}</p>
+        {playbook.length > 0 && <p className="small lib-playbook"><b>{tr("Playbook")}:</b> {playbook.map(([to, label], i) => <span key={to}>{i > 0 && " · "}<Link to={to}>{tr(label)}</Link></span>)}
+          <span className="muted"> {tr("(edited a few times a year)")}</span></p>}</div>
       <Tabs label={tr("Library sections")} items={[["signals", "Signals"], ["sources", "Sources"], ["urls", "Pages and feeds"]].map(([k, l]) => ({ key: k, label: l }))} value={tab} onChange={(k) => setSp({ tab: k, ...(q ? { q } : {}) })}>
         <div className="libtab">
           {tab === "signals" && <SignalsTab q={q} setQ={setQ} view={view} setView={setView} canCampaign={canCampaign} />}

@@ -130,6 +130,11 @@ export async function upload<T = any>(path: string, file: File): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+/** Records that a page was opened (backend: ri/page_views.py), so pages nobody uses can be cut on evidence. Never blocks the page. */
+export function trackPageView(path: string, view?: string) {
+  void post("/api/telemetry/page-viewed", { path, view: view || null }).catch(() => undefined);
+}
+
 /** Fire-and-forget product instrumentation: never blocks or breaks the click. */
 export function trackSourceOpened(body: { organization_id?: string; hypothesis_id?: string; where?: "evidence" | "prospect" }) {
   void post("/api/telemetry/source-opened", body).catch(() => undefined);

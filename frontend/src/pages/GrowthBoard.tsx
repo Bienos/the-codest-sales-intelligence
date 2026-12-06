@@ -61,7 +61,7 @@ export default function GrowthBoard() {
   useEffect(() => { setD(null); api(`/api/growth${mine ? "?mine=true" : ""}`).then(setD).catch(setErr); }, [mine]);
   const list = !d ? [] : (d.clients as any[]).filter((c) => !pick || c.cells[pick[0]][pick[1]].length > 0);
   return <>
-    <PageHeader eyebrow="Revenue" title="Growth board" sub="For each client: what to protect, where to expand and who could speak for us, from our signals, from Pipedrive and from what only the account owner knows. Suggestions for the owner; none of it goes into outreach." />
+    <PageHeader eyebrow="Reports" title="Growth board" sub="For each client: what to protect, where to expand and who could speak for us, from our signals, from Pipedrive and from what only the account owner knows. Suggestions for the owner; none of it goes into outreach." />
     {err ? <Err e={err} /> : !d ? <Skeleton rows={4} /> : <>
       {d.can_mine && <div className="cl-filter" role="group" aria-label={tr("Whose clients")}>
         <button type="button" aria-pressed={!mine} onClick={() => setMine(false)}>{tr("All clients")}</button>

@@ -455,6 +455,11 @@ def build_tools(app: FastAPI) -> dict[str, Tool]:
                        "lead sources and data quality, from Pipedrive history."))
     add(_endpoint_tool(app, "competitors", "Competitors", "/api/competitors", "The competitor tracker: every competitor's profile, scorecard, recent moves and where we meet them."))
     add(_endpoint_tool(app, "competitor_deals", "Deals against competitors", "/api/competitors/deals", "Deals where we met a competitor, and how they went."))
+    add(_endpoint_tool(app, "insights", "Insights", "/api/insights",
+                       "How the sales OS is doing, in four panels: buying signals (companies with fresh core signals, how many have an open deal, "
+                       "signals found each week), campaigns (people reached, reply and bounce rates, reply rate by campaign), tenders (open software "
+                       "tenders in our markets by fit, planned tenders from our ICP, bid and no-bid decisions) and competitors (rival contracts ending, "
+                       "accounts whose supplier is in trouble, contracts each rival won). Each panel has three numbers, one chart and the one action to take."))
 
     # ---- signal campaigns: what can become a campaign, what the list would be, and (in-app only, after a yes) the draft itself
     add(_endpoint_tool(app, "campaign_signals", "Signals for a campaign", "/api/signal-campaigns/options",

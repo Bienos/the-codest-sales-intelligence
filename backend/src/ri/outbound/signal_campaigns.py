@@ -294,14 +294,14 @@ def signal_options(conn: Conn, p: Principal, days: int = 90, *, target: bool = F
     if target:
         where = f"({where}) AND {target_sql()}"
     counts = {r["rule_id"]: r for r in qa(conn, f"""
-        SELECT s.rule_id, count(DISTINCT s.organization_id) AS accounts, max(coalesce(e.event_at, e.pub_at, s.effective_from)) AS latest,
+        SELECT s.rule_id, count(DISTINCT s.organization_id) AS accounts, max((CASE WHEN e.event_at > now() THEN s.effective_from ELSE coalesce(e.event_at, e.pub_at, s.effective_from) END)) AS latest,
                count(DISTINCT s.organization_id) FILTER (WHERE EXISTS (
                    SELECT 1 FROM employment em JOIN people pe ON pe.id=em.person_id WHERE em.organization_id=s.organization_id
                    AND {USABLE_EMAIL_SQL.format(p='pe')} AND {email_rules.consent_sql('pe', 'o')})) AS reachable
         FROM signals s JOIN events e ON e.id=s.event_id AND e.subject_org_id=s.organization_id JOIN organizations o ON o.id=s.organization_id
         WHERE s.status='active' AND s.verification_status='verified' AND (s.expires_at IS NULL OR s.expires_at>now())
           AND e.verification_status='verified' AND e.lifecycle_status='active' AND NOT e.is_historical_replay
-          AND coalesce(e.event_at, e.pub_at, s.effective_from) > now() - make_interval(days => %s) AND ({where})
+          AND (CASE WHEN e.event_at > now() THEN s.effective_from ELSE coalesce(e.event_at, e.pub_at, s.effective_from) END) > now() - make_interval(days => %s) AND ({where})
         GROUP BY s.rule_id""", [days, *params])}        # noqa: S608
     rules = qa(conn, "SELECT l.id, l.grp, l.signal, l.strength, l.how_to_spot, l.who_to_contact, l.check_it_is_real, v.status FROM legacy_signals l "
                      "JOIN signal_rule_versions v ON v.rule_id=l.id WHERE v.status='active' AND l.id NOT LIKE 'NEG-%%' ORDER BY l.ordinal")
@@ -356,7 +356,7 @@ def signal_accounts(conn: Conn, p: Principal, rule_ids: list[str], *, days: int,
     where, params = org_scope_sql(p, "o.id")
     rows = qa(conn, f"""
         SELECT DISTINCT ON (s.organization_id, s.rule_id) s.organization_id::text AS organization_id, o.display_name, o.country_code, o.segment, o.canonical_domain,
-               s.rule_id, s.strength, l.signal AS rule_name, s.demand_tier, e.id::text AS event_id, e.summary, e.event_type, e.attrs, coalesce(e.event_at, e.pub_at) AS date,
+               s.rule_id, s.strength, l.signal AS rule_name, s.demand_tier, e.id::text AS event_id, e.summary, e.event_type, e.attrs, (CASE WHEN e.event_at > now() THEN s.effective_from ELSE coalesce(e.event_at, e.pub_at, s.effective_from) END) AS date,
                c.evidence_anchor AS quote, coalesce(sd.canonical_url, c.object_json->>'official_url', c.object_json->>'url') AS source_url,
                coalesce(sc.stopped, false) AS stopped
         FROM signals s
@@ -371,8 +371,8 @@ def signal_accounts(conn: Conn, p: Principal, rule_ids: list[str], *, days: int,
           AND e.verification_status='verified' AND e.lifecycle_status='active' AND NOT e.is_historical_replay AND e.lane IS DISTINCT FROM 'public'
           AND o.entity_type IS DISTINCT FROM 'public_body'
           AND c.status='supported' AND (c.claim_kind='structured' OR (c.claim_kind='quote' AND c.anchor_verified))
-          AND coalesce(e.event_at, e.pub_at, s.effective_from) > now() - make_interval(days => %s) AND ({where})
-        ORDER BY s.organization_id, s.rule_id, s.demand_tier, coalesce(e.event_at, e.pub_at) DESC NULLS LAST, s.strength DESC""", [wanted, days, *params])   # noqa: S608
+          AND (CASE WHEN e.event_at > now() THEN s.effective_from ELSE coalesce(e.event_at, e.pub_at, s.effective_from) END) > now() - make_interval(days => %s) AND ({where})
+        ORDER BY s.organization_id, s.rule_id, s.demand_tier, (CASE WHEN e.event_at > now() THEN s.effective_from ELSE coalesce(e.event_at, e.pub_at, s.effective_from) END) DESC NULLS LAST, s.strength DESC""", [wanted, days, *params])   # noqa: S608
     by_org: dict[str, list[dict[str, Any]]] = {}
     for r in rows:
         if not region or region_for(r["country_code"]) == region:

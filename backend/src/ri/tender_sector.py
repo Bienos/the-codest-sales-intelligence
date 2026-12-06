@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+PLANNED_DAYS = 365             # a prior information notice may come up to 12 months before the tender (rule SRC-07)
 RULES_VERSION = 3              # 3 (1 Dec 2026): the other ICP segments (ri.icp) from the account's segment; software houses are not ICP
 SECTORS = ("banking", "financial_services", "other_icp", "not_icp")
 SECTOR_RANK = {"banking": 0, "financial_services": 1, "other_icp": 2, "not_icp": 3}
@@ -304,15 +305,18 @@ def classify_open(conn: Any, *, limit: int = 5000) -> int:
     """Classify every open notice not yet classified under the current rules (normally none: one indexed look-up). Returns how many changed.
 
     A notice carries the rules version it was classified under (sector_rules); triggers clear it when anything the sector is made from changes
-    (migration 0099). Every open notice is classified, software work or not: before, the others stayed due and were checked on every call."""
+    (migration 0099). Every open notice is classified, software work or not: before, the others stayed due and were checked on every call.
+    So are the planned tenders of the last PLANNED_DAYS days (prior information notices, market consultations: status 'planning'), so the
+    Tenders page can show which buyers of our ICP are preparing one (ri.tenders.planned)."""
     from .db import qa
     rows = qa(conn, f"""
         SELECT n.id, n.buyer_name, n.service_codes, n.summary->>'buyer_sector' AS model_sector,
                o.segment, o.list_icp_segment, o.list_eligibility, o.entity_type, {BASIS_SQL} AS basis
         FROM procurement_notices n LEFT JOIN organizations o ON o.id = n.buyer_org_id
-        WHERE n.status IN ('open', 'amended') AND (n.sector_rules IS NULL OR n.sector_rules < %s OR n.sector_rules > %s)
-          AND n.deadline_at > now()
-        LIMIT %s""", [RULES_VERSION, RULES_VERSION, RULES_VERSION, limit])      # noqa: S608
+        WHERE (n.sector_rules IS NULL OR n.sector_rules < %s OR n.sector_rules > %s)
+          AND ((n.status IN ('open', 'amended') AND n.deadline_at > now())
+               OR (n.status = 'planning' AND coalesce(n.published_at, n.first_seen_at) > now() - make_interval(days => %s)))
+        LIMIT %s""", [RULES_VERSION, RULES_VERSION, RULES_VERSION, PLANNED_DAYS, limit])      # noqa: S608
     for r in rows:
         s = classify(r["buyer_name"], segment=r["segment"], list_segment=r["list_icp_segment"], list_eligibility=r["list_eligibility"],
                      entity_type=r["entity_type"], cpv=r["service_codes"], model_sector=r["model_sector"])

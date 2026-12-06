@@ -1,9 +1,10 @@
 import { getLanguage, number, tr } from "../locale";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { api } from "../api";
+import { api, fmtDate } from "../api";
 import { Err, humanize, Skeleton, reloadPage, Tabs } from "../components/ui";
 import { Pager, Pick, useLoad, useQueryState, when, windows } from "./PipelineStatus";
+import { sections } from "../components/Sidebar";
 import "../styles/admin.css";
 
 /* Usage & cost: where the month's money goes, at a glance.
@@ -275,6 +276,40 @@ export function SpendTotals() {
           {d.by_plan.map((x: any) => <tr key={x.plan_id}><td data-label={tr("Saved search")} className="wide"><b>{tr(humanize(x.theme))}</b> · {x.geography}<div className="small muted">{x.query}</div></td><td data-label={tr("Searches")} className="num">{num(x.searches)}</td><td data-label={tr("Results")} className="num">{num(x.results)}</td><td data-label={tr("Cost")} className="num">{cost(x.cost_usd === null ? null : Number(x.cost_usd))}</td></tr>)}
         </tbody></table></div>)}
       </Tabs>}
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ page use (backend: ri/page_views.py) */
+
+const RARE = 1;            // views per person per week below which a page is a candidate to fold into another or remove
+const OFF_MENU: [string, string][] = [["/offer-matrix", "Offer matrix"], ["/proof", "Proof library"], ["/icp-status", "ICP status"], ["/library", "Library"],
+  ["/champions", "Champions"], ["/meetings", "Meeting kit"], ["/pilots", "Pilots"], ["/feed", "All news"], ["/renewals", "Renewals"], ["/growth", "Growth board"]];
+
+/** Which pages people open, so pages can be cut on evidence (docs/usability-review-2026-12-05.md, 3.6). Menu pages nobody opened are listed
+ *  apart: they are the first candidates. */
+export function PageUse() {
+  const [d, setD] = useState<any>(null); const [err, setErr] = useState<unknown>(null);
+  useEffect(() => { api("/api/admin/usage/pages?days=28").then(setD).catch(setErr); }, []);
+  if (err) return <Err e={err} onRetry={reloadPage} />;
+  if (!d) return <Skeleton rows={3} />;
+  const names = new Map<string, string>([...sections(() => true).flatMap((x) => x.tabs.map((t) => [t.to, t.label] as [string, string])), ...OFF_MENU]);
+  const seen = new Set<string>(d.pages.map((r: any) => r.route));
+  const never = [...names].filter(([to]) => !seen.has(to));
+  const young = !d.since || Date.now() - new Date(d.since).getTime() < 14 * 86400_000;
+  return (
+    <section aria-labelledby="pu-h">
+      <h3 id="pu-h" className="adm-h4">{tr("Page use")}</h3>
+      <p className="adm-lead">{tr("Which pages people opened in the last four weeks. A page used less than once a week per person is a candidate to fold into another page or remove.")}
+        {" "}{d.since ? tr("Recorded since {}.", fmtDate(d.since)) : tr("Nothing recorded yet.")}{young && <> <b>{tr("Wait two to four weeks before deciding.")}</b></>}</p>
+      {d.pages.length > 0 && <div className="table-wrap" tabIndex={0} role="region" aria-label={tr("Page use")}><table className="cards adm-t"><thead><tr><th>{tr("Page")}</th><th className="num">{tr("People")}</th>
+        <th className="num">{tr("Views")}</th><th className="num">{tr("Per person a week")}</th><th>{tr("Last opened")}</th></tr></thead><tbody>
+        {d.pages.map((r: any) => <tr key={r.route}><td data-label={tr("Page")} className="wide">{names.has(r.route) ? <><b>{tr(names.get(r.route)!)}</b> <span className="small muted">{r.route}</span></> : r.route}
+          {r.per_person_week < RARE && <span className="small muted"> · {tr("rarely used")}</span>}</td>
+          <td data-label={tr("People")} className="num">{num(r.people)}</td><td data-label={tr("Views")} className="num">{num(r.views)}</td>
+          <td data-label={tr("Per person a week")} className="num">{number(r.per_person_week)}</td><td data-label={tr("Last opened")}>{fmtDate(r.last)}</td></tr>)}
+      </tbody></table></div>}
+      {d.since && never.length > 0 && <p className="small mt-2"><b>{tr("Not opened by anyone in four weeks:")}</b> {never.map(([, label]) => tr(label)).join(", ")}</p>}
     </section>
   );
 }

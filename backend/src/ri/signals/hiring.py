@@ -10,6 +10,11 @@ it is still listed (the reader saw it in the last few days) and either
 Each ad gives at most one ``job_hard_to_fill`` event (keyed on the ad), and the CAP-03 rule then judges it like any other event, so
 talent-pool and internship ads are left out by the rule's own exclusions. The daily lane ``hard_to_fill_roles`` runs this.
 
+The event is dated when the role BECAME hard to fill (``became_hard_to_fill``): the day it passed ``OPEN_DAYS`` days open, or the day the
+repost was first seen. Not the day this lane noticed it. Dating by the day of the check made every old ad in a newly read job board look
+like fresh news (2,763 CAP-03 signals in the week of 30 Nov 2026, from ads open for months); the rule's 30-day freshness now lets those
+lapse, and only roles that have just become hard to fill reach Today and the campaign lists.
+
 Two more kinds of ad are left out (hand-check of 5 Dec 2026), here and by the rule: roles that are not engineering we could fill although
 their titles say "engineer" (value, sales, solutions, implementation, professional-services and legal engineers; finance business partners),
 and roles based only outside our markets (``location_tier`` 'other': not the UK, DACH, the Nordics or Poland, nor the rest of Europe or the US).
@@ -68,6 +73,16 @@ def _when(v: Any) -> datetime | None:
     if v is None:
         return None
     return v if v.tzinfo else v.replace(tzinfo=timezone.utc)
+
+
+def became_hard_to_fill(posted_at: Any, first_seen_at: Any, reposted: bool) -> datetime:
+    """When an ad became hard to fill: a repost from the day it was first seen; otherwise the day it passed OPEN_DAYS days open, counted from
+    the earlier of its posting date and the day we first saw it."""
+    seen = _when(first_seen_at)
+    if reposted:
+        return seen      # type: ignore[return-value]
+    start = min(d for d in (_when(posted_at), seen) if d is not None)
+    return start + timedelta(days=OPEN_DAYS)
 
 
 def find(conn: Conn, now: datetime, limit: int = 200) -> list[dict[str, Any]]:
@@ -129,9 +144,10 @@ def emit_hard_to_fill(conn: Conn, now: datetime | None = None, limit: int = 200)
         claim = add_claim(conn, subject=name, predicate="advertises_role",
                           obj={"title": j["title"], "url": j["url"], "days_open": j["days_open"], "reposted": j["reposted"]}, doc_id=None, anchor=j["title"])
         seen = _when(j["last_seen_at"])
+        became = min(became_hard_to_fill(j["posted_at"], j["first_seen_at"], j["reposted"]), seen)      # type: ignore[type-var]
         eid, created = store_event(conn, event_type=EVENT_TYPE, subject_name=j["employer_name"], subject_org_id=str(j["organization_id"]),
                                    summary=f"{name}: {j['title']}, {why}.", attrs=attrs,
-                                   key_parts=(j["provider"], j["board"], j["job_id"], EVENT_TYPE), event_at=seen, pub_at=seen, claim_ids=[claim],
+                                   key_parts=(j["provider"], j["board"], j["job_id"], EVENT_TYPE), event_at=became, pub_at=seen, claim_ids=[claim],
                                    document_ids=[], origin_group=f"official:{j['provider']}:{j['board']}:{j['job_id']}")
         if created:
             events += 1

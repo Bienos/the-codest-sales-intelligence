@@ -7,7 +7,7 @@ import { AccountTier, Err, Skeleton, safeHref, useLogo } from "../components/ui"
 import type { AccountTierInfo } from "../components/ui";
 import { ReplyCard, ReplyComposer, firstWords, useReplyConfig } from "../components/Replies";
 import { ReplySort } from "../components/ReplySort";
-import { Feedback, canRate } from "../components/Feedback";
+import { FEEDBACK_REASONS, Feedback, canRate } from "../components/Feedback";
 import type { ReplyInfo } from "../components/Replies";
 import { countryName } from "./targetMarket";
 import "../styles/today.css";
@@ -18,7 +18,7 @@ import "../styles/today-v3.css";
 
 type Org = { id: string; name: string; country: string | null; region: string; priority: string | null; relationship: string | null; tier?: AccountTierInfo | null;
   people: number | null; people_with_email: number | null; logo_url?: string | null };
-type Kind = "reply" | "tender" | "signal" | "follow_up";
+type Kind = "reply" | "tender" | "signal" | "follow_up" | "rival";
 type Person = { id: string; name: string; title: string | null };
 type Contact = Person & { photo_url: string | null; has_email: boolean; matches: boolean; committee: string | null };
 type Fit = { service: string | null; name: string; level: string | null; why: string | null };
@@ -34,6 +34,9 @@ type Action = {
   gmail?: GmailReply | null;          // a reply to your Gmail: its subject, Gmail's short preview and the thread to open
   revive?: { said_at: string; revive_on: string; said: string | null } | null;   // a follow-up: they said "not now" and named today
   asked?: { stage: string | null; deal: string | null } | null;                   // a signal: they wrote to us (a Pipedrive deal entered Webform MQL)
+  deal?: { title: string; stage: string | null; url: string | null } | null;     // the open Pipedrive deal at this company: the news is a reason to move it
+  decide?: boolean;                   // a tender that fits: the answer is bid or no bid
+  rivals?: string[];                  // a rival's contract ending: who holds it
 };
 type Channel = "gmail" | "lemlist";
 type GmailReply = { subject: string | null; snippet: string | null; url: string | null };
@@ -66,7 +69,7 @@ type Brief = {
   sync?: SyncStatus | null;
   conversations?: Conversations | null;
 };
-type Mark = "done" | "later";
+type Mark = "done" | "later" | "dismissed" | "bid" | "no_bid";
 type Slot = "today" | "next";
 type Why = "reply" | "deadline" | "strong" | "signal" | "follow_up";
 
@@ -91,6 +94,7 @@ const initials = (name: string) => {
 const COMMITTEE_HUE: Record<string, string> = { decision: "#CC085D", technical: "#6A3FC9", procurement: "#1F5C8F", influencer: "#B8402F" };
 const COMMITTEE_LABEL: Record<string, string> = { decision: "Decision maker", technical: "Technical buyer", procurement: "Procurement", influencer: "Influencer" };
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
+const MARK_LABEL: Record<Mark, string> = { done: "Done", later: "Not now, back in 3 days", dismissed: "Not relevant", bid: "Bidding", no_bid: "No bid" };
 const nameOf = (a: Action) => a.organization?.name ?? a.buyer ?? tr("Unknown buyer");
 
 /** British date order for English (26 November), Polish for Polish. */
@@ -175,12 +179,17 @@ function whyLong(a: Action): string {
   if (w === "follow_up") return a.engagement?.clicks ? tr("Clicked your email {}", ago(a.happened)) : tr("Opened your email {} times", a.engagement?.opens ?? 2);
   if (a.regulation) return a.days_left == null ? tr("Legal deadline") : tr("Legal deadline in {} days", a.days_left);
   if (a.asked) return tr("Wrote to us {}", ago(a.happened));
+  if (a.kind === "rival") return a.days_left == null ? tr("A rival's contract ends") : tr("A rival's contract ends in {} days", a.days_left);
+  if (a.deal) return tr("News at an open deal, {}", ago(a.happened));
   return w === "strong" ? tr("Strong signal, {}", ago(a.happened)) : tr("New signal, {}", ago(a.happened));
 }
 /** One plain sentence: why this item is on today's list. */
 function whyReason(a: Action): string {
   if (a.regulation) return tr("A law gives them a fixed date for this work. Ask whether it is covered.");
   if (a.asked) return tr("They contacted us themselves. Answer today: how fast we answer matters most here.");
+  if (a.kind === "rival") return tr("{} holds this public contract and it ends soon. The buyer will re-tender or extend it: a second supplier is heard in the months before.", (a.rivals ?? []).join(", ") || tr("A rival"));
+  if (a.deal) return tr("We already have a deal open here ({}). This news is a reason to move it.", a.deal.stage ?? tr("open"));
+  if (a.kind === "tender" && a.decide && (a.days_left ?? 0) > 30) return tr("It fits us well and there is time to prepare. Decide now: bid or no bid.");
   switch (whyOf(a)) {
     case "reply": return a.via === "gmail" ? tr("They wrote to your Gmail. Replies go cold fast, so they come first.")
       : tr("They answered our email. Replies go cold fast, so they come first.");
@@ -198,7 +207,7 @@ function repeats(why: string, shown: string): boolean {
   return core.length > 10 && shown.toLowerCase().includes(core);
 }
 /** The right-hand cue on a row: the deadline, or how fresh the news is. */
-const cue = (a: Action) => ((a.kind === "tender" || a.regulation) && a.days_left != null ? inDays(a.days_left) : ago(a.happened));
+const cue = (a: Action) => ((a.kind === "tender" || a.kind === "rival" || a.regulation) && a.days_left != null ? inDays(a.days_left) : ago(a.happened));
 /** One line on a list row: what happened, in plain words (the full text is in the brief). */
 function rowLine(a: Action): string {
   if (a.kind === "reply" && a.person) {
@@ -209,6 +218,7 @@ function rowLine(a: Action): string {
   if (a.kind === "follow_up" && a.person && a.revive) return tr("{} said not now on {} and named this time.", a.person.name, day(a.revive.said_at, { day: "numeric", month: "long" }));
   if (a.kind === "follow_up" && a.person) return tr("{} opened our email but has not answered.", a.person.name);
   if (a.asked) return a.person ? tr("{} wrote to us. In Pipedrive: {}.", a.person.name, a.asked.stage ?? "") : tr("Someone wrote to us. In Pipedrive: {}.", a.asked.stage ?? "");
+  if (a.kind === "rival") return tr("{} holds it: {}", (a.rivals ?? []).join(", "), a.title ?? "");
   return (a.kind === "tender" ? a.title : a.text ?? a.title ?? "")?.replace(/[.\s]+$/, "") ?? "";
 }
 /** Who to talk to, on a list row: the person who wrote back, else the best match we hold, else the honest "nobody yet". */
@@ -246,6 +256,10 @@ function primary(a: Action): { label: string; to?: string; href?: string } {
     const href = safeHref(a.source?.url);
     if (href) return { label: tr("Open the tender"), href };
   }
+  if (a.kind === "rival" && !a.organization) {
+    const href = safeHref(a.source?.url);
+    if (href) return { label: tr("Open the award notice"), href };
+  }
   const c = a.contacts[0];
   if (c) return { label: c.has_email ? tr("Write to {}", firstName(c.name)) : tr("Open {}’s page", firstName(c.name)), to: `/people/${c.id}` };
   if (org) return { label: tr("Find people to contact"), to: `/accounts/${org.id}?tab=people` };
@@ -254,7 +268,7 @@ function primary(a: Action): { label: string; to?: string; href?: string } {
 
 function track(a: { key: string; kind: Kind; organization?: Org | null; buyer?: string | null }, outcome: "opened" | Mark | "undo", slot?: Slot) {
   return post("/api/today/brief/items", { key: a.key, outcome, organization_id: a.organization?.id ?? null,
-    ...(outcome === "done" || outcome === "later" ? { label: (a.organization?.name ?? a.buyer ?? "").slice(0, 160) || null, kind: a.kind, slot } : {}) });
+    ...(outcome !== "opened" && outcome !== "undo" ? { label: (a.organization?.name ?? a.buyer ?? "").slice(0, 160) || null, kind: a.kind, slot } : {}) });
 }
 
 function CopyButton({ text }: { text: string }) {
@@ -498,7 +512,8 @@ function Row({ a, rank, selected, onSelect }: { a: Action; rank: number; selecte
       <span className="td-row-main">
         <span className="td-row-name">{nameOf(a)} <AccountTier t={a.organization?.tier} /></span>
         <span className="td-row-why">
-          <Chip w={w}>{a.regulation ? tr("Legal deadline") : a.asked ? tr("Wrote to us") : tr(WHY_SHORT[w])}</Chip>
+          <Chip w={w}>{a.regulation ? tr("Legal deadline") : a.asked ? tr("Wrote to us") : a.kind === "rival" ? tr("Rival contract ends")
+            : a.deal ? tr("Open deal") : a.decide && a.kind === "tender" && (a.days_left ?? 0) > 30 ? tr("Bid or no bid") : tr(WHY_SHORT[w])}</Chip>
           {a.kind === "reply" && a.via === "gmail" && <span className="td-via">{tr("Gmail")}</span>}
           <span className={`td-row-cue${soon ? " is-soon" : ""}`}>{cue(a)}</span>
         </span>
@@ -519,7 +534,7 @@ function DoneRow({ label, kind, outcome, logo, answer, onUndo }: { label: string
     <Mono name={label} size="sm" logo={logo} />
     <span className="td-row-main">
       <span className="td-row-name">{who}</span>
-      <span className="td-row-state">{answered ? answeredLine(answer) : outcome === "done" ? tr("Done") : tr("Not now, back in 3 days")}</span>
+      <span className="td-row-state">{answered ? answeredLine(answer) : tr(MARK_LABEL[outcome as Mark] ?? "Done")}</span>
     </span>
     {answered
       ? <button type="button" className="td-btn td-btn-quiet td-undo" onClick={onUndo} aria-label={tr("Still waiting for an answer: put {} back on the list", who)}>{tr("Still waiting")}</button>
@@ -561,6 +576,8 @@ function BriefPanel({ a, rank, total, slot, canCampaign, canNote, onMark, onBack
   if (a.kind === "tender") more.push({ label: tr("All open tenders"), to: "/tenders" });
   else if (a.regulation) more.push({ label: tr("All regulatory deadlines"), to: "/calendar" });
   else if (a.kind === "signal" && !a.asked) more.push({ label: tr("All buying signals"), to: "/signals" });
+  if (a.kind === "rival" && src && go.href !== src) more.push({ label: tr("Open the award notice"), href: src, onPick: opened });
+  if (a.deal?.url) more.push({ label: tr("Open the deal in Pipedrive"), href: a.deal.url });
   const text = a.asked
     ? tr("{} wrote to us. In Pipedrive the deal is now at {}.", a.person?.name ?? tr("Someone at {}", name), a.asked.stage ?? "")
     : a.kind === "reply" && a.person
@@ -580,7 +597,17 @@ function BriefPanel({ a, rank, total, slot, canCampaign, canNote, onMark, onBack
   const gmailHref = safeHref(gm?.url);
   const alsoIn = a.kind === "reply" && (a.channels?.length ?? 0) > 1
     ? (a.via === "gmail" ? tr("They also answered your campaign in Lemlist.") : tr("Their reply is in your Gmail too.")) : null;
-  const [compose, setCompose] = useState(0);                  // "Reply to Klaus" in the action bar opens the composer and puts the cursor in it
+  const [compose, setCompose] = useState(0);
+  const [asking, setAsking] = useState<"dismissed" | "no_bid" | null>(null);
+  useEffect(() => setAsking(null), [a.key]);
+  const decide = a.kind === "tender" && Boolean(a.decide);
+  const dismissable = a.kind === "signal" || a.kind === "tender" || a.kind === "rival";
+  // the reason is the useful part: it tells the Library which rules mislead (signal_feedback); the item then leaves the list for 90 days
+  const notRelevant = (m: "dismissed" | "no_bid", reason: string) => {
+    if (canRate(a.key)) void post("/api/feedback", { key: a.key, useful: false, reason, shown_on: "today" }).catch(() => undefined);
+    setAsking(null);
+    onMark(a, m);
+  };                  // "Reply to Klaus" in the action bar opens the composer and puts the cursor in it
   const replyConfig = useReplyConfig(Boolean(said));
 
   const actionBar = <div className="td-b-acts">
@@ -599,9 +626,19 @@ function BriefPanel({ a, rank, total, slot, canCampaign, canNote, onMark, onBack
       <MoreMenu items={more} />
     </span>
     <span className="td-b-marks">
-      <button type="button" className="td-btn td-done" onClick={() => onMark(a, "done")} aria-keyshortcuts="D">{ICON.check}{tr("Mark done")}</button>
+      {decide ? <>
+        <button type="button" className="td-btn td-done" onClick={() => onMark(a, "bid")}>{ICON.check}{tr("Bid")}</button>
+        <button type="button" className="td-btn" aria-expanded={asking === "no_bid"} onClick={() => setAsking(asking === "no_bid" ? null : "no_bid")}>{tr("No bid")}</button>
+      </> : <button type="button" className="td-btn td-done" onClick={() => onMark(a, "done")} aria-keyshortcuts="D">{ICON.check}{tr("Mark done")}</button>}
       <button type="button" className="td-btn td-btn-quiet" onClick={() => onMark(a, "later")} aria-keyshortcuts="N">{tr("Not now")}</button>
+      {!decide && dismissable && <button type="button" className="td-btn td-btn-quiet" aria-expanded={asking === "dismissed"}
+        onClick={() => setAsking(asking === "dismissed" ? null : "dismissed")}>{tr("Not relevant")}</button>}
     </span>
+    {asking && <div className="td-b-whynot" role="group" aria-label={asking === "no_bid" ? tr("Why no bid?") : tr("Why is it not relevant?")}>
+      <span>{asking === "no_bid" ? tr("Why no bid?") : tr("Why is it not relevant?")}</span>
+      {FEEDBACK_REASONS.filter(([k]) => asking !== "no_bid" || k !== "ghost_job").map(([k, label]) =>
+        <button key={k} type="button" className="sfb-chip" onClick={() => notRelevant(asking, k)}>{tr(label)}</button>)}
+    </div>}
   </div>;
 
   return <article className={`td-brief td-w-${w}`} aria-labelledby="td-brief-h">
@@ -624,6 +661,8 @@ function BriefPanel({ a, rank, total, slot, canCampaign, canNote, onMark, onBack
           </div>
         </div>
         <p className="td-b-why">{whyReason(a)}</p>
+        {a.deal && <p className="td-b-deal">{tr("Open deal")}: {a.deal.url ? <a href={safeHref(a.deal.url) ?? undefined} target="_blank" rel="noopener noreferrer">{a.deal.title}</a> : a.deal.title}
+          {a.deal.stage ? ` · ${a.deal.stage}` : ""}</p>}
       </header>
       {actionBar}
       <div className="td-b-body">
