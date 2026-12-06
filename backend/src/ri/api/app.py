@@ -660,6 +660,7 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
     from .refresh import register_refresh; register_refresh(app)      # noqa: E702  (Buying signals: how fresh, and "Refresh now")
     from .connections_api import register_connections; register_connections(app, settings)      # noqa: E702  (each person's own Gmail, Lemlist and Bluedot connections)
     from .connections_gmail import register_gmail; register_gmail(app, settings)      # noqa: E702
+    from .daily_brief_api import register_daily_brief; register_daily_brief(app, settings)      # noqa: E702  (the daily brief email: preview and a test send)
     from .conversations import register_conversations; register_conversations(app)      # noqa: E702  (the shared timeline of conversations per person and company)
     from .replies import register_replies; register_replies(app)      # noqa: E702  (what people wrote back to our campaigns, and answering in the same thread)
     from .profiles import register_profiles; register_profiles(app)      # noqa: E702  (company research, people, relationship, owner)

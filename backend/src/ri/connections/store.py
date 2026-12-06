@@ -1,6 +1,6 @@
 """Personal connections: the ONE place that reads and writes them, so credentials are sealed in a single spot.
 
-A connection belongs to one user and one provider (gmail, lemlist, bluedot). What a sync brings goes into `contact_interactions`
+A connection belongs to one user and one provider (gmail, lemlist, bluedot, gcal). What a sync brings goes into `contact_interactions`
 (the shared database stays the master): each row names its owner and says who may see the detail:
   * 'owner' - only the person whose connection it came from (an email's subject and snippet, unless they chose to share them);
   * 'team'  - everyone (Lemlist campaign activity, meeting summaries). Others always see THAT a contact happened, with whom and when."""
@@ -15,8 +15,8 @@ from .. import vault
 from ..db import Conn, jb, q1, qa
 from ..jobs.queue import enqueue
 
-PROVIDERS = ("gmail", "lemlist", "bluedot")
-CHANNEL = {"gmail": "email", "lemlist": "lemlist", "bluedot": "meeting"}
+PROVIDERS = ("gmail", "lemlist", "bluedot", "gcal")      # gcal: Google Calendar, read live for the daily brief, nothing stored
+CHANNEL = {"gmail": "email", "lemlist": "lemlist", "bluedot": "meeting", "gcal": "calendar"}
 SYNC_JOB = {"gmail": "gmail_sync", "lemlist": "lemlist_user_sync"}          # Bluedot pushes by webhook: nothing to poll
 SYNC_EVERY_S = {"gmail": 1800, "lemlist": 3600}      # Gmail's fast path (the last two days in one search) is cheap; replies should show within half an hour
 DEFAULT_SETTINGS = {"share_email_gist": False}                             # an email's subject and snippet stay with their owner unless they share them
