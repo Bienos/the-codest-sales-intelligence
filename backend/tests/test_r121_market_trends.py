@@ -26,6 +26,24 @@ def test_every_published_figure_names_its_source_and_links_to_it():
     assert all(a["to"] is None or a["to"].startswith("/") for a in m.ACTIONS)
 
 
+def test_every_research_finding_has_a_source_a_date_and_both_languages():
+    from ri import market_trends as m
+    d = m.research()
+    assert ISO.match(d["checked"]) and len(d["items"]) >= 40
+    ids = {i["id"] for i in d["items"]}
+    assert len(ids) == len(d["items"])
+    for i in d["items"]:
+        assert i["region"] in m.RESEARCH_REGIONS and i["topic"] in m.RESEARCH_TOPICS, i
+        assert i["url"].startswith("https://") and ISO.match(i["date"]) and i["date"] <= d["checked"], i
+        assert i["statement"] and i["so_what"] and i["pl"]["statement"] and i["pl"]["so_what"] and i["publisher"] and i["value"], i
+    assert {r["key"] for r in d["regions"]} == set(m.RESEARCH_REGIONS)
+    for r in d["regions"]:
+        assert sum(1 for i in d["items"] if i["region"] == r["key"]) >= 5, r["key"]
+    for dec in d["decisions"]:
+        assert len(dec["evidence"]) >= 2 and set(dec["evidence"]) <= ids and dec["pl"]["head"] and dec["pl"]["us"], dec["key"]
+    assert m.sources_read() > m.SOURCES_READ
+
+
 def test_live_signal_counts_follow_the_reader_and_the_window(world, conn):  # noqa: F811
     c, h = world["c"], world["h"]
     r = c.get("/api/market-trends", headers=h("bdm"))

@@ -11,14 +11,20 @@ Two halves.
 """
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 from .access import Principal, org_scope_sql
 from .db import Conn, qa
 
 CHECKED = "2026-12-06"
-SOURCES_READ = 72          # reports and pages read for the set; the library shows the most useful
+SOURCES_READ = 72          # reports and pages read for the first set; the research file adds its own distinct pages (see sources_read)
+RESEARCH_PATH = Path(__file__).resolve().parents[2] / "rules" / "market_research.json"
+RESEARCH_REGIONS = ("PL", "PL_ABROAD", "EU", "US", "GLOBAL")
+RESEARCH_TOPICS = ("market", "jobs", "rates", "firms", "ma", "focus", "pricing", "buyers", "regulation", "finserv")
 SIGNAL_DAYS = 90
 SIGNAL_RULES = 9           # bars in the live chart
 FOUND = ("active", "expired")
@@ -48,8 +54,8 @@ SHORT = [
      "body": "Most new money goes to AI infrastructure and software. Tie our work to that spend.", "url": GARTNER_EUROPE},
     {"big": "13.8%", "head": "Insurers have the most room",
      "body": "Life insurers expect the biggest budget rise; corporate banks 5.8%.", "url": CELENT},
-    {"big": "DACH +80%", "head": "DACH is the growth market",
-     "body": "Nordics and financial services fell by double digits in Q3 managed-services deals.", "url": ISG_EMEA},
+    {"big": "UK +25%", "head": "The UK grows; the Nordics shrink",
+     "body": "Capgemini UK +25%, Netcompany UK +42%; Tieto −11%, Ework −8%. DACH signs big deals but its services grow about 3%.", "url": "https://www.staffingindustry.com/editorial/it-staffing-report/capgemini-s-q3-revenue-jumps-11.7-on-acquisitions"},
     {"big": "92%", "head": "Buyers decide before they call",
      "body": "The winner was on the first shortlist 92% of the time. Be on it: AI answers, reviews, proof.", "url": SIXSENSE},
 ]
@@ -136,7 +142,7 @@ DEADLINES = {
 
 # Who is winning it: financial-services revenue growth, latest quarter, year on year (%). Globant and Endava publish no finance split.
 FIRMS = {
-    "src": "Company filings and earnings summaries, Oct–Nov 2026. EPAM and Infosys via secondary summaries; Cognizant from the release extract.",
+    "src": "Company filings, releases and earnings summaries, Oct–Nov 2026. EPAM and Infosys via secondary summaries; Cognizant from the release extract.",
     "bars": [
         {"name": "EPAM", "what": "financial services", "v": 13.7, "tip": "Q3 2026 · secondary",
          "url": "https://www.sec.gov/Archives/edgar/data/0001352010/000135201026000048/exhibit99_q3x2026.htm"},
@@ -144,7 +150,12 @@ FIRMS = {
          "url": "https://www.morningstar.com/news/pr-newswire/20261029ny84050/cognizant-reports-third-quarter-2026-results"},
         {"name": "Asseco Group", "what": "finance segment", "v": 10.0, "tip": "9 months 2026 · ITwiz",
          "url": "https://itwiz.pl/asseco-po-trzech-kwartalach-2026-142-mld-zl-przychodow-zyski-rosna-szybciej-niz-sprzedaz/"},
-        {"name": "Accenture", "what": "financial services", "v": 5.0, "tip": "Q4 FY2026", "url": "https://www.webull.com/news/15672916112983040"},
+        {"name": "Accenture", "what": "financial services", "v": 6.0, "tip": "Jun–Aug 2026, local currency; FY2026 +7%",
+         "url": "https://www.sec.gov/Archives/edgar/data/0001467373/000146737326000037/q4fy26earnings8-kexhibit.htm"},
+        {"name": "HCLTech", "what": "financial services", "v": 7.1, "tip": "Jul–Sep 2026, constant currency; company +2.6%",
+         "url": "https://www.kosmo.com.my/2026/10/12/hcltech-delivers-strong-q2-led-by-record-deal-bookings-of-3-3-billion/"},
+        {"name": "GFT", "what": "banking", "v": 6.0, "tip": "9 months 2026; +3% at half year",
+         "url": "https://www.placera.se/pressmeddelanden/gft-technologies-gft-technologies-accelerates-growth-and-significantly-improves-profitability-in-the-first-nine-months-of-2026-guidance-raised-20261112"},
         {"name": "TCS", "what": "financial services", "v": 3.9, "tip": "Jul–Sep 2026, constant currency",
          "url": "https://www.sovrenn.com/knowledge/tcs-concall-q2-fy27-results-3-1b-ai-revenue-milestone-porsche-partnership-strong-order-book"},
         {"name": "Infosys", "what": "financial services", "v": 2.1, "tip": "Jul–Sep 2026 · secondary",
@@ -191,7 +202,8 @@ FINTECH = [
 ACTIONS = [
     {"key": "insurers", "head": "Insurers first for new builds.",
      "body": "Their budgets rise twice as fast as corporate banks'; weight insurers higher in the ICP.", "to": "/icp-status"},
-    {"key": "dach", "head": "DACH before the Nordics.", "body": "Move campaign volume to DACH while Nordic deals slow.", "to": "/campaigns"},
+    {"key": "dach", "head": "UK and DACH before the Nordics.", "body": "Move campaign volume to the UK and to DACH core banking while Nordic firms shrink.",
+     "to": "/campaigns"},
     {"key": "fixed", "head": "A fixed-price first step.", "body": "Buyers and rivals move away from hours; our smallest job is already $10k.",
      "to": "/competitors/rivals"},
     {"key": "security", "head": "A ready security and DORA pack.", "body": "It removes the single biggest delay in a purchase.", "to": None},
@@ -236,6 +248,20 @@ REPORTS = [
 ]
 
 
+@lru_cache(maxsize=1)
+def research() -> dict[str, Any]:
+    """The research file (rules/market_research.json): findings by market, each with its source, and the decisions they point to. Read once
+    per process; a new version ships with a deploy."""
+    d = json.loads(RESEARCH_PATH.read_text(encoding="utf-8"))
+    newest = sorted(d["items"], key=lambda x: x["date"], reverse=True)
+    d["items"] = sorted(newest, key=lambda x: RESEARCH_REGIONS.index(x["region"]))          # by market, newest first within each
+    return d
+
+
+def sources_read() -> int:
+    return SOURCES_READ + len({i["url"] for i in research()["items"]})
+
+
 def signals(conn: Conn, p: Principal, *, now: datetime | None = None) -> dict[str, Any]:
     """Companies in the reader's accounts with each kind of buying signal found in the last 90 days, most common first."""
     now = now or datetime.now(timezone.utc)
@@ -268,10 +294,12 @@ def reviews(conn: Conn) -> dict[str, Any] | None:
 
 
 def market_trends(conn: Conn, p: Principal, *, now: datetime | None = None) -> dict[str, Any]:
+    from .market_pulse import pulse
     return {
-        "checked": CHECKED, "sources_read": SOURCES_READ,
+        "checked": max(CHECKED, research()["checked"]), "sources_read": sources_read(), "research": research(),
         "short": SHORT, "tiles": TILES, "growth": GROWTH, "split": SPLIT, "segments": SEGMENTS, "shifts": SHIFTS, "deadlines": DEADLINES,
         "firms": FIRMS, "journey": JOURNEY, "buyers": BUYERS, "fintech": FINTECH, "actions": ACTIONS, "reports": REPORTS,
         "signals": signals(conn, p, now=now) if p.can("accounts.read") else None,
         "reviews": reviews(conn) if p.can("competitors.read") else None,
+        "pulse": pulse(conn, p, now=now),
     }

@@ -340,6 +340,11 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
 
     competitor_watch.own_transactions = True  # type: ignore[attr-defined]
 
+    def market_sec(conn: Conn, job: dict[str, Any]) -> dict[str, Any]:
+        """Quarterly revenue of US-listed IT services firms from SEC filings, for Market trends (ri/market_pulse.py)."""
+        from ..market_pulse import collect_sec, http_get
+        return collect_sec(conn, http_get)
+
     def competitor_refresh(conn: Conn, job: dict[str, Any]) -> dict[str, Any]:
         """A person's "Check now" for one competitor: every per-firm check at once, then its case studies (interactive lane)."""
         from ..competitor_cases import make_ask
@@ -434,7 +439,7 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
     exa_followup.own_transactions = True  # type: ignore[attr-defined]
     sheet_sync.own_transactions = True  # type: ignore[attr-defined]
     sheet_import_xlsx.own_transactions = True  # type: ignore[attr-defined]
-    return {"competitor_watch": competitor_watch, "competitor_refresh": competitor_refresh, "competitor_cases": competitor_cases, "ted_probe": ted_probe, "ted_awards_window": ted_awards_window, "source_run": source_run, "evaluate_event": evaluate, "approval_gate": approval_gate, "sheet_import_xlsx": sheet_import_xlsx, "verify_url": verify_url, "confirm_event": confirm_event, "discovery_run": discovery_run, "exa_followup": exa_followup, "sources_validate_all": sources_validate_all, "account_scan": account_scan, "account_scan_background": account_scan, "account_scan_now": account_scan, "sheet_sync": sheet_sync, "account_brief": account_brief, "campaign_draft": campaign_draft, "assess_fit": assess_fit,
+    return {"competitor_watch": competitor_watch, "market_sec": market_sec, "competitor_refresh": competitor_refresh, "competitor_cases": competitor_cases, "ted_probe": ted_probe, "ted_awards_window": ted_awards_window, "source_run": source_run, "evaluate_event": evaluate, "approval_gate": approval_gate, "sheet_import_xlsx": sheet_import_xlsx, "verify_url": verify_url, "confirm_event": confirm_event, "discovery_run": discovery_run, "exa_followup": exa_followup, "sources_validate_all": sources_validate_all, "account_scan": account_scan, "account_scan_background": account_scan, "account_scan_now": account_scan, "sheet_sync": sheet_sync, "account_brief": account_brief, "campaign_draft": campaign_draft, "assess_fit": assess_fit,
             "crm_sync": crm_sync, "lemlist_sync": lemlist_sync, "sheet_writeback": sheet_writeback, "tender_summaries": tender_summaries, **_exa_research_jobs(), **_admin_ops_jobs()}
 
 

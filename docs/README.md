@@ -76,6 +76,7 @@ Every document about the Sales OS, grouped by what it is for. Dated files are sn
 | [buying-signals-research-2026-11-29.md](research/buying-signals-research-2026-11-29.md) | Signal gaps, sources and a case-study field guide |
 | [buying-signal-map-2026-11-30.md](research/buying-signal-map-2026-11-30.md) | Signal taxonomy, new signals, and how to show them |
 | [competitor-tab-research-2026-12-05.md](research/competitor-tab-research-2026-12-05.md) | Review of the Competitors tab and what a good comparison includes |
+| [market-intel-sources-2026-12-06.md](research/market-intel-sources-2026-12-06.md) | Market trends: every source, how they join, cost, and what to add next |
 | [landing-visuals-research-2026-12-05.md](research/landing-visuals-research-2026-12-05.md) | Landing page visuals (screenshots and scripts in the folder next to it) |
 
 ## Reviews: audits
