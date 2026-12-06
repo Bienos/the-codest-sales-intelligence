@@ -17,6 +17,9 @@
 4. **Write it down** (proposal snippets), and send it only once Marketing has cleared the wording.
 5. **Close the gaps** (asks): every case Marketing clears becomes usable in drafts in the app.
 
+## In the app
+Every document here, and the experience library, is in **Knowledge base** (left menu). The search in the top bar and the assistant search them too: type the stack or industry a prospect asks about (for example "Rails marketplace" or "HIPAA") and you get the case rows and the lines to say. A change to these files goes live with the next release.
+
 ## The three rules to remember
 - **Describe, don't name.** Every client is 1:1 only until Marketing records a register entry.
 - **No numbers you can't source.** None of the website's figures can be quoted.

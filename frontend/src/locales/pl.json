@@ -1284,7 +1284,6 @@
   "There is no open Pipedrive deal for this opportunity.": "Brak otwartej szansy powiązanej w Pipedrive.",
   "These companies match the sector and size filters. Open a profile to record who owns the company and where you checked.": "Te firmy spełniają kryteria branży i wielkości. Otwórz profil, aby zapisać właściciela i źródło informacji.",
   "These companies meet the sector and size rules. Confirm private ownership with a source to include them in Accounts, Leads and Today.": "Te firmy spełniają kryteria branży i wielkości. Potwierdź prywatną własność i podaj źródło, aby uwzględnić je w firmach, leadach i widoku Dzisiaj.",
-  "These internal documents are kept behind sign-in and shown through short-lived links. They are never public. Upload the .html file for each one.": "Wewnętrzne dokumenty są dostępne po zalogowaniu przez linki o ograniczonej ważności. Prześlij każdy dokument jako plik HTML.",
   "They asked for outside help": "Firma poprosiła o zewnętrzne wsparcie",
   "They have asked for help": "Klient poprosił o wsparcie",
   "They have asked for outside help. Move on to qualifying it.": "Firma poprosiła o zewnętrzne wsparcie. Sprawdź, czy możemy je zapewnić.",
@@ -8972,5 +8971,7 @@
   "82% took AI chatbot recommendations": "82% skorzystało z rekomendacji czatbota AI",
   "AI capability now the #1 criterion": "Kompetencje w AI to teraz kryterium nr 1",
   "$103.1bn global; EMEA −37%": "103,1 mld USD na świecie; EMEA −37%",
-  "$10.6bn; fewest rounds since 2018": "10,6 mld USD; najmniej rund od 2018"
+  "$10.6bn; fewest rounds since 2018": "10,6 mld USD; najmniej rund od 2018",
+  "These internal documents are kept behind sign-in and shown through short-lived links. They are never public. Upload the .html file for each one. The experience library and the sales kit are kept with the app's code and need no upload.": "Wewnętrzne dokumenty są dostępne po zalogowaniu przez linki o ograniczonej ważności. Prześlij każdy dokument jako plik HTML. Biblioteka doświadczeń i zestaw sprzedażowy są częścią kodu aplikacji i nie trzeba ich przesyłać.",
+  "kept with the app's code and updated with each release": "część kodu aplikacji, aktualizowana z każdym wydaniem"
 }

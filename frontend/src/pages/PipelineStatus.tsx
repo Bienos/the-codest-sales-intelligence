@@ -541,10 +541,10 @@ export function KnowledgeAdmin() {
   if (!d) return err ? <Err e={err} onRetry={load} /> : <Skeleton />;
   return (
     <>
-      <p className="adm-lead">{tr("These internal documents are kept behind sign-in and shown through short-lived links. They are never public. Upload the .html file for each one.")}</p>
+      <p className="adm-lead">{tr("These internal documents are kept behind sign-in and shown through short-lived links. They are never public. Upload the .html file for each one. The experience library and the sales kit are kept with the app's code and need no upload.")}</p>
       {msg && <div className="okmsg" role="status">{tr(msg)}</div>}<Err e={err} />
       <ul className="adm-items">
-        {d.items.map((k: any) => (
+        {d.items.filter((k: any) => !k.built_in).map((k: any) => (
           <li key={k.id} className={`adm-item ${k.available ? "ok" : "warn"}`}>
             <div className="adm-item-head"><div><b>{k.title}</b><div className="small muted">{k.blurb}</div></div><Say k={k.available ? "ok" : "warn"}>{k.meta ? tr("Uploaded") : k.available ? tr("Built in") : tr("Not uploaded yet")}</Say></div>
             {k.meta && <p className="small muted m-0">{tr("{} KB, uploaded by {} on {}", (k.meta.size_bytes / 1024).toFixed(0), k.meta.uploaded_by, when(k.meta.uploaded_at))}</p>}
