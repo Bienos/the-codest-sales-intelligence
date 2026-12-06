@@ -1,6 +1,6 @@
 # The Codest experience library
 
-The projects we have delivered, by technology, industry, engagement model and capability. Use it to answer a prospect's question quickly: **"Have you done something like this before?"** Then check what you are allowed to say about it.
+The projects we have delivered, by technology, industry, engagement model and capability. Part of the [sales kit](sales-kit/README.md) (call cheat sheet, proposal snippets, where to aim, asks). Use it to answer a prospect's question quickly: **"Have you done something like this before?"** Then check what you are allowed to say about it.
 
 Compiled 6 Dec 2026 from three sources:
 - the 21 case studies published on thecodest.co
