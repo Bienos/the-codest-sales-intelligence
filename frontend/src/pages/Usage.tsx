@@ -286,7 +286,7 @@ const RARE = 1;            // views per person per week below which a page is a 
 const OFF_MENU: [string, string][] = [["/offer-matrix", "Offer matrix"], ["/proof", "Proof library"], ["/icp-status", "ICP status"], ["/library", "Library"],
   ["/champions", "Champions"], ["/meetings", "Meeting kit"], ["/pilots", "Pilots"], ["/feed", "All news"], ["/renewals", "Renewals"], ["/growth", "Growth board"]];
 
-/** Which pages people open, so pages can be cut on evidence (docs/usability-review-2026-12-05.md, 3.6). Menu pages nobody opened are listed
+/** Which pages people open, so pages can be cut on evidence (docs/reviews/usability-review-2026-12-05.md, 3.6). Menu pages nobody opened are listed
  *  apart: they are the first candidates. */
 export function PageUse() {
   const [d, setD] = useState<any>(null); const [err, setErr] = useState<unknown>(null);

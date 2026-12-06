@@ -1,4 +1,4 @@
-"""How fresh the competitor tracker is, and "Check now" for one firm (docs/data-freshness-review.md).
+"""How fresh the competitor tracker is, and "Check now" for one firm (docs/reviews/data-freshness-review.md).
 
 The Competitors page used to say only "Data as of <month of the research seed>", although collectors check every firm every day or week. This
 reads what they recorded (``competitor_watch``: last run and last error per firm and check; ``competitor_cases``) and answers:

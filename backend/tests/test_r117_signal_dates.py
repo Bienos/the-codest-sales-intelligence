@@ -1,4 +1,4 @@
-"""Signal dates and weight (docs/data-review-2026-12-05.md, findings 1 and 2): a signal never starts in the future, a role left open is a
+"""Signal dates and weight (docs/reviews/data-review-2026-12-05.md, findings 1 and 2): a signal never starts in the future, a role left open is a
 test signal on its own, and several hiring rules at one company are one story, not several."""
 from datetime import datetime, timedelta, timezone
 

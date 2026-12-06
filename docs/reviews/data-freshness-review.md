@@ -2,7 +2,7 @@
 
 Can sellers rely on what the app shows? This review answers three questions: how often each kind of data is refreshed, what the
 production database showed on 29 Nov 2026 (about 23:00 UTC), and what was changed so that every screen says how fresh it is and can be
-refreshed by hand. The buying-signal research behind section 4 is in `docs/buying-signals-research-2026-11-29.md`.
+refreshed by hand. The buying-signal research behind section 4 is in `docs/research/buying-signals-research-2026-11-29.md`.
 
 ## 1. How often each kind of data is refreshed
 
@@ -115,7 +115,7 @@ of outside engineering, judged from the evidence type (official notice, the comp
 | **New: competitor case study names our account** | shown on the account; rule VEN-01 proposed | none on its own: a fit and route signal | Medium (a vendor's own claim); low if older than two years | anonymised clients (never linked); old work |
 
 Stronger together: the scoring already rewards convergence (two independent families on one account). The research's best additions,
-ranked by value (details, sources and windows in `docs/buying-signals-research-2026-11-29.md`):
+ranked by value (details, sources and windows in `docs/research/buying-signals-research-2026-11-29.md`):
 
 1. **Pre-tender notices are fetched but dropped or never read.** Find a Tender planning releases (UK1, UK2, UK3) are filtered out by
    `FTS_TAGS`; TED prior information notices are stored as `planning` but no rule reads them; Polish annual procurement plans are not

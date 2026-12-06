@@ -5,7 +5,7 @@ import { getLanguage, number, tr } from "../locale";
 import { Err, PageHeader, Skeleton } from "../components/ui";
 import "../styles/insights.css";
 
-/* Insights (backend: ri/insights.py, GET /api/insights; docs/data-review-2026-12-05.md, section 6).
+/* Insights (backend: ri/insights.py, GET /api/insights; docs/reviews/data-review-2026-12-05.md, section 6).
    First the few things worth reading (highlights), then four panels: signals, campaigns, tenders, competitors. Each has three numbers, one
    chart and one action. A number shows how it moved against the period before and a small graph of what is behind it: the weeks gone by
    (a line), the weeks or months ahead (columns), its share of a whole (a meter) or where a rate sits against its limits (a gauge). Every

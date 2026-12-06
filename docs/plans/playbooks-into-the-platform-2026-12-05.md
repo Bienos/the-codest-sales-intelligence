@@ -3,7 +3,7 @@
 Written 5 Dec 2026, **for approval. Nothing in the app was changed.** Say "go" (or "go on 1, 3 and 5") and the builds start, each as its own pull request.
 
 **What this is.** You asked which ideas from your decks we can put inside the revenue intelligence tool, how, and in what order. This document answers that. It builds on two earlier pieces and does not repeat them:
-- `docs/signal-to-sequence-plan-v2-2026-12-04.md`, section 6, judged the decks against the outreach engine (adopt 17, adjust 9, drop 4);
+- `docs/plans/signal-to-sequence-plan-v2-2026-12-04.md`, section 6, judged the decks against the outreach engine (adopt 17, adjust 9, drop 4);
 - the decision board, *Signal to sequence: decision readiness and research plan* (Claude Doc, 5 Dec), which records decisions 1 to 19.
 
 This round asks a different question: **which deck ideas become features a seller uses every day, and which already exist?**
@@ -392,7 +392,7 @@ Each item already settled stays settled. The v2 plan (6.4) and the decision boar
 - **One pull request per build,** in the order of section 3, each with its tests. CI runs ruff, pytest, the migration dry run, the frontend build and the visual check, as it does today. Nothing deploys until you merge.
 - **Safe by default.** New lanes ship switched on only where they read data we hold. The monthly champion re-check ships switched off until you set its cap.
 - **Reversible.** Each migration only adds columns or tables. Removing a build means dropping its screen and leaving the data.
-- **Guide and docs.** `docs/how-it-works.md` and the in-app Guide get one short section per build.
+- **Guide and docs.** `docs/product/how-it-works.md` and the in-app Guide get one short section per build.
 
 ---
 
@@ -519,6 +519,6 @@ Researched on 5 Dec 2026 from public pages, mostly vendor documentation and regu
 
 ### 9.8 Internal sources
 - The four decks in Google Drive, read on 5 Dec 2026.
-- `docs/signal-to-sequence-plan-v2-2026-12-04.md`, sections 5–8.
+- `docs/plans/signal-to-sequence-plan-v2-2026-12-04.md`, sections 5–8.
 - The decision board (Claude Doc, 5 Dec 2026): decisions 1–19, the research steps and the timeline.
 - The platform's code and rule files: `backend/rules/sales_plays.yaml`, `service_fit.yaml`, `signal_rules.yaml`, `brand_claims.yaml`; `backend/src/ri/icp.py`, `api/profiles.py`, `signals/moves.py`, `campaign_results.py`, `forecast/outlook.py`, `crm/pipedrive.py`, `approvals.py`.

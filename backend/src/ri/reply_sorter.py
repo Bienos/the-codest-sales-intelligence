@@ -1,4 +1,4 @@
-"""Reply sorter (build 8 of docs/playbooks-into-the-platform-2026-12-05.md; AI 7).
+"""Reply sorter (build 8 of docs/plans/playbooks-into-the-platform-2026-12-05.md; AI 7).
 
 Every reply to our campaigns (lemlist: email and LinkedIn) gets one label for what it asks us to do: interested, not now, no, wrong person,
 out of office or unsure. It sorts by what the reply asks for, never by the writer's mood.

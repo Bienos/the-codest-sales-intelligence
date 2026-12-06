@@ -1,4 +1,4 @@
-"""Growth board for clients (build 13 of docs/playbooks-into-the-platform-2026-12-05.md; AI 12, v2 A6).
+"""Growth board for clients (build 13 of docs/plans/playbooks-into-the-platform-2026-12-05.md; AI 12, v2 A6).
 
 The 3x3 matrix: what to Protect, where to Expand and who could Advocate for us, each seen from the Market (our signals at the client), the
 Client (Pipedrive: end dates, contact, champions who left, open roles, how long we have worked together, the advocate mark of build 11)

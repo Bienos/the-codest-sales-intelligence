@@ -1,4 +1,4 @@
-"""More ways to watch competitors (docs/competitor-tracker.md, "How we track them"). Each check follows the rules of competitor_watch.py:
+"""More ways to watch competitors (docs/product/competitor-tracker.md, "How we track them"). Each check follows the rules of competitor_watch.py:
 it remembers when it last ran per firm (competitor_watch), its first run only records a baseline, and anything it finds waits on the Review
 tab as a candidate until a person confirms it. Counts (Clutch reviews, open roles, AWS tier) are facts and go straight onto the profile.
 

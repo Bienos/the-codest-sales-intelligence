@@ -1,4 +1,4 @@
-"""Proof library matched to the prospect (build 14 of docs/playbooks-into-the-platform-2026-12-05.md; LG 9, GP 20, v2 A3).
+"""Proof library matched to the prospect (build 14 of docs/plans/playbooks-into-the-platform-2026-12-05.md; LG 9, GP 20, v2 A3).
 
 A case study (a ``proof_assets`` row) is indexed by the ICP segments it speaks to, the company sizes, the named systems and the signals it
 answers. For a company, ``match`` scores every live proof against what we know of it and returns the best two, each with the reasons:

@@ -1,4 +1,4 @@
-"""Competitor case studies, read (docs/data-freshness-review.md, "Case-study reader").
+"""Competitor case studies, read (docs/reviews/data-freshness-review.md, "Case-study reader").
 
 The sitemap check (competitor_sources.sitemaps) already notices a NEW case-study address on a tracked firm's site, but only by its address:
 nobody read the page. This reader does. For every tracked firm it lists the case-study pages in the firm's sitemap, reads the ones it has
@@ -227,7 +227,7 @@ def clean(g: dict[str, Any], text: str, now: datetime) -> dict[str, Any] | None:
 
 
 def score(row: dict[str, Any], published: date | None, now: datetime) -> tuple[int, str]:
-    """0-10 from what can be checked, not from the model's own judgement (docs/data-freshness-review.md, "Case-study confidence"):
+    """0-10 from what can be checked, not from the model's own judgement (docs/reviews/data-freshness-review.md, "Case-study confidence"):
     client named on the page +3; a publication date +2 (or the year of the work +1); specifics (team size, duration, what was built) +1 each;
     a quote found on the page +1. Older than 24 months (by date or year) caps it at 4, the two-year rule for calling a supplier current.
     High is 7 or more, medium 4 to 6, low 3 or less. An anonymous client is never an account signal, whatever its score."""

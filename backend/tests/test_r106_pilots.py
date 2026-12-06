@@ -1,4 +1,4 @@
-"""Build 4: pilot board with the graduation gate (docs/playbooks-into-the-platform-2026-12-05.md; gate from v2 section 8)."""
+"""Build 4: pilot board with the graduation gate (docs/plans/playbooks-into-the-platform-2026-12-05.md; gate from v2 section 8)."""
 from __future__ import annotations
 
 import json

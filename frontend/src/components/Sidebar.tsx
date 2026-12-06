@@ -53,7 +53,7 @@ const COLLAPSED_KEY = "ri_nav_collapsed";
 const OPEN_KEY = "ri_nav_open";          // sections unfolded with their arrow, remembered per browser
 const REFRESH_MS = 5 * 60_000;
 
-/** The sections in the sidebar (docs/usability-review-2026-12-05.md, 3.1): four places for a seller (Today, Accounts, Tenders, Competitors), then
+/** The sections in the sidebar (docs/reviews/usability-review-2026-12-05.md, 3.1): four places for a seller (Today, Accounts, Tenders, Competitors), then
  *  Insights and a manager's Reports (campaign results, forecast, clients). Pages edited a few times a year (ICP status, Offer matrix, Proof library) are not in the menu: the Library
  *  (account menu) links to them as the playbook, and each company page links to the proof that fits it.
  *  Champions, Meeting kit, Pilots, All news, Growth board and Renewals (public bodies' contracts; Today shows a rival's contract ending at one of our accounts)

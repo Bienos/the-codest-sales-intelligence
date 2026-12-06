@@ -1,4 +1,4 @@
-"""Journey stage per account, with the next move (build 11 of docs/playbooks-into-the-platform-2026-12-05.md; LG 4, LG 6, LG 16, AI 3).
+"""Journey stage per account, with the next move (build 11 of docs/plans/playbooks-into-the-platform-2026-12-05.md; LG 4, LG 6, LG 16, AI 3).
 
 Five stages, each worked out from data we already hold, never stored:
   * Advocacy  - a client, or a past client, that a seller marked as speaking for us (a reference, an introduction or a case study);

@@ -1,4 +1,4 @@
-"""Build 5: champion moved (docs/playbooks-into-the-platform-2026-12-05.md). Past champions from won deals, a monthly look-up of where they
+"""Build 5: champion moved (docs/plans/playbooks-into-the-platform-2026-12-05.md). Past champions from won deals, a monthly look-up of where they
 work now (switched off by default, capped), and REL-03 marked for a former champion. People and companies are invented; nothing reads the
 network."""
 from __future__ import annotations

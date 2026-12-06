@@ -5256,7 +5256,7 @@
   }
  ],
  "lede": "36 Polish and European engineering firms that sell to banks, insurers, payments and fintech companies: how they position, what they sell, what they changed this year, and where The Codest stands against them.",
- "footer": "Prototype built from public sources on 27 November 2026 (company sites, registry filings, ITwiz BEST100, Clutch, press, buyer studies). Every value carries its source and date; scores, tiers and map placements are judgements and are labelled as such. Not connected to live collection yet. Design notes: docs/competitor-tracker.md in the sales-intelligence repository.",
+ "footer": "Prototype built from public sources on 27 November 2026 (company sites, registry filings, ITwiz BEST100, Clutch, press, buyer studies). Every value carries its source and date; scores, tiers and map placements are judgements and are labelled as such. Not connected to live collection yet. Design notes: docs/product/competitor-tracker.md in the sales-intelligence repository.",
  "briefing": [
   {
    "title": "Financial services is now the crowded middle",

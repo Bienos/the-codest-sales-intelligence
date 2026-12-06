@@ -1,4 +1,4 @@
-"""Weekly collection for the competitor tracker (docs/competitor-tracker.md, section 11). The lane ``competitor_watch`` queues one job a day; the job
+"""Weekly collection for the competitor tracker (docs/product/competitor-tracker.md, section 11). The lane ``competitor_watch`` queues one job a day; the job
 works through a batch of firms so every firm gets its checks on time without one long run.
 
 What it does, cheapest first:

@@ -1,4 +1,4 @@
-"""The Pipedrive fields an IT-services forecast needs, set up by the app (docs/it-services-sales-data-pl.md).
+"""The Pipedrive fields an IT-services forecast needs, set up by the app (docs/product/it-services-sales-data-pl.md).
 
 `ensure_fields` lists the account's deal and organisation fields, reuses any field with the same name, creates the missing ones once
 (never again after that, so a field someone deletes on purpose stays deleted) and records each field's key in crm_field_map.

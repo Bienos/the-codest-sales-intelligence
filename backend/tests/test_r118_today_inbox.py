@@ -1,4 +1,4 @@
-"""Today as one inbox (docs/usability-review-2026-12-05.md): news at a company with an open deal comes first and names the deal, a strong
+"""Today as one inbox (docs/reviews/usability-review-2026-12-05.md): news at a company with an open deal comes first and names the deal, a strong
 ICP tender asks for a bid or no-bid, a tracked rival's contract that ends soon is an opening, and "not relevant" takes an item off the list
 with a reason. Company and firm names are invented."""
 import json

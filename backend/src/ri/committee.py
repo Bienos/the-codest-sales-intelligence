@@ -1,5 +1,5 @@
 """The buying committee of one account: who we know in each of the five parts of the decision, who of them has actually engaged, what is
-missing, and whether a seller has put the account on hold (build 2 of docs/playbooks-into-the-platform-2026-12-05.md).
+missing, and whether a seller has put the account on hold (build 2 of docs/plans/playbooks-into-the-platform-2026-12-05.md).
 
 Lanes: C champion (owns the problem), E economic buyer (holds the budget), G gatekeeper (procurement, legal, vendor risk), V validator
 (security, compliance, risk), I influencer (engineers, architects, team leads). Each person's letter is the one every page uses

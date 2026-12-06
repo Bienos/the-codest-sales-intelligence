@@ -1,4 +1,4 @@
-"""Openings for Today that come from what we already hold, not from a new source (docs/usability-review-2026-12-05.md, "Today as one inbox"):
+"""Openings for Today that come from what we already hold, not from a new source (docs/reviews/usability-review-2026-12-05.md, "Today as one inbox"):
 
 * ``open_deals``: the open Pipedrive deal at each company, so a fresh signal at a company we are already talking to (or that went quiet in
   a passive stage) reads as a reason to move that deal, and ranks above news from a company we have never spoken to.

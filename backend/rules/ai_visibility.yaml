@@ -1,4 +1,4 @@
-# AI-search visibility: the fixed buyer questions (build 15 of docs/playbooks-into-the-platform-2026-12-05.md; AI 4-5, section 9.4).
+# AI-search visibility: the fixed buyer questions (build 15 of docs/plans/playbooks-into-the-platform-2026-12-05.md; AI 4-5, section 9.4).
 #
 # Each question is put to Claude with web search RI_AI_VISIBILITY_RUNS times (default 10) once a quarter. The check records whether we
 # are named, which tracked rivals are named and which pages are cited. Answers change almost every run, so the page reports how often we

@@ -1,6 +1,6 @@
 # Competitors tab: review, what a professional comparison includes, and how to show it
 
-Research and review, 5 December 2026. It builds on `docs/competitor-tracker.md`, which is the design the tab was built from. This document does not change that design's rules: every value still needs a source, a date and a grade.
+Research and review, 5 December 2026. It builds on `docs/product/competitor-tracker.md`, which is the design the tab was built from. This document does not change that design's rules: every value still needs a source, a date and a grade.
 
 ## 1. Summary
 

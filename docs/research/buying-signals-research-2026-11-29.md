@@ -1,6 +1,6 @@
 # Buying signals for The Codest: gaps, sources and a case-study field guide
 
-Researched 29 Nov 2026 for the data-freshness review (docs/data-freshness-review.md). The research read the repo but did not change it. I checked endpoints from the server sandbox on 29 Nov 2026. "Judgement" marks a claim with no source behind it. Lead times are for the purchase of outsourced engineering, not for the regulatory or procurement event itself.
+Researched 29 Nov 2026 for the data-freshness review (docs/reviews/data-freshness-review.md). The research read the repo but did not change it. I checked endpoints from the server sandbox on 29 Nov 2026. "Judgement" marks a claim with no source behind it. Lead times are for the purchase of outsourced engineering, not for the regulatory or procurement event itself.
 
 ## (a) What the app already covers
 
@@ -15,7 +15,7 @@ Researched 29 Nov 2026 for the data-freshness review (docs/data-freshness-review
 | Regulatory | Calendar of 8 EU deadlines (4 IPR, AMLR, EUDI wallet, AI Act high-risk, PSD3/PSR). REG-01/02/03 are not active. | `regulatory_calendar.yaml` |
 | Vendor and competitor | Vendor picture (Exa, on demand per account). The competitor tracker reads 45 sitemaps, TED/BZP/FTS awards won by rivals, job systems, Clutch widget, KRS, Companies House. | `vendor_intel.py`, `competitor_watch.py` |
 
-**Already proposed in `docs/buying-signals-expansion.md` and not repeated here:** A1–A6 (stack ageing, convergence, rescue pattern, warm path, closed-lost, replies), B1–B8 (leading notices, consultancy engaged, MAN-02/03, MAN-04, status pages, integrator ads, earnings statements, supplier trouble) and the C negatives (NEG-02/04/08/09). Below I add concrete sources, code-level gaps and evidence for those where it helps.
+**Already proposed in `docs/research/buying-signals-expansion.md` and not repeated here:** A1–A6 (stack ageing, convergence, rescue pattern, warm path, closed-lost, replies), B1–B8 (leading notices, consultancy engaged, MAN-02/03, MAN-04, status pages, integrator ads, earnings statements, supplier trouble) and the C negatives (NEG-02/04/08/09). Below I add concrete sources, code-level gaps and evidence for those where it helps.
 
 **Inactive tracker rules that matter most for this ICP:** PRG-05 (T+1 and post-trade), PRG-07 (cards), PRG-12 (legacy end of support), PRG-15 (build versus buy), CAP-07 (leader asks for contractors), MAN-02 to MAN-05, REG-01 to REG-03, and REL-05 (existing client starts a new programme).
 
@@ -264,10 +264,10 @@ Researched 29 Nov 2026 for the data-freshness review (docs/data-freshness-review
 - Software Mind, credit company (via casestudies.com): https://www.casestudies.com/company/software-mind/case-study/credit-market-company-boosts-speed-and-scalability-with-software-mind
 
 **Repo files read:**
-- `docs/buying-signals-expansion.md`
-- `docs/how-it-works.md`
-- `docs/competitor-tracker.md`
-- `docs/finance-signal-review.md`
+- `docs/research/buying-signals-expansion.md`
+- `docs/product/how-it-works.md`
+- `docs/product/competitor-tracker.md`
+- `docs/reviews/finance-signal-review.md`
 - `backend/rules/signal_rules.yaml`
 - `backend/rules/regulatory_calendar.yaml`
 - `backend/rules/sources.yaml`
