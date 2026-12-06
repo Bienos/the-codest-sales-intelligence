@@ -860,7 +860,7 @@ function SuppliersSection({ c, d, s, canRun, start, busy, err }: { c: any; d: an
       <h3 className="sup-h">{tr("Engineering firms we compete with that name them as a client")}</h3>
       <p className="small m-0">{tr("From the firm's own case study, read by AI. They already buy outsourced engineering: ask how that work is going and what comes next.")}</p>
       <ul className="vchips">{rivals.map((r: any) => <li key={r.id} className="vchip"><Monogram name={r.firm} size="sm" /><div>
-        <b><Link to={`/competitors/profile/${r.firmKey}`}>{r.firm}</Link>{r.year ? ` · ${r.year}` : ""}</b>
+        <b><Link to={`/competitors/rival/${r.firmKey}`}>{r.firm}</Link>{r.year ? ` · ${r.year}` : ""}</b>
         {r.built && <span>{r.built}</span>}
         {(r.languages?.length > 0 || r.technologies?.length > 0) && <span className="small">{[...r.languages, ...r.technologies].slice(0, 8).join(" · ")}</span>}
         <span className="ac-cite"><a href={r.url} target="_blank" rel="noopener noreferrer">{tr("Their case study")}</a></span></div></li>)}</ul>

@@ -81,8 +81,9 @@ def test_a_check_runs_in_batches_counts_how_often_we_are_named_and_is_off_by_def
     assert q01["rate"] == 1.0 and q01["median_position"] == 1
     assert {g["key"] for g in s["by_language"]} == {"en", "de", "pl"}
     assert V.history(conn)[0]["rate"] == s["rate"]
-    # the next check waits a quarter
-    assert V.schedule(conn, NOW + timedelta(days=30), ON) == 0 and V.schedule(conn, NOW + timedelta(days=91), ON) == 1
+    # the next check waits a quarter, counted from when this one started (the database clock, not the test's NOW)
+    started = conn.execute("select started_at from ai_visibility_runs where id = %s", (run["id"],)).fetchone()["started_at"]
+    assert V.schedule(conn, started + timedelta(days=30), ON) == 0 and V.schedule(conn, started + timedelta(days=V.EVERY_DAYS + 1), ON) == 1
 
 
 def test_a_spent_budget_stops_the_check(conn):

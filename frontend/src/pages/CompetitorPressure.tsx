@@ -273,7 +273,7 @@ function Panel({ it, high, windowDays, onClose }: { it: Item; high: number; wind
           </li>)}</ul>}
           <div className="pr-p-links">
             <Link to="/competitors/clients">{tr("All their clients on our list")} →</Link>
-            <Link to={`/competitors/profile/${it.key}`}>{tr("Profile of {}", it.name)} →</Link>
+            <Link to={`/competitors/rival/${it.key}`}>{tr("Profile of {}", it.name)} →</Link>
           </div>
         </section>
         <p className="cc-never" role="note"><b>{tr("Never in a message")}:</b> {tr("that they are a rival's client, or anything about the rival or its trouble. Lead with their own news and our fit.")}</p>

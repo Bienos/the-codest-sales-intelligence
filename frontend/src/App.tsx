@@ -43,6 +43,7 @@ const Clients = lazy(() => import("./pages/Clients"));
 const Renewals = lazy(() => import("./pages/Renewals"));
 const Competitors = lazy(() => import("./pages/Competitors"));
 const Insights = lazy(() => import("./pages/Insights"));
+const MarketTrends = lazy(() => import("./pages/MarketTrends"));
 const Assistant = lazy(() => import("./pages/Assistant"));
 const ConnectAuthorize = lazy(() => import("./pages/ConnectAuthorize"));
 import { Err, Skeleton, useScrollHints, Brand } from "./components/ui";
@@ -122,7 +123,7 @@ export default function App() {
   // Claude or ChatGPT sent the person here to approve a connection: a focused page, no navigation around it
   if (loc.pathname === "/connect/authorize") return <Suspense fallback={null}><ConnectAuthorize /></Suspense>;
   const can = (p: string) => me.permissions.includes(p);
-  const admin = can("admin.sources") || can("sources.read") || can("audit.read") || can("admin.costs");
+  const admin = can("admin.sources") || can("sources.read") || can("audit.read") || can("admin.costs") || can("competitors.manage");
   return (
     <div className="shell">
       <Sidebar me={me} can={can} admin={admin} waiting={waiting} onSignOut={() => { setMe(null); setNeedLogin(true); }} />
@@ -168,6 +169,7 @@ export default function App() {
           <Route path="/assistant/:cid?" element={<div className="page page-wide"><Assistant email={me.email} /></div>} />
           <Route path="/feed" element={<div className="page"><Feed /></div>} />
           <Route path="/insights" element={<div className="page page-wide">{can("today.read") ? <Insights /> : <Navigate to="/" replace />}</div>} />
+          <Route path="/market" element={<div className="page page-wide">{can("today.read") ? <MarketTrends canCompetitors={can("competitors.read")} /> : <Navigate to="/" replace />}</div>} />
           <Route path="/renewals" element={<div className="page"><Renewals canAdd={can("research.request")} /></div>} />
           <Route path="/search" element={<div className="page"><Search /></div>} />
           <Route path="/library" element={<div className="page"><LibraryHub canCampaign={can("draft.create")} playbook={([["/offer-matrix", "Offer matrix", can("draft.create")], ["/proof", "Proof library", can("draft.create") || can("proof.manage")], ["/icp-status", "ICP status", can("accounts.read")]] as [string, string, boolean][]).filter((x) => x[2]).map(([to, label]) => [to, label] as [string, string])} /></div>} />
