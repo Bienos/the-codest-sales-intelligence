@@ -15,8 +15,11 @@
 
 ## 2. The four layers
 
-1. **Curated published figures** (`market_trends.py`): market size and growth, buyer studies, regulation dates. Each with source, date and
-   link; re-checked by hand each quarter. Cheap to keep, slow to change, the context for everything else.
+1. **Curated published figures** (`market_trends.py` and `backend/rules/market_research.json`): market size and growth, buyer studies,
+   regulation dates, and 75 findings by market (Poland; Polish firms abroad and foreign firms in Poland; Europe; the US; worldwide) on how
+   IT services firms sell, grow, shrink and what they focus on. Each with source, date, link, English and Polish text and what it means for
+   us; six strategic decisions on top, each naming the findings it rests on. Re-checked by hand each quarter: edit the JSON file, the
+   test `test_every_research_finding_has_a_source_a_date_and_both_languages` checks it.
 2. **Live from our own collectors** (`market_pulse.py` reading the competitor tracker): ~85 rivals with registry revenue and its direction,
    headcount, open roles, Clutch reviews, AI and financial-services scores, markets served, and dated moves. Nothing new is fetched: the
    page only rolls up what the weekly competitor checks already keep.
@@ -63,7 +66,15 @@ No AI calls are added. Set `RI_SEC_USER_AGENT` to a name and contact address of 
 
 Recommended order: 6, 3, 4 (one day each, data or access already there), then 1 and 2 (the two that end hand work on Polish revenue).
 
-## 6. Rules that keep it honest
+## 6. Gaps in the December 2026 research (look again next quarter)
+
+* No Q3 2026 results found for Comarch, Ailleron, Text, Atende or Wasko; Sii's results page refused the reader.
+* No Q3 2026 justjoin.it or Bulldogjob report; no PMR 2026 market size; no 2026 IT budgets for Pekao, mBank or PZU.
+* No Poland-specific 2026 headcount for EPAM, GlobalLogic, Luxoft/DXC, Capgemini Polska or Accenture in Poland.
+* No TechMarketView UK figures (paid) and no EU-wide financial-services technology spend figure.
+* Latin America against Central Europe: cost data only, no demand volumes.
+
+## 7. Rules that keep it honest
 
 * Every figure keeps its source link and date; a figure the source gives as a range stays a range.
 * Computed numbers (shares, medians, changes) say what they were computed from and over how many firms.

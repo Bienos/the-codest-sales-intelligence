@@ -1,0 +1,1822 @@
+{
+ "checked": "2026-12-06",
+ "note": "Figures from pages opened on or before the checked date; each keeps its source. Re-check quarterly.",
+ "regions": [
+  {
+   "key": "PL",
+   "label": "Poland",
+   "lede": "The home market, the job market, Polish listed IT firms and bank spending.",
+   "pl": {
+    "label": "Polska",
+    "lede": "Rynek krajowy, rynek pracy, notowane polskie firmy IT i wydatki banków."
+   }
+  },
+  {
+   "key": "PL_ABROAD",
+   "label": "Polish firms abroad, foreign firms in Poland",
+   "lede": "IT exports, rates against the rest of CEE, foreign centres in Poland, deals.",
+   "pl": {
+    "label": "Polskie firmy za granicą, zagraniczne w Polsce",
+    "lede": "Eksport IT, stawki na tle reszty CEE, zagraniczne centra w Polsce, transakcje."
+   }
+  },
+  {
+   "key": "EU",
+   "label": "Europe",
+   "lede": "UK, DACH and the Nordics: results of European IT services firms and buyer plans.",
+   "pl": {
+    "label": "Europa",
+    "lede": "UK, DACH i Skandynawia: wyniki europejskich firm usług IT i plany klientów."
+   }
+  },
+  {
+   "key": "US",
+   "label": "United States",
+   "lede": "The big providers' results, financial-services growth, AI revenue, pricing and deal flow.",
+   "pl": {
+    "label": "USA",
+    "lede": "Wyniki dużych dostawców, wzrost w usługach finansowych, przychody z AI, ceny i kontrakty."
+   }
+  },
+  {
+   "key": "GLOBAL",
+   "label": "Worldwide",
+   "lede": "Deal flow, cost expectations and AI productivity across the industry.",
+   "pl": {
+    "label": "Świat",
+    "lede": "Kontrakty, oczekiwania kosztowe i wydajność AI w całej branży."
+   }
+  }
+ ],
+ "decisions": [
+  {
+   "key": "outcomes",
+   "head": "Sell outcomes, not capacity",
+   "body": "Custom-development revenue at Poland's 100 largest IT firms fell from PLN 9.9bn to 7.8bn, contractor body-leasing in Poland fell 28%, and clients now award new work assuming at least 30% lower delivery cost.",
+   "us": "Move the offer to fixed-price modernisation and data/AI packages; keep team extension as the way to grow an account, not the way in.",
+   "evidence": [
+    "r02",
+    "r28",
+    "r72",
+    "r73",
+    "r57"
+   ],
+   "pl": {
+    "head": "Sprzedawajmy efekty, nie moce wytwórcze",
+    "body": "Przychody z oprogramowania na zamówienie w 100 największych firmach IT w Polsce spadły z 9,9 do 7,8 mld zł, body leasing kontraktorów w Polsce spadł o 28%, a klienci przyznają nowe prace przy założeniu co najmniej 30% niższego kosztu.",
+    "us": "Przesuńmy ofertę na modernizację i pakiety danych/AI za stałą cenę; rozszerzanie zespołu niech będzie sposobem na rozwój konta, a nie wejściem."
+   }
+  },
+  {
+   "key": "finance",
+   "head": "Financial services is the right vertical: double down",
+   "body": "Financial services outgrows the big providers' averages: Cognizant +12% against +4.8%, HCLTech +7.1% against +2.6%, Accenture +7%, GFT banking +6% and accelerating; Polish banks bought 6% more IT. US banking outsourcing deals fell 34%, so the money is in projects.",
+   "us": "Keep the finance focus; aim at modernisation and AI projects, not managed-services contracts.",
+   "evidence": [
+    "r53",
+    "r61",
+    "r50",
+    "r34",
+    "r03",
+    "r66"
+   ],
+   "pl": {
+    "head": "Usługi finansowe to dobra branża: wzmacniajmy ją",
+    "body": "Usługi finansowe rosną szybciej niż średnia dużych dostawców: Cognizant +12% wobec +4,8%, HCLTech +7,1% wobec +2,6%, Accenture +7%, bankowość GFT +6% i przyspiesza; polskie banki kupiły o 6% więcej IT. Kontrakty outsourcingowe w bankowości USA spadły o 34%, więc pieniądze są w projektach.",
+    "us": "Zostańmy przy finansach; celujmy w projekty modernizacji i AI, nie w kontrakty na usługi zarządzane."
+   }
+  },
+  {
+   "key": "markets",
+   "head": "UK first; DACH for core banking; the Nordics only for a named problem",
+   "body": "The UK is Europe's bright spot (Capgemini UK +25%, Netcompany UK +42%, Sopra Steria UK +8%). DACH services grow about 3%, but 37% of German CIOs will buy more from outside and core-banking work is back. Nordic firms shrink (Tieto -11%, Banktech -18%, Ework -8%); Norway is the exception.",
+   "us": "Put most new-logo effort into the UK, keep a DACH core-banking play, and approach Nordic banks with a specific modernisation case, Norway first.",
+   "evidence": [
+    "r32",
+    "r42",
+    "r43",
+    "r46",
+    "r48",
+    "r34",
+    "r39",
+    "r45",
+    "r41"
+   ],
+   "pl": {
+    "head": "Najpierw UK; DACH pod systemy core; Skandynawia tylko z konkretnym problemem",
+    "body": "UK to jasny punkt Europy (Capgemini UK +25%, Netcompany UK +42%, Sopra Steria UK +8%). Usługi w DACH rosną o ok. 3%, ale 37% niemieckich CIO kupi więcej z zewnątrz, a projekty systemów core wracają. Firmy nordyckie się kurczą (Tieto -11%, Banktech -18%, Ework -8%); wyjątkiem jest Norwegia.",
+    "us": "Większość wysiłku na nowych klientów kierujmy do UK, utrzymajmy ofertę core banking w DACH, a do banków nordyckich idźmy z konkretnym przypadkiem modernizacji, zaczynając od Norwegii."
+   }
+  },
+  {
+   "key": "ai",
+   "head": "Make AI a reported revenue line",
+   "body": "Rivals now report AI revenue: EPAM about 13% of revenue, Grid Dynamics nearly a third (+45%), HCLTech USD 219m a quarter (+78%), adesso 211 AI clients. Globant sells AI as a subscription. Polish buyers say integration with existing systems is the main AI barrier.",
+   "us": "Count our AI bookings and delivery gains every quarter, publish proof, and package AI-assisted legacy modernisation for banks and insurers.",
+   "evidence": [
+    "r55",
+    "r64",
+    "r62",
+    "r44",
+    "r60",
+    "r05",
+    "r35"
+   ],
+   "pl": {
+    "head": "AI jako raportowana linia przychodów",
+    "body": "Konkurenci raportują przychody z AI: EPAM ok. 13% przychodów, Grid Dynamics prawie jedna trzecia (+45%), HCLTech 219 mln USD kwartalnie (+78%), adesso 211 klientów AI. Globant sprzedaje AI w abonamencie. Polscy klienci mówią, że główną barierą AI jest integracja z istniejącymi systemami.",
+    "us": "Liczmy co kwartał nasze zamówienia AI i zyski w dostawie, publikujmy dowody i zapakujmy modernizację systemów zastanych wspieraną AI dla banków i ubezpieczycieli."
+   }
+  },
+  {
+   "key": "price",
+   "head": "Poland is no longer cheap: sell seniority and domain",
+   "body": "Poland is the priciest CEE location ($55-75/h against $40-65 in Romania and Ukraine), Kraków pays the highest senior B2B rates, AI/ML rates rose about 15%, and the zloty is strong. Hiring is reopening: justjoin.it offers +86% in H1 2026.",
+   "us": "Do not compete on price with Romania, Ukraine or Latin America; price on finance know-how and senior delivery, and put currency terms into contracts.",
+   "evidence": [
+    "r29",
+    "r12",
+    "r09",
+    "r23",
+    "r11",
+    "r68"
+   ],
+   "pl": {
+    "head": "Polska nie jest już tania: sprzedawajmy seniorów i wiedzę branżową",
+    "body": "Polska to najdroższa lokalizacja w CEE (55-75 USD/h wobec 40-65 w Rumunii i na Ukrainie), Kraków płaci najwyższe seniorskie stawki B2B, stawki AI/ML wzrosły o ok. 15%, a złoty jest mocny. Rekrutacje wracają: oferty na justjoin.it +86% w I półroczu 2026.",
+    "us": "Nie konkurujmy ceną z Rumunią, Ukrainą ani Ameryką Łacińską; wyceniajmy wiedzę o finansach i seniorską dostawę, a do umów wpisujmy warunki kursowe."
+   }
+  },
+  {
+   "key": "consolidation",
+   "head": "The market is consolidating: choose a side",
+   "body": "Persistent paid a 140% premium for Nagarro to get European clients; Multishoring bought a 40-person data firm; a German group bought a Gdańsk software maker; buyers sign fewer, larger deals and Accenture booked a record 141 deals of USD 100m+.",
+   "us": "Decide whether we buy small data/AI teams, partner as a specialist under larger primes, or position to be bought; get onto bank preferred-supplier lists either way.",
+   "evidence": [
+    "r38",
+    "r19",
+    "r31",
+    "r70",
+    "r51",
+    "r69"
+   ],
+   "pl": {
+    "head": "Rynek się konsoliduje: wybierzmy stronę",
+    "body": "Persistent zapłacił 140% premii za Nagarro, by zdobyć europejskich klientów; Multishoring kupił 40-osobową firmę od danych; niemiecka grupa kupiła gdańskiego producenta oprogramowania; klienci podpisują mniej, ale większych umów, a Accenture zebrało rekordowe 141 kontraktów po 100 mln USD+.",
+    "us": "Zdecydujmy, czy kupujemy małe zespoły danych/AI, współpracujemy jako specjalista pod większymi wykonawcami, czy przygotowujemy się do sprzedaży; w każdym wariancie wejdźmy na listy preferowanych dostawców banków."
+   }
+  }
+ ],
+ "items": [
+  {
+   "id": "r00",
+   "region": "PL",
+   "topic": "market",
+   "firm": null,
+   "metric": "Polish IT market value 2025 (IDC), y/y",
+   "value": "USD 25.2bn, +12%",
+   "num": 12,
+   "period": "2025",
+   "statement": "IDC Poland data cited by ITwiz put the Polish IT market at about USD 25.2bn in 2025, up over 12% from USD 22.4bn, with IT services up 15.1% to USD 7.46bn.",
+   "so_what": "The home market grew fast in 2025, but most of that growth went to hardware and services for big integrators, not custom software.",
+   "publisher": "ITwiz (IDC Poland data)",
+   "date": "2026-07-10",
+   "url": "https://itwiz.pl/najwieksze-firmy-it-w-polsce-w-roku-2025-ranking-itwiz-best100/",
+   "access": "free",
+   "secondary": true,
+   "confidence": "medium",
+   "pl": {
+    "statement": "Dane IDC Polska cytowane przez ITwiz: polski rynek IT wart ok. 25,2 mld USD w 2025, ponad 12% więcej niż 22,4 mld USD; usługi IT +15,1% do 7,46 mld USD.",
+    "so_what": "Rynek krajowy rósł szybko w 2025, ale wzrost poszedł głównie w sprzęt i usługi dużych integratorów, nie w oprogramowanie na zamówienie."
+   }
+  },
+  {
+   "id": "r01",
+   "region": "PL",
+   "topic": "market",
+   "firm": null,
+   "metric": "Polish IT market forecast 2026 (IDC)",
+   "value": "~+5%, USD 26.44bn",
+   "num": 5,
+   "period": "2026 forecast",
+   "statement": "IDC expects the Polish IT market to grow only about 5% in 2026 to USD 26.44bn, with hardware falling and services still growing quickly.",
+   "so_what": "Growth in Poland is slowing to low single digits overall; services are the part still growing, so a Polish pipeline is worth keeping but not betting the company on.",
+   "publisher": "ITwiz (IDC Poland data)",
+   "date": "2026-07-10",
+   "url": "https://itwiz.pl/najwieksze-firmy-it-w-polsce-w-roku-2025-ranking-itwiz-best100/",
+   "access": "free",
+   "secondary": true,
+   "confidence": "medium",
+   "pl": {
+    "statement": "IDC spodziewa się, że polski rynek IT urośnie w 2026 tylko o ok. 5% do 26,44 mld USD; sprzęt spada, usługi wciąż rosną szybko.",
+    "so_what": "Wzrost w Polsce zwalnia do niskich jednocyfrowych; rosną usługi, więc polski lejek warto utrzymać, ale nie stawiać na niego firmy."
+   }
+  },
+  {
+   "id": "r02",
+   "region": "PL",
+   "topic": "firms",
+   "firm": null,
+   "metric": "Custom software development revenue, ITwiz Best100 firms",
+   "value": "PLN 7.8bn vs PLN 9.9bn a year earlier",
+   "num": 7.8,
+   "period": "2025 vs 2024",
+   "statement": "Revenue from custom software development among firms in the ITwiz Best100 report fell to PLN 7.8bn from PLN 9.9bn a year earlier.",
+   "so_what": "The classic software-house line is shrinking in Poland's largest firms; The Codest should sell outcomes (modernisation, data/AI) rather than generic development capacity.",
+   "publisher": "ITwiz Best100 2026",
+   "date": "2026-07-10",
+   "url": "https://itwiz.pl/najwieksze-firmy-it-w-polsce-w-roku-2025-ranking-itwiz-best100/",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "Przychody z oprogramowania na zamówienie w firmach z raportu ITwiz Best100 spadły do 7,8 mld zł z 9,9 mld zł rok wcześniej.",
+    "so_what": "Klasyczna działalność software house'u kurczy się w największych polskich firmach; sprzedawajmy efekty (modernizacja, dane/AI), a nie ogólne moce wytwórcze."
+   }
+  },
+  {
+   "id": "r03",
+   "region": "PL",
+   "topic": "finserv",
+   "firm": null,
+   "metric": "IT sales to banks, ITwiz Best100 firms",
+   "value": "PLN 3.79bn vs PLN 3.59bn",
+   "num": 3.79,
+   "period": "2025 vs 2024",
+   "statement": "IT firms in the ITwiz Best100 report sold PLN 3.79bn of IT to banks in 2025, up from PLN 3.59bn; sales to the wider financial sector were PLN 2.39bn (PLN 2.25bn before).",
+   "so_what": "Polish banks are still a growing buyer (about +6%), so local bank work is a steady, not explosive, market for a specialist house.",
+   "publisher": "ITwiz Best100 2026",
+   "date": "2026-07-10",
+   "url": "https://itwiz.pl/najwieksze-firmy-it-w-polsce-w-roku-2025-ranking-itwiz-best100/",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "Firmy z ITwiz Best100 sprzedały bankom IT za 3,79 mld zł w 2025 (wcześniej 3,59 mld zł); szerszemu sektorowi finansowemu za 2,39 mld zł (wcześniej 2,25 mld zł).",
+    "so_what": "Polskie banki wciąż kupują więcej (ok. +6%), więc lokalne projekty bankowe to stabilny, choć nie wybuchowy rynek dla specjalisty."
+   }
+  },
+  {
+   "id": "r04",
+   "region": "PL",
+   "topic": "market",
+   "firm": null,
+   "metric": "PMR: AI share of Polish IT market",
+   "value": "few % now; to roughly triple by 2031",
+   "num": null,
+   "period": "2025 / 2031 forecast",
+   "statement": "PMR says AI solutions were only a few percent of the Polish IT market in 2025, the share should roughly triple by 2031, and services are about one third of the AI market, mostly integrating AI with existing systems.",
+   "so_what": "AI money in Poland is mostly integration work on existing systems, which fits a modernisation-plus-data offer for banks and insurers.",
+   "publisher": "ITwiz (PMR report)",
+   "date": "2026-02-26",
+   "url": "https://itwiz.pl/ai-w-polsce-rosnie-wolniej-niz-sugeruje-to-szum-wokol-tej-technologii/",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "PMR: rozwiązania AI to w 2025 tylko kilka procent polskiego rynku IT; udział ma się mniej więcej potroić do 2031, a usługi to ok. jedna trzecia rynku AI, głównie integracja AI z istniejącymi systemami.",
+    "so_what": "Pieniądze na AI w Polsce to głównie integracja z istniejącymi systemami, co pasuje do oferty modernizacja plus dane dla banków i ubezpieczycieli."
+   }
+  },
+  {
+   "id": "r05",
+   "region": "PL",
+   "topic": "buyers",
+   "firm": null,
+   "metric": "Top barrier to AI adoption in Polish firms: integration with existing IT",
+   "value": "54%",
+   "num": 54,
+   "period": "Feb 2026 survey",
+   "statement": "In a February 2026 study cited by ITwiz, 54% of Polish firms named integration of AI with existing IT systems as the top barrier, ahead of data security and privacy (39%).",
+   "so_what": "Lead AI pitches with legacy integration and data readiness, which is what buyers say blocks them.",
+   "publisher": "ITwiz",
+   "date": "2026-02-26",
+   "url": "https://itwiz.pl/ai-w-polsce-rosnie-wolniej-niz-sugeruje-to-szum-wokol-tej-technologii/",
+   "access": "free",
+   "secondary": true,
+   "confidence": "medium",
+   "pl": {
+    "statement": "W badaniu z lutego 2026 cytowanym przez ITwiz 54% polskich firm wskazało integrację AI z istniejącymi systemami jako główną barierę, przed bezpieczeństwem danych i prywatnością (39%).",
+    "so_what": "Rozmowy o AI zaczynajmy od integracji z systemami zastanymi i gotowości danych, bo to klienci wskazują jako blokadę."
+   }
+  },
+  {
+   "id": "r06",
+   "region": "PL",
+   "topic": "jobs",
+   "firm": null,
+   "metric": "justjoin.it job offers 2025, y/y",
+   "value": "110,996 offers, +8.42%",
+   "num": 8.42,
+   "period": "2025",
+   "statement": "justjoin.it counted 110,996 IT job offers in 2025, up 8.42%, the first rise since 2022 after falls of about 26% (2023) and 23.5% (2024).",
+   "so_what": "Hiring demand in Poland bottomed out in 2025; competition for mid and senior engineers is returning.",
+   "publisher": "ITwiz (justjoin.it / N-iX report)",
+   "date": "2026-01-09",
+   "url": "https://itwiz.pl/polski-rynek-it-po-korekcie-stabilizacja-zamiast-boomu-data-i-ai-na-pierwszym-planie/",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "justjoin.it naliczył 110 996 ofert IT w 2025, o 8,42% więcej: pierwszy wzrost od 2022, po spadkach o ok. 26% (2023) i 23,5% (2024).",
+    "so_what": "Popyt na rekrutacje w Polsce odbił od dna w 2025; konkurencja o inżynierów mid i senior wraca."
+   }
+  },
+  {
+   "id": "r07",
+   "region": "PL",
+   "topic": "jobs",
+   "firm": null,
+   "metric": "Data and AI/ML share of justjoin.it offers",
+   "value": "Data 10.78% (top category); AI/ML 4.74%, more than 4x",
+   "num": 10.78,
+   "period": "2025",
+   "statement": "Data became the largest category on justjoin.it with 10.78% of offers, and AI/ML offers more than quadrupled to 4.74% of the market.",
+   "so_what": "Data and AI skills are now the scarcest and most visible; The Codest's data/AI team is its strongest hiring and selling card.",
+   "publisher": "ITwiz (justjoin.it / N-iX report)",
+   "date": "2026-01-09",
+   "url": "https://itwiz.pl/polski-rynek-it-po-korekcie-stabilizacja-zamiast-boomu-data-i-ai-na-pierwszym-planie/",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "Dane stały się największą kategorią na justjoin.it z 10,78% ofert, a oferty AI/ML wzrosły ponad czterokrotnie do 4,74% rynku.",
+    "so_what": "Kompetencje danych i AI są dziś najrzadsze i najbardziej widoczne; nasz zespół danych/AI to najmocniejsza karta w rekrutacji i sprzedaży."
+   }
+  },
+  {
+   "id": "r08",
+   "region": "PL",
+   "topic": "jobs",
+   "firm": null,
+   "metric": "Junior share of justjoin.it offers",
+   "value": "4.79%",
+   "num": 4.79,
+   "period": "2025",
+   "statement": "Juniors made up only 4.79% of justjoin.it offers in 2025; 96% of offers were for mid and senior roles.",
+   "so_what": "Clients and competitors want seniors; pyramid models with many juniors are harder to sell, but juniors are cheap to hire if you can train them.",
+   "publisher": "ITwiz (justjoin.it / N-iX report)",
+   "date": "2026-01-09",
+   "url": "https://itwiz.pl/polski-rynek-it-po-korekcie-stabilizacja-zamiast-boomu-data-i-ai-na-pierwszym-planie/",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "Oferty juniorskie to tylko 4,79% ofert na justjoin.it w 2025; 96% dotyczyło ról mid i senior.",
+    "so_what": "Klienci i konkurenci chcą seniorów; model piramidy z wieloma juniorami trudniej sprzedać, ale juniorów łatwo zatrudnić, jeśli umiemy ich szkolić."
+   }
+  },
+  {
+   "id": "r09",
+   "region": "PL",
+   "topic": "rates",
+   "firm": null,
+   "metric": "AI/ML average rate change on B2B (justjoin.it)",
+   "value": "about +15%",
+   "num": 15,
+   "period": "2025",
+   "statement": "Average AI/ML rates rose about 15% on B2B contracts and over 14% on employment contracts in 2025.",
+   "so_what": "AI/ML engineers are getting more expensive; price AI work at a premium to standard development.",
+   "publisher": "ITwiz (justjoin.it / N-iX report)",
+   "date": "2026-01-09",
+   "url": "https://itwiz.pl/polski-rynek-it-po-korekcie-stabilizacja-zamiast-boomu-data-i-ai-na-pierwszym-planie/",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "Średnie stawki AI/ML wzrosły w 2025 o ok. 15% na B2B i ponad 14% na umowie o pracę.",
+    "so_what": "Inżynierowie AI/ML drożeją; prace AI wyceniajmy z premią wobec zwykłego developmentu."
+   }
+  },
+  {
+   "id": "r10",
+   "region": "PL",
+   "topic": "jobs",
+   "firm": null,
+   "metric": "No Fluff Jobs IT job offers 2025, y/y",
+   "value": "+44%",
+   "num": 44,
+   "period": "2025",
+   "statement": "No Fluff Jobs saw IT job offers rise 44% in 2025 while applications per position fell 45%.",
+   "so_what": "Candidates have more choice again; retention and employer brand matter more in 2026.",
+   "publisher": "Antyweb (No Fluff Jobs report)",
+   "date": "2026-01-15",
+   "url": "https://antyweb.pl/rynek-pracy-w-it-2026",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "No Fluff Jobs: oferty IT wzrosły w 2025 o 44%, a liczba aplikacji na stanowisko spadła o 45%.",
+    "so_what": "Kandydaci znów mają wybór; w 2026 retencja i marka pracodawcy znaczą więcej."
+   }
+  },
+  {
+   "id": "r11",
+   "region": "PL",
+   "topic": "jobs",
+   "firm": null,
+   "metric": "justjoin.it job offers H1 2026, y/y",
+   "value": "+86%, about 47k",
+   "num": 86,
+   "period": "H1 2026",
+   "statement": "A Rocket Jobs report cited by PAP shows justjoin.it job offers up 86% year on year to about 47k in H1 2026.",
+   "so_what": "The Polish IT hiring market is clearly recovering in 2026, which will push salary costs up.",
+   "publisher": "XYZ.pl (PAP / Rocket Jobs)",
+   "date": "2026-08-07",
+   "url": "https://xyz.pl/?p=236299",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "Raport Rocket Jobs cytowany przez PAP: oferty na justjoin.it w I półroczu 2026 wzrosły o 86% rok do roku, do ok. 47 tys.",
+    "so_what": "Polski rynek rekrutacji IT wyraźnie odbija w 2026, co podniesie koszty wynagrodzeń."
+   }
+  },
+  {
+   "id": "r12",
+   "region": "PL",
+   "topic": "rates",
+   "firm": null,
+   "metric": "Senior B2B upper pay band, Kraków (No Fluff Jobs)",
+   "value": "PLN 32.55k net + VAT per month",
+   "num": 32550,
+   "period": "Q3 2026",
+   "statement": "No Fluff Jobs data show Kraków has the highest senior B2B offers in Poland at PLN 32.55k net plus VAT a month, and employment-contract pay is rising faster than B2B in most big cities.",
+   "so_what": "The Codest hires in the most expensive B2B city; cost advantage versus Western Europe is shrinking and must be sold as quality, not price.",
+   "publisher": "money.pl (No Fluff Jobs data)",
+   "date": "2026-09-23",
+   "url": "https://www.money.pl/biznes/branza-it-odzywa-zarobki-siegaja-nawet-32-tys-zl-7332473487448320a.html",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "Dane No Fluff Jobs: Kraków ma najwyższe seniorskie stawki B2B w Polsce, 32,55 tys. zł netto + VAT miesięcznie; pensje na umowie o pracę rosną szybciej niż B2B w większości dużych miast.",
+    "so_what": "Zatrudniamy w najdroższym mieście B2B; przewaga kosztowa nad Europą Zachodnią maleje i trzeba ją sprzedawać jako jakość, nie cenę."
+   }
+  },
+  {
+   "id": "r13",
+   "region": "PL",
+   "topic": "jobs",
+   "firm": null,
+   "metric": "IT job offers y/y in Warsaw and Tri-City (No Fluff Jobs)",
+   "value": "+119% each; Łódź +171%",
+   "num": 119,
+   "period": "Q3 2026",
+   "statement": "No Fluff Jobs data show IT job offers up 119% year on year in Warsaw and Tri-City and 171% in Łódź at the end of Q3 2026.",
+   "so_what": "Demand for Polish engineers is strong again in Q3 2026; expect more poaching and higher pay asks.",
+   "publisher": "money.pl (No Fluff Jobs data)",
+   "date": "2026-09-23",
+   "url": "https://www.money.pl/biznes/branza-it-odzywa-zarobki-siegaja-nawet-32-tys-zl-7332473487448320a.html",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "Dane No Fluff Jobs: na koniec III kw. 2026 oferty IT wzrosły rok do roku o 119% w Warszawie i Trójmieście oraz o 171% w Łodzi.",
+    "so_what": "Popyt na polskich inżynierów jest znów silny w III kw. 2026; spodziewajmy się podkupywania ludzi i wyższych oczekiwań płacowych."
+   }
+  },
+  {
+   "id": "r14",
+   "region": "PL",
+   "topic": "firms",
+   "firm": "Asseco Poland",
+   "metric": "Asseco Poland group revenue Q3 2026, y/y",
+   "value": "PLN 4,955.5m, +35%",
+   "num": 35,
+   "period": "Q3 2026",
+   "statement": "Asseco Poland group revenue was PLN 4,955.5m in Q3 2026, up 35% year on year, with net profit of PLN 226.5m; the 2026 software and own-services backlog is PLN 14.3bn (+10% at constant rates).",
+   "so_what": "The biggest Polish player is growing via geographic spread and acquisitions (ten companies joined in 2026); scale players are consolidating the market.",
+   "publisher": "XYZ.pl",
+   "date": "2026-11-26",
+   "url": "https://xyz.pl/?p=281297",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "Przychody grupy Asseco Poland w III kw. 2026 wyniosły 4 955,5 mln zł, o 35% więcej rok do roku, zysk netto 226,5 mln zł; portfel na 2026 w oprogramowaniu i usługach własnych to 14,3 mld zł (+10% przy stałych kursach).",
+    "so_what": "Największy polski gracz rośnie przez ekspansję geograficzną i przejęcia (w 2026 dołączyło dziesięć spółek); duzi gracze konsolidują rynek."
+   }
+  },
+  {
+   "id": "r15",
+   "region": "PL",
+   "topic": "firms",
+   "firm": "Sygnity",
+   "metric": "Sygnity revenue Q3 2026",
+   "value": "PLN 122.8m vs PLN 84.6m",
+   "num": 122.8,
+   "period": "Q3 2026",
+   "statement": "Sygnity reported Q3 2026 revenue of PLN 122.8m versus PLN 84.6m a year earlier, and net income of PLN 29.7m versus PLN 18.0m, with new contracts in banking and public services.",
+   "so_what": "Local players with bank and public-sector software are growing fast; banking remains an active buyer in Poland.",
+   "publisher": "Quartr",
+   "date": "2026-11-10",
+   "url": "https://quartr.com/events/sygnity-sa-sgn-q3-2026_FLb3VAbI",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "Sygnity: przychody w III kw. 2026 122,8 mln zł wobec 84,6 mln zł rok wcześniej, zysk netto 29,7 mln zł wobec 18,0 mln zł, z nowymi kontraktami w bankowości i sektorze publicznym.",
+    "so_what": "Lokalni gracze z oprogramowaniem dla banków i sektora publicznego rosną szybko; bankowość pozostaje aktywnym kupującym w Polsce."
+   }
+  },
+  {
+   "id": "r16",
+   "region": "PL",
+   "topic": "firms",
+   "firm": "Spyrosoft",
+   "metric": "Spyrosoft revenue 9M 2026",
+   "value": "PLN 482.3m vs PLN 440.1m (about +9.6%, calculated)",
+   "num": 482.3,
+   "period": "9M 2026",
+   "statement": "Spyrosoft's 9M 2026 revenue was PLN 482.3m versus PLN 440.1m a year earlier, operating profit rose to PLN 45.2m, but net profit fell to PLN 23.4m from PLN 25.0m.",
+   "so_what": "The closest listed peer (Kraków/Wrocław export software house) grows high single digits with margin pressure; that is a realistic benchmark for The Codest.",
+   "publisher": "Biznesradar (QSr 3/2026)",
+   "date": "2026-11-27",
+   "url": "https://www.biznesradar.pl/a/173691,spyrosoft-sa-raport-okresowy-kwartalny-skonsolidowany-3-2026-qsr",
+   "access": "free",
+   "secondary": false,
+   "confidence": "medium",
+   "pl": {
+    "statement": "Spyrosoft: przychody za 9 miesięcy 2026 482,3 mln zł wobec 440,1 mln zł rok wcześniej; zysk operacyjny wzrósł do 45,2 mln zł, ale zysk netto spadł do 23,4 mln zł z 25,0 mln zł.",
+    "so_what": "Najbliższy notowany odpowiednik (eksportowy software house z Krakowa i Wrocławia) rośnie wysoko jednocyfrowo pod presją marż; to realny punkt odniesienia dla nas."
+   }
+  },
+  {
+   "id": "r17",
+   "region": "PL",
+   "topic": "firms",
+   "firm": "Vercom",
+   "metric": "Vercom revenue 9M 2026, y/y",
+   "value": "PLN 395.6m, +15.9% (calculated)",
+   "num": 15.9,
+   "period": "9M 2026",
+   "statement": "Vercom's 9M 2026 revenue was PLN 395.6m versus PLN 341.4m, and net profit PLN 82.7m versus PLN 65.8m.",
+   "so_what": "Product/platform firms (CPaaS) are outgrowing service firms; recurring revenue models are rewarded.",
+   "publisher": "Biznesradar (QSr 3/2026)",
+   "date": "2026-11-16",
+   "url": "https://www.biznesradar.pl/a/169617,vercom-sa-raport-okresowy-kwartalny-skonsolidowany-3-2026-qsr",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "Vercom: przychody za 9 miesięcy 2026 395,6 mln zł wobec 341,4 mln zł, zysk netto 82,7 mln zł wobec 65,8 mln zł.",
+    "so_what": "Firmy produktowe i platformowe (CPaaS) rosną szybciej niż usługowe; rynek nagradza przychody powtarzalne."
+   }
+  },
+  {
+   "id": "r18",
+   "region": "PL",
+   "topic": "finserv",
+   "firm": "PKO BP",
+   "metric": "PKO BP investment in AI, technology and modernisation",
+   "value": "over PLN 1.5bn",
+   "num": 1.5,
+   "period": "2025 (latest annual)",
+   "statement": "PKO Bank Polski said it invested a record of over PLN 1.5bn in 2025 in AI and other modern technologies, process modernisation, new products and branches.",
+   "so_what": "Poland's largest bank is spending record sums on AI and modernisation; its vendor panels are a target, though the figure also covers non-IT items.",
+   "publisher": "PKO Bank Polski",
+   "date": "2026-03-12",
+   "url": "https://www.pkobp.pl/media/aktualnosci/wyniki-finansowe/najmocniejszy-rok-w-historii-pko-banku-polskiego-i-ponad-320-tysiecy-nowych-klientow-szymon-midera-nadajemy-tempo-rynkowi",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "PKO Bank Polski zainwestował w 2025 rekordowe ponad 1,5 mld zł w AI i inne nowoczesne technologie, modernizację procesów, nowe produkty i oddziały.",
+    "so_what": "Największy bank w Polsce wydaje rekordowe kwoty na AI i modernizację; jego panele dostawców to cel, choć kwota obejmuje też pozycje spoza IT."
+   }
+  },
+  {
+   "id": "r19",
+   "region": "PL",
+   "topic": "ma",
+   "firm": "Multishoring",
+   "metric": "Multishoring acquires Wrocław's Zaven (data/AI)",
+   "value": "100% stake; Zaven revenue about PLN 12m (2025)",
+   "num": 12,
+   "period": "Aug 2026 (closed)",
+   "statement": "Multishoring bought 100% of Wrocław-based Zaven (40+ people, about PLN 12m revenue in 2025) to scale AI-ready data services.",
+   "so_what": "Small Polish houses are being bought for data/AI-readiness skills; The Codest is in the size range where such deals happen, as buyer or target.",
+   "publisher": "Dealroom",
+   "date": "2026-11-25",
+   "url": "https://dealroom.co/news/175734-multishoring-acquires-wroc-aw-s-zaven-to-scale-ai-ready-data-services",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "Multishoring kupił 100% wrocławskiego Zaven (40+ osób, ok. 12 mln zł przychodu w 2025), by rozwijać usługi danych gotowych na AI.",
+    "so_what": "Małe polskie firmy są kupowane za kompetencje danych i AI; jesteśmy w przedziale wielkości, w którym takie transakcje się zdarzają, jako kupujący lub cel."
+   }
+  },
+  {
+   "id": "r20",
+   "region": "PL",
+   "topic": "jobs",
+   "firm": null,
+   "metric": "Collective layoff notices in Kraków Q1 2026",
+   "value": "1,290 employees at 14 firms",
+   "num": 1290,
+   "period": "Q1 2026",
+   "statement": "In Q1 2026, 14 companies told Kraków's labour office they planned collective layoffs of 1,290 employees, mostly in business services; in all of 2025, 34 firms planned 4,443 cuts.",
+   "so_what": "Kraków's service-centre layoffs free up experienced talent locally, which helps The Codest hire.",
+   "publisher": "XYZ.pl",
+   "date": "2026-05-24",
+   "url": "https://xyz.pl/?p=208774",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "W I kw. 2026 14 firm zgłosiło krakowskiemu urzędowi pracy plany zwolnień grupowych 1 290 osób, głównie w usługach dla biznesu; w całym 2025 34 firmy planowały 4 443 zwolnienia.",
+    "so_what": "Zwolnienia w krakowskich centrach usług uwalniają doświadczonych ludzi na miejscu, co ułatwia nam rekrutację."
+   }
+  },
+  {
+   "id": "r21",
+   "region": "PL_ABROAD",
+   "topic": "market",
+   "firm": null,
+   "metric": "Polish IT services exports, y/y",
+   "value": "+2.9% (Q2 2026); +0.9% (Q1 2026)",
+   "num": 2.9,
+   "period": "Q2 2026",
+   "statement": "Polish IT services exports grew only 2.9% year on year in Q2 2026 after 0.9% in Q1, while business services exports grew 6.2%.",
+   "so_what": "Export demand for Polish IT is near flat; growth abroad must come from winning share, not riding the market.",
+   "publisher": "XYZ.pl (NBP data)",
+   "date": "2026-10-02",
+   "url": "https://xyz.pl/apokalipsy-ai-nie-bedzie-eksport-uslug-biznesowych-i-it-w-gore/",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "Polski eksport usług IT wzrósł w II kw. 2026 tylko o 2,9% rok do roku, po 0,9% w I kw.; eksport usług biznesowych wzrósł o 6,2%.",
+    "so_what": "Popyt eksportowy na polskie IT stoi niemal w miejscu; wzrost za granicą musi pochodzić z odbierania udziałów, a nie z fali rynku."
+   }
+  },
+  {
+   "id": "r22",
+   "region": "PL_ABROAD",
+   "topic": "market",
+   "firm": null,
+   "metric": "Polish services exports Q2 2026",
+   "value": "EUR 30.3bn; surplus EUR 10.1bn",
+   "num": 30.3,
+   "period": "Q2 2026",
+   "statement": "Poland exported EUR 30.3bn of services in Q2 2026 with a EUR 10.1bn surplus; business services and IT together are about 45% of services exports.",
+   "so_what": "IT remains a core Polish export, but the surplus is slightly down (from EUR 10.6bn), a sign of a slower phase.",
+   "publisher": "XYZ.pl (NBP data)",
+   "date": "2026-10-02",
+   "url": "https://xyz.pl/apokalipsy-ai-nie-bedzie-eksport-uslug-biznesowych-i-it-w-gore/",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "Polska wyeksportowała w II kw. 2026 usługi za 30,3 mld EUR z nadwyżką 10,1 mld EUR; usługi biznesowe i IT to razem ok. 45% eksportu usług.",
+    "so_what": "IT pozostaje kluczowym polskim eksportem, ale nadwyżka lekko spadła (z 10,6 mld EUR), co sygnalizuje wolniejszą fazę."
+   }
+  },
+  {
+   "id": "r23",
+   "region": "PL_ABROAD",
+   "topic": "market",
+   "firm": null,
+   "metric": "IT services exports as % of GDP",
+   "value": "2.1%, stagnant for over a year",
+   "num": 2.1,
+   "period": "Q3 2025 (4-quarter average)",
+   "statement": "IT services exports were about EUR 4.8bn per quarter (2.1% of GDP) and have stagnated for more than a year; the article points to strong zloty appreciation as one cause.",
+   "so_what": "A strong zloty squeezes margins on EUR/GBP/USD contracts; price contracts with currency in mind.",
+   "publisher": "XYZ.pl (Poland Unpacked)",
+   "date": "2026-02-14",
+   "url": "https://xyz.pl/?p=169904",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "Eksport usług IT to ok. 4,8 mld EUR kwartalnie (2,1% PKB) i stoi w miejscu od ponad roku; artykuł wskazuje mocną aprecjację złotego jako jedną z przyczyn.",
+    "so_what": "Mocny złoty ściska marże na kontraktach w EUR, GBP i USD; wyceniajmy kontrakty z uwzględnieniem kursu."
+   }
+  },
+  {
+   "id": "r24",
+   "region": "PL_ABROAD",
+   "topic": "firms",
+   "firm": null,
+   "metric": "Foreign-market sales of ITwiz Best100 firms",
+   "value": "PLN 19.47bn vs PLN 18.57bn",
+   "num": 19.47,
+   "period": "2025 vs 2024",
+   "statement": "Firms in the ITwiz Best100 report sold PLN 19.47bn abroad in 2025, up from PLN 18.57bn (about +5%).",
+   "so_what": "Polish IT exports still grow, but slowly; winners will be specialists in a vertical such as financial services.",
+   "publisher": "ITwiz Best100 2026",
+   "date": "2026-07-10",
+   "url": "https://itwiz.pl/najwieksze-firmy-it-w-polsce-w-roku-2025-ranking-itwiz-best100/",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "Firmy z ITwiz Best100 sprzedały za granicę za 19,47 mld zł w 2025, wobec 18,57 mld zł (ok. +5%).",
+    "so_what": "Polski eksport IT wciąż rośnie, ale powoli; wygrają specjaliści w branży, np. usługach finansowych."
+   }
+  },
+  {
+   "id": "r25",
+   "region": "PL_ABROAD",
+   "topic": "focus",
+   "firm": null,
+   "metric": "GenAI adoption in Polish business services centres",
+   "value": "nearly 85% of centre leaders",
+   "num": 85,
+   "period": "2026",
+   "statement": "ABSL reports that nearly 85% of business services centre leaders in Poland have adopted generative AI; employment is described as stabilising at about 500,000 in 2,179 centres.",
+   "so_what": "Foreign-owned centres in Poland are automating rather than adding heads; they become buyers of AI engineering, not just competitors for talent.",
+   "publisher": "ABSL",
+   "date": "2026-06-18",
+   "url": "https://absl.pl/en/news/p/business-services-sector-sets-development-path-polish-economy",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "ABSL: prawie 85% liderów centrów usług biznesowych w Polsce wdrożyło generatywną AI; zatrudnienie stabilizuje się na ok. 500 tys. w 2 179 centrach.",
+    "so_what": "Zagraniczne centra w Polsce automatyzują zamiast zatrudniać; stają się kupującymi inżynierii AI, a nie tylko konkurentami o ludzi."
+   }
+  },
+  {
+   "id": "r26",
+   "region": "PL_ABROAD",
+   "topic": "jobs",
+   "firm": null,
+   "metric": "Business services leaders seeing talent shortage as serious",
+   "value": "0.5%",
+   "num": 0.5,
+   "period": "2026",
+   "statement": "Only 0.5% of business services leaders in Poland see talent shortages as a serious challenge, and junior roles are falling as a share.",
+   "so_what": "Talent is no longer the main constraint in Poland; differentiation must come from domain skill and delivery quality.",
+   "publisher": "ABSL",
+   "date": "2026-06-18",
+   "url": "https://absl.pl/en/news/p/business-services-sector-sets-development-path-polish-economy",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "Tylko 0,5% liderów usług biznesowych w Polsce uważa niedobór talentów za poważny problem, a udział ról juniorskich spada.",
+    "so_what": "Ludzie nie są już głównym ograniczeniem w Polsce; wyróżniać musi wiedza branżowa i jakość dostawy."
+   }
+  },
+  {
+   "id": "r27",
+   "region": "PL_ABROAD",
+   "topic": "jobs",
+   "firm": null,
+   "metric": "Kraków jobs at risk in IT, finance and accounting",
+   "value": "over 4,000",
+   "num": 4000,
+   "period": "2026",
+   "statement": "Super Express, citing TVP Kraków, reports that over 4,000 employees in Kraków, mainly in IT, finance and accounting, may lose their jobs.",
+   "so_what": "Foreign shared-service and IT centres in Kraków are cutting; good local hiring window but also a sign of offshoring to cheaper locations or AI.",
+   "publisher": "Super Express (TVP Kraków)",
+   "date": "2026-10-31",
+   "url": "https://www.se.pl/krakow/zwolnienia-grupowe-w-krakowie-ponad-4-tysiace-pracownikow-z-branzy-it-i-finansow-moze-stracic-etaty-aa-JQX6-JvxX-dUFL.html",
+   "access": "free",
+   "secondary": true,
+   "confidence": "medium",
+   "pl": {
+    "statement": "Super Express za TVP Kraków: ponad 4 000 pracowników w Krakowie, głównie w IT, finansach i księgowości, może stracić pracę.",
+    "so_what": "Zagraniczne centra usług wspólnych i IT w Krakowie tną etaty; dobre okno rekrutacyjne, ale też znak przenoszenia pracy do tańszych lokalizacji lub do AI."
+   }
+  },
+  {
+   "id": "r28",
+   "region": "PL_ABROAD",
+   "topic": "firms",
+   "firm": "Ework",
+   "metric": "Ework (Swedish contractor broker) sales in Poland, y/y",
+   "value": "-28%",
+   "num": -28,
+   "period": "Q3 2026",
+   "statement": "ABG analysts report that Ework's Q3 2026 sales fell 28% in Poland, 19% in Finland, 25% in Denmark and 6% in Sweden, while Norway grew about 21%.",
+   "so_what": "Body-leasing of contractors in Poland is shrinking fast; staff augmentation is a weak business model in 2026.",
+   "publisher": "Börsvärlden (ABG note)",
+   "date": "2026-10-22",
+   "url": "https://www.borsvarlden.com/artiklar/ework-group-order-intake-decreasing-but-a-beat-on-ebit-abg",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "Analitycy ABG: sprzedaż Ework w III kw. 2026 spadła o 28% w Polsce, 19% w Finlandii, 25% w Danii i 6% w Szwecji, a Norwegia urosła o ok. 21%.",
+    "so_what": "Body leasing kontraktorów w Polsce szybko się kurczy; sam staff augmentation to w 2026 słaby model biznesowy."
+   }
+  },
+  {
+   "id": "r29",
+   "region": "PL_ABROAD",
+   "topic": "rates",
+   "firm": null,
+   "metric": "Senior fully loaded hourly rate: Poland vs Romania vs Ukraine vs Portugal",
+   "value": "PL $55-75; RO $45-65; UA $40-60; PT $50-70",
+   "num": null,
+   "period": "2026",
+   "statement": "A vendor rate guide puts senior fully loaded rates at $55-75/h in Poland, $45-65 in Romania, $40-60 in Ukraine, $50-70 in Portugal, versus $120-180 in the UK and $150-250 in the US.",
+   "so_what": "Poland is now the priciest CEE option; The Codest must justify a premium over Romania/Ukraine with financial-services depth.",
+   "publisher": "Hauer Power",
+   "date": "2026-04-28",
+   "url": "https://www.hauerpower.com/en/insights-posts/nearshore-software-development-rates-2026",
+   "access": "free",
+   "secondary": false,
+   "confidence": "medium",
+   "pl": {
+    "statement": "Cennik dostawcy: pełny koszt godziny seniora to 55-75 USD w Polsce, 45-65 w Rumunii, 40-60 na Ukrainie, 50-70 w Portugalii, wobec 120-180 w UK i 150-250 w USA.",
+    "so_what": "Polska to dziś najdroższa opcja w CEE; premię wobec Rumunii i Ukrainy musimy uzasadniać głęboką wiedzą o usługach finansowych."
+   }
+  },
+  {
+   "id": "r30",
+   "region": "PL_ABROAD",
+   "topic": "rates",
+   "firm": null,
+   "metric": "Polish senior rate change 2024-2026",
+   "value": "+18%",
+   "num": 18,
+   "period": "2024-2026",
+   "statement": "The same guide says Polish senior rates rose 18% from 2024 to 2026 (vendor estimate, no external dataset cited).",
+   "so_what": "Rate growth narrows Poland's price gap to Western Europe; expect clients to push back on increases.",
+   "publisher": "Hauer Power",
+   "date": "2026-04-28",
+   "url": "https://www.hauerpower.com/en/insights-posts/nearshore-software-development-rates-2026",
+   "access": "free",
+   "secondary": false,
+   "confidence": "medium",
+   "pl": {
+    "statement": "Ten sam cennik podaje, że stawki seniorów w Polsce wzrosły o 18% w latach 2024-2026 (szacunek dostawcy, bez zewnętrznych danych).",
+    "so_what": "Wzrost stawek zmniejsza różnicę cenową Polski wobec Europy Zachodniej; klienci będą się opierać podwyżkom."
+   }
+  },
+  {
+   "id": "r31",
+   "region": "PL_ABROAD",
+   "topic": "ma",
+   "firm": "HeroCoders",
+   "metric": "German Elevatic buys Gdańsk's HeroCoders",
+   "value": "value not disclosed",
+   "num": null,
+   "period": "Nov 2026",
+   "statement": "Dresden-based Elevatic (Communardo group) agreed on 17 November 2026 to buy HeroCoders of Gdańsk, maker of Jira apps; closing expected within four weeks.",
+   "so_what": "DACH buyers keep picking up Polish software firms with products or niche skills.",
+   "publisher": "Octagon People",
+   "date": "2026-11-17",
+   "url": "https://octagonpeople.com/deals-into-europe/deals/elevatic-agrees-to-acquire-herocoders",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "Elevatic z Drezna (grupa Communardo) uzgodnił 17 listopada 2026 zakup gdańskiego HeroCoders, twórcy aplikacji do Jiry; zamknięcie w ciągu czterech tygodni.",
+    "so_what": "Kupujący z DACH dalej przejmują polskie firmy z produktami lub niszowymi kompetencjami."
+   }
+  },
+  {
+   "id": "r32",
+   "region": "EU",
+   "topic": "firms",
+   "firm": "Capgemini",
+   "metric": "Capgemini Q3 2026 revenue growth, constant currency",
+   "value": "+11.7% (UK & Ireland +25.2%, Rest of Europe +3.4%, North America +18.3%)",
+   "num": 11.7,
+   "period": "Q3 2026",
+   "statement": "Capgemini grew 11.7% at constant currency in Q3 2026, mostly from acquisitions (WNS); UK & Ireland grew 25.2%, Rest of Europe 3.4%, and North America 18.3% led by financial services.",
+   "so_what": "UK and US financial services are where big players see growth; continental Europe is slow.",
+   "publisher": "Staffing Industry Analysts",
+   "date": "2026-11-03",
+   "url": "https://www.staffingindustry.com/editorial/it-staffing-report/capgemini-s-q3-revenue-jumps-11.7-on-acquisitions",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "Capgemini urosło w III kw. 2026 o 11,7% przy stałych kursach, głównie przez przejęcia (WNS); UK i Irlandia +25,2%, reszta Europy +3,4%, Ameryka Północna +18,3% dzięki usługom finansowym.",
+    "so_what": "Wielcy gracze widzą wzrost w usługach finansowych w UK i USA; Europa kontynentalna rośnie wolno."
+   }
+  },
+  {
+   "id": "r33",
+   "region": "EU",
+   "topic": "firms",
+   "firm": "Capgemini",
+   "metric": "Capgemini headcount and offshore share",
+   "value": "417,500; 66% offshore",
+   "num": 417500,
+   "period": "30 Sep 2026",
+   "statement": "Capgemini had 417,500 staff at 30 September 2026, down 5,900 since end-2025, with 66% offshore.",
+   "so_what": "Large rivals keep shifting work offshore; a nearshore pitch must stress proximity, time zone and regulated-sector quality.",
+   "publisher": "Staffing Industry Analysts",
+   "date": "2026-11-03",
+   "url": "https://www.staffingindustry.com/editorial/it-staffing-report/capgemini-s-q3-revenue-jumps-11.7-on-acquisitions",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "Capgemini miało 417 500 pracowników na 30 września 2026, o 5 900 mniej niż na koniec 2025, z czego 66% offshore.",
+    "so_what": "Duzi konkurenci dalej przenoszą pracę offshore; oferta nearshore musi akcentować bliskość, strefę czasową i jakość w sektorach regulowanych."
+   }
+  },
+  {
+   "id": "r34",
+   "region": "EU",
+   "topic": "finserv",
+   "firm": "GFT",
+   "metric": "GFT banking revenue growth 9M 2026",
+   "value": "+6% (from +3% at H1)",
+   "num": 6,
+   "period": "9M 2026",
+   "statement": "GFT's banking revenue grew 6% in 9M 2026, accelerating from 3% at half year; group revenue was EUR 700.9m (+5% constant currency) and Deutsche Bank picked GFT for a core-banking transformation.",
+   "so_what": "Core-banking modernisation in DACH is picking up again; this is The Codest's sweet spot for modernisation offers.",
+   "publisher": "GFT Technologies (press release)",
+   "date": "2026-11-12",
+   "url": "https://www.placera.se/pressmeddelanden/gft-technologies-gft-technologies-accelerates-growth-and-significantly-improves-profitability-in-the-first-nine-months-of-2026-guidance-raised-20261112",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "Przychody GFT z bankowości wzrosły o 6% za 9 miesięcy 2026, przyspieszając z 3% w półroczu; grupa miała 700,9 mln EUR (+5% przy stałych kursach), a Deutsche Bank wybrał GFT do transformacji systemu core.",
+    "so_what": "Modernizacja systemów core w bankach DACH znów przyspiesza; to nasz najlepszy obszar dla ofert modernizacyjnych."
+   }
+  },
+  {
+   "id": "r35",
+   "region": "EU",
+   "topic": "focus",
+   "firm": "GFT",
+   "metric": "GFT AI platform influenced revenue (Wynxx)",
+   "value": "EUR 38.1m in software engineering (H1: EUR 24.4m)",
+   "num": 38.1,
+   "period": "9M 2026",
+   "statement": "GFT's Wynxx agentic AI platform influenced EUR 38.1m of software engineering revenue in 9M 2026, and Itaú said Wynxx Batch2Cloud cut migration time by up to 70%.",
+   "so_what": "Banking-focused rivals now sell AI accelerators for legacy migration; The Codest needs its own repeatable AI-assisted modernisation toolkit.",
+   "publisher": "GFT Technologies (press release)",
+   "date": "2026-11-12",
+   "url": "https://www.placera.se/pressmeddelanden/gft-technologies-gft-technologies-accelerates-growth-and-significantly-improves-profitability-in-the-first-nine-months-of-2026-guidance-raised-20261112",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "Agentowa platforma AI Wynxx firmy GFT wpłynęła na 38,1 mln EUR przychodów z inżynierii oprogramowania za 9 miesięcy 2026; Itaú podał, że Wynxx Batch2Cloud skrócił migrację nawet o 70%.",
+    "so_what": "Konkurenci skupieni na bankowości sprzedają akceleratory AI do migracji systemów zastanych; potrzebujemy własnego powtarzalnego zestawu do modernizacji wspieranej AI."
+   }
+  },
+  {
+   "id": "r36",
+   "region": "EU",
+   "topic": "firms",
+   "firm": "Nagarro",
+   "metric": "Nagarro Q3 2026 revenue growth, constant currency",
+   "value": "-0.2% (organic -1.6%)",
+   "num": -0.2,
+   "period": "Q3 2026",
+   "statement": "Nagarro's Q3 2026 revenue was EUR 255.0m, -0.2% at constant currency and -1.6% organic, with headcount at 18,499 and adjusted EBITDA margin down to 15.0% from 17.3%.",
+   "so_what": "Mid-size European digital engineering firms are flat to shrinking; generic digital engineering is commoditising.",
+   "publisher": "Nagarro (press release via Cantech Letter)",
+   "date": "2026-11-13",
+   "url": "https://www.cantechletter.com/newswires/nagarro-releases-unaudited-q3-2026-results-posts-2-7-constant-currency-growth-for-9-months-ended-september-2026/",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "Nagarro: przychody w III kw. 2026 255,0 mln EUR, -0,2% przy stałych kursach i -1,6% organicznie; 18 499 pracowników, skorygowana marża EBITDA spadła do 15,0% z 17,3%.",
+    "so_what": "Średnie europejskie firmy inżynierii cyfrowej stoją lub się kurczą; ogólna inżynieria cyfrowa staje się towarem."
+   }
+  },
+  {
+   "id": "r37",
+   "region": "EU",
+   "topic": "ma",
+   "firm": "Persistent / Nagarro",
+   "metric": "Persistent takeover of Nagarro: stake secured",
+   "value": "83.25% at EUR 81/share",
+   "num": 83.25,
+   "period": "Sep 2026",
+   "statement": "India's Persistent Systems secured about 83.25% of Nagarro at EUR 81 per share in cash; closing is expected by end Q1 CY27.",
+   "so_what": "Indian firms are buying European nearshore capacity, adding a bigger price competitor in DACH and banking.",
+   "publisher": "Entrepreneur India",
+   "date": "2026-09-24",
+   "url": "https://india.entrepreneur.com/business-news/persistents-takeover-offer-for-nagarro-succeeds-secures-83-25-stake",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "Indyjski Persistent Systems przejął ok. 83,25% Nagarro po 81 EUR za akcję w gotówce; zamknięcie do końca I kw. 2027.",
+    "so_what": "Indyjskie firmy kupują europejskie moce nearshore, co dodaje większego konkurenta cenowego w DACH i bankowości."
+   }
+  },
+  {
+   "id": "r38",
+   "region": "EU",
+   "topic": "ma",
+   "firm": "Persistent / Nagarro",
+   "metric": "Persistent-Nagarro: premium and European revenue share",
+   "value": "~140% premium; Europe share 9% to 22%",
+   "num": 140,
+   "period": "Jun 2026",
+   "statement": "Persistent's EUR 81 offer was about a 140% premium to Nagarro's undisturbed price, and lifts Persistent's European revenue share from about 9% to 22%, with a combined USD 2.9bn run-rate and 46,000+ staff.",
+   "so_what": "Buyers pay big premiums for European client access; client relationships in Europe have real strategic value.",
+   "publisher": "Nagarro / Persistent (press release)",
+   "date": "2026-06-26",
+   "url": "https://www.placera.se/pressmeddelanden/nagarro-persistent-and-nagarro-sign-business-combination-agreement-to-form-the-persistent-nagarro-group-a-global-leader-in-ai-led-digital-engineering-20260627",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "Oferta Persistent po 81 EUR to ok. 140% premii wobec niezakłóconej ceny Nagarro; podnosi udział Europy w przychodach Persistent z ok. 9% do 22%, łącznie 2,9 mld USD rocznie i 46 tys.+ pracowników.",
+    "so_what": "Kupujący płacą duże premie za dostęp do europejskich klientów; relacje z klientami w Europie mają realną wartość strategiczną."
+   }
+  },
+  {
+   "id": "r39",
+   "region": "EU",
+   "topic": "firms",
+   "firm": "Tieto",
+   "metric": "Tieto Q3 2026 organic growth",
+   "value": "-11%",
+   "num": -11,
+   "period": "Q3 2026",
+   "statement": "Tieto's Q3 2026 organic growth was -11%, with Tieto Banktech down 18% organically; full-year 2026 organic outlook is -6% to -5%.",
+   "so_what": "Nordic IT services, including banking software, is in contraction; Nordic sales should target specific modernisation pain, not broad capacity.",
+   "publisher": "Tieto (via Inderes)",
+   "date": "2026-10-27",
+   "url": "https://www.inderes.dk/en/releases/tietos-interim-report-32026-strong-profitability-growth-investments-accelerating",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "Tieto: wzrost organiczny w III kw. 2026 -11%, Tieto Banktech -18% organicznie; prognoza organiczna na cały 2026 od -6% do -5%.",
+    "so_what": "Nordyckie usługi IT, łącznie z oprogramowaniem bankowym, się kurczą; w Skandynawii celujmy w konkretny problem modernizacyjny, nie w ogólne moce."
+   }
+  },
+  {
+   "id": "r40",
+   "region": "EU",
+   "topic": "jobs",
+   "firm": "Tieto",
+   "metric": "Tieto capacity cuts and AI hiring plan",
+   "value": "~1,000 cut; up to 1,000 AI/data consultants to be hired",
+   "num": 1000,
+   "period": "2026",
+   "statement": "Tieto's Tech Consulting cut around 1,000 people while planning to recruit up to 1,000 consultants with AI and data skills over the next 12 months, citing Microsoft Frontier and Snowflake partner status.",
+   "so_what": "Firms are swapping generic staff for AI/data skills and leaning on hyperscaler/data-platform partnerships.",
+   "publisher": "Tieto (via Inderes)",
+   "date": "2026-10-27",
+   "url": "https://www.inderes.dk/en/releases/tietos-interim-report-32026-strong-profitability-growth-investments-accelerating",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "Tech Consulting Tieto zredukował ok. 1 000 osób, planując zatrudnić do 1 000 konsultantów z kompetencjami AI i danych w ciągu 12 miesięcy, powołując się na status partnera Microsoft Frontier i Snowflake.",
+    "so_what": "Firmy wymieniają ogólny personel na ludzi od AI i danych i opierają się na partnerstwach z chmurami i platformami danych."
+   }
+  },
+  {
+   "id": "r41",
+   "region": "EU",
+   "topic": "firms",
+   "firm": "Knowit",
+   "metric": "Knowit Q3 2026 net sales",
+   "value": "SEK 1,219m; ~3,500 employees",
+   "num": 1219,
+   "period": "Q3 2026",
+   "statement": "Knowit's Q3 2026 net sales were SEK 1,219m with fewer staff (just over 3,500); Norway is strong, Sweden still difficult and Finland the weakest Nordic market, while clients want to move AI pilots into production.",
+   "so_what": "In the Nordics, target Norway first; AI 'pilot to production' is the buying trigger.",
+   "publisher": "Knowit (via Inderes)",
+   "date": "2026-10-23",
+   "url": "https://www.inderes.fi/en/releases/improved-profitability-and-accelerated-transformation",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "Knowit: sprzedaż netto w III kw. 2026 1 219 mln SEK przy mniejszej liczbie pracowników (nieco ponad 3 500); Norwegia mocna, Szwecja wciąż trudna, Finlandia najsłabsza, a klienci chcą przenosić piloty AI do produkcji.",
+    "so_what": "W Skandynawii celujmy najpierw w Norwegię; przejście AI z pilotażu do produkcji to impuls zakupowy."
+   }
+  },
+  {
+   "id": "r42",
+   "region": "EU",
+   "topic": "firms",
+   "firm": "Netcompany",
+   "metric": "Netcompany Q3 2026 revenue growth, constant currency",
+   "value": "+7.6%; UK more than +42%",
+   "num": 7.6,
+   "period": "Q3 2026",
+   "statement": "Netcompany grew 7.6% at constant currency in Q3 2026, with the UK growing more than 42%, and raised 2026 guidance.",
+   "so_what": "The UK is the hottest European market for Nordic/European IT firms in 2026.",
+   "publisher": "Netcompany (via Inderes)",
+   "date": "2026-10-29",
+   "url": "https://www.inderes.dk/en/releases/netcompany-q3-2026-company-announcement",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "Netcompany urósł w III kw. 2026 o 7,6% przy stałych kursach, UK o ponad 42%, i podniósł prognozę na 2026.",
+    "so_what": "UK to w 2026 najgorętszy rynek europejski dla nordyckich i europejskich firm IT."
+   }
+  },
+  {
+   "id": "r43",
+   "region": "EU",
+   "topic": "firms",
+   "firm": "Sopra Steria",
+   "metric": "Sopra Steria Q3 2026 organic growth",
+   "value": "+4.3% (UK +8.2%)",
+   "num": 4.3,
+   "period": "Q3 2026",
+   "statement": "Sopra Steria's Q3 2026 organic growth was 4.3% (6.4% underlying), with UK organic growth 8.2% and financial services among the best-performing verticals in France.",
+   "so_what": "Financial services and the UK keep showing up as relative bright spots in European IT demand.",
+   "publisher": "Sopra Steria (press release via ARIVA)",
+   "date": "2026-10-29",
+   "url": "https://www.ariva.de/news/sopra-steria-group-solid-growth-momentum-in-q3-2026-12186054",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "Sopra Steria: wzrost organiczny w III kw. 2026 4,3% (6,4% bazowo), UK +8,2% organicznie, a usługi finansowe wśród najlepszych branż we Francji.",
+    "so_what": "Usługi finansowe i UK wciąż wyróżniają się na tle popytu na IT w Europie."
+   }
+  },
+  {
+   "id": "r44",
+   "region": "EU",
+   "topic": "focus",
+   "firm": "adesso",
+   "metric": "adesso GenAI orders and AI clients",
+   "value": "EUR 93.4m GenAI orders; 211 AI clients (vs 50+)",
+   "num": 93.4,
+   "period": "9M 2026",
+   "statement": "adesso booked EUR 93.4m of GenAI-related orders in the first three quarters of 2026 and had 211 clients with a GenAI component, up from more than 50 a year earlier; 9M revenue rose 13%.",
+   "so_what": "In DACH, AI is now a measurable order line (insurance is a key sector); The Codest should track and report AI bookings too.",
+   "publisher": "ChannelPartner",
+   "date": "2026-12-02",
+   "url": "https://www.channelpartner.de/article/4251951/adesso-vervierfacht-die-zahl-der-ki-kunden.html",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "adesso zebrało 93,4 mln EUR zamówień związanych z GenAI w trzech kwartałach 2026 i miało 211 klientów z komponentem GenAI wobec ponad 50 rok wcześniej; przychody za 9 miesięcy +13%.",
+    "so_what": "W DACH AI to już mierzalna linia zamówień (ubezpieczenia to kluczowy sektor); też powinniśmy liczyć i pokazywać zamówienia na AI."
+   }
+  },
+  {
+   "id": "r45",
+   "region": "EU",
+   "topic": "firms",
+   "firm": "Ework",
+   "metric": "Ework Q3 2026 net sales, y/y",
+   "value": "-8.0%",
+   "num": -8.0,
+   "period": "Q3 2026",
+   "statement": "Nordic contractor broker Ework's Q3 2026 net sales fell 8.0% to SEK 2,750.6m, though activity rose in September.",
+   "so_what": "Nordic demand for hired contractors is still falling; early signs of recovery are not yet broad.",
+   "publisher": "Ework Group (press release)",
+   "date": "2026-10-22",
+   "url": "https://www.placera.se/pressmeddelanden/ework-group-ework-group-publishes-interim-report-january-september-2026-stable-profitability-and-increased-activity-across-several-markets-20261022",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "Sprzedaż netto nordyckiego pośrednika kontraktorów Ework spadła w III kw. 2026 o 8,0% do 2 750,6 mln SEK, choć aktywność wzrosła we wrześniu.",
+    "so_what": "Popyt na kontraktorów w Skandynawii nadal spada; wczesne oznaki poprawy nie są jeszcze szerokie."
+   }
+  },
+  {
+   "id": "r46",
+   "region": "EU",
+   "topic": "market",
+   "firm": null,
+   "metric": "Germany IT services growth forecast 2026 (Bitkom)",
+   "value": "+3.1%",
+   "num": 3.1,
+   "period": "2026 forecast",
+   "statement": "Bitkom forecasts German IT services revenue to grow 3.1% in 2026, while software grows 9.9% and AI platforms 75.8% to EUR 3.1bn.",
+   "so_what": "German services demand is slow; money is flowing to software and AI platforms, so attach services to those.",
+   "publisher": "Bitkom",
+   "date": "2026-07-07",
+   "url": "https://www.bitkom.org/Presse/Presseinformation/Digitalbranche-weiterhin-stabil",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "Bitkom prognozuje wzrost przychodów z usług IT w Niemczech o 3,1% w 2026, oprogramowania o 9,9%, a platform AI o 75,8% do 3,1 mld EUR.",
+    "so_what": "Popyt na usługi w Niemczech jest powolny; pieniądze płyną do oprogramowania i platform AI, więc dołączajmy usługi do nich."
+   }
+  },
+  {
+   "id": "r47",
+   "region": "EU",
+   "topic": "market",
+   "firm": null,
+   "metric": "German IT services organic growth 2025 (Lünendonk)",
+   "value": "+2.9%; employment -0.6%",
+   "num": 2.9,
+   "period": "2025",
+   "statement": "Lünendonk found German IT service providers grew 2.9% organically in 2025 and employment fell 0.6%, the first decline in over 20 years; providers expect Data & AI to grow 24.2% in 2026.",
+   "so_what": "DACH buyers are cautious but spend on data and AI; lead with those services.",
+   "publisher": "ChannelPartner (Lünendonk study)",
+   "date": "2026-06-16",
+   "url": "https://www.channelpartner.de/article/4184714/lunendonk-markt-fur-it-dienstleistungen-stagniert-2026.html",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "Lünendonk: niemieccy dostawcy usług IT urośli organicznie o 2,9% w 2025, a zatrudnienie spadło o 0,6%, pierwszy spadek od ponad 20 lat; dostawcy oczekują wzrostu Data & AI o 24,2% w 2026.",
+    "so_what": "Klienci w DACH są ostrożni, ale wydają na dane i AI; od tego zaczynajmy ofertę."
+   }
+  },
+  {
+   "id": "r48",
+   "region": "EU",
+   "topic": "buyers",
+   "firm": null,
+   "metric": "German CIOs planning more spending on external IT providers",
+   "value": "37%",
+   "num": 37,
+   "period": "2026",
+   "statement": "In Lünendonk's survey, 37% of German CIOs plan to increase spending on external IT providers, 15% to invest more in in-house IT, and nearly half will keep external spend flat.",
+   "so_what": "More than a third of DACH buyers will buy more from outside; there is room for a focused nearshore partner.",
+   "publisher": "ChannelPartner (Lünendonk study)",
+   "date": "2026-06-16",
+   "url": "https://www.channelpartner.de/article/4184714/lunendonk-markt-fur-it-dienstleistungen-stagniert-2026.html",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "W badaniu Lünendonk 37% niemieckich CIO planuje zwiększyć wydatki na zewnętrznych dostawców IT, 15% inwestować więcej we własne IT, a prawie połowa utrzyma wydatki zewnętrzne bez zmian.",
+    "so_what": "Ponad jedna trzecia klientów w DACH kupi więcej z zewnątrz; jest miejsce dla skupionego partnera nearshore."
+   }
+  },
+  {
+   "id": "r49",
+   "region": "US",
+   "topic": "firms",
+   "firm": "Accenture",
+   "metric": "Accenture Q4 FY26 revenue growth, local currency",
+   "value": "+7% (USD 18.7bn)",
+   "num": 7,
+   "period": "Q4 FY26 (Jun-Aug 2026)",
+   "statement": "Accenture's Q4 FY26 revenue was USD 18.7bn, up 7% in local currency, with new bookings of USD 22.2bn (+5% local currency).",
+   "so_what": "The market leader still grows mid-to-high single digits; demand exists for large AI-led reinvention.",
+   "publisher": "Accenture (SEC 8-K exhibit)",
+   "date": "2026-10-01",
+   "url": "https://www.sec.gov/Archives/edgar/data/0001467373/000146737326000037/q4fy26earnings8-kexhibit.htm",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "Accenture: przychody w IV kw. roku obrotowego 2026 18,7 mld USD, +7% w walucie lokalnej, nowe zamówienia 22,2 mld USD (+5%).",
+    "so_what": "Lider rynku wciąż rośnie średnio do wysoko jednocyfrowo; jest popyt na duże transformacje oparte na AI."
+   }
+  },
+  {
+   "id": "r50",
+   "region": "US",
+   "topic": "finserv",
+   "firm": "Accenture",
+   "metric": "Accenture Financial Services revenue growth FY26, local currency",
+   "value": "+7% (USD 13.96bn); Q4 +6%",
+   "num": 7,
+   "period": "FY26",
+   "statement": "Accenture's Financial Services revenue was USD 13.96bn in FY26, up 7% in local currency, and grew 6% in Q4.",
+   "so_what": "Financial services remains a solid, growing vertical for the biggest buyer of talent.",
+   "publisher": "Accenture (SEC 8-K exhibit)",
+   "date": "2026-10-01",
+   "url": "https://www.sec.gov/Archives/edgar/data/0001467373/000146737326000037/q4fy26earnings8-kexhibit.htm",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "Przychody Accenture z usług finansowych w roku obrotowym 2026 wyniosły 13,96 mld USD, +7% w walucie lokalnej, a w IV kw. +6%.",
+    "so_what": "Usługi finansowe to solidna, rosnąca branża dla największego nabywcy talentów."
+   }
+  },
+  {
+   "id": "r51",
+   "region": "US",
+   "topic": "focus",
+   "firm": "Accenture",
+   "metric": "Accenture bookings of USD 100m+ in one quarter",
+   "value": "141 (record)",
+   "num": 141,
+   "period": "Q4 FY26",
+   "statement": "Accenture recorded a record 141 client bookings of USD 100m or more in Q4 FY26.",
+   "so_what": "Large deals concentrate with giants; small firms should partner or sub-contract into these programmes or target the mid-market they ignore.",
+   "publisher": "Accenture (SEC 8-K exhibit)",
+   "date": "2026-10-01",
+   "url": "https://www.sec.gov/Archives/edgar/data/0001467373/000146737326000037/q4fy26earnings8-kexhibit.htm",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "Accenture zanotowało rekordowe 141 zamówień klientów po 100 mln USD lub więcej w IV kw. roku obrotowego 2026.",
+    "so_what": "Duże kontrakty skupiają się u gigantów; małe firmy powinny wchodzić w te programy przez partnerstwo lub podwykonawstwo albo celować w średni rynek, który giganci pomijają."
+   }
+  },
+  {
+   "id": "r52",
+   "region": "US",
+   "topic": "market",
+   "firm": "Accenture",
+   "metric": "Accenture FY27 revenue outlook, local currency",
+   "value": "+3% to +6%",
+   "num": null,
+   "period": "FY27",
+   "statement": "Accenture guides FY27 revenue growth of 3% to 6% in local currency and says it will hire in every market but at a slower pace.",
+   "so_what": "Even the leader expects slower growth in 2027; plan for a flat-to-modest market.",
+   "publisher": "Accenture (SEC 8-K exhibit)",
+   "date": "2026-10-01",
+   "url": "https://www.sec.gov/Archives/edgar/data/0001467373/000146737326000037/q4fy26earnings8-kexhibit.htm",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "Accenture prognozuje wzrost przychodów w roku obrotowym 2027 o 3-6% w walucie lokalnej i zapowiada zatrudnianie na każdym rynku, ale wolniej.",
+    "so_what": "Nawet lider spodziewa się wolniejszego wzrostu w 2027; planujmy na rynek płaski lub umiarkowany."
+   }
+  },
+  {
+   "id": "r53",
+   "region": "US",
+   "topic": "finserv",
+   "firm": "Cognizant",
+   "metric": "Cognizant Financial Services revenue growth Q3 2026",
+   "value": "+12% y/y",
+   "num": 12,
+   "period": "Q3 2026",
+   "statement": "Cognizant's Financial Services revenue grew 12% year on year in Q3 2026 against 4.8% constant-currency growth for the whole company.",
+   "so_what": "Banks and insurers are among the strongest-growing buyers of IT services in the US; financial services focus is the right bet.",
+   "publisher": "CXOToday (Cognizant release)",
+   "date": "2026-10-29",
+   "url": "https://cxotoday.com/media-coverage/cognizant-reports-third-quarter-2026-results/",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "Przychody Cognizant z usług finansowych wzrosły w III kw. 2026 o 12% rok do roku wobec 4,8% dla całej firmy przy stałych kursach.",
+    "so_what": "Banki i ubezpieczyciele są wśród najszybciej rosnących nabywców usług IT w USA; fokus na usługi finansowe to dobry zakład."
+   }
+  },
+  {
+   "id": "r54",
+   "region": "US",
+   "topic": "focus",
+   "firm": "Cognizant",
+   "metric": "Cognizant share of code that is AI-assisted",
+   "value": "over half",
+   "num": null,
+   "period": "Q3 2026",
+   "statement": "Cognizant's CEO said over half of the company's code is now AI-assisted.",
+   "so_what": "AI-assisted delivery is standard at big rivals; clients will expect The Codest to show the same productivity.",
+   "publisher": "CXOToday (Cognizant release)",
+   "date": "2026-10-29",
+   "url": "https://cxotoday.com/media-coverage/cognizant-reports-third-quarter-2026-results/",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "Prezes Cognizant powiedział, że ponad połowa kodu firmy powstaje już ze wsparciem AI.",
+    "so_what": "Dostawa wspierana AI to standard u dużych konkurentów; klienci będą oczekiwać od nas tej samej wydajności."
+   }
+  },
+  {
+   "id": "r55",
+   "region": "US",
+   "topic": "focus",
+   "firm": "EPAM",
+   "metric": "EPAM AI-native revenue share",
+   "value": "about 13% of revenue; 2026 outlook at least USD 650m",
+   "num": 13,
+   "period": "Q3 2026",
+   "statement": "EPAM said AI-native offerings reached about 13% of revenue and raised its 2026 AI-native revenue outlook to at least USD 650m; total revenue grew 2.3%.",
+   "so_what": "The leading CEE-rooted engineering firm grows almost only through AI work; The Codest's AI share should be tracked and grown.",
+   "publisher": "StockStory",
+   "date": "2026-11-06",
+   "url": "https://stockstory.org/us/stocks/nyse/epam/news/earnings-call/epam-q3-2026-deep-dive-ai-native-services-drive-growth-as-north-america-stabilizes",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "EPAM: oferty AI-native to ok. 13% przychodów, prognoza przychodów AI-native na 2026 podniesiona do co najmniej 650 mln USD; całe przychody wzrosły o 2,3%.",
+    "so_what": "Wiodąca firma inżynierska z korzeniami w CEE rośnie prawie wyłącznie dzięki AI; nasz udział AI trzeba mierzyć i zwiększać."
+   }
+  },
+  {
+   "id": "r56",
+   "region": "US",
+   "topic": "firms",
+   "firm": "EPAM",
+   "metric": "EPAM regional growth Q3 2026",
+   "value": "EMEA mid-single-digit; Americas flat",
+   "num": null,
+   "period": "Q3 2026",
+   "statement": "EPAM's EMEA business grew mid-single digits in Q3 2026 while the Americas were flat, with early signs of stabilisation in North America and financial services cited as a strong vertical.",
+   "so_what": "European demand for CEE engineering is currently healthier than US demand.",
+   "publisher": "StockStory",
+   "date": "2026-11-06",
+   "url": "https://stockstory.org/us/stocks/nyse/epam/news/earnings-call/epam-q3-2026-deep-dive-ai-native-services-drive-growth-as-north-america-stabilizes",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "EPAM: region EMEA urósł w III kw. 2026 średnio jednocyfrowo, Ameryki stały w miejscu, z pierwszymi oznakami stabilizacji w Ameryce Północnej; usługi finansowe wskazane jako mocna branża.",
+    "so_what": "Europejski popyt na inżynierię z CEE jest dziś zdrowszy niż amerykański."
+   }
+  },
+  {
+   "id": "r57",
+   "region": "US",
+   "topic": "pricing",
+   "firm": "EPAM",
+   "metric": "EPAM pricing direction",
+   "value": "modest price increases; rising fixed-fee share",
+   "num": null,
+   "period": "Q3 2026",
+   "statement": "EPAM management expects modest price increases and a rising share of fixed-fee contracts as AI-driven projects scale.",
+   "so_what": "Move more deals to fixed-fee so AI productivity gains stay with The Codest instead of shrinking hourly billing.",
+   "publisher": "StockStory",
+   "date": "2026-11-06",
+   "url": "https://stockstory.org/us/stocks/nyse/epam/news/earnings-call/epam-q3-2026-deep-dive-ai-native-services-drive-growth-as-north-america-stabilizes",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "Zarząd EPAM spodziewa się umiarkowanych podwyżek cen i rosnącego udziału kontraktów o stałej cenie wraz ze skalowaniem projektów AI.",
+    "so_what": "Przenośmy więcej kontraktów na stałą cenę, by zyski z wydajności AI zostawały u nas, a nie zmniejszały rozliczeń godzinowych."
+   }
+  },
+  {
+   "id": "r58",
+   "region": "US",
+   "topic": "firms",
+   "firm": "Globant",
+   "metric": "Globant Q3 2026 revenue, y/y",
+   "value": "-1.0% (USD 611.1m)",
+   "num": -1.0,
+   "period": "Q3 2026",
+   "statement": "Globant's Q3 2026 revenue fell 1.0% to USD 611.1m, and it guides FY26 revenue down 0.7% to 1.1%.",
+   "so_what": "The leading LatAm nearshore firm is shrinking; LatAm nearshoring is not automatically winning against CEE.",
+   "publisher": "Globant (press release)",
+   "date": "2026-11-19",
+   "url": "https://www.placera.se/pressmeddelanden/globant-globant-reports-2026-third-quarter-financial-results-20261119",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "Przychody Globant w III kw. 2026 spadły o 1,0% do 611,1 mln USD; prognoza na rok 2026 to spadek o 0,7-1,1%.",
+    "so_what": "Wiodąca firma nearshore z Ameryki Łacińskiej się kurczy; nearshoring z LatAm nie wygrywa automatycznie z CEE."
+   }
+  },
+  {
+   "id": "r59",
+   "region": "US",
+   "topic": "jobs",
+   "firm": "Globant",
+   "metric": "Globant headcount, y/y",
+   "value": "26,164 vs 29,020 (about -10%)",
+   "num": 26164,
+   "period": "Q3 2026",
+   "statement": "Globant ended Q3 2026 with 26,164 staff, down from 29,020 a year earlier.",
+   "so_what": "Nearshore firms are cutting people as AI raises output per engineer; growth no longer means headcount.",
+   "publisher": "Globant (press release)",
+   "date": "2026-11-19",
+   "url": "https://www.placera.se/pressmeddelanden/globant-globant-reports-2026-third-quarter-financial-results-20261119",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "Globant zakończył III kw. 2026 z 26 164 pracownikami wobec 29 020 rok wcześniej.",
+    "so_what": "Firmy nearshore tną zatrudnienie, bo AI zwiększa wydajność inżyniera; wzrost nie oznacza już więcej ludzi."
+   }
+  },
+  {
+   "id": "r60",
+   "region": "US",
+   "topic": "pricing",
+   "firm": "Globant",
+   "metric": "Globant AI Pods (subscription) annualised run rate",
+   "value": "USD 106.6m; target >USD 130m by year end",
+   "num": 106.6,
+   "period": "Q3 2026",
+   "statement": "Globant's AI Pods, sold as subscriptions rather than hours, reached a USD 106.6m annualised run rate in Q3 2026, more than doubling quarter on quarter.",
+   "so_what": "Subscription/token-style AI pricing is scaling fast; test a packaged AI 'pod' offer for banks.",
+   "publisher": "Globant (press release)",
+   "date": "2026-11-19",
+   "url": "https://www.placera.se/pressmeddelanden/globant-globant-reports-2026-third-quarter-financial-results-20261119",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "AI Pods Globant, sprzedawane w abonamencie zamiast godzin, osiągnęły w III kw. 2026 106,6 mln USD w ujęciu rocznym, ponad dwukrotnie więcej niż kwartał wcześniej.",
+    "so_what": "Abonamentowe i tokenowe ceny AI szybko rosną; przetestujmy pakietową ofertę „pod AI” dla banków."
+   }
+  },
+  {
+   "id": "r61",
+   "region": "US",
+   "topic": "finserv",
+   "firm": "HCLTech",
+   "metric": "HCLTech Financial Services growth, constant currency",
+   "value": "+7.1% y/y",
+   "num": 7.1,
+   "period": "Q2 FY27 (Jul-Sep 2026)",
+   "statement": "HCLTech's Financial Services vertical grew 7.1% in constant currency in Q2 FY27, against 2.6% for the whole company.",
+   "so_what": "Financial services again outgrows the average at a large provider.",
+   "publisher": "Kosmo (HCLTech press release)",
+   "date": "2026-10-12",
+   "url": "https://www.kosmo.com.my/2026/10/12/hcltech-delivers-strong-q2-led-by-record-deal-bookings-of-3-3-billion/",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "Branża usług finansowych HCLTech urosła o 7,1% przy stałych kursach w II kw. roku obrotowego 2027, wobec 2,6% dla całej firmy.",
+    "so_what": "Usługi finansowe znów rosną szybciej niż średnia u dużego dostawcy."
+   }
+  },
+  {
+   "id": "r62",
+   "region": "US",
+   "topic": "focus",
+   "firm": "HCLTech",
+   "metric": "HCLTech advanced AI revenue",
+   "value": "USD 219m in the quarter, +78% y/y cc",
+   "num": 219,
+   "period": "Q2 FY27",
+   "statement": "HCLTech's advanced AI revenue reached USD 219m in the quarter (USD 876m annualised), up 78% year on year in constant currency; new bookings were USD 3.3bn (+27%).",
+   "so_what": "AI revenue is now a reported line at Indian majors and growing fast; buyers will compare.",
+   "publisher": "Kosmo (HCLTech press release)",
+   "date": "2026-10-12",
+   "url": "https://www.kosmo.com.my/2026/10/12/hcltech-delivers-strong-q2-led-by-record-deal-bookings-of-3-3-billion/",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "Przychody HCLTech z zaawansowanej AI wyniosły 219 mln USD w kwartale (876 mln USD rocznie), +78% rok do roku; nowe zamówienia 3,3 mld USD (+27%).",
+    "so_what": "Przychody z AI to już raportowana pozycja u indyjskich gigantów i szybko rosną; klienci będą porównywać."
+   }
+  },
+  {
+   "id": "r63",
+   "region": "US",
+   "topic": "firms",
+   "firm": "Wipro",
+   "metric": "Wipro large-deal bookings, q/q",
+   "value": "USD 674m, -58.6%",
+   "num": -58.6,
+   "period": "Q2 FY27 (Jul-Sep 2026)",
+   "statement": "Wipro's large-deal bookings fell 58.6% to USD 674m and total bookings fell 22.9% quarter on quarter; IT services revenue grew just 0.6% y/y in constant currency.",
+   "so_what": "Big outsourcing deal flow is lumpy and weak at some majors; smaller, specialist projects are steadier.",
+   "publisher": "IT Brief UK",
+   "date": "2026-10-15",
+   "url": "https://itbrief.co.uk/story/wipro-revenue-rises-as-bookings-weaken-cash-flow-jumps",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "Duże zamówienia Wipro spadły o 58,6% do 674 mln USD, a wszystkie zamówienia o 22,9% kwartał do kwartału; przychody z usług IT wzrosły tylko o 0,6% rok do roku.",
+    "so_what": "Napływ dużych kontraktów outsourcingowych jest nierówny i słaby u części gigantów; mniejsze projekty specjalistyczne są stabilniejsze."
+   }
+  },
+  {
+   "id": "r64",
+   "region": "US",
+   "topic": "focus",
+   "firm": "Grid Dynamics",
+   "metric": "Grid Dynamics AI revenue share",
+   "value": "nearly one third; AI revenue >45% y/y",
+   "num": null,
+   "period": "Q3 2026",
+   "statement": "Grid Dynamics grew revenue 9.7% in Q3 2026; AI revenue grew over 45% year on year for a third quarter and is nearly a third of revenue, and it is taking more fixed-bid and output-based projects.",
+   "so_what": "A CEE-heavy engineering firm is growing again on AI and fixed-bid work; that model is the one to copy.",
+   "publisher": "StockStory",
+   "date": "2026-10-30",
+   "url": "https://stockstory.org/us/stocks/nasdaq/gdyn/news/earnings-call/gdyn-q3-deep-dive-ai-driven-delivery-boosts-margins-and-productivity-gains",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "Grid Dynamics urósł w III kw. 2026 o 9,7%; przychody z AI rosną o ponad 45% rok do roku trzeci kwartał z rzędu i stanowią prawie jedną trzecią; firma bierze więcej projektów o stałej cenie i rozliczanych za efekt.",
+    "so_what": "Firma inżynierska z mocną bazą w CEE znów rośnie dzięki AI i stałej cenie; to model do skopiowania."
+   }
+  },
+  {
+   "id": "r65",
+   "region": "US",
+   "topic": "market",
+   "firm": null,
+   "metric": "Americas tech services combined ACV Q3 2026 (ISG Index)",
+   "value": "USD 27.5bn, +61%",
+   "num": 61,
+   "period": "Q3 2026",
+   "statement": "ISG says Americas combined ACV hit a record USD 27.5bn in Q3 2026, up 61%, driven by IaaS (+129%), while managed services fell 6% to USD 6.0bn and contract counts fell 11%.",
+   "so_what": "US money is going to cloud/AI infrastructure, not traditional outsourcing; services must ride on top of platform spend.",
+   "publisher": "ISG",
+   "date": "2026-10-13",
+   "url": "https://ir.isg-one.com/news-market-information/press-releases/news-details/2026/AI-Fueled-Spending-on-Infrastructure-Services-Soars-Driving-Americas-Tech-Market-to-New-High-in-Q3-ISG-Index/default.aspx",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "ISG: łączna roczna wartość kontraktów w Amerykach osiągnęła w III kw. 2026 rekordowe 27,5 mld USD, +61%, dzięki IaaS (+129%), a usługi zarządzane spadły o 6% do 6,0 mld USD przy 11% mniej kontraktów.",
+    "so_what": "Pieniądze w USA idą w infrastrukturę chmurową i AI, nie w tradycyjny outsourcing; usługi muszą jechać na wydatkach na platformy."
+   }
+  },
+  {
+   "id": "r66",
+   "region": "US",
+   "topic": "finserv",
+   "firm": null,
+   "metric": "Americas BFSI managed services ACV, y/y (ISG Index)",
+   "value": "-34%",
+   "num": -34,
+   "period": "Q3 2026",
+   "statement": "ISG reports Americas BFSI managed services contract value fell 34% in Q3 2026, its slowest quarter in two years, and application development and maintenance fell 2%.",
+   "so_what": "US financial-services outsourcing deal flow is weak right now; target project-based modernisation and AI work rather than large managed-services deals.",
+   "publisher": "ISG",
+   "date": "2026-10-13",
+   "url": "https://ir.isg-one.com/news-market-information/press-releases/news-details/2026/AI-Fueled-Spending-on-Infrastructure-Services-Soars-Driving-Americas-Tech-Market-to-New-High-in-Q3-ISG-Index/default.aspx",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "ISG: wartość kontraktów na usługi zarządzane w BFSI w Amerykach spadła w III kw. 2026 o 34%, najsłabszy kwartał od dwóch lat; rozwój i utrzymanie aplikacji -2%.",
+    "so_what": "Outsourcing w amerykańskich usługach finansowych jest teraz słaby; celujmy w projekty modernizacyjne i AI, nie w duże kontrakty na usługi zarządzane."
+   }
+  },
+  {
+   "id": "r67",
+   "region": "US",
+   "topic": "finserv",
+   "firm": "JPMorgan",
+   "metric": "JPMorgan 2026 technology budget",
+   "value": "USD 19.8bn, about +10%",
+   "num": 19.8,
+   "period": "2026",
+   "statement": "JPMorgan plans to spend USD 19.8bn on technology in 2026, almost USD 2bn (about 10%) more than 2025, with about USD 1.2bn going to investments including AI.",
+   "so_what": "Top US banks are raising tech budgets ~10%; spend exists, but access is via large vendor panels.",
+   "publisher": "AOL (Business Insider)",
+   "date": "2026-02-24",
+   "url": "https://www.aol.com/news/jpmorgan-spend-almost-20-billion-000403027.html",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "JPMorgan planuje wydać 19,8 mld USD na technologię w 2026, prawie 2 mld USD (ok. 10%) więcej niż w 2025, z czego ok. 1,2 mld USD na inwestycje, w tym AI.",
+    "so_what": "Najwięksi amerykańscy banki podnoszą budżety technologiczne o ok. 10%; pieniądze są, ale dostęp prowadzi przez duże panele dostawców."
+   }
+  },
+  {
+   "id": "r68",
+   "region": "US",
+   "topic": "rates",
+   "firm": null,
+   "metric": "Fully loaded annual cost: LatAm nearshore vs US engineer",
+   "value": "USD 65-72k vs USD 165-175k",
+   "num": null,
+   "period": "Aug 2026",
+   "statement": "FullStack (guide current as of August 2026) estimates a nearshore Latin American engineer costs about USD 65-72k a year fully loaded versus USD 165-175k for a comparable US hire.",
+   "so_what": "LatAm is a strong price competitor for US clients; The Codest's US pitch should lean on financial-services expertise rather than price.",
+   "publisher": "FullStack",
+   "date": "2026-08-01",
+   "url": "https://www.fullstack.com/labs/resources/guides/nearshore-engineering-economics-2026",
+   "access": "free",
+   "secondary": false,
+   "confidence": "medium",
+   "pl": {
+    "statement": "FullStack (stan na sierpień 2026) szacuje pełny roczny koszt inżyniera nearshore z Ameryki Łacińskiej na ok. 65-72 tys. USD wobec 165-175 tys. USD za podobnego pracownika w USA.",
+    "so_what": "Ameryka Łacińska to silny konkurent cenowy dla klientów z USA; nasza oferta w USA powinna opierać się na wiedzy o usługach finansowych, nie na cenie."
+   }
+  },
+  {
+   "id": "r69",
+   "region": "GLOBAL",
+   "topic": "market",
+   "firm": null,
+   "metric": "Global managed services ACV Q3 2026 (ISG Index)",
+   "value": "USD 11.3bn, +2.1%; contracts -8%",
+   "num": 2.1,
+   "period": "Q3 2026",
+   "statement": "ISG's global Q3 2026 data show managed services ACV up only 2.1% to USD 11.3bn while the number of contracts fell 8%; combined global ACV rose 63% to USD 52.5bn on IaaS (+115%).",
+   "so_what": "Buyers sign fewer, bigger deals; small vendors must win through partners or niche specialisation.",
+   "publisher": "Outsource Accelerator (ISG data)",
+   "date": "2026-10-09",
+   "url": "https://news.outsourceaccelerator.com/isg-index-q3-2026/",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "Globalne dane ISG za III kw. 2026: wartość kontraktów na usługi zarządzane wzrosła tylko o 2,1% do 11,3 mld USD, a liczba kontraktów spadła o 8%; łącznie +63% do 52,5 mld USD dzięki IaaS (+115%).",
+    "so_what": "Klienci podpisują mniej, ale większych umów; małe firmy muszą wygrywać przez partnerów lub niszową specjalizację."
+   }
+  },
+  {
+   "id": "r70",
+   "region": "GLOBAL",
+   "topic": "buyers",
+   "firm": null,
+   "metric": "ISG: enterprises concentrating spend",
+   "value": "fewer, larger strategic commitments",
+   "num": null,
+   "period": "Q3 2026",
+   "statement": "ISG's chief AI officer says enterprises are concentrating spending on fewer, larger strategic commitments, and application development is waiting behind AI-driven process redesign.",
+   "so_what": "Vendor consolidation is real; get onto preferred-supplier lists or attach to a larger prime.",
+   "publisher": "Outsource Accelerator (ISG data)",
+   "date": "2026-10-09",
+   "url": "https://news.outsourceaccelerator.com/isg-index-q3-2026/",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "Szef AI w ISG mówi, że firmy skupiają wydatki na mniejszej liczbie większych zobowiązań strategicznych, a rozwój aplikacji czeka na przeprojektowanie procesów pod AI.",
+    "so_what": "Konsolidacja dostawców jest faktem; trzeba wejść na listy preferowanych dostawców albo podłączyć się pod większego wykonawcę głównego."
+   }
+  },
+  {
+   "id": "r71",
+   "region": "GLOBAL",
+   "topic": "market",
+   "firm": null,
+   "metric": "Worldwide IT spending forecast 2027 (Gartner)",
+   "value": "USD 7.35tn, +15%",
+   "num": 15,
+   "period": "2027 forecast",
+   "statement": "Gartner forecasts worldwide IT spending of USD 7.35tn in 2027, up 15%, driven by AI-optimised servers and IaaS.",
+   "so_what": "Overall tech budgets grow, but most of the growth is hardware and cloud; services growth is much lower.",
+   "publisher": "Network World (Gartner)",
+   "date": "2026-10-22",
+   "url": "https://www.networkworld.com/article/4238707/gartner-forecasts-15-global-it-spending-growth-recaps-top-tech-predictions.html",
+   "access": "free",
+   "secondary": true,
+   "confidence": "high",
+   "pl": {
+    "statement": "Gartner prognozuje światowe wydatki na IT w 2027 na 7,35 bln USD, +15%, napędzane serwerami pod AI i IaaS.",
+    "so_what": "Budżety technologiczne rosną, ale wzrost to głównie sprzęt i chmura; usługi rosną dużo wolniej."
+   }
+  },
+  {
+   "id": "r72",
+   "region": "GLOBAL",
+   "topic": "pricing",
+   "firm": null,
+   "metric": "Bain: client cost expectations for new work",
+   "value": "at least 30% lower delivery cost (sometimes 50%); up to 20% efficiency at renewal",
+   "num": 30,
+   "period": "2026",
+   "statement": "Bain finds clients sought up to 20% efficiency gains at renewal and awarded new work assuming at least 30% lower delivery cost, sometimes 50%.",
+   "so_what": "Expect price-downs on every renewal; protect margin with fixed-price and AI-led delivery.",
+   "publisher": "Bain & Company",
+   "date": "2026-09-29",
+   "url": "https://www.bain.com/insights/tech-services-cracking-the-code-on-ai-led-growth-technology-report-2026/",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "Bain: klienci oczekiwali do 20% oszczędności przy odnowieniach, a nowe prace przyznawali przy założeniu co najmniej 30% niższego kosztu dostawy, czasem 50%.",
+    "so_what": "Spodziewajmy się obniżek przy każdym odnowieniu; marżę chrońmy stałą ceną i dostawą opartą na AI."
+   }
+  },
+  {
+   "id": "r73",
+   "region": "GLOBAL",
+   "topic": "focus",
+   "firm": null,
+   "metric": "Bain: AI productivity potential in tech services",
+   "value": "15-45% of hours worked",
+   "num": null,
+   "period": "2026",
+   "statement": "Bain estimates AI can save 15% to 45% of hours worked across tech service lines, with an expected 20% to 35% improvement over the current baseline.",
+   "so_what": "Time-and-materials revenue per project will fall; shift to value- or outcome-based pricing.",
+   "publisher": "Bain & Company",
+   "date": "2026-09-29",
+   "url": "https://www.bain.com/insights/tech-services-cracking-the-code-on-ai-led-growth-technology-report-2026/",
+   "access": "free",
+   "secondary": false,
+   "confidence": "high",
+   "pl": {
+    "statement": "Bain szacuje, że AI może zaoszczędzić 15-45% przepracowanych godzin w liniach usług technologicznych, z oczekiwaną poprawą o 20-35% wobec obecnego poziomu.",
+    "so_what": "Przychód z godzin na projekt będzie spadał; przechodźmy na ceny za wartość lub efekt."
+   }
+  },
+  {
+   "id": "r74",
+   "region": "GLOBAL",
+   "topic": "rates",
+   "firm": null,
+   "metric": "Solo contractor rate change (Accelerance, cited by FullStack)",
+   "value": "LatAm -7.1%; Europe -4.4%; Asia about -8%",
+   "num": -4.4,
+   "period": "2025-2026",
+   "statement": "FullStack cites Accelerance data showing solo developer rates falling year on year (Latin America -7.1%, Europe -4.4%, Asia about -8%), though about 90% of firms held or raised rate cards in early 2026.",
+   "so_what": "List prices hold but blended prices are falling; expect buyers to push for cheaper mixes.",
+   "publisher": "FullStack (Accelerance / Techreviewer data)",
+   "date": "2026-08-01",
+   "url": "https://www.fullstack.com/labs/resources/guides/nearshore-engineering-economics-2026",
+   "access": "free",
+   "secondary": true,
+   "confidence": "medium",
+   "pl": {
+    "statement": "FullStack cytuje dane Accelerance: stawki pojedynczych programistów spadają rok do roku (Ameryka Łacińska -7,1%, Europa -4,4%, Azja ok. -8%), choć ok. 90% firm utrzymało lub podniosło cenniki na początku 2026.",
+    "so_what": "Cenniki się trzymają, ale ceny mieszane spadają; klienci będą naciskać na tańszy skład zespołów."
+   }
+  }
+ ]
+}

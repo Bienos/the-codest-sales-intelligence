@@ -4,7 +4,7 @@ import { api } from "../api";
 import { getLanguage, number, tr } from "../locale";
 import { Err, Skeleton } from "../components/ui";
 import { signalName } from "../components/Signals";
-import { Demand, ListedFirms, RivalFocus, RivalGroups, type Pulse } from "./MarketPulse";
+import { Decisions, Demand, ListedFirms, Markets, RivalFocus, RivalGroups, type Pulse, type Research } from "./MarketPulse";
 import "../styles/market-trends.css";
 
 /* Market trends (backend: ri/market_trends.py, GET /api/market-trends). How much banks and insurers spend on technology, where that money
@@ -39,6 +39,7 @@ type Data = {
   signals: { days: number; companies: number; rules: { rule: string; n: number }[] } | null;
   reviews: { ours: number; rival: string; rival_key: string; theirs: number } | null;
   pulse: Pulse;
+  research: Research;
 };
 
 const TOPICS: [string, string][] = [["all", "All"], ["money", "Money"], ["spend", "Spending"], ["rivals", "Rivals"], ["buyers", "Buyers"], ["fintech", "Fintech"]];
@@ -273,7 +274,7 @@ export default function MarketTrends({ canCompetitors }: { canCompetitors: boole
     return () => window.clearTimeout(t);
   }, [d]);
   if (err && !d) return <Err e={err} onRetry={load} />;
-  const jump: [string, string][] = [["short", "The short version"], ["money", "The money"], ["where", "Where it goes"], ["who", "Who wins"], ["rivals", "Rival groups"], ["moves", "What rivals do"],
+  const jump: [string, string][] = [["short", "The short version"], ["decide", "Decisions"], ["money", "The money"], ["where", "Where it goes"], ["markets", "Market by market"], ["who", "Who wins"], ["rivals", "Rival groups"], ["moves", "What rivals do"],
     ["buyers", "How buyers choose"], ["signals", "Our signals"], ["demand", "Demand"], ["reports", "Reports"], ...(canCompetitors ? [["patterns", "Rival patterns"], ["ai-search", "AI search"]] as [string, string][] : [])];
   return <div className="mk">
     <header className="mk-head">
@@ -295,8 +296,10 @@ export default function MarketTrends({ canCompetitors }: { canCompetitors: boole
           </div>)}
         </div>
       </section>
+      <Decisions r={d.research} />
       <Money d={d} />
       <WhereItGoes d={d} />
+      <Markets r={d.research} />
       <WhoWins d={d} />
       <RivalGroups p={d.pulse} />
       <RivalFocus p={d.pulse} />

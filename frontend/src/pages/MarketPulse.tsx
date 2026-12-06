@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { getLanguage, number, tr } from "../locale";
 
@@ -126,7 +127,7 @@ export function RivalFocus({ p }: { p: Pulse }) {
             <span className="mk-hb-l">{tr(f.label)}</span>
             <span className="mk-hb-track"><i className="is-services" style={{ width: `${(f.n / max) * 100}%` }} /></span>
             <b className="mk-hb-v">{number(f.n)} · {number(f.firms)}</b>
-            {f.latest.length > 0 && <span className="mk-tip" role="tooltip">{f.latest.map((m) => `${m.firm}: ${m.headline}`).join(" · ")}</span>}
+            {f.latest.length > 0 && <span className="mk-tip is-wrap" role="tooltip">{f.latest.map((m) => `${m.firm}: ${m.headline}`).join(" · ")}</span>}
           </div>)}
         </div>
         <span className="mk-src">{tr("Competitor tracker, confirmed moves only")}</span>
@@ -158,7 +159,7 @@ export function ListedFirms({ p }: { p: Pulse }) {
         <span className="mk-dv-neg">{f.pct < 0 && <i style={{ width: `${(Math.abs(f.pct) / max) * 100}%` }} />}</span>
         <span className="mk-dv-pos">{f.pct > 0 && <i style={{ width: `${(f.pct / max) * 100}%` }} />}</span>
         <b className={f.pct < 0 ? "is-down" : ""}>{signed(f.pct)}</b>
-        {f.trend.length > 1 && <span className="mk-tip" role="tooltip">{tr("Last {} quarters: {}", f.trend.length, f.trend.map((v) => `${signed(v)}%`).join(" → "))}</span>}
+        {f.trend.length > 1 && <span className="mk-tip is-wrap" role="tooltip">{tr("Last {} quarters: {}", f.trend.length, f.trend.map((v) => `${signed(v)}%`).join(" → "))}</span>}
       </a>)}
     </div>
     <span className="mk-src">{tr("SEC EDGAR, quarterly reports (10-Q, 10-K)")}</span>
@@ -186,3 +187,73 @@ export function Demand({ p }: { p: Pulse }) {
     <p className="mk-note"><span className="mk-legend"><span><i className="is-budget" />{tr("Last {} days", p.demand.days)}</span><span><i className="is-before" />{tr("The {} before", p.demand.days)}</span></span></p>
   </section>;
 }
+
+/* Research by market (backend: rules/market_research.json via ri/market_trends.py `research`). Each finding is a published figure with its
+   source and date, in both languages, plus what it means for us; the decisions above it name the findings they rest on. */
+type RItem = { id: string; region: string; topic: string; firm: string | null; metric: string; value: string; period: string; statement: string; so_what: string;
+  publisher: string; date: string; url: string; access: string; secondary: boolean; confidence: string; pl: { statement: string; so_what: string } };
+type Decision = { key: string; head: string; body: string; us: string; evidence: string[]; pl: { head: string; body: string; us: string } };
+export type Research = { checked: string; regions: { key: string; label: string; lede: string; pl: { label: string; lede: string } }[]; decisions: Decision[]; items: RItem[] };
+
+const TOPIC: Record<string, string> = { market: "Market", jobs: "Jobs", rates: "Rates", firms: "Firms", ma: "Deals", focus: "Focus", pricing: "Pricing",
+  buyers: "Buyers", regulation: "Regulation", finserv: "Financial services" };
+const isPl = () => getLanguage() === "pl";
+
+export function Decisions({ r }: { r: Research }) {
+  const byId = Object.fromEntries(r.items.map((i) => [i.id, i]));
+  return <section id="decide" className="mk-sec" aria-labelledby="mk-h-decide">
+    <div className="mk-h"><h2 id="mk-h-decide">{tr("Decisions the market points to")}</h2>
+      <span>{tr("Each rests on the findings linked under it. Read them before you agree.")}</span></div>
+    <div className="mk-p-decisions">
+      {r.decisions.map((d, n) => { const t = isPl() ? d.pl : d;
+        return <article key={d.key} className="mk-card mk-p-decision">
+          <span className="mk-n" aria-hidden="true">{n + 1}</span>
+          <h3>{t.head}</h3>
+          <p>{t.body}</p>
+          <p className="mk-us">{t.us}</p>
+          <ul className="mk-p-ev" aria-label={tr("Evidence")}>
+            {d.evidence.map((e) => byId[e]).filter(Boolean).map((i) => <li key={i.id}>
+              <a href={i.url} target="_blank" rel="noopener noreferrer" title={isPl() ? i.pl.statement : i.statement}>
+                {i.firm ? `${i.firm}: ` : ""}{i.value} <small>· {i.publisher}</small> ↗</a>
+            </li>)}
+          </ul>
+        </article>; })}
+    </div>
+  </section>;
+}
+
+export function Markets({ r }: { r: Research }) {
+  const [region, setRegion] = useState(r.regions[0]?.key ?? "PL");
+  const [topic, setTopic] = useState("all");
+  const inRegion = r.items.filter((i) => i.region === region);
+  const topics = [...new Set(inRegion.map((i) => i.topic))];
+  const rows = inRegion.filter((i) => topic === "all" || i.topic === topic);
+  const reg = r.regions.find((x) => x.key === region);
+  return <section id="markets" className="mk-sec" aria-labelledby="mk-h-markets">
+    <div className="mk-h">
+      <div><h2 id="mk-h-markets">{tr("Market by market")}</h2>
+        <span>{tr("{} findings with sources, checked {}. How firms sell, grow, shrink and what they focus on.", r.items.length, day(r.checked))}</span></div>
+      <div className="mk-topics" role="group" aria-label={tr("Market")}>
+        {r.regions.map((x) => <button key={x.key} type="button" aria-pressed={region === x.key} onClick={() => { setRegion(x.key); setTopic("all"); }}>
+          {isPl() ? x.pl.label : x.label} <small>{r.items.filter((i) => i.region === x.key).length}</small></button>)}
+      </div>
+    </div>
+    {reg && <p className="mk-sub">{isPl() ? reg.pl.lede : reg.lede}</p>}
+    <div className="mk-topics is-small" role="group" aria-label={tr("Topic")}>
+      <button type="button" aria-pressed={topic === "all"} onClick={() => setTopic("all")}>{tr("All")}</button>
+      {topics.map((t) => <button key={t} type="button" aria-pressed={topic === t} onClick={() => setTopic(t)}>{tr(TOPIC[t] ?? t)}</button>)}
+    </div>
+    <div className="mk-p-findings">
+      {rows.map((i) => <article key={i.id} className="mk-card mk-p-finding">
+        <span className="mk-k">{tr(TOPIC[i.topic] ?? i.topic)}{i.firm ? ` · ${i.firm}` : ""} · {i.period}</span>
+        <b className="mk-p-fig">{i.value}</b>
+        <p>{isPl() ? i.pl.statement : i.statement}</p>
+        <p className="mk-us">{isPl() ? i.pl.so_what : i.so_what}</p>
+        <a className="mk-src" href={i.url} target="_blank" rel="noopener noreferrer">
+          {i.publisher}, {day(i.date)}{i.secondary ? ` · ${tr("secondary source")}` : ""}{i.confidence === "medium" ? ` · ${tr("medium confidence")}` : ""} ↗</a>
+      </article>)}
+    </div>
+  </section>;
+}
+
+const day = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" });

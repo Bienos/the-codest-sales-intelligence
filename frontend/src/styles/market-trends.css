@@ -250,3 +250,20 @@ a.mk-src:hover, a.mk-src:focus-visible { color: var(--navy); text-decoration: un
 .mk-p-dem-bars .is-before, .mk-legend .is-before { background: #C9CDEE; }
 @media (max-width: 640px) { .mk-p-movers li { grid-template-columns: 1fr auto; } .mk-p-val { grid-column: 1 / -1; } }
 .mk-bars.is-wide-v .mk-hb { grid-template-columns: minmax(150px, 190px) 1fr 64px; }
+.mk-p-decisions { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
+.mk-p-decision { position: relative; padding-top: 20px; }
+.mk-p-decision p { margin: 0; font-size: 14px; line-height: 1.5; }
+.mk-p-decision .mk-n { position: absolute; top: 16px; right: 18px; font: 400 28px/1 "Instrument Serif", Georgia, serif; color: #B87DFF; }
+.mk-p-decision h3 { padding-right: 30px; }
+.mk-p-ev { list-style: none; margin: auto 0 0; padding: 10px 0 0; border-top: 1px solid #F0F1F8; display: flex; flex-wrap: wrap; gap: 6px; }
+.mk-p-ev a { display: inline-block; padding: 4px 9px; border-radius: 999px; background: #F4F5FD; font-size: 12px; font-weight: 600; color: var(--navy); text-decoration: none; }
+.mk-p-ev a:hover, .mk-p-ev a:focus-visible { background: #E7E9FB; }
+.mk-p-ev small { font-weight: 500; color: var(--mk-soft); }
+.mk-topics button small { margin-left: 4px; font-weight: 500; opacity: .7; }
+.mk-topics.is-small button { font-size: 12px; padding: 5px 11px; }
+.mk-p-findings { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+.mk-p-finding { gap: 8px; }
+.mk-p-finding p { margin: 0; font-size: 13.5px; line-height: 1.5; }
+.mk-p-finding .mk-us { font-size: 13px; }
+.mk-p-fig { font: 400 26px/1.1 "Instrument Serif", Georgia, serif; color: var(--navy); }
+.mk-tip.is-wrap { white-space: normal; width: max-content; max-width: min(380px, 60vw); left: 0; }
