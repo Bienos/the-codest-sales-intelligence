@@ -146,7 +146,7 @@ def _competitors(conn: Conn, p: Principal, now: datetime) -> dict[str, Any]:
             {"key": "ending", "label": "Rival contracts ending at our accounts", "value": len(ending), "note": f"stated end in the next {RIVAL_DAYS // 30} months",
              "to": "/today"},
             {"key": "trouble", "label": "Accounts whose supplier is in trouble", "value": trouble, "note": "a rival's sale, cuts or investigation", "to": "/signals?rule=SRC-09"},
-            {"key": "deals", "label": "Open deals that name a rival", "value": named, "note": "record who you meet in each deal", "to": "/competitors/briefing"},
+            {"key": "deals", "label": "Open deals that name a rival", "value": named, "note": "record who you meet in each deal", "to": "/competitors/deal"},
         ],
         "chart": {"kind": "bars", "title": f"Public IT contracts won in {RIVAL_YEARS} years", "unit": "contracts", "labels": "name", "bars": bars},
         "action": {"label": "See the openings on Today", "to": "/today", "count": len(ending)},

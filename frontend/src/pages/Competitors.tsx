@@ -24,12 +24,6 @@ const MARKETS = ["UK", "DACH", "Nordics", "PL", "US"];
 const GRADE: Record<string, string> = { official: "Official", reported: "Reported", estimate: "Estimate" };
 const OFFERS: Record<string, string> = { staff: "Staff augmentation", team: "Team extension / dedicated teams", product: "Product development with delivery responsibility", ai: "AI services" };
 const ROLE: Record<string, string> = { incumbent: "Incumbent supplier", shortlisted: "Shortlisted with us", won_against: "We won against them", lost_to: "We lost to them", unknown: "Met, outcome unknown" };
-/* The views, grouped by the job a seller or leader comes here to do (docs/competitor-tab-research-2026-12-05.md, section 5.1). */
-const GROUPS: [string, [string, string][]][] = [
-  ["Win this deal", [["deal", "Deal focus"], ["profiles", "Profiles"], ["head-to-head", "Head-to-head"]]],
-  ["Know the market", [["briefing", "Briefing"], ["landscape", "Landscape"], ["compare", "Compare"], ["patterns", "Patterns"], ["moves", "Moves"], ["ai-search", "AI search"]]],
-  ["Find openings", [["clients", "Their clients"], ["pressure", "Pressure"]]],
-];
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function monthsOld(d: string | undefined, asOf: string): number | null {
@@ -149,7 +143,7 @@ function FreshBadge({ c, f, refresh }: { c: Comp; f: Fresh | null; refresh: () =
 }
 
 export default function Competitors({ canCampaign = false }: { canCampaign?: boolean }) {
-  const { view = "briefing", key } = useParams();
+  const { view = "rivals", key } = useParams();
   const [d, setD] = useState<any>(null);
   const [err, setErr] = useState<unknown>(null);
   const [n, setN] = useState(0);
@@ -167,11 +161,32 @@ export default function Competitors({ canCampaign = false }: { canCampaign?: boo
   const extra: [string, string][] = [["method", "Method"], ...(d.can?.manage ? [["review", d.waiting ? tr("Review ({})", d.waiting) : "Review"] as [string, string]] : [])];
   const tab = ([k, l]: [string, string]) => <NavLink key={k} to={`/competitors/${k}`} className={() => (k === current ? "active" : "")} aria-current={k === current ? "page" : undefined}>{tr(l)}</NavLink>;
   const ctx = { d, all, byKey, reload, asOf: d.asOf as string, fresh, refreshFresh };
+  const sellerTab = ([k, l]: [string, string]) => { const on = k === current || (k === "rivals" && current === "rival");
+    return <Link key={k} to={`/competitors/${k}`} className={on ? "active" : undefined} aria-current={on ? "page" : undefined}>{tr(l)}</Link>; };
+  if (["rivals", "rival", "changed", "clients"].includes(current)) {
+    const rival = current === "rival" && key ? byKey[key] : null;
+    return (
+      <div className="ct ct-seller">
+        <div className="ct-shead">
+          <div><h1>{tr("Competitors")}</h1>
+            <p className="small muted">{tr("Who we meet in deals, what to say against each, and what they changed lately.")}</p></div>
+          <Link to="/competitors/briefing" className="small ct-analysis">{tr("Analysis")} →</Link>
+        </div>
+        <nav className="ct-stabs" aria-label={tr("Views")}>{SELLER.map(sellerTab)}</nav>
+        {current === "rivals" && <Rivals {...ctx} />}
+        {current === "rival" && (rival && rival.tier !== 0 ? <Battlecard c={rival} asOf={ctx.asOf} />
+          : <div className="empty"><b>{tr("No such firm")}</b><Link to="/competitors/rivals">{tr("All rivals")}</Link></div>)}
+        {current === "changed" && <WhatChanged {...ctx} />}
+        {current === "clients" && <CompetitorClients canCampaign={canCampaign} />}
+      </div>
+    );
+  }
   return (
     <div className="ct">
+      <p className="small mt-0"><Link to="/competitors/rivals">← {tr("Rivals")}</Link></p>
       <div className="page-head">
-        <div className="eyebrow">{tr("Competitor tracker")}</div>
-        <h1>{tr("Who we compete with, and what they are doing")}</h1>
+        <div className="eyebrow">{tr("Competitors")}</div>
+        <h1>{tr("Competitor analysis")}</h1>
         <p className="sub">{d.lede}</p>
         <div className="ct-meta">
           <span><b>{tr("Profiles as of {}", fmtD(d.asOf))}</b> · {tr("{} companies", d.competitors.length)} · {tr("{} dated moves", d.competitors.reduce((s: number, c: Comp) => s + c.moves.length, 0))}</span>
@@ -192,9 +207,8 @@ export default function Competitors({ canCampaign = false }: { canCampaign?: boo
         </div>
       </div>
       <FreshStrip f={fresh} manage={d.can?.manage} />
-      <nav className="ct-tabs ct-tabgroups" aria-label={tr("Views")}>
-        {GROUPS.map(([g, vs]) => <span key={g} className="ct-tabgroup" role="group" aria-label={tr(g)}><span className="ct-tg-l" aria-hidden="true">{tr(g)}</span>{vs.map(tab)}</span>)}
-        <span className="ct-tabgroup ct-tg-x">{extra.map(tab)}</span>
+      <nav className="ct-tabs ct-atabs" aria-label={tr("Analysis views")}>
+        {[...ANALYSIS.filter(([k]) => k !== "method"), ...extra].map(tab)}
       </nav>
       {current === "deal" && <DealFocus {...ctx} picked={key} />}
       {current === "briefing" && <Briefing {...ctx} />}
@@ -204,7 +218,6 @@ export default function Competitors({ canCampaign = false }: { canCampaign?: boo
       {current === "moves" && <Moves {...ctx} />}
       {current === "patterns" && <Patterns {...ctx} />}
       {current === "head-to-head" && <HeadToHead {...ctx} />}
-      {current === "clients" && <CompetitorClients canCampaign={canCampaign} />}
       {current === "pressure" && <CompetitorPressure />}
       {current === "ai-search" && <AiVisibility />}
       {current === "method" && <Method {...ctx} />}
@@ -216,6 +229,102 @@ export default function Competitors({ canCampaign = false }: { canCampaign?: boo
 
 type Ctx = { d: any; all: Comp[]; byKey: Record<string, Comp>; reload: () => void; asOf: string; fresh?: Fresh | null; refreshFresh?: () => void };
 const ProfileLink = ({ c, children }: { c: Comp; children?: ReactNode }) => <Link to={`/competitors/profile/${c.key}`}>{children ?? c.name}</Link>;
+
+/* ------------------------------------------------------------------ Rivals: the seller's view (docs/usability-review-2026-12-05.md, 3.4)
+   Three tabs instead of thirteen: Rivals (one row per firm we meet, each opening a one-screen battlecard), What changed (dated moves of the
+   last three months) and Their clients. The other views are analysis for whoever owns positioning, behind one link. */
+const SELLER: [string, string][] = [["rivals", "Rivals"], ["changed", "What changed"], ["clients", "Their clients"]];
+const ANALYSIS: [string, string][] = [["briefing", "Briefing"], ["profiles", "Profiles"], ["deal", "Deal focus"], ["head-to-head", "Head-to-head"],
+  ["landscape", "Landscape"], ["compare", "Compare"], ["patterns", "Patterns"], ["moves", "All moves"], ["ai-search", "AI search"], ["pressure", "Pressure"], ["method", "Method"]];
+const CHANGED_MONTHS = 3;
+const newest = (a: Move, b: Move) => String(b.date).localeCompare(String(a.date));
+const byOverlap = (a: Comp, b: Comp) => (b.overlap?.total ?? 0) - (a.overlap?.total ?? 0) || a.name.localeCompare(b.name);
+function recordLine(h: any): string | null {
+  if (!h || !h.met) return null;
+  return h.win_rate == null ? tr("Met in {} deals: {} won, {} lost.", h.met, h.won, h.lost)
+    : tr("Met in {} deals: {} won, {} lost, win rate {}%.", h.met, h.won, h.lost, Math.round(h.win_rate * 100));
+}
+
+function Rivals({ d }: Ctx) {
+  const [more, setMore] = useState(false);
+  const t1 = d.competitors.filter((c: Comp) => c.tier === 1).sort(byOverlap);
+  const t2 = d.competitors.filter((c: Comp) => c.tier === 2).sort(byOverlap);
+  const row = (c: Comp) => {
+    const m: Move | undefined = c.moves.slice().sort(newest)[0];
+    const rec = recordLine(c.h2h);
+    const o = c.overlap?.total ?? null;
+    return <li key={c.key}><Link to={`/competitors/rival/${c.key}`} className="rv-row">
+      <span className="rv-name"><b>{c.name}</b><span className="rv-one">{c.oneLiner}</span></span>
+      <span className="rv-olap" title={o == null ? undefined : tr("Overlap with us: {} of 100", o)}><b>{o ?? "–"}</b>
+        <span className="rv-olap-bar" aria-hidden="true"><i style={{ width: `${o ?? 0}%` }} /></span></span>
+      <span className="rv-last">{m ? <><span className="rv-date">{fmtD(m.date)}</span> {m.headline}</> : <span className="muted">{tr("No dated move yet")}</span>}</span>
+      <span className="rv-rec">{rec ?? <span className="muted">{tr("Not in a recorded deal yet")}</span>}</span>
+    </Link></li>;
+  };
+  return <section className="rv">
+    <div className="rv-cols" aria-hidden="true"><span>{tr("Firm")}</span><span>{tr("Overlap")}</span><span>{tr("Latest move")}</span><span>{tr("Our record")}</span></div>
+    <ul className="rv-list" aria-label={tr("Firms we meet most often")}>{t1.map(row)}</ul>
+    {t2.length > 0 && <>
+      <button type="button" className="ct-more" aria-expanded={more} onClick={() => setMore((v) => !v)}>
+        {more ? tr("Hide the firms we meet less often") : tr("Show {} firms we meet less often", t2.length)}</button>
+      {more && <ul className="rv-list" aria-label={tr("Firms we meet less often")}>{t2.map(row)}</ul>}</>}
+  </section>;
+}
+
+/** One rival on one screen: what to say, how we win, what to ask, their strong and weak points, our record and their latest moves. */
+function Battlecard({ c, asOf }: { c: Comp; asOf: string }) {
+  const three = (a?: string[]) => (a && a.length ? <ul className="ct-ul">{a.slice(0, 3).map((x, i) => <li key={i}>{x}</li>)}</ul>
+    : <p className="small muted">{tr("Not enough evidence yet.")}</p>);
+  const moves: Move[] = c.moves.slice().sort(newest).slice(0, 3);
+  return <article className="bc">
+    <header className="bc-head">
+      <div>
+        <Link to="/competitors/rivals" className="small">← {tr("All rivals")}</Link>
+        <h2>{tr("Against {}", c.name)}</h2>
+        <p className="bc-one">{c.oneLiner}</p>
+        <p className="small muted">{c.url && <><a href={c.url} target="_blank" rel="noopener noreferrer">{host(c.url)}</a> · </>}{tr(TIER[c.tier] || "")}
+          {c.overlap && <> · {tr("overlap {} of 100", c.overlap.total)}</>}</p>
+      </div>
+      <div className="bc-actions"><button type="button" className="btn" onClick={() => window.print()}>{tr("Print")}</button>
+        <Link className="btn" to={`/competitors/profile/${c.key}`}>{tr("Full profile")}</Link></div>
+    </header>
+    {c.quickDismiss && <div className="bc-say"><div className="ct-label">{tr("If the buyer mentions them, say")}</div><p>{c.quickDismiss}</p></div>}
+    <div className="bc-grid">
+      <section><h3>{tr("How we win")}</h3>{three(c.howWeWin)}</section>
+      <section><h3>{tr("Ask the buyer")}</h3>{three(c.questions)}</section>
+      <section><h3>{tr("Why buyers pick them")}</h3>{three(c.strengths)}</section>
+      <section><h3>{tr("Where they are weaker")}</h3>{three(c.weaknesses)}</section>
+    </div>
+    <div className="bc-grid bc-low">
+      <section><h3>{tr("Our record against them")}</h3><p className="small">{recordLine(c.h2h) ?? tr("No Pipedrive deal names them yet.")}</p></section>
+      <section><h3>{tr("Latest moves")}</h3>{moves.length ? <ul className="bc-moves">{moves.map((m) => <li key={m.id}>
+        <span className="rv-date">{fmtD(m.date)}</span> {m.headline} <Src f={{ source: m.source, grade: m.grade }} asOf={asOf} /></li>)}</ul>
+        : <p className="small muted">{tr("No dated move yet")}</p>}</section>
+    </div>
+    <p className="ct-note">{tr("Internal draft for sellers. Before any of this reaches a prospect, check it against the brand claims register: only cleared claims, no client names, no unapproved numbers.")}</p>
+  </article>;
+}
+
+/** Dated moves of the firms we meet, last three months, newest first; small moves only on request. */
+function WhatChanged({ d, asOf }: Ctx) {
+  const [small, setSmall] = useState(false);
+  const today = new Date().toISOString().slice(0, 10);
+  const recent = d.competitors.filter((c: Comp) => c.tier === 1 || c.tier === 2)
+    .flatMap((c: Comp) => c.moves.map((m: Move) => ({ ...m, c })))
+    .filter((m: any) => (monthsOld(m.date, today) ?? 99) <= CHANGED_MONTHS);
+  const shown = recent.filter((m: any) => small || m.impact >= 2).sort(newest);
+  const hidden = recent.length - recent.filter((m: any) => m.impact >= 2).length;
+  return <section className="wc">
+    {shown.length === 0 ? <p className="muted">{tr("Nothing important changed in the last three months.")}</p>
+      : <ul className="wc-list">{shown.map((m: any) => <li key={m.id} className={m.impact === 3 ? "is-high" : undefined}>
+        <span className="rv-date">{fmtD(m.date)}</span>
+        <div><Link to={`/competitors/rival/${m.c.key}`}><b>{m.c.name}</b></Link>{m.impact === 3 && <span className="wc-high">{tr("High impact")}</span>}
+          <p className="wc-what">{m.headline}</p>{m.sowhat && <p className="small"><b>{tr("So what:")}</b> {m.sowhat}</p>}
+          <Src f={{ source: m.source, grade: m.grade }} asOf={asOf} /></div></li>)}</ul>}
+    {hidden > 0 && <button type="button" className="ct-more" aria-expanded={small} onClick={() => setSmall((v) => !v)}>
+      {small ? tr("Hide small moves") : tr("Show {} small moves too", hidden)}</button>}
+  </section>;
+}
 
 /* ------------------------------------------------------------------ Briefing */
 const TREND: Record<string, [string, string]> = { up: ["▲", "Growing"], down: ["▼", "Shrinking"], flat: ["■", "Flat"] };
