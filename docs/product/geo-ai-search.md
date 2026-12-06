@@ -4,7 +4,7 @@ How the app measures whether AI assistants (ChatGPT, Claude, Gemini, Perplexity)
 software partners, which sources they rely on, and what to change. Spec: [`AI_SEARCH_BRAND_INTELLIGENCE_SPEC.md`](../AI_SEARCH_BRAND_INTELLIGENCE_SPEC.md);
 decisions: [ADR-0007](../architecture/adr/0007-geo-module.md); build plan and status: [plan](../plans/geo-ai-search-implementation-plan.md).
 
-**State today: built, switched off, nothing paid has run.** Every number shown in development comes from a labelled synthetic fixture.
+**State (6 Dec 2026): approved for production with a $50 monthly cap, Anthropic only; weekly schedule off until the first manual batch is checked.** Code defaults stay off; production sets the switches in `render.yaml`. Numbers shown in development come from a labelled synthetic fixture.
 
 ## 1. The flow
 
