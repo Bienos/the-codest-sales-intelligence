@@ -1,0 +1,51 @@
+/* Insights (pages/Insights.tsx): four panels, each three numbers, one single-series chart in navy and one pink action. Square edges,
+   thin marks, a 2px gap between bars, one recessive baseline; text stays in the text inks, never in the mark colour. */
+.in-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: var(--space-5); margin-top: var(--space-5); }
+.in-panel { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5); background: var(--white); border: 1px solid var(--line); }
+.in-panel header h2 { margin: 0; font: 800 var(--fs-lg) var(--font-head); color: var(--navy); }
+.in-panel header p { margin: var(--space-1) 0 0; }
+.in-panel footer { margin-top: auto; padding-top: var(--space-2); }
+
+.in-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
+.in-num { display: flex; flex-direction: column; gap: 2px; padding: var(--space-3); background: var(--tint-1); border: 1px solid transparent; color: var(--body);
+  text-decoration: none; min-width: 0; }
+.in-num:hover { border-color: var(--line); background: var(--white); }
+.in-num:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
+.in-num-v { font: 800 var(--fs-2xl)/1.1 var(--font-head); color: var(--navy); font-variant-numeric: tabular-nums; }
+.in-num-l { font-size: var(--fs-sm); font-weight: 600; color: var(--navy); line-height: 1.3; }
+.in-num-n { font-size: var(--fs-xs); color: var(--muted); line-height: 1.35; }
+.in-num-s { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); font-weight: 600; color: var(--navy); }
+.in-num-s i { width: 8px; height: 8px; border-radius: 50%; background: var(--dot-ok); }
+.in-num-s.is-warn i { background: var(--dot-warn); }
+.in-num-s.is-bad i { background: var(--dot-bad); }
+
+.in-chart { margin: 0; }
+.in-chart figcaption { font-size: var(--fs-sm); font-weight: 700; color: var(--navy); margin-bottom: var(--space-2); }
+.in-chart-none { margin: 0; }
+
+/* columns over time: the value sits above the highest and the latest column only */
+.in-cols { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; height: 140px; border-bottom: 1px solid var(--line); }
+.in-col { display: grid; grid-template-rows: 18px 1fr; min-width: 0; position: relative; }
+.in-col-v { font-size: var(--fs-xs); font-weight: 700; color: var(--navy); text-align: center; font-variant-numeric: tabular-nums; align-self: end; }
+.in-col-track { display: flex; align-items: flex-end; justify-content: center; }
+.in-col-track i { display: block; width: min(70%, 28px); background: var(--navy); }
+.in-col:hover .in-col-track i { background: var(--purple); }
+.in-col-l { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 4px; font-size: var(--fs-label); color: var(--muted); white-space: nowrap; }
+.in-cols { margin-bottom: 22px; }          /* room for the week labels under the baseline */
+
+/* ranked horizontal bars: label, bar, value; each bar is labelled because the list is short (at most six) */
+.in-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.in-bars li { display: grid; grid-template-columns: minmax(90px, 38%) 1fr auto; align-items: center; gap: var(--space-2); padding: 3px 0; }
+.in-bars li:hover .in-bar-track i { background: var(--purple); }
+.in-bar-l { font-size: var(--fs-sm); color: var(--body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.in-bar-track { height: 12px; border-left: 1px solid var(--line); }
+.in-bar-track i { display: block; height: 100%; background: var(--navy); }
+.in-bar-v { font-size: var(--fs-sm); font-weight: 700; color: var(--navy); font-variant-numeric: tabular-nums; min-width: 3ch; text-align: right; }
+
+@media (max-width: 560px) {
+  .in-panel { padding: var(--space-4); }
+  .in-nums { grid-template-columns: 1fr; }
+  .in-num { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-2); }
+  .in-num-v { font-size: var(--fs-xl); }
+  .in-num-n { flex-basis: 100%; }
+}

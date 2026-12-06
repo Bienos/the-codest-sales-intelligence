@@ -488,7 +488,7 @@ function PlannedTenders() {
   useEffect(() => { api<Planned>("/api/tenders/planned?limit=12").then(setData).catch(() => setData(null)); }, []);
   if (!data || data.counts.total === 0) return null;
   const c = data.counts;
-  return <details className="tn-planned">
+  return <details className="tn-planned" id="planned" open={window.location.hash === "#planned" || undefined}>
     <summary><strong>{tr("Being prepared")}</strong>{" "}
       {c.icp > 0 ? tr("{} planned tenders from our ICP, {} in all. Talk to the buyer before the notice is out.", number(c.icp), number(c.total))
         : tr("{} planned tenders for software work. Talk to the buyer before the notice is out.", number(c.total))}</summary>

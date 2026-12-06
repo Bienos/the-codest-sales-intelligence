@@ -42,6 +42,7 @@ const ScriptForm = lazy(() => import("./pages/Research").then((m) => ({ default:
 const Clients = lazy(() => import("./pages/Clients"));
 const Renewals = lazy(() => import("./pages/Renewals"));
 const Competitors = lazy(() => import("./pages/Competitors"));
+const Insights = lazy(() => import("./pages/Insights"));
 const Assistant = lazy(() => import("./pages/Assistant"));
 const ConnectAuthorize = lazy(() => import("./pages/ConnectAuthorize"));
 import { Err, Skeleton, useScrollHints, Brand } from "./components/ui";
@@ -156,6 +157,7 @@ export default function App() {
           <Route path="/connections" element={<div className="page"><Connections /></div>} />
           <Route path="/assistant/:cid?" element={<div className="page page-wide"><Assistant email={me.email} /></div>} />
           <Route path="/feed" element={<div className="page"><Feed /></div>} />
+          <Route path="/insights" element={<div className="page page-wide">{can("today.read") ? <Insights /> : <Navigate to="/" replace />}</div>} />
           <Route path="/renewals" element={<div className="page"><Renewals canAdd={can("research.request")} /></div>} />
           <Route path="/search" element={<div className="page"><Search /></div>} />
           <Route path="/library" element={<div className="page"><LibraryHub canCampaign={can("draft.create")} /></div>} />
