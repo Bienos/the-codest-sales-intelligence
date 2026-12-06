@@ -35,10 +35,8 @@ const OfferMatrix = lazy(() => import("./pages/OfferMatrix"));
 const ProofLibrary = lazy(() => import("./pages/ProofLibrary"));
 const GrowthBoard = lazy(() => import("./pages/GrowthBoard"));
 const IcpStatus = lazy(() => import("./pages/IcpStatus"));
-const ResearchHome = lazy(() => import("./pages/Research").then((m) => ({ default: m.ResearchHome })));
 const ResearchForm = lazy(() => import("./pages/Research").then((m) => ({ default: m.ResearchForm })));
 const ResearchDetail = lazy(() => import("./pages/Research").then((m) => ({ default: m.ResearchDetail })));
-const ScriptForm = lazy(() => import("./pages/Research").then((m) => ({ default: m.ScriptForm })));
 const Clients = lazy(() => import("./pages/Clients"));
 const Renewals = lazy(() => import("./pages/Renewals"));
 const Competitors = lazy(() => import("./pages/Competitors"));
@@ -159,9 +157,8 @@ export default function App() {
           <Route path="/offer-matrix" element={<div className="page">{can("draft.create") ? <OfferMatrix /> : <Navigate to="/" replace />}</div>} />
           <Route path="/proof" element={<div className="page">{can("draft.create") || can("proof.manage") ? <ProofLibrary /> : <Navigate to="/" replace />}</div>} />
           <Route path="/champions" element={<div className="page">{can("contacts.read") ? <Champions /> : <Navigate to="/" replace />}</div>} />
-          <Route path="/research" element={<div className="page">{can("draft.create") ? <ResearchHome /> : <Navigate to="/" replace />}</div>} />
+          <Route path="/research" element={<Navigate to="/accounts" replace />} />
           <Route path="/research/new" element={<div className="page">{can("draft.create") ? <ResearchForm key={loc.pathname + loc.search} /> : <Navigate to="/" replace />}</div>} />
-          <Route path="/research/scripts/:id" element={<div className="page">{can("forecast.manage") ? <ScriptForm key={loc.pathname} /> : <Navigate to="/research" replace />}</div>} />
           <Route path="/research/:id" element={<div className="page">{can("draft.create") ? <ResearchDetail key={loc.pathname} /> : <Navigate to="/" replace />}</div>} />
           <Route path="/research/:id/edit" element={<div className="page">{can("draft.create") ? <ResearchForm key={loc.pathname} /> : <Navigate to="/" replace />}</div>} />
           <Route path="/guide" element={<Guide can={can} />} />

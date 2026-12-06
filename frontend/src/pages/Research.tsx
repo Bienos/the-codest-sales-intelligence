@@ -1,9 +1,9 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, fmtDate, post, put } from "../api";
-import { number, tr } from "../locale";
-import { Badge, Empty, Err, Skeleton } from "../components/ui";
-import { APPROVAL, CHANNEL, ConvList, GROUP, KIND, MARKET, STATUS, TAG } from "../components/ResearchLog";
+import { tr } from "../locale";
+import { Badge, Err, Skeleton } from "../components/ui";
+import { APPROVAL, CHANNEL, GROUP, KIND, MARKET, STATUS, TAG } from "../components/ResearchLog";
 import "../styles/forecast.css";
 import "../styles/pilots.css";
 import "../styles/research.css";
@@ -12,97 +12,9 @@ import "../styles/research.css";
    tagged with what it was about, and the roll-up counts the tags. Counts are team-wide; quotes and names only for accounts you may see. */
 
 const TAGS = ["pain", "choosing", "value_anchor", "gap", "objection", "trigger", "competitor"];
-const HEARD: Record<string, string> = { pain: "Pains", choosing: "How they choose", value_anchor: "Value anchors", gap: "Gaps in the market",
-  objection: "Objections", trigger: "Triggers", competitor: "Competitors named" };
+type Ans = { key: string; answer: string; tags: string[]; theme: string; quote: string };
 const GROUPS = ["banks", "enterprises", "scale_ups"];
 const qs = (o: Record<string, string>) => { const u = new URLSearchParams(Object.entries(o).filter(([, v]) => v)); const s = u.toString(); return s ? `?${s}` : ""; };
-
-function Meter({ n, of }: { n: number; of: number }) {
-  return <span className={`rs-meter${n >= of ? " is-done" : ""}`}><b>{number(n)}</b><small>{tr("of {}", of)}</small>
-    <span className="rs-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, (n / of) * 100)}%` }} /></span></span>;
-}
-
-export function ResearchHome() {
-  const [f, setF] = useState<Record<string, string>>({ group: "", script: "", market: "", since: "", until: "" });
-  const [r, setR] = useState<any>(null);
-  const [list, setList] = useState<any>(null);
-  const [scripts, setScripts] = useState<any>(null);
-  const [err, setErr] = useState<unknown>(null);
-  useEffect(() => { api(`/api/research/rollup${qs(f)}`).then(setR).catch(setErr); }, [f]);
-  useEffect(() => { api("/api/research/conversations?limit=20").then(setList).catch(setErr); api("/api/research/scripts").then(setScripts).catch(setErr); }, []);
-  const set = (k: string, v: string) => setF({ ...f, [k]: v });
-  const heard = r ? r.heard.filter((h: any) => h.answers > 0) : [];
-  const quiet = r ? r.heard.filter((h: any) => h.answers === 0) : [];
-  return <>
-    <div className="page-head row spread end">
-      <div>
-        <div className="eyebrow">{tr("Accounts")}</div>
-        <h1>{tr("Research")}</h1>
-        <p className="sub">{tr("Ask buyers before writing the offer: ten conversations per audience group. Log what you heard and tag it; the counts below are the input for the offer matrix.")}</p>
-      </div>
-      <Link className="btn primary" to="/research/new">{tr("Log a conversation")}</Link>
-    </div>
-    <div className="rs-filters" role="group" aria-label={tr("Filters")}>
-      <label className="pl-field"><span>{tr("Audience group")}</span><select value={f.group} onChange={(e) => set("group", e.target.value)}>
-        <option value="">{tr("All groups")}</option>{GROUPS.map((g) => <option key={g} value={g}>{tr(GROUP[g])}</option>)}</select></label>
-      <label className="pl-field"><span>{tr("Script")}</span><select value={f.script} onChange={(e) => set("script", e.target.value)}>
-        <option value="">{tr("All scripts")}</option>{(r?.scripts ?? []).map((s: any) => <option key={s.id} value={s.id}>{tr(s.title)}</option>)}</select></label>
-      <label className="pl-field"><span>{tr("Market")}</span><select value={f.market} onChange={(e) => set("market", e.target.value)}>
-        <option value="">{tr("All markets")}</option>{(r?.markets ?? []).map((m: string) => <option key={m} value={m}>{tr(MARKET[m] ?? m)}</option>)}</select></label>
-      <label className="pl-field"><span>{tr("From")}</span><input type="date" value={f.since} onChange={(e) => set("since", e.target.value)} /></label>
-      <label className="pl-field"><span>{tr("To")}</span><input type="date" value={f.until} onChange={(e) => set("until", e.target.value)} /></label>
-    </div>
-    {err ? <Err e={err} /> : !r ? <Skeleton rows={4} /> : <>
-      <section className="pl-sec" aria-labelledby="rs-held">
-        <h2 id="rs-held">{tr("Conversations held")}</h2>
-        <p className="small muted mt-0">{r.held === 0 ? tr("None held yet with these filters. The target is {} per audience group.", r.target)
-          : r.interviewers === 1 ? tr("{} held by one person. The target is {} per audience group.", number(r.held), r.target)
-          : tr("{} held by {} people. The target is {} per audience group.", number(r.held), number(r.interviewers), r.target)}</p>
-        <div className="rs-groups">{GROUPS.map((g) => <div key={g} className="rs-group"><span>{tr(GROUP[g])}</span><Meter n={r.by_group[g]} of={r.target} /></div>)}</div>
-        <div className="table-wrap"><table className="fc-table rs-grid">
-          <caption className="sr-only">{tr("Conversations held per script and audience group")}</caption>
-          <thead><tr><th>{tr("Script")}</th>{GROUPS.map((g) => <th key={g} className="num">{tr(GROUP[g])}</th>)}<th className="num">{tr("Total")}</th></tr></thead>
-          <tbody>{r.grid.map((row: any) => <tr key={row.script.id}>
-            <th scope="row"><small className="muted">{tr(KIND[row.script.kind] ?? row.script.kind)}</small>{tr(row.script.title)}</th>
-            {GROUPS.map((g) => <td key={g} className="num">{number(row.groups[g])}</td>)}<td className="num"><b>{number(row.total)}</b></td></tr>)}</tbody>
-        </table></div>
-      </section>
-      <section aria-labelledby="rs-heard">
-        <h2 id="rs-heard" className="rs-h2">{tr("What we heard")}</h2>
-        {heard.length === 0 ? <Empty title="Nothing tagged yet">{tr("Tag each answer when you log a conversation: a pain, how they choose, a value anchor and so on. The themes heard most show here, with their quotes.")}</Empty>
-          : <div className="rs-heard">{heard.map((h: any) => <article key={h.tag} className="pl-sec rs-tag">
-            <h3>{tr(HEARD[h.tag])} <small className="muted">{h.answers === 1 ? tr("1 answer") : tr("{} answers", number(h.answers))}</small></h3>
-            <ol className="rs-themes">{h.themes.map((t: any, i: number) => <li key={i}>
-              <div className="rs-theme"><b>{t.theme ?? tr("No theme given")}</b>
-                <span className="small muted">{t.conversations === 1 ? tr("in 1 conversation") : tr("in {} conversations", number(t.conversations))}</span></div>
-              {t.quotes.length > 0 && <ul className="rs-quotes">{t.quotes.map((q: any, j: number) => <li key={j}>
-                <blockquote>{q.quote}</blockquote>
-                <Link className="small" to={`/research/${q.conversation_id}`}>{[q.person, q.title, q.company].filter(Boolean).join(", ") || tr("Someone")} · {fmtDate(q.held_at)}</Link></li>)}</ul>}
-            </li>)}</ol>
-          </article>)}</div>}
-        {heard.length > 0 && quiet.length > 0 && <p className="small muted">{tr("Not heard yet: {}.", quiet.map((h: any) => tr(HEARD[h.tag]).toLowerCase()).join(", "))}</p>}
-      </section>
-    </>}
-    <section className="pl-sec mt-4" aria-labelledby="rs-recent">
-      <h2 id="rs-recent">{tr("Latest conversations")}</h2>
-      {!list ? <Skeleton rows={2} /> : list.items.length === 0 ? <p className="small muted m-0">{tr("No conversations logged yet.")}</p>
-        : <ConvList items={list.items} />}
-    </section>
-    {scripts && <section className="pl-sec" aria-labelledby="rs-scripts">
-      <h2 id="rs-scripts">{tr("Scripts")}</h2>
-      <p className="small muted mt-0">{scripts.can_edit ? tr("Change the wording here. An answer keeps the question as it was asked.") : tr("Sales leadership keeps these up to date. An answer keeps the question as it was asked.")}</p>
-      <ul className="rs-scripts">{scripts.items.map((s: any) => <li key={s.id}>
-        <span><small className="muted">{tr(KIND[s.kind] ?? s.kind)}</small><b>{tr(s.title)}</b>
-          <small className="muted">{[s.questions.length === 1 ? tr("1 question") : tr("{} questions", s.questions.length), tr("version {}", s.version),
-            s.active ? null : tr("switched off")].filter(Boolean).join(" · ")}</small></span>
-        <span className="row gap-2"><Link className="btn" to={`/research/new?script=${s.id}`}>{tr("Use")}</Link>
-          {scripts.can_edit && <Link className="btn ghost" to={`/research/scripts/${s.id}`}>{tr("Edit")}</Link>}</span></li>)}</ul>
-    </section>}
-  </>;
-}
-
-/* ------------------------------------------------------------------ log or change a conversation */
-type Ans = { key: string; answer: string; tags: string[]; theme: string; quote: string };
 
 function Subject({ value, onPick }: { value: any; onPick: (x: any) => void }) {
   const [q, setQ] = useState("");
@@ -175,7 +87,6 @@ export function ResearchForm() {
     } catch (x) { setErr(x); } finally { setBusy(false); }
   };
   return <>
-    <p className="small mt-0"><Link to="/research">{tr("Research")}</Link></p>
     <div className="page-head"><h1 className="title-sm">{id ? tr("Change the conversation") : tr("Log a conversation")}</h1>
       {!id && <p className="sub">{tr("Business answers only. A quote is for internal use; using it outside needs the speaker's permission.")}</p>}</div>
     <form className="pl-form" onSubmit={submit}>
@@ -219,7 +130,7 @@ export function ResearchForm() {
       <label className="pl-field"><span>{tr("Meeting record (optional)")}</span><input maxLength={300} value={f.meeting_ref} onChange={(e) => setF({ ...f, meeting_ref: e.target.value })}
         placeholder={tr("A Bluedot or calendar link")} /></label>
       <div className="row gap-2"><button type="submit" className="primary" disabled={busy || !who}>{busy ? tr("Saving") : id ? tr("Save the change") : tr("Save")}</button>
-        <Link className="btn ghost" to={id ? `/research/${id}` : "/research"}>{tr("Cancel")}</Link></div>
+        {id ? <Link className="btn ghost" to={`/research/${id}`}>{tr("Cancel")}</Link> : <button type="button" className="btn ghost" onClick={() => nav(-1)}>{tr("Cancel")}</button>}</div>
       {err ? <Err e={err} /> : null}
     </form>
   </>;
@@ -244,11 +155,10 @@ export function ResearchDetail() {
   };
   const remove = async () => {
     if (!window.confirm(tr("Delete this conversation and its answers?"))) return;
-    try { await api(`/api/research/conversations/${id}`, { method: "DELETE" }); nav("/research"); } catch (x) { setErr(x); }
+    try { await api(`/api/research/conversations/${id}`, { method: "DELETE" }); nav(-1); } catch (x) { setErr(x); }
   };
   const who = d.person ? [d.person.name, d.person.title].filter(Boolean).join(", ") : d.person_erased ? tr("A person whose details were erased") : null;
   return <>
-    <p className="small mt-0"><Link to="/research">{tr("Research")}</Link></p>
     <div className="page-head row spread end">
       <div>
         <div className="eyebrow">{tr(KIND[d.script.kind] ?? d.script.kind)}</div>
@@ -298,52 +208,5 @@ export function ResearchDetail() {
         </section>
       </aside>
     </div>
-  </>;
-}
-
-/* ------------------------------------------------------------------ change a script (sales leadership) */
-export function ScriptForm() {
-  const { id } = useParams();
-  const nav = useNavigate();
-  const [s, setS] = useState<any>(null);
-  const [err, setErr] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => { api("/api/research/scripts").then((d) => { const x = d.items.find((i: any) => i.id === id); if (!x) setErr(new Error(tr("Script not found."))); else setS({ ...x, intro: x.intro ?? "", hint: x.hint ?? "", audience_group: x.audience_group ?? "" }); }).catch(setErr); }, [id]);
-  if (err && !s) return <Err e={err} />;
-  if (!s) return <Skeleton rows={4} />;
-  const setQ = (i: number, v: any) => setS({ ...s, questions: s.questions.map((q: any, j: number) => (i === j ? { ...q, ...v } : q)) });
-  const move = (i: number, by: number) => { const q = [...s.questions]; const [x] = q.splice(i, 1); q.splice(i + by, 0, x); setS({ ...s, questions: q }); };
-  const submit = async (e: FormEvent) => {
-    e.preventDefault(); setBusy(true); setErr(null);
-    try { await put(`/api/research/scripts/${id}`, { ...s, audience_group: s.audience_group || null }); nav("/research"); } catch (x) { setErr(x); } finally { setBusy(false); }
-  };
-  return <>
-    <p className="small mt-0"><Link to="/research">{tr("Research")}</Link></p>
-    <div className="page-head"><h1 className="title-sm">{tr("Change the script")}</h1>
-      <p className="sub">{tr("A change to the wording raises the version. Answers already logged keep the question as it was asked.")}</p></div>
-    <form className="pl-form" onSubmit={submit}>
-      <label className="pl-field"><span>{tr("Title")}</span><input required maxLength={160} value={s.title} onChange={(e) => setS({ ...s, title: e.target.value })} /></label>
-      <label className="pl-field"><span>{tr("Invitation message")}</span><textarea rows={3} maxLength={2000} value={s.intro} onChange={(e) => setS({ ...s, intro: e.target.value })} /></label>
-      <label className="pl-field"><span>{tr("Hint for the person asking")}</span><input maxLength={1000} value={s.hint} onChange={(e) => setS({ ...s, hint: e.target.value })} /></label>
-      <div className="pl-row">
-        <label className="pl-field"><span>{tr("Audience group")}</span><select value={s.audience_group} onChange={(e) => setS({ ...s, audience_group: e.target.value })}>
-          <option value="">{tr("Any group")}</option>{GROUPS.map((g) => <option key={g} value={g}>{tr(GROUP[g])}</option>)}</select></label>
-        <label className="pl-check"><input type="checkbox" checked={s.active} onChange={(e) => setS({ ...s, active: e.target.checked })} /> {tr("In use")}</label>
-      </div>
-      <fieldset className="pl-set"><legend>{tr("Questions")}</legend>
-        {s.questions.map((q: any, i: number) => <div key={i} className="rs-qedit">
-          <label className="pl-field"><span>{tr("Key")}</span><input required pattern="[a-z0-9_]{1,40}" value={q.key} onChange={(e) => setQ(i, { key: e.target.value })} /></label>
-          <label className="pl-field"><span>{tr("Question {}", i + 1)}</span><input required maxLength={400} value={q.text} onChange={(e) => setQ(i, { text: e.target.value })} /></label>
-          <span className="row gap-1">
-            <button type="button" className="ghost" disabled={i === 0} aria-label={tr("Move up")} onClick={() => move(i, -1)}>↑</button>
-            <button type="button" className="ghost" disabled={i === s.questions.length - 1} aria-label={tr("Move down")} onClick={() => move(i, 1)}>↓</button>
-            <button type="button" className="ghost" disabled={s.questions.length === 1} aria-label={tr("Remove")} onClick={() => setS({ ...s, questions: s.questions.filter((_: any, j: number) => j !== i) })}>×</button></span>
-        </div>)}
-        <button type="button" onClick={() => setS({ ...s, questions: [...s.questions, { key: `q${s.questions.length + 1}`, text: "" }] })}>{tr("Add a question")}</button>
-      </fieldset>
-      <div className="row gap-2"><button type="submit" className="primary" disabled={busy}>{busy ? tr("Saving") : tr("Save the change")}</button>
-        <Link className="btn ghost" to="/research">{tr("Cancel")}</Link></div>
-      {err ? <Err e={err} /> : null}
-    </form>
   </>;
 }
