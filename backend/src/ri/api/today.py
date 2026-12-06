@@ -44,6 +44,7 @@ import hashlib
 import importlib
 import logging
 import re
+import threading
 import time
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
@@ -257,8 +258,13 @@ def _list_signals(conn: Conn, targets: dict[str, dict[str, Any]], today: date) -
 def _checked_signals(conn: Conn, p: Principal) -> dict[str, Any]:
     """The platform's checked signals only: the lead list's own log is read by ``_list_signals`` with its own rules (tender deadlines, the
     opening question), so the Buying signals page's "your research" (and its dedupe against these signals) stays out of Today."""
-    from .buying_signals import buying_signals
-    return buying_signals(conn, p, days=NEWS_DAYS, research=False)
+    from contextlib import nullcontext
+
+    from .buying_signals import cached_buying_signals
+    # The expensive read is kept in ri.page_cache (two minutes, cleared by any change), so Today and the sidebar's counts, which both
+    # build this brief, read it once between them instead of once each.
+    out, _ = cached_buying_signals(lambda: nullcontext(conn), p, days=NEWS_DAYS, research=False)
+    return out
 
 
 def _tenders(conn: Conn, p: Principal) -> tuple[list[dict[str, Any]], int]:
@@ -1142,7 +1148,30 @@ class ItemIn(BaseModel):
 # ------------------------------------------------------------------ the counts beside the sidebar's links
 
 NAV_TTL_S = 120
+# Older than NAV_TTL_S but younger than this: answered at once from the last read while a new read runs in the background. Each read is
+# the whole Today brief (seconds to tens of seconds on a busy database), and the sidebar asks every five minutes, so without this nearly
+# every sidebar read waited for a full brief.
+NAV_STALE_S = 30 * 60
 _nav_cache: dict[str, tuple[float, dict[str, Any]]] = {}
+_nav_refreshing: set[str] = set()
+_nav_lock = threading.Lock()
+
+
+def _refresh_nav(db: Any, p: Principal, settings: Any, key: str) -> None:
+    """Read the counts again for `key` in a background thread; at most one such read per person at a time."""
+    try:
+        started = time.monotonic()
+        with db.tx() as conn:
+            value = nav_counts(conn, p, settings)
+        with _nav_lock:
+            prev = _nav_cache.get(key)
+            if prev is None or prev[0] <= started:      # an item marked meanwhile cleared the entry: still store the fresher read
+                _nav_cache[key] = (started, value)
+    except Exception:  # noqa: BLE001  (the sidebar keeps the last counts; the next read tries again)
+        log.exception("background refresh of the sidebar counts failed")
+    finally:
+        with _nav_lock:
+            _nav_refreshing.discard(key)
 
 
 def nav_counts(conn: Conn, p: Principal, settings: Any = None) -> dict[str, Any]:
@@ -1163,10 +1192,19 @@ def nav_counts(conn: Conn, p: Principal, settings: Any = None) -> dict[str, Any]
 def register_today(app: FastAPI) -> None:
     @app.get("/api/nav/counts")
     def counts(request: Request, p: Principal = Depends(require("today.read"))):
-        """The sidebar's counts, kept for two minutes per person (marking an item on Today clears them)."""
+        """The sidebar's counts, kept for two minutes per person (marking an item on Today clears them). Older counts (up to
+        NAV_STALE_S) are answered at once and read again in the background."""
         key, now = str(p.user_id), time.monotonic()
         hit = _nav_cache.get(key)
         if hit and now - hit[0] < NAV_TTL_S:
+            return hit[1]
+        if hit and now - hit[0] < NAV_STALE_S:
+            with _nav_lock:
+                start = key not in _nav_refreshing
+                _nav_refreshing.add(key)
+            if start:
+                threading.Thread(target=_refresh_nav, args=(request.app.state.db, p, request.app.state.settings, key),
+                                 name="nav-counts", daemon=True).start()
             return hit[1]
         with request.app.state.db.tx() as conn:
             value = nav_counts(conn, p, request.app.state.settings)
