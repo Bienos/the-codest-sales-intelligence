@@ -166,3 +166,6 @@
 @media print {
   .rp-back, .rp-tabs, .rp-card-foot button, .ct-stabs { display: none !important; }
 }
+
+/* tables where a long last column would squeeze the firm name into a strip */
+.ct-data td.ct-firm { min-width: 150px; }

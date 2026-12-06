@@ -724,7 +724,7 @@ function Landscape({ d, all, asOf }: Ctx) {
             {tr("Financial services {}/10 · Outcomes {}/10", tip.c.pos?.x, tip.c.pos?.y)}<br />{tip.c.headcount?.value || tr("Headcount not found")}<br /><span className="muted">{tip.c.pos?.why}</span></div>}
         </div></div>
         <details className="ct-tbl"><summary>{tr("Show as table")}</summary><div className="ct-scroll"><table className="ct-data"><thead><tr><th>{tr("Company")}</th><th>{tr("Origin")}</th><th>{tr("Tier")}</th><th>{tr("FS focus (0–10)")}</th><th>{tr("Outcome (0–10)")}</th><th>{tr("Headcount")}</th><th>{tr("Why placed here")}</th></tr></thead><tbody>
-          {all.map((c) => <tr key={c.key} className={c.tier === 0 ? "us" : ""}><td>{c.tier === 0 ? c.name : <ProfileLink c={c} />}</td><td>{tr(ORIGIN[c.origin])}</td><td>{c.tier === 0 ? tr("Us") : c.tier}</td><td className="num">{c.pos?.x}</td><td className="num">{c.pos?.y}</td><td>{c.headcount?.value}</td><td className="small">{c.pos?.why}</td></tr>)}
+          {all.map((c) => <tr key={c.key} className={c.tier === 0 ? "us" : ""}><td className="ct-firm">{c.tier === 0 ? c.name : <ProfileLink c={c} />}</td><td>{tr(ORIGIN[c.origin])}</td><td>{c.tier === 0 ? tr("Us") : c.tier}</td><td className="num">{c.pos?.x}</td><td className="num">{c.pos?.y}</td><td>{c.headcount?.value}</td><td className="small">{c.pos?.why}</td></tr>)}
         </tbody></table></div></details>
       </div>
       <div className="ct-g2">
