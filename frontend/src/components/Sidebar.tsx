@@ -53,8 +53,10 @@ const OPEN_KEY = "ri_nav_open";          // sections unfolded with their arrow, 
 const REFRESH_MS = 5 * 60_000;
 
 /** The sections in the sidebar (docs/usability-review-2026-12-05.md, 3.1): four places for a seller (Today, Accounts, Tenders, Market), then
- *  Insights and a manager's Reports. Pages edited a few times a year (ICP status, Offer matrix, Proof library) are not in the menu: the Library
- *  (account menu) links to them as the playbook, and each company page links to the proof that fits it. Each groups the pages that answer one job; those pages show as tabs at the top of the page
+ *  Insights and a manager's Reports (campaign results, forecast, clients, growth board). Pages edited a few times a year (ICP status, Offer matrix, Proof library) are not in the menu: the Library
+ *  (account menu) links to them as the playbook, and each company page links to the proof that fits it.
+ *  Champions, Meeting kit, Pilots and All news are not in the menu either, and keep their addresses: a champion who moves shows on Today,
+ *  Buying signals links to All news, and the assistant reads the same news (its findings tool). Each groups the pages that answer one job; those pages show as tabs at the top of the page
  *  (SectionTabs), and every page keeps its own address, so old links still work. A tab shows only with its permission; a section with no tab
  *  is hidden. Which pages people open is recorded (page_viewed), so pages nobody uses can be folded away later on evidence. */
 export function sections(can: (p: string) => boolean, n: Counts | null = null): Section[] {
@@ -64,25 +66,21 @@ export function sections(can: (p: string) => boolean, n: Counts | null = null): 
       { to: "/accounts", label: "Companies", show: can("accounts.read"), on: starts("/accounts", "/opportunities") },
       { to: "/signals", label: "Buying signals", show: can("accounts.read"), on: starts("/signals"), count: n?.signals },
       { to: "/people", label: "People", show: can("contacts.read"), on: starts("/people") },
-      { to: "/champions", label: "Champions", show: can("contacts.read"), on: starts("/champions") },
       { to: "/campaigns", label: "Campaigns", show: can("draft.create"), on: (p, s) => starts("/campaigns")(p) && !results(p, s) },
-      { to: "/meetings", label: "Meeting kit", show: can("draft.create"), on: starts("/meetings") },
       { to: "/research", label: "Research", show: can("draft.create"), on: starts("/research") }] },
     { key: "tenders", label: "Tenders", icon: "tenders", count: n?.tenders, tabs: [
       { to: "/tenders", label: "Open tenders", show: can("today.read") || can("explorer.read"), on: starts("/tenders"), count: n?.tenders },
       { to: "/renewals", label: "Renewals", show: can("accounts.read"), on: starts("/renewals") },
       { to: "/calendar", label: "Deadlines", show: can("accounts.read"), on: starts("/calendar") }] },
     { key: "market", label: "Market", icon: "competitors", tabs: [
-      { to: "/competitors", label: "Competitors", show: can("competitors.read"), on: starts("/competitors") },
-      { to: "/feed", label: "All news", show: can("explorer.read"), on: starts("/feed") }] },
+      { to: "/competitors", label: "Competitors", show: can("competitors.read"), on: starts("/competitors") }] },
     { key: "insights", label: "Insights", icon: "results", tabs: [
       { to: "/insights", label: "Insights", show: can("today.read"), on: starts("/insights") }] },
     { key: "reports", label: "Reports", icon: "forecast", tabs: [
       { to: "/campaigns?view=results", label: "Campaign results", show: can("draft.create"), on: results },
       { to: "/forecast", label: "Forecast", show: can("forecast.read"), on: starts("/forecast") },
       { to: "/clients", label: "Clients", show: can("forecast.read"), on: starts("/clients") },
-      { to: "/growth", label: "Growth board", show: can("accounts.read"), on: starts("/growth") },
-      { to: "/pilots", label: "Pilots", show: can("draft.create"), on: starts("/pilots") }] },
+      { to: "/growth", label: "Growth board", show: can("accounts.read"), on: starts("/growth") }] },
   ] as Section[]).map((x) => ({ ...x, tabs: x.tabs.filter((t) => t.show) })).filter((x) => x.tabs.length > 0);
 }
 

@@ -7812,7 +7812,6 @@
   "{} people, week {}": "osoby: {}, tydzień {}",
   "{} positive, {} opt-outs": "pozytywne: {}, wypisania: {}",
   "{} recorded": "zapisane: {}",
-  "How do we know whether a new play works?": "Skąd wiemy, czy nowy scenariusz działa?",
   "{} of {} ({})": "{} z {} ({})",
   "First step": "Pierwszy krok",
   "Asset": "Materiał",
@@ -8019,7 +8018,6 @@
   "Suggested: a personal note from {}, who knew them.": "Sugestia: osobista wiadomość od {} (zna tę osobę).",
   "Suggested: a personal note from whoever knew them.": "Sugestia: osobista wiadomość od osoby, która ją zna.",
   "Who counts as a past champion?": "Kto jest dawnym orędownikiem?",
-  "The contact on a won deal in Pipedrive, anyone we met on one, the person named as a deal's champion, and anyone a seller marks. Accounts, Champions lists them with where they work now. When one joins a target account, Today shows it first with a suggested personal note from the colleague who knew them. You can mark someone, or say they are not a champion, on that page.": "Kontakt przy wygranym dealu w Pipedrive, każdy, z kim spotkaliśmy się przy takim dealu, osoba wskazana w dealu jako orędownik i każdy, kogo oznaczy handlowiec. Firmy, Orędownicy pokazuje ich wraz z obecnym miejscem pracy. Gdy któraś z tych osób przejdzie do firmy docelowej, Dziś pokaże to na samej górze z sugestią osobistej wiadomości od osoby, która ją znała. Na tej stronie możesz kogoś oznaczyć albo wskazać, że nie jest orędownikiem.",
   "1 person scored": "Liczba oceniających: 1",
   "{} people scored": "Liczba oceniających: {}",
   "5: fits where the company is going and what we want to be known for": "5: pasuje do kierunku firmy i do tego, z czego chcemy być znani",
@@ -8183,7 +8181,6 @@
   "{} to do": "Do zrobienia: {}",
   "Mark as sent again": "Oznacz jako wysłaną ponownie",
   "Mark the agenda as sent": "Oznacz agendę jako wysłaną",
-  "How do I prepare a meeting with a prospect?": "Jak przygotować spotkanie z potencjalnym klientem?",
   "Wrote to us": "Napisali do nas",
   "Wrote to us {}": "Napisali do nas {}",
   "They contacted us themselves. Answer today: how fast we answer matters most here.": "Sami się do nas zgłosili. Odpowiedz dziś: tu najbardziej liczy się szybkość odpowiedzi.",
@@ -8606,8 +8603,6 @@
   "Insights": "Insights",
   "Reports": "Raporty",
   "Settings": "Ustawienia",
-  "Open Accounts, Meeting kit and plan it: the company, the problem in their words, who attends and the agenda. The checklist says what is missing before the technical team is booked, including sending the agenda a day ahead. Copy the invite into your calendar invite: it carries the agenda and the note on recording. At the start of the call, ask whether everyone agrees to the recording and note the answer. Afterwards, pick the Bluedot meeting or paste your notes and press \"Draft the follow-up and the outline\". Read both drafts, fix what the brand check flags and send them yourself.": "Otwórz Firmy, Zestaw spotkania i zaplanuj je: firmę, problem ich słowami, uczestników i agendę. Lista kontrolna pokazuje, czego brakuje, zanim zarezerwujesz zespół techniczny, w tym wysłania agendy dzień wcześniej. Skopiuj zaproszenie do zaproszenia w kalendarzu: zawiera agendę i informację o nagrywaniu. Na początku rozmowy zapytaj, czy wszyscy zgadzają się na nagrywanie, i zapisz odpowiedź. Po rozmowie wybierz spotkanie z Bluedot albo wklej notatki i naciśnij „Przygotuj szkic wiadomości i zarysu oferty”. Przeczytaj oba szkice, popraw to, co wskazało sprawdzenie marki, i wyślij je samodzielnie.",
-  "Run it as a pilot. Open Reports, Pilots and register it before it starts, with the hypothesis, the lemlist campaigns or accounts it covers and the gate. From the start date it is locked, so the result is judged against what was planned. Every Monday a frozen row keeps the figures: people contacted, positive replies, opt-outs, bounces and meetings held. The reply sorter labels what each reply asks for. Correct it where it is wrong, because a reply marked interested counts as positive. When the gate is met or missed, a manager records graduate, rewrite once or drop.": "Uruchom go jako pilotaż. Otwórz Raporty, Pilotaże i zarejestruj go przed startem, z hipotezą, kampaniami lemlist lub firmami, które obejmuje, oraz progiem. Od dnia startu jest zablokowany, więc wynik ocenia się względem planu. Co poniedziałek zamrożony wiersz zapisuje liczby: osoby, do których napisaliśmy, pozytywne odpowiedzi, wypisania, odrzucone wiadomości i odbyte spotkania. Sortownik odpowiedzi oznacza, o co prosi każda odpowiedź. Popraw oznaczenie, jeśli jest błędne, bo odpowiedź oznaczona jako zainteresowanie liczy się jako pozytywna. Gdy próg zostanie spełniony albo nie, menedżer zapisuje: wdrożyć na stałe, przepisać raz albo porzucić.",
   "Open Reports, Growth board, or the client's company page. Nine cells show what to protect, where to expand and who could speak for us, from our signals, from Pipedrive and from your own note. Each line says what to do next. Write your note under \"Grow this client\": a delivery gap, the next phase, a happy sponsor. Nothing here is sent to the client.": "Otwórz Raporty, Tablica rozwoju, albo stronę firmy klienta. Dziewięć pól pokazuje, co chronić, gdzie rozwijać współpracę i kto mógłby nas polecić, na podstawie naszych sygnałów, Pipedrive i Twojej notatki. Każda linia mówi, co zrobić dalej. Notatkę napisz w „Rozwijaj tego klienta”: luka w realizacji, kolejny etap, zadowolony sponsor. Nic z tego nie trafia do klienta.",
   "Open Library from the account menu, then Offer matrix. Two or three people each score the candidates from 1 to 5 on strategic fit, dream outcome, likelihood of success, time to result, client effort and how unique it is, and can cite what buyers told us in research. Strategic fit comes first: under 3, the offer is set aside. Where the spread is 2 or more, talk it through before the workshop.": "Otwórz Bibliotekę w menu konta, potem Macierz ofert. Dwie lub trzy osoby oceniają każdą ofertę w skali od 1 do 5: zgodność ze strategią, wymarzony wynik, szansę powodzenia, czas do wyniku, wysiłek klienta i wyjątkowość. Mogą przy tym przywołać to, co klienci powiedzieli nam w badaniach. Najpierw liczy się zgodność ze strategią: poniżej 3 oferta odpada. Gdy rozrzut ocen wynosi 2 lub więcej, omówcie to przed warsztatem.",
   "Open the company page: \"Proof that fits\" shows the two case studies that match their segment, signals, systems and size best, and why. If the client is not cleared for clients, describe the work without naming them. Use only the approved wording shown. The Proof library (Library, in the account menu) lists them all, with filters; marketing adds them.": "Otwórz stronę firmy: „Pasujące dowody” pokazuje dwa case studies najlepiej dopasowane do jej segmentu, sygnałów, systemów i wielkości, z uzasadnieniem. Jeśli klient nie jest zatwierdzony do wymieniania, opisz pracę bez jego nazwy. Używaj tylko pokazanych zatwierdzonych sformułowań. Biblioteka dowodów (Biblioteka w menu konta) pokazuje wszystkie, z filtrami; dodaje je marketing.",
@@ -8622,5 +8617,6 @@
   "Last opened": "Ostatnio otwarta",
   "rarely used": "rzadko używana",
   "Not opened by anyone in four weeks:": "Przez cztery tygodnie nikt nie otworzył:",
-  "someone": "ktoś"
+  "someone": "ktoś",
+  "The contact on a won deal in Pipedrive, anyone we met on one, and the person named as a deal's champion. When one joins a target account, Today shows it first with a suggested personal note from the colleague who knew them.": "Kontakt przy wygranym dealu w Pipedrive, każdy, z kim spotkaliśmy się przy takim dealu, i osoba wskazana w dealu jako orędownik. Gdy któraś z tych osób przejdzie do firmy docelowej, Dziś pokaże to na samej górze z sugestią osobistej wiadomości od osoby, która ją znała."
 }
