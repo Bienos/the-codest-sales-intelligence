@@ -52,7 +52,7 @@ const COLLAPSED_KEY = "ri_nav_collapsed";
 const OPEN_KEY = "ri_nav_open";          // sections unfolded with their arrow, remembered per browser
 const REFRESH_MS = 5 * 60_000;
 
-/** The sections in the sidebar (docs/usability-review-2026-12-05.md, 3.1): four places for a seller (Today, Accounts, Tenders, Market), then
+/** The sections in the sidebar (docs/usability-review-2026-12-05.md, 3.1): four places for a seller (Today, Accounts, Tenders, Competitors), then
  *  Insights and a manager's Reports (campaign results, forecast, clients). Pages edited a few times a year (ICP status, Offer matrix, Proof library) are not in the menu: the Library
  *  (account menu) links to them as the playbook, and each company page links to the proof that fits it.
  *  Champions, Meeting kit, Pilots, All news, Growth board and Renewals (public bodies' contracts; Today shows a rival's contract ending at one of our accounts)
@@ -72,7 +72,7 @@ export function sections(can: (p: string) => boolean, n: Counts | null = null): 
     { key: "tenders", label: "Tenders", icon: "tenders", count: n?.tenders, tabs: [
       { to: "/tenders", label: "Open tenders", show: can("today.read") || can("explorer.read"), on: starts("/tenders"), count: n?.tenders },
       { to: "/calendar", label: "Deadlines", show: can("accounts.read"), on: starts("/calendar") }] },
-    { key: "market", label: "Market", icon: "competitors", tabs: [
+    { key: "market", label: "Competitors", icon: "competitors", tabs: [
       { to: "/competitors", label: "Competitors", show: can("competitors.read"), on: starts("/competitors") }] },
     { key: "insights", label: "Insights", icon: "results", tabs: [
       { to: "/insights", label: "Insights", show: can("today.read"), on: starts("/insights") }] },
