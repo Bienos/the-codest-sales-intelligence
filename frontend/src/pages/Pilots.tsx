@@ -42,7 +42,7 @@ export function PilotList() {
   return <>
     <div className="page-head row spread end">
       <div>
-        <div className="eyebrow">{tr("Outreach")}</div>
+        <div className="eyebrow">{tr("Reports")}</div>
         <h1>{tr("Pilots")}</h1>
         <p className="sub">{tr("Try a play by hand first. Register the pilot before it starts, read its figures every Monday, and decide against the gate.")}</p>
       </div>

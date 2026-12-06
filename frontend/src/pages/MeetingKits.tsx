@@ -47,7 +47,7 @@ export function MeetingKitList() {
   return <>
     <div className="page-head row spread end">
       <div>
-        <div className="eyebrow">{tr("Outreach")}</div>
+        <div className="eyebrow">{tr("Accounts")}</div>
         <h1>{tr("Meeting kit")}</h1>
         <p className="sub">{tr("Plan each meeting with a prospect: the problem, who attends, an agenda sent a day ahead and the recording note. After the call, draft the follow-up and the proposal outline from the summary.")}</p>
       </div>

@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { AUTH_EXPIRED, ApiError, api, clearToken, getToken, keepSessionAlive } from "./api";
+import { AUTH_EXPIRED, ApiError, api, clearToken, getToken, keepSessionAlive, trackPageView } from "./api";
 import Sidebar, { SectionTabs } from "./components/Sidebar";
 import { LanguageSwitcher, tr, useLanguage } from "./locale";
 const Today = lazy(() => import("./pages/Today"));
@@ -62,6 +62,16 @@ export default function App() {
   const loc = useLocation();
   useScrollHints();
   useEffect(() => { window.scrollTo(0, 0); }, [loc.pathname]);
+  // Which pages people open (backend: ri/page_views.py): one record per page opened, not per click inside it; never blocks the page.
+  const viewed = useRef("");
+  useEffect(() => {
+    if (!me) return;
+    const view = new URLSearchParams(loc.search).get("view") ?? "";
+    const key = `${loc.pathname}?${view}`;
+    if (key === viewed.current) return;
+    viewed.current = key;
+    trackPageView(loc.pathname, view);
+  }, [me, loc.pathname, loc.search]);
   const [signInError, setSignInError] = useState<unknown>(null);
   useEffect(() => {
     setSignInError(null);
@@ -160,7 +170,7 @@ export default function App() {
           <Route path="/insights" element={<div className="page page-wide">{can("today.read") ? <Insights /> : <Navigate to="/" replace />}</div>} />
           <Route path="/renewals" element={<div className="page"><Renewals canAdd={can("research.request")} /></div>} />
           <Route path="/search" element={<div className="page"><Search /></div>} />
-          <Route path="/library" element={<div className="page"><LibraryHub canCampaign={can("draft.create")} /></div>} />
+          <Route path="/library" element={<div className="page"><LibraryHub canCampaign={can("draft.create")} playbook={([["/offer-matrix", "Offer matrix", can("draft.create")], ["/proof", "Proof library", can("draft.create") || can("proof.manage")], ["/icp-status", "ICP status", can("accounts.read")]] as [string, string, boolean][]).filter((x) => x[2]).map(([to, label]) => [to, label] as [string, string])} /></div>} />
           <Route path="/knowledge/:doc?" element={<Knowledge />} />
           <Route path="/accounts" element={<div className="page"><Accounts me={me} /></div>} />
           <Route path="/accounts/:id" element={<div className="page"><Account key={loc.pathname} me={me} /></div>} />
