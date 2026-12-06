@@ -3,8 +3,9 @@
 * ``open_deals``: the open Pipedrive deal at each company, so a fresh signal at a company we are already talking to (or that went quiet in
   a passive stage) reads as a reason to move that deal, and ranks above news from a company we have never spoken to.
 * ``rival_endings``: public IT contracts a tracked competitor won (``awarded_contracts``, the renewal radar) that probably end soon. The buyer
-  re-tenders or extends; either way a second supplier gets a hearing in the months before. Only stated end dates within ``RIVAL_DAYS``, and
-  only buyers that are our target accounts or sit in our core markets: an assumed 36-month term is too loose to act on.
+  re-tenders or extends; either way a second supplier gets a hearing in the months before. Only stated end dates within ``RIVAL_DAYS`` (an
+  assumed 36-month term is too loose to act on), and only buyers that are our own target accounts, such as a state-owned bank on our list:
+  public bodies in general (cities, ministries, agencies) are not our market.
 
 Both read only; nothing here writes.
 """
@@ -16,7 +17,6 @@ from typing import Any
 from .db import Conn, qa
 
 RIVAL_DAYS = 180          # a contract ending within six months: time to be known before the re-tender
-CORE_ISO3 = ("GBR", "DEU", "AUT", "CHE", "SWE", "DNK", "NOR", "FIN", "POL", "ISL")
 
 
 def open_deals(conn: Conn, org_ids: list[str]) -> dict[str, dict[str, Any]]:
@@ -39,10 +39,12 @@ def _rivals(conn: Conn) -> list[dict[str, Any]]:
 
 
 def rival_endings(conn: Conn, target_ids: list[str], *, today: date | None = None, days: int = RIVAL_DAYS, limit: int = 20) -> list[dict[str, Any]]:
-    """Relevant public IT contracts won by a tracked competitor whose stated end falls within `days`, at one of these target accounts or a
-    buyer in our core markets; soonest end first, target accounts before other buyers."""
+    """Relevant public IT contracts won by a tracked competitor whose stated end falls within `days`, at one of these target accounts;
+    soonest end first."""
     from .competitors import _matcher, winner_keys
     t = today or datetime.now(timezone.utc).date()
+    if not target_ids:
+        return []
     comps = _rivals(conn)
     if not comps:
         return []
@@ -56,9 +58,9 @@ def rival_endings(conn: Conn, target_ids: list[str], *, today: date | None = Non
                a.official_url
         FROM awarded_contracts a
         WHERE a.relevant AND a.end_basis = 'stated' AND a.expected_end BETWEEN %s AND %s AND a.winners && %s::text[]
-          AND (a.buyer_org_id = ANY(%s::uuid[]) OR upper(coalesce(a.buyer_country, '')) = ANY(%s))
-        ORDER BY (a.buyer_org_id = ANY(%s::uuid[])) DESC, a.expected_end, a.notice_id
-        LIMIT %s""", (t, t + timedelta(days=days), list(hits), target_ids, list(CORE_ISO3), target_ids, limit))
+          AND a.buyer_org_id = ANY(%s::uuid[])
+        ORDER BY a.expected_end, a.notice_id
+        LIMIT %s""", (t, t + timedelta(days=days), list(hits), target_ids, limit))
     out = []
     for r in rows:
         rivals = sorted({names[hits[w]] for w in r["winners"] if w in hits})

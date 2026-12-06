@@ -576,7 +576,6 @@ function BriefPanel({ a, rank, total, slot, canCampaign, canNote, onMark, onBack
   if (a.kind === "tender") more.push({ label: tr("All open tenders"), to: "/tenders" });
   else if (a.regulation) more.push({ label: tr("All regulatory deadlines"), to: "/calendar" });
   else if (a.kind === "signal" && !a.asked) more.push({ label: tr("All buying signals"), to: "/signals" });
-  else if (a.kind === "rival") more.push({ label: tr("All contracts ending"), to: "/renewals" });
   if (a.kind === "rival" && src && go.href !== src) more.push({ label: tr("Open the award notice"), href: src, onPick: opened });
   if (a.deal?.url) more.push({ label: tr("Open the deal in Pipedrive"), href: a.deal.url });
   const text = a.asked

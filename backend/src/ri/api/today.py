@@ -953,8 +953,8 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: An
                                          "Is that work covered, or would an extra team help?",
                                "rank": (3.6, days_left, _PRIORITY.get(targets[ev["oid"]]["list_priority"] or "", 9))})
 
-    # 6. a tracked rival's public contract that ends within six months (ri.openings.rival_endings): at a target account, or a buyer in our
-    # markets. The buyer re-tenders or extends; a second supplier is heard in the months before. After fresh news, before ordinary news.
+    # 6. a tracked rival's public contract that ends within six months at one of our target accounts (ri.openings.rival_endings). The buyer
+    # re-tenders or extends; a second supplier is heard in the months before. After fresh news, before ordinary news.
     from ..openings import open_deals, rival_endings
     for r in rival_endings(conn, list(targets), today=today):
         o = targets.get(r["organization_id"]) if r["organization_id"] else None

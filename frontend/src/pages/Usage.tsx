@@ -284,7 +284,7 @@ export function SpendTotals() {
 
 const RARE = 1;            // views per person per week below which a page is a candidate to fold into another or remove
 const OFF_MENU: [string, string][] = [["/offer-matrix", "Offer matrix"], ["/proof", "Proof library"], ["/icp-status", "ICP status"], ["/library", "Library"],
-  ["/champions", "Champions"], ["/meetings", "Meeting kit"], ["/pilots", "Pilots"], ["/feed", "All news"]];
+  ["/champions", "Champions"], ["/meetings", "Meeting kit"], ["/pilots", "Pilots"], ["/feed", "All news"], ["/renewals", "Renewals"]];
 
 /** Which pages people open, so pages can be cut on evidence (docs/usability-review-2026-12-05.md, 3.6). Menu pages nobody opened are listed
  *  apart: they are the first candidates. */

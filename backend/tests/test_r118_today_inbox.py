@@ -76,6 +76,7 @@ def test_a_rivals_contract_ending_soon_is_an_opening(world, conn):  # noqa: F811
     award("A1-2025", org=quiet)                                                     # at a target account, ending in 3 months: shown
     award("A2-2025", org=quiet, basis="assumed")                                    # an assumed end date: too loose to act on
     award("A3-2025", country="FRA")                                                 # outside our markets, not an account
+    award("A6-2025")                                                                # a public body in our markets, not an account: not our market
     award("A4-2025", org=quiet, days=300)                                           # ends in ten months: later
     award("A5-2025", org=quiet, winner="Someone Else Ltd")                          # not a tracked rival
     conn.commit()

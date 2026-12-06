@@ -55,7 +55,8 @@ const REFRESH_MS = 5 * 60_000;
 /** The sections in the sidebar (docs/usability-review-2026-12-05.md, 3.1): four places for a seller (Today, Accounts, Tenders, Market), then
  *  Insights and a manager's Reports (campaign results, forecast, clients, growth board). Pages edited a few times a year (ICP status, Offer matrix, Proof library) are not in the menu: the Library
  *  (account menu) links to them as the playbook, and each company page links to the proof that fits it.
- *  Champions, Meeting kit, Pilots and All news are not in the menu either, and keep their addresses: a champion who moves shows on Today,
+ *  Champions, Meeting kit, Pilots, All news and Renewals (public bodies' contracts; Today shows a rival's contract ending at one of our accounts)
+ *  are not in the menu either, and keep their addresses: a champion who moves shows on Today,
  *  Buying signals links to All news, and the assistant reads the same news (its findings tool). Each groups the pages that answer one job; those pages show as tabs at the top of the page
  *  (SectionTabs), and every page keeps its own address, so old links still work. A tab shows only with its permission; a section with no tab
  *  is hidden. Which pages people open is recorded (page_viewed), so pages nobody uses can be folded away later on evidence. */
@@ -70,7 +71,6 @@ export function sections(can: (p: string) => boolean, n: Counts | null = null): 
       { to: "/research", label: "Research", show: can("draft.create"), on: starts("/research") }] },
     { key: "tenders", label: "Tenders", icon: "tenders", count: n?.tenders, tabs: [
       { to: "/tenders", label: "Open tenders", show: can("today.read") || can("explorer.read"), on: starts("/tenders"), count: n?.tenders },
-      { to: "/renewals", label: "Renewals", show: can("accounts.read"), on: starts("/renewals") },
       { to: "/calendar", label: "Deadlines", show: can("accounts.read"), on: starts("/calendar") }] },
     { key: "market", label: "Market", icon: "competitors", tabs: [
       { to: "/competitors", label: "Competitors", show: can("competitors.read"), on: starts("/competitors") }] },
