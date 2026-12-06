@@ -26,6 +26,7 @@ Every document about the Sales OS, grouped by what it is for. Dated files are sn
 | [how-it-works.md](product/how-it-works.md) | Every source, every automatic job, and what each costs |
 | [competitor-tracker.md](product/competitor-tracker.md) | Design of the competitor tracker |
 | [sales-metrics-and-forecast.md](product/sales-metrics-and-forecast.md) | Sales metrics and the revenue forecast |
+| [geo-ai-search.md](product/geo-ai-search.md) | AI search & brand intelligence: how answers are collected, measured and turned into actions |
 | [it-services-sales-data-pl.md](product/it-services-sales-data-pl.md) | Which data to collect for forecasting IT-services sales (in Polish) |
 
 ## Architecture: technical decisions
@@ -35,7 +36,7 @@ Every document about the Sales OS, grouped by what it is for. Dated files are sn
 | [00-architecture-validation.md](architecture/00-architecture-validation.md) | Architecture validation, conflicts and decisions |
 | [traceability-matrix.md](architecture/traceability-matrix.md) | Each requirement mapped to code and tests |
 | [risk-register.md](architecture/risk-register.md) | Known risks and how they are handled |
-| [adr/](architecture/adr/) | Architecture decision records 0001–0006: modular monolith, Postgres queue, SPA, evidence model, approval executor, sheet contracts |
+| [adr/](architecture/adr/) | Architecture decision records 0001–0007: modular monolith, Postgres queue, SPA, evidence model, approval executor, sheet contracts, AI search module |
 
 ## Integrations
 

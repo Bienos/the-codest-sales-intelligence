@@ -262,7 +262,7 @@ function Library({ d }: { d: Data }) {
   </section>;
 }
 
-export default function MarketTrends({ canCompetitors }: { canCompetitors: boolean }) {
+export default function MarketTrends({ canCompetitors, canGeo = false }: { canCompetitors: boolean; canGeo?: boolean }) {
   const [d, setD] = useState<Data | null>(null);
   const [err, setErr] = useState<unknown>(null);
   const load = () => { setErr(null); api<Data>("/api/market-trends").then(setD).catch(setErr); };
@@ -318,7 +318,8 @@ export default function MarketTrends({ canCompetitors }: { canCompetitors: boole
         </section>
         <section id="ai-search" className="mk-sec mk-moved" aria-labelledby="mk-h-ai">
           <h2 id="mk-h-ai">{tr("AI search")}</h2>
-          <AiVisibility />
+          {canGeo ? <p className="small">{tr("AI search is now measured on its own page, across several AI systems with intervals and actions.")} <Link to="/geo/overview">{tr("Open AI search")}</Link></p>
+            : <AiVisibility />}
         </section>
       </Suspense>}
     </>}

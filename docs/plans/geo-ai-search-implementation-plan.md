@@ -10,7 +10,7 @@ Date: 2026-12-06. Spec: [`docs/AI_SEARCH_BRAND_INTELLIGENCE_SPEC.md`](../AI_SEAR
 | Area | What exists | Consequence for GEO |
 |---|---|---|
 | Backend | FastAPI modular monolith, package `ri` (ADR-0001). Plain psycopg 3, no ORM; `q1`/`qa` helpers; one `register(app)` per API module (`ri/api/app.py`). | New package `ri/aisearch/` + `ri/api/geo_api.py`, same style. No SQLAlchemy/Alembic (the spec's suggestion does not match the repo). |
-| Database | PostgreSQL 16 (Supabase in production). Numbered SQL migrations `backend/migrations/NNNN_*.sql`, checksummed, forward-only, run on every API start (`ri.cli migrate`). | One additive migration `0119_geo.sql`. Reversal = a documented drop script (forward-only policy; tables are new and isolated). |
+| Database | PostgreSQL 16 (Supabase in production). Numbered SQL migrations `backend/migrations/NNNN_*.sql`, checksummed, forward-only, run on every API start (`ri.cli migrate`). | One additive migration `0119_geo_ai_search.sql`. Reversal = a documented drop script (forward-only policy; tables are new and isolated). |
 | Tenancy | Single company, single tenant. No `tenant_id` anywhere. | No workspace column (it would be decorative); isolation is by role. Recorded as a deviation. |
 | Auth / RBAC | Google OIDC sessions; roles → permission sets in `ri/access.py`; `require(perm)` FastAPI dependency; dev tokens only in development/test. | New permissions `geo.read`, `geo.manage`, `geo.approve` mapped onto existing roles (spec's viewer/analyst/approver). |
 | Workers | Postgres job queue with leases, idempotency keys, Retry-After, dead letters (`ri/jobs/queue.py`, ADR-0002). Handlers in `ri/jobs/handlers.py`; `own_transactions` for long jobs; 5-minute lease. | Job kind `geo_batch`: processes a slice of a batch, re-queues itself (the build-15 pattern). |
@@ -29,10 +29,10 @@ Date: 2026-12-06. Spec: [`docs/AI_SEARCH_BRAND_INTELLIGENCE_SPEC.md`](../AI_SEAR
 
 Functional narrow pilot = spec §14.3 MVP + the P1 items that make it actionable (citations, competitors, action center, drift).
 
-| ID | Deliverable | Status in this increment |
+| ID | Deliverable | What was built (all done unless marked) |
 |---|---|---|
 | GEO-001 | Audit | This document |
-| GEO-002 | Feature flag, migration, core entities | `RI_GEO_ENABLED`, `0119_geo.sql`, permissions |
+| GEO-002 | Feature flag, migration, core entities | `RI_GEO_ENABLED`, `0119_geo_ai_search.sql`, permissions |
 | GEO-003 | Prompt registry, immutable versions, panels, approval, 120 seeds | Seeds load as **proposed**, panels as **draft**; approval is a person's action |
 | GEO-004 | Adapter contract + fixture adapter | Typed `RunRequest`/`RunResult`; fixture adapter only in development/test |
 | GEO-005 | OpenAI Responses adapter (web search) | Implemented against documented response shape; **disabled** until key, price and approval |
@@ -44,9 +44,9 @@ Functional narrow pilot = spec §14.3 MVP + the P1 items that make it actionable
 | GEO-011 | Overview + answer drilldown | `/geo`, `/geo/answers/:id` |
 | GEO-012 | Citations, canonical URLs, source explorer | URL canonicalization + PSL domains + source taxonomy; **page fetching/snapshots deferred** (needs SSRF-hardened fetcher review) |
 | GEO-013 | Competitor cohort + discovered brands | Frozen cohort v1; share of voice, shortlist share, co-occurrence |
-| GEO-014 | Aspect sentiment / verified claims | Deferred to next increment (needs model extractor + gold set); claims register reused for action cards |
+| GEO-014 | Aspect sentiment / verified claims | **Deferred** (needs a model extractor + real gold set). Negative-wording mentions already feed a `negative_mention` action card |
 | GEO-016 | Source gap rules + Action Center | Deterministic gap rules → opportunity cards with full spec §8.2 fields; approval workflow |
-| GEO-017 | Drift alerts | Window comparison with suppression rules |
+| GEO-017 | Drift alerts | Batch-vs-batch paired prompt-cluster bootstrap with Benjamini–Hochberg; changes under 5 pp or with too few clusters are not flagged |
 | GEO-018+ | SEO crawler, experiments, discovery, attribution, briefs | Not started (P2/P3) |
 
 ## 3. Design summary
@@ -54,7 +54,7 @@ Functional narrow pilot = spec §14.3 MVP + the P1 items that make it actionable
 ```
 rules/geo_prompts.yaml ─► geo_prompts / geo_prompt_versions ─► geo_panels (draft → approved, frozen)
                                                          │
-POST /api/geo/runs/estimate ─► POST /api/geo/runs (confirm, cap) ─► geo_batches + geo_runs (randomized)
+POST /api/geo/batches/estimate ─► POST /api/geo/batches (confirm, cap) ─► geo_batches + geo_runs (randomized)
                                                          │  job geo_batch (slice, re-queue)
                        budget.reserve (geo USD cap [+ Anthropic tokens]) ─► adapter.execute
                                                          │
@@ -88,7 +88,16 @@ Key rules carried from the spec:
 
 ## 5. Open items needing the owner
 
-1. Approve the pilot panel (30 prompts proposed in `geo-pilot-30`) and the provider pair (suggested: Anthropic web search + OpenAI web search).
+1. Approve the pilot panel (30 prompts proposed in panel `pilot-30`) and the provider pair (suggested: Anthropic web search + OpenAI web search).
 2. Provide keys and current list prices; set the monthly cap (spec proposes $150 for the pilot).
 3. Run the staging smoke test (spec DoD 2) and annotate 150–250 real answers for the gold set (DoD 5).
 4. Approve the merge to `main` (= production deploy).
+
+## 6. Delivered in this increment (2026-12-06)
+
+* Backend `ri/aisearch/` (providers, extract, stats, registry, collect, metrics, opportunities), API `ri/api/geo_api.py`, job `geo_batch`, scheduler lane `geo_benchmark` (weekly, only with all switches on), `ri.cli seed` loads the registry.
+* Frontend `/geo/{overview,answers,competitors,sources,actions,review,prompts,runs}`; the Market-trends AI tab links there for people with `geo.read`.
+* Tests `test_r123`–`test_r127` (extractor, statistics, adapters with recorded response shapes, collection pipeline incl. budget/retry/stale-run paths, registry, API + Action Center). UI check covers the eight pages on desktop/tablet/phone.
+* Product guide: `docs/product/geo-ai-search.md`.
+
+Not done: real provider calls (no keys/approval), the staging smoke test, the real gold set, page fetching (GEO-012 part), GEO-014, GEO-018+.

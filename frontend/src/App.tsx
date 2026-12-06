@@ -42,6 +42,7 @@ const Renewals = lazy(() => import("./pages/Renewals"));
 const Competitors = lazy(() => import("./pages/Competitors"));
 const Insights = lazy(() => import("./pages/Insights"));
 const MarketTrends = lazy(() => import("./pages/MarketTrends"));
+const Geo = lazy(() => import("./pages/geo/Geo"));
 const Assistant = lazy(() => import("./pages/Assistant"));
 const ConnectAuthorize = lazy(() => import("./pages/ConnectAuthorize"));
 import { Err, Skeleton, useScrollHints, Brand } from "./components/ui";
@@ -141,6 +142,8 @@ export default function App() {
           <Route path="/growth" element={<div className="page">{can("accounts.read") ? <GrowthBoard /> : <Navigate to="/" replace />}</div>} />
           <Route path="/competitors" element={<Navigate to="/competitors/rivals" replace />} />
           <Route path="/competitors/:view/:key?" element={<div className="page"><Competitors canCampaign={can("draft.create")} /></div>} />
+          <Route path="/geo" element={<Navigate to="/geo/overview" replace />} />
+          <Route path="/geo/:view/:id?" element={<div className="page">{can("geo.read") ? <Geo /> : <Navigate to="/" replace />}</div>} />
           <Route path="/people" element={<div className="page"><People /></div>} />
           <Route path="/people/:id" element={<div className="page"><Person key={loc.pathname} canConsent={can("draft.create")} /></div>} />
           <Route path="/campaigns" element={<div className="page"><CampaignList /></div>} />
@@ -166,7 +169,7 @@ export default function App() {
           <Route path="/assistant/:cid?" element={<div className="page page-wide"><Assistant email={me.email} /></div>} />
           <Route path="/feed" element={<div className="page"><Feed /></div>} />
           <Route path="/insights" element={<div className="page page-wide">{can("today.read") ? <Insights /> : <Navigate to="/" replace />}</div>} />
-          <Route path="/market" element={<div className="page page-wide">{can("today.read") ? <MarketTrends canCompetitors={can("competitors.read")} /> : <Navigate to="/" replace />}</div>} />
+          <Route path="/market" element={<div className="page page-wide">{can("today.read") ? <MarketTrends canCompetitors={can("competitors.read")} canGeo={can("geo.read")} /> : <Navigate to="/" replace />}</div>} />
           <Route path="/renewals" element={<div className="page"><Renewals canAdd={can("research.request")} /></div>} />
           <Route path="/search" element={<div className="page"><Search /></div>} />
           <Route path="/library" element={<div className="page"><LibraryHub canCampaign={can("draft.create")} playbook={([["/offer-matrix", "Offer matrix", can("draft.create")], ["/proof", "Proof library", can("draft.create") || can("proof.manage")], ["/icp-status", "ICP status", can("accounts.read")]] as [string, string, boolean][]).filter((x) => x[2]).map(([to, label]) => [to, label] as [string, string])} /></div>} />

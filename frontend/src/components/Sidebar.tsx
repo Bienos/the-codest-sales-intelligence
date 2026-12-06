@@ -73,7 +73,8 @@ export function sections(can: (p: string) => boolean, n: Counts | null = null): 
       { to: "/tenders", label: "Open tenders", show: can("today.read") || can("explorer.read"), on: starts("/tenders"), count: n?.tenders },
       { to: "/calendar", label: "Deadlines", show: can("accounts.read"), on: starts("/calendar") }] },
     { key: "market", label: "Competitors", icon: "competitors", tabs: [
-      { to: "/competitors", label: "Competitors", show: can("competitors.read"), on: starts("/competitors") }] },
+      { to: "/competitors", label: "Competitors", show: can("competitors.read"), on: starts("/competitors") },
+      { to: "/geo", label: "AI search", show: can("geo.read"), on: starts("/geo") }] },
     { key: "trends", label: "Market trends", icon: "trends", tabs: [
       { to: "/market", label: "Market trends", show: can("today.read"), on: starts("/market") }] },
     { key: "insights", label: "Insights", icon: "results", tabs: [

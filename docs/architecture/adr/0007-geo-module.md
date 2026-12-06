@@ -12,6 +12,8 @@ Status: accepted for the pilot (2026-12-06). Spec: `docs/AI_SEARCH_BRAND_INTELLI
 6. **Single tenant.** The platform has one company and no tenant column; isolation is by permission (`geo.read`, `geo.manage`, `geo.approve`).
 7. **Fixtures only in development/test.** The fixture adapter is not registered in staging or production, and anything it produced is flagged `synthetic` and labelled in the UI.
 
+8. **Naming and scheduling.** The package is `ri/aisearch/` because `ri/geo.py` (where a company is located) already exists; tables and routes keep the `geo_` prefix from the spec. Collection runs on the existing queue as one resumable `geo_batch` job per batch (slices of ~150 s, re-queued, lease-safe); the weekly benchmark is a scheduler lane `geo_benchmark` that does nothing unless `RI_GEO_SCHEDULE_ENABLED`, paid runs and a cap are all set.
+
 ## Consequences
 
 * A merge to `main` deploys the migration and the (switched-off) module; paid collection still needs three explicit switches and a cap.
