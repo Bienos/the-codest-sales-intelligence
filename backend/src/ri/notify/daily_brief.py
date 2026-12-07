@@ -307,63 +307,126 @@ def _e(v: Any) -> str:
     return html.escape(str(v or ""), quote=True)
 
 
-def _a(href: str, text: str) -> str:
-    return f'<a href="{_e(href)}" style="color:#1f4fd8;text-decoration:none">{_e(text)}</a>'
+# ------------------------------------------------------------------ the HTML email, in The Codest's brand (frontend/design-system/tokens.css)
+# Navy ground, pink as the only action colour, purple line work, square edges, a mono face for labels and Fira Sans for text. Email
+# clients drop <style> and most web fonts, so: inline styles, tables for layout (Outlook), and font stacks that fall back cleanly.
+NAVY, PINK, PINK_SOLID, PURPLE, ORANGE = "#0D124C", "#F2096E", "#CC085D", "#B87DFF", "#FF584D"
+BODY, MUTED, LINE, TINT1, TINT2, TINT3, ON_NAVY = "#3E4070", "#5A5D85", "#DEE1F2", "#F6F7FF", "#F6F1FB", "#FFF2F1", "#D6D8F2"
+SANS = "'Fira Sans',-apple-system,'Segoe UI',Roboto,Arial,sans-serif"
+MONO = "Iosevka,'SFMono-Regular',Menlo,Consolas,'Liberation Mono',monospace"
+P = f'style="font:15px/1.55 {SANS};color:{BODY};margin:0"'
+SMALL = f'style="font:13px/1.5 {SANS};color:{MUTED};margin:4px 0 0"'
+LABEL = f"font:600 11px/1.4 {MONO};letter-spacing:.14em;text-transform:uppercase"
 
 
-H2 = 'style="font:600 13px/1.4 Arial,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#6b7280;margin:24px 0 8px"'
-P = 'style="font:15px/1.5 Arial,sans-serif;color:#111827;margin:0 0 6px"'
-SMALL = 'style="font:13px/1.5 Arial,sans-serif;color:#4b5563;margin:2px 0 0"'
+def _a(href: str, text: str, color: str = NAVY, bold: bool = False) -> str:
+    return (f'<a href="{_e(href)}" style="color:{color};text-decoration:none;{"font-weight:600;" if bold else ""}'
+            f'border-bottom:1px solid {LINE}">{_e(text)}</a>')
+
+
+def _card(label: str, rows: list[str], foot: str = "") -> str:
+    """One section: a white square card, a mono label with a pink tick, rows split by hairlines."""
+    body = "".join(f'<tr><td style="padding:14px 0;{"border-top:1px solid " + LINE + ";" if i else ""}">{r}</td></tr>' for i, r in enumerate(rows))
+    return (f'<tr><td style="padding:0 0 16px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+            f'style="background:#FFFFFF;border:1px solid {LINE};border-collapse:separate">'
+            f'<tr><td style="padding:20px 24px 4px"><span style="display:inline-block;width:8px;height:8px;background:{PINK};margin-right:8px"></span>'
+            f'<span style="{LABEL};color:{NAVY}">{_e(label)}</span></td></tr>'
+            f'<tr><td style="padding:0 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">{body}</table></td></tr>'
+            + (f'<tr><td style="padding:4px 24px 18px">{foot}</td></tr>' if foot else '<tr><td style="padding:0 0 6px"></td></tr>')
+            + "</table></td></tr>")
+
+
+def _more(href: str, text: str) -> str:
+    return f'<a href="{_e(href)}" style="{LABEL};color:{PINK_SOLID};text-decoration:none">{_e(text)} &rarr;</a>'
+
+
+def _chip(text: str, fg: str = NAVY, bg: str = TINT1) -> str:
+    return f'<span style="display:inline-block;{LABEL};letter-spacing:.06em;font-size:11px;color:{fg};background:{bg};padding:3px 7px">{_e(text)}</span>'
 
 
 def render_html(d: dict[str, Any], base: str, tz: ZoneInfo) -> str:
-    """Inline-styled, table-free HTML (email clients drop <style>); every value is escaped."""
-    parts = [f'<p {P}>Good morning{" " + _e(d["name"]) if d["name"] else ""}. Here is your {_e(d["weekday"])}.</p>']
-    if d["plan"]:
-        parts.append(f'<h2 {H2}>Plan for today · about {_e(_dur(d["plan_minutes"]))}</h2><ol style="padding-left:20px;margin:0">')
-        for x in d["plan"]:
-            extra = " · ".join(s for s in (f"Ask for: {_e(x['ask'])}" if x["ask"] else "", f"Offer: {_e(x['fit'])}" if x["fit"] else "") if s)
-            parts.append(f'<li style="margin:0 0 12px"><p {P}><b>{_a(base + x["path"], x["what"])}</b> <span style="color:#6b7280">~{x["minutes"]} min</span></p>'
-                         + (f'<p {SMALL}>{_e(x["why"])}</p>' if x["why"] else "") + (f'<p {SMALL}>{extra}</p>' if extra else "") + "</li>")
-        parts.append("</ol>")
-        if d["more_actions"]:
-            parts.append(f'<p {SMALL}>+ {d["more_actions"]} more on {_a(base + "/today", "Today")}</p>')
+    """The brief as a branded, inline-styled email (tables for layout, as email clients need); every value is escaped."""
     meet = _meetings(d, tz)
+    hello = f"Good morning{', ' + _e(d['name']) if d['name'] else ''}."
+    when = f"{d['weekday']} {d['date'].day} {d['date'].strftime('%b')}"
+    lead = (f"Your plan takes about {_dur(d['plan_minutes'])}." if d["plan"] else "No actions waiting: a good day to prospect.")
+    logo = (f'<img src="{_e(base + "/brand/mark.png")}" width="28" height="28" alt="The Codest" '
+            f'style="display:inline-block;vertical-align:middle;border:0;margin-right:10px">' if base else "")
+    out = [f'<tr><td style="background:{NAVY};border-top:4px solid {PINK};padding:28px 32px 30px">'
+           f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td>{logo}'
+           f'<span style="{LABEL};color:{ON_NAVY};vertical-align:middle;white-space:nowrap">Sales OS &middot; Daily brief</span></td></tr></table>'
+           f'<p style="{LABEL};color:{PURPLE};margin:26px 0 0">{_e(when)}</p>'
+           f'<h1 style="font:600 30px/1.15 {SANS};color:#FFFFFF;margin:8px 0 8px;letter-spacing:-.01em">{hello}</h1>'
+           f'<p style="font:16px/1.5 {SANS};color:{ON_NAVY};margin:0">Here is your {_e(d["weekday"])}. {_e(lead)}</p></td></tr>']
+    # the day in numbers
+    stats = [(len(d["plan"]), "Actions"), (len(meet), "Meetings"), (len(d["deadlines"]), "Tenders closing"), (len(d["news"]) + len(d["moves"]), "Changes")]
+    cells = "".join(f'<td width="25%" valign="top" style="padding:16px 8px 16px 20px;{"border-left:1px solid " + LINE + ";" if i else ""}">'
+                    f'<div style="font:600 28px/1 {SANS};color:{PINK if n and i == 0 else NAVY}">{n}</div>'
+                    f'<div style="{LABEL};font-size:10px;color:{MUTED};margin-top:6px">{_e(lab)}</div></td>' for i, (n, lab) in enumerate(stats))
+    out.append(f'<tr><td style="padding:0 0 16px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+               f'style="background:#FFFFFF;border:1px solid {LINE};border-top:0"><tr>{cells}</tr></table></td></tr>')
+    if d["plan"]:
+        rows = []
+        for i, x in enumerate(d["plan"], 1):
+            extra = " &middot; ".join(s for s in (f"<b style='color:{NAVY}'>Ask for</b> {_e(x['ask'])}" if x["ask"] else "",
+                                                   f"<b style='color:{NAVY}'>Offer</b> {_e(x['fit'])}" if x["fit"] else "") if s)
+            rows.append(f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'
+                        f'<td width="40" valign="top" style="font:600 13px/1.6 {MONO};color:{PINK}">{i:02d}</td><td valign="top">'
+                        f'<p {P}>{_a(base + x["path"], x["what"], bold=True)}</p>'
+                        + (f'<p {SMALL}>{_e(x["why"])}</p>' if x["why"] else "") + (f'<p {SMALL}>{extra}</p>' if extra else "")
+                        + f'</td><td width="70" align="right" valign="top">{_chip("~" + str(x["minutes"]) + " min")}</td></tr></table>')
+        foot = _more(base + "/today", f"{d['more_actions']} more on Today") if d["more_actions"] else ""
+        out.append(_card(f"Plan for today · {_dur(d['plan_minutes'])}", rows, foot))
     if meet or d["calendar"]["error"] or not d["calendar"]["connected"]:
-        parts.append(f'<h2 {H2}>In your calendar</h2>')
-        for m in meet:
-            title = _a(m["link"], m["title"]) if m["link"] else _e(m["title"])
-            parts.append(f'<p {P}><span style="display:inline-block;width:64px;color:#6b7280">{_e(m["time"])}</span>{title}'
-                         + (f' <span style="color:#6b7280">· {_e(m["with"])}</span>' if m["with"] else "") + "</p>")
+        rows = [f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'
+                f'<td width="72" valign="top" style="font:600 13px/1.6 {MONO};color:{NAVY}">{_e(m["time"])}</td><td valign="top">'
+                f'<p {P}>{_a(m["link"], m["title"]) if m["link"] else _e(m["title"])}</p>'
+                + (f'<p {SMALL}>with {_e(m["with"])}</p>' if m["with"] else "") + "</td></tr></table>" for m in meet]
         if not meet and d["calendar"]["connected"] and not d["calendar"]["error"]:
-            parts.append(f'<p {SMALL}>Nothing booked today.</p>')
+            rows.append(f'<p {P}>Nothing booked today. Time to open new conversations.</p>')
         if d["calendar"]["error"]:
-            parts.append(f'<p {SMALL}>{_e(d["calendar"]["error"])}</p>')
-        if not d["calendar"]["connected"]:
-            parts.append(f'<p {SMALL}>{_a(base + "/connections", "Connect Google Calendar")} to see your meetings here.</p>')
+            rows.append(f'<p {SMALL}>{_e(d["calendar"]["error"])}</p>')
+        foot = "" if d["calendar"]["connected"] else _more(base + "/connections", "Connect Google Calendar to see your meetings")
+        out.append(_card("In your calendar", rows, foot))
     if d["deadlines"] or d["new_tenders"]:
-        parts.append(f'<h2 {H2}>Tenders</h2>')
+        rows = []
         for t in d["deadlines"]:
             label = f"{t['name']}" + (f" - {t['title']}" if t.get("title") else "")
-            parts.append(f'<p {P}><b>Closes {_e(t["date"].strftime("%a %d %b"))}</b> · {_a(t["url"], label) if t.get("url") else _e(label)}</p>')
+            rows.append(f'<p style="margin:0 0 6px">{_chip("Closes " + t["date"].strftime("%a %d %b"), "#FFFFFF", PINK_SOLID)}</p>'
+                        f'<p {P}>{_a(t["url"], label, bold=True) if t.get("url") else "<b style=" + chr(39) + "color:" + NAVY + chr(39) + ">" + _e(label) + "</b>"}</p>')
         for t in d["new_tenders"]:
-            parts.append(f'<p {P}>New: <b>{_e(t["name"])}</b></p>' + (f'<p {SMALL}>{_e(t["text"])}</p>' if t.get("text") else ""))
-        parts.append(f'<p {SMALL}>{_a(base + "/tenders", "All tenders")}</p>')
+            rows.append(f'<p style="margin:0 0 6px">{_chip("New")}</p><p {P}><b style="color:{NAVY}">{_e(t["name"])}</b></p>'
+                        + (f'<p {SMALL}>{_e(t["text"])}</p>' if t.get("text") else ""))
+        out.append(_card("Tenders", rows, _more(base + "/tenders", "All tenders")))
     if d["news"]:
-        parts.append(f'<h2 {H2}>Your accounts: what changed</h2>')
-        for n in d["news"]:
-            parts.append(f'<p {P}><b>{_a(base + n["path"], n["name"])}</b>' + (f' · {_e(n["text"])}' if n.get("text") else "") + "</p>")
+        rows = [f'<p {P}>{_a(base + n["path"], n["name"], bold=True)}</p>' + (f'<p {SMALL}>{_e(n["text"])}</p>' if n.get("text") else "") for n in d["news"]]
+        out.append(_card("Your accounts: what changed", rows))
     if d["moves"]:
-        parts.append(f'<h2 {H2}>Market{" this week" if d["monday"] else ""}</h2>')
-        for m in d["moves"]:
-            parts.append(f'<p {P}><b>{_e(m["name"])}</b>: {_e(m["headline"])}</p>' + (f'<p {SMALL}>So what: {_e(m["so_what"])}</p>' if m.get("so_what") else ""))
-        parts.append(f'<p {SMALL}>{_a(base + "/competitors/moves", "All competitor moves")}</p>')
+        rows = [f'<p {P}><b style="color:{NAVY}">{_e(m["name"])}</b> {_e(m["headline"])}</p>'
+                + (f'<p style="font:13px/1.5 {SANS};color:{BODY};background:{TINT2};border-left:3px solid {PURPLE};padding:8px 12px;margin:8px 0 0">'
+                   f'<b style="color:{NAVY}">So what:</b> {_e(m["so_what"])}</p>' if m.get("so_what") else "") for m in d["moves"]]
+        out.append(_card("Market this week" if d["monday"] else "Market", rows, _more(base + "/competitors/moves", "All competitor moves")))
     if d["notes"]:
-        parts.append(f'<p style="font:13px/1.5 Arial,sans-serif;color:#92400e;background:#fffbeb;padding:8px 12px;margin:24px 0 0">Data note: '
-                     f'{_e("; ".join(d["notes"]))}. A quiet list may mean missing data, not a quiet market.</p>')
-    parts.append(f'<p style="font:13px/1.5 Arial,sans-serif;color:#6b7280;margin:24px 0 0">{_a(base + "/today", "Open Today")} · Sent by the Sales OS each working morning.</p>')
-    return ('<!DOCTYPE html><html><body style="margin:0;padding:24px;background:#ffffff"><div style="max-width:640px;margin:0 auto">'
-            + "".join(parts) + "</div></body></html>")
+        out.append(f'<tr><td style="padding:0 0 16px"><p style="font:13px/1.5 {SANS};color:{BODY};background:{TINT3};border-left:3px solid {ORANGE};'
+                   f'padding:12px 16px;margin:0"><b style="color:{NAVY}">Data note:</b> {_e("; ".join(d["notes"]))}. '
+                   f'A quiet list may mean missing data, not a quiet market.</p></td></tr>')
+    # one action: open Today (pink, square, with the brand's offset outline)
+    out.append(f'<tr><td align="center" style="padding:12px 0 28px"><table role="presentation" cellpadding="0" cellspacing="0"><tr>'
+               f'<td style="background:{PINK_SOLID};border:2px solid {NAVY};box-shadow:4px 4px 0 {PURPLE}">'
+               f'<a href="{_e(base + "/today")}" style="display:inline-block;padding:14px 28px;font:600 14px/1 {SANS};color:#FFFFFF;'
+               f'text-decoration:none;letter-spacing:.02em">Open Today &rarr;</a></td></tr></table></td></tr>')
+    out.append(f'<tr><td align="center" style="padding:0 0 8px;{LABEL};font-size:10px;color:{MUTED}">The Codest &middot; In code we trust</td></tr>'
+               f'<tr><td align="center" style="font:12px/1.5 {SANS};color:{MUTED};padding:0 0 4px">Sent by the Sales OS each working morning. '
+               f'{_a(base + "/connections", "Settings", color=MUTED)}</td></tr>')
+    pre = _e(subject(d))
+    return ('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<meta name="color-scheme" content="light"><title>Your day</title>'
+            '<link href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;600&display=swap" rel="stylesheet"></head>'
+            f'<body style="margin:0;padding:0;background:{TINT2}">'
+            f'<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:{TINT2}">{pre}</div>'
+            f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{TINT2}"><tr><td align="center" style="padding:24px 12px">'
+            '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px">'
+            + "".join(out) + "</table></td></tr></table></body></html>")
 
 
 def render(d: dict[str, Any], base: str, cfg: Config | None = None) -> dict[str, str]:
