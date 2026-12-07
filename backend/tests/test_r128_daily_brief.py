@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 from ri.api import connections_gmail as cg
-from ri.connections import gcal_api, gmail_api, store
+from ri.connections import gcal_api, gmail_api, gmail_send, store
 from ri.db import q1, qa
 from ri.notify import daily_brief as db_
 from test_r54_gmail import ACCESS, CB, KEY, OWN, REDIRECT, REFRESH, FakeGoogle, _tokens, app_world, fake, mk_org, mk_user, settings  # noqa: F401
@@ -94,7 +94,8 @@ def test_only_listed_active_users_get_it_once_a_day(conn, monkeypatch):
     assert len(sink.sent) == 2
     # nobody listed, no sender, or before the time: nothing at all
     assert db_.step(conn, settings(), sink, now=TUE_0800 + timedelta(days=2), cfg=db_.Config((), CFG.at, WAW, CFG.days)) == {}
-    assert db_.step(conn, settings(), None, now=TUE_0800 + timedelta(days=2), cfg=cfg) == {}
+    assert db_.step(conn, settings(), None, now=TUE_0800 + timedelta(days=2), cfg=cfg)["daily_brief_no_sender"] == 1
+    assert not qa(conn, "SELECT 1 FROM notifications_sent WHERE dedup_key LIKE 'daily_brief|2026-12-10%%'")    # nothing recorded: it goes once a sender is there
     assert ann
 
 
@@ -259,3 +260,92 @@ def test_preview_and_test_send(app_world, conn, monkeypatch):
     assert r.status_code == 200 and [s[0] for s in sink.sent] == [OWN]
     assert w["c"].post("/api/me/daily-brief/send", headers=w["h"]).status_code == 429          # not again straight away
     assert not qa(conn, "SELECT 1 FROM notifications_sent WHERE kind='daily_brief'")           # a test does not use up the day's brief
+
+
+# ------------------------------------------------------------------ "Send from my Gmail" (Gmail API over HTTPS instead of SMTP)
+class SendGoogle(FakeGoogle):
+    def __init__(self):
+        super().__init__()
+        self.sends: list[bytes] = []
+        self.send_status = 200
+
+    def handler(self, req):
+        if req.url.host == "gmail.googleapis.com" and req.url.path == "/gmail/v1/users/me/messages/send" and req.method == "POST":
+            if req.headers.get("authorization") != f"Bearer {ACCESS}":
+                return self._err(401, "authError")
+            import base64
+            import json
+            self.sends.append(base64.urlsafe_b64decode(json.loads(req.content)["raw"]))
+            if self.send_status != 200:
+                return self._err(self.send_status, "backendError")
+            return httpx.Response(200, json={"id": f"m{len(self.sends)}", "threadId": "t1"})
+        return super().handler(req)
+
+
+@pytest.fixture()
+def gsend(monkeypatch):
+    g = SendGoogle()
+    monkeypatch.setattr(gmail_api, "TRANSPORT", g.transport())
+    monkeypatch.setattr(gmail_api, "PACE_S", 0)
+    monkeypatch.setattr(gmail_api, "_sleep", lambda s: None)
+    return g
+
+
+def _connect_send(conn, uid):
+    store.connect(conn, KEY, uid, "gmail_send", secret=REFRESH, label=OWN, scopes=f"openid email {gmail_send.SEND_SCOPE}")
+    conn.commit()
+
+
+def test_the_brief_goes_through_their_own_gmail_before_smtp(conn, gsend, monkeypatch):
+    uid = mk_user(conn)
+    _connect_send(conn, uid)
+    monkeypatch.setattr(db_, "is_quiet", lambda d: False)
+    smtp = Sink()
+    out = db_.step(conn, settings(public_url="https://app.test"), smtp, now=TUE_0800, cfg=CFG)
+    assert out == {"daily_brief_sent": 1} and smtp.sent == [] and len(gsend.sends) == 1
+    mime = gsend.sends[0].decode()
+    assert f"To: {OWN}" in mime and f"From: Sales OS <{OWN}>" in mime and "Subject: Your day" in mime and "text/html" in mime
+    # works with no SMTP set up at all
+    assert db_.step(conn, settings(), None, now=TUE_0800 + timedelta(days=1), cfg=CFG) == {"daily_brief_sent": 1}
+
+
+def test_a_gmail_server_error_is_sent_once_and_recorded_failed(conn, gsend, monkeypatch):
+    uid = mk_user(conn)
+    _connect_send(conn, uid)
+    monkeypatch.setattr(db_, "is_quiet", lambda d: False)
+    gsend.send_status = 500
+    assert db_.step(conn, settings(), None, now=TUE_0800, cfg=CFG) == {"daily_brief_failed": 1}
+    assert len(gsend.sends) == 1                                         # never retried: a send must not go out twice
+    assert q1(conn, "SELECT status FROM notifications_sent WHERE kind='daily_brief'")["status"] == "failed"
+
+
+def test_send_sign_in_asks_only_for_gmail_send_and_needs_it(app_world, conn):
+    w = app_world["build"]()
+    url = w["c"].post("/api/me/connections/gmail_send/start", headers=w["h"]).json()["url"]
+    q = parse_qs(urlparse(url).query)
+    assert q["scope"] == [f"openid email {gmail_send.SEND_SCOPE}"] and q["redirect_uri"] == [REDIRECT]
+    state = q["state"][0]
+    w["fake"].codes["s1"] = _tokens()                                    # Gmail read scope only
+    r = w["c"].get(CB, params={"code": "s1", "state": state}, follow_redirects=False)
+    assert r.headers["location"].startswith("/connections?error=Sending+was+not+allowed") and r.headers["location"].endswith("via=gmail_send")
+    w["fake"].codes["s2"] = _tokens(scope=f"openid email {gmail_send.SEND_SCOPE}")
+    r = w["c"].get(CB, params={"code": "s2", "state": state}, follow_redirects=False)
+    assert r.headers["location"] == "/connections?connected=gmail_send"
+    assert store.secret(conn, KEY, w["uid"], "gmail_send") == REFRESH and store.get(conn, w["uid"], "gmail") is None
+    assert not qa(conn, "SELECT 1 FROM jobs WHERE kind='gmail_sync'")
+    assert w["c"].get("/api/me/daily-brief", headers=w["h"]).json()["gmail_send_connected"] is True
+    assert w["c"].post("/api/me/connections/gmail_send/sync", headers=w["h"]).status_code == 400
+    assert w["c"].post("/api/me/connections/gmail_send/disconnect", headers=w["h"], json={}).status_code == 200
+    assert w["fake"].revokes == [REFRESH] and store.get(conn, w["uid"], "gmail_send")["status"] == "disconnected"
+
+
+def test_test_send_uses_their_gmail_without_smtp(app_world, conn, monkeypatch):
+    w = app_world["build"]()
+    monkeypatch.setenv("RI_DAILY_BRIEF_TO", OWN)
+    _connect_send(conn, w["uid"])
+    body = w["c"].get("/api/me/daily-brief", headers=w["h"]).json()
+    assert body["sender_ready"] is True and body["gmail_send_account"] == OWN
+    sends = []
+    monkeypatch.setattr(gmail_send.GmailApiSink, "send_message", lambda self, *a: sends.append(a))
+    r = w["c"].post("/api/me/daily-brief/send", headers=w["h"])
+    assert r.status_code == 200 and sends and sends[0][0] == OWN

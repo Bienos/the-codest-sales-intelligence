@@ -17,12 +17,17 @@ Status: **first version built** (see "What is built" below). Date: 2026-12-06.
 
 ### To switch it on in production (once)
 
-1. Render, env group `ri-secrets`: set `RI_SMTP_HOST` (e.g. `smtp.gmail.com`), `RI_SMTP_USER` and `RI_SMTP_PASSWORD` (a Google
-   Workspace app password for a sending mailbox such as `sales-os@thecodest.co`), `RI_SMTP_FROM`, and `RI_DAILY_BRIEF_TO` (the
-   recipient's address in the app). Redeploy the scheduler.
-2. Google Cloud project of the sign-in client: switch on the **Google Calendar API**, and add the `calendar.events.readonly` scope to
-   the OAuth consent screen.
-3. The recipient opens Connections, connects Google Calendar, presses "Preview today's email", then "Send it to me now".
+1. Render, env group `ri-secrets`: set `RI_DAILY_BRIEF_TO` (the recipient's address in the app).
+2. Google Cloud project of the sign-in client: switch on the **Google Calendar API**, and add the `calendar.events.readonly` and
+   `gmail.send` scopes to the OAuth consent screen.
+3. The recipient opens Connections. In "Daily brief email" they press **Connect Gmail for sending** (Google asks for send-only access),
+   connect Google Calendar, then press "Send it to me now".
+
+**How it is sent.** Through the recipient's own Gmail, over the Gmail API (HTTPS): connection `gmail_send`, scope `gmail.send` only
+(`connections/gmail_send.py`). It is tried once per brief, never retried after a server error, so it cannot arrive twice. SMTP
+(`RI_SMTP_*`) is still the fallback for someone with no Gmail sending connection, but from Render the connection to
+`smtp.gmail.com:587` was closed before login (Dec 7), which is why the Gmail API path exists. Someone with neither sender is skipped
+without anything being recorded, so the brief goes on the next tick once they connect.
 
 Not built yet (later phases below): Done/Snooze buttons in the email, manager and analyst editions, the AI note, the Friday recap,
 per-person settings in the app.

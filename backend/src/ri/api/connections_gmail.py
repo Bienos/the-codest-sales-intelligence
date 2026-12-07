@@ -32,7 +32,7 @@ from fastapi.responses import RedirectResponse
 from .. import vault
 from ..access import Principal
 from ..audit import audit
-from ..connections import gcal_api, gmail_api, gmail_sync, store
+from ..connections import gcal_api, gmail_api, gmail_send, gmail_sync, store
 from ..db import q1
 from .auth import principal_dep, session_key
 
@@ -55,9 +55,10 @@ MSG_VAULT = "Connections are not set up yet: an administrator needs to set the s
 MSG_SECRET = "Gmail is not set up yet: an administrator needs to add the Google client secret."
 MSG_CLIENT = "Gmail is not set up yet: Google sign-in is not configured on the server."
 MSG_SESSIONS = "Gmail cannot be connected yet: sign-in sessions are not configured on the server."
+MSG_NO_SEND_SCOPE = "Sending was not allowed, so nothing was connected. Tick the \"send email\" box on Google's screen and try again."
 MSG_NO_CAL_SCOPE = "Calendar read access was not allowed, so nothing was connected. Tick the calendar box on Google's screen and try again."
-OAUTH_PROVIDERS = ("gmail", "gcal")                 # the Google connections this flow serves
-NAME = {"gmail": "Gmail", "gcal": "Google Calendar"}
+OAUTH_PROVIDERS = ("gmail", "gcal", "gmail_send")                 # the Google connections this flow serves
+NAME = {"gmail": "Gmail", "gcal": "Google Calendar", "gmail_send": "Send from my Gmail"}
 
 
 # ---------------------------------------------------------------- the signed `state`
@@ -160,6 +161,15 @@ def register_gmail(app, settings) -> None:
         return {"url": gmail_api.consent_url(settings.google_client_id, uri, make_state(settings, p.user_id, uri, provider="gcal"), login_hint=p.email,
                                              scopes=gcal_api.SCOPES)}
 
+    @app.post("/api/me/connections/gmail_send/start")
+    def gmail_send_start(request: Request, p: Principal = Depends(principal_dep)):
+        problem = _setup_problem(settings)
+        if problem:
+            raise HTTPException(409, problem)
+        uri = redirect_uri(request, settings)
+        return {"url": gmail_api.consent_url(settings.google_client_id, uri, make_state(settings, p.user_id, uri, provider="gmail_send"),
+                                             login_hint=p.email, scopes=gmail_send.SCOPES)}
+
     @app.get(CALLBACK_PATH, include_in_schema=False)
     def gmail_callback(request: Request, code: str = "", state: str = "", error: str = ""):
         claims = read_state(settings, state[:2000])
@@ -186,9 +196,9 @@ def register_gmail(app, settings) -> None:
             log.warning("gmail connect: Google refused the code (%s)", exc.reason or "no reason given")
             return back(MSG_SETTINGS if exc.reason in ("invalid_client", "unauthorized_client", "redirect_uri_mismatch") else MSG_REFUSED)
         granted = str(tokens.get("scope") or "")
-        need = gcal_api.CALENDAR_SCOPE if prov == "gcal" else gmail_api.GMAIL_SCOPE
+        need = {"gcal": gcal_api.CALENDAR_SCOPE, "gmail_send": gmail_send.SEND_SCOPE}.get(prov, gmail_api.GMAIL_SCOPE)
         if need not in granted.split():
-            return back(MSG_NO_CAL_SCOPE if prov == "gcal" else MSG_NO_SCOPE)
+            return back({"gcal": MSG_NO_CAL_SCOPE, "gmail_send": MSG_NO_SEND_SCOPE}.get(prov, MSG_NO_SCOPE))
         refresh = tokens.get("refresh_token")
         if not isinstance(refresh, str) or not refresh:
             return back(MSG_NO_REFRESH)

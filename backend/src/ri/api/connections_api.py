@@ -24,7 +24,7 @@ from ..outbound.lemlist import LemlistError
 from .auth import principal_dep
 
 VIEW_FIELDS = ("provider", "status", "account_label", "connected_at", "last_sync_at", "last_error", "settings", "has_webhook", "stored")
-NAMES = {"gmail": "Gmail", "lemlist": "Lemlist", "bluedot": "Bluedot", "gcal": "Google Calendar"}
+NAMES = {"gmail": "Gmail", "lemlist": "Lemlist", "bluedot": "Bluedot", "gcal": "Google Calendar", "gmail_send": "Send from my Gmail"}
 MAX_WEBHOOK_BYTES = 1_000_000
 NO_VAULT = "Personal connections are not switched on yet: the server has no key to keep credentials safe (an administrator sets RI_VAULT_KEY)."
 
@@ -166,7 +166,7 @@ def register_connections(app: FastAPI, settings: Settings) -> None:
     def disconnect(provider: str, request: Request, body: DisconnectIn = Body(default_factory=DisconnectIn), p: Principal = Depends(principal_dep)):
         provider = _provider(provider)
         token = None
-        if provider in ("gmail", "gcal") and _vault_ready(settings):
+        if provider in ("gmail", "gcal", "gmail_send") and _vault_ready(settings):
             with tx(request) as conn:                           # read the token first: disconnecting forgets it
                 try:
                     token = store.secret(conn, settings.vault_key, p.user_id, provider)
@@ -203,6 +203,8 @@ def register_connections(app: FastAPI, settings: Settings) -> None:
         provider = _provider(provider)
         if provider == "gcal":
             raise HTTPException(400, "Google Calendar is read when your daily brief is put together; there is nothing to sync.")
+        if provider == "gmail_send":
+            raise HTTPException(400, "Send from my Gmail only sends your daily brief; there is nothing to sync.")
         if provider not in store.SYNC_JOB:
             raise HTTPException(400, f"{NAMES[provider]} sends its meetings by itself; there is nothing to sync.")
         if not _vault_ready(settings):

@@ -416,8 +416,9 @@ def step(conn: Conn, settings: Any, sink: Any, now: datetime | None = None, cfg:
     """Called on every scheduler tick. Sends each listed person's brief once, from the send time on, on working days."""
     cfg = cfg or config()
     now = now or datetime.now(timezone.utc)
-    if not cfg.to or sink is None or not due(cfg, now):
+    if not cfg.to or not due(cfg, now):
         return {}
+    from ..connections import gmail_send
     day = now.astimezone(cfg.tz).date()
     out: dict[str, Any] = {}
     users = recipients(conn, cfg)
@@ -426,8 +427,12 @@ def step(conn: Conn, settings: Any, sink: Any, now: datetime | None = None, cfg:
     for u in users:
         if q1(conn, "SELECT 1 FROM notifications_sent WHERE dedup_key=%s", (_key(day, u["email"]),)):
             continue
+        own = gmail_send.sink_for(conn, settings, u)      # their own Gmail (API over HTTPS) first; the server's SMTP otherwise
+        if (own or sink) is None:
+            out["daily_brief_no_sender"] = out.get("daily_brief_no_sender", 0) + 1
+            continue
         try:
-            status = deliver(conn, settings, u, sink, now=now, cfg=cfg)
+            status = deliver(conn, settings, u, own or sink, now=now, cfg=cfg)
         except Exception as exc:  # noqa: BLE001 - one person's brief must not stop the others or the scheduler
             conn.rollback()
             log.warning("daily brief: could not be put together (%s)", type(exc).__name__)
