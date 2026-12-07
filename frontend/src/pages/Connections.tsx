@@ -24,7 +24,7 @@ const Ico = {
 };
 
 /* ------------------------------------------------------------------ small helpers */
-type Provider = "gmail" | "lemlist" | "bluedot" | "gcal";
+type Provider = "gmail" | "lemlist" | "bluedot" | "gcal" | "gmail_send";
 type Conn = { provider: Provider; status: "connected" | "needs_attention" | "disconnected"; account_label?: string | null; connected_at?: string | null;
   last_sync_at?: string | null; last_error?: string | null; settings?: { share_email_gist?: boolean }; has_webhook?: boolean; stored?: number };
 type Overview = { vault_ready: boolean; gmail_ready: boolean; items: Conn[] };
@@ -55,6 +55,7 @@ const UNITS: Record<Provider, (n: number) => string> = {
   lemlist: (n) => counted(n, ["campaign event", "campaign events"], ["zdarzenie kampanii", "zdarzenia kampanii", "zdarzeń kampanii"]),
   bluedot: (n) => counted(n, ["meeting summary", "meeting summaries"], ["podsumowanie spotkania", "podsumowania spotkań", "podsumowań spotkań"]),
   gcal: () => "",                                                   // nothing from the calendar is kept
+  gmail_send: () => "",                                             // sends your brief only, keeps nothing
 };
 
 /** "12 Nov", or "12 Nov 2025" when it is not this year. */
@@ -92,9 +93,11 @@ export default function Connections() {
   // coming back from Google: say how it went once, then clear the address so a reload does not say it again
   const [banner] = useState<Note>(() => {
     const ok = sp.get("connected"), bad = sp.get("error");
-    if (bad) return { kind: "err", text: sp.get("via") === "gcal" ? tr("Google Calendar was not connected: {}", tr(bad)) : tr("Gmail was not connected: {}", tr(bad)) };
+    const via = sp.get("via");
+    if (bad) return { kind: "err", text: via === "gcal" ? tr("Google Calendar was not connected: {}", tr(bad)) : via === "gmail_send" ? tr("Sending from Gmail was not connected: {}", tr(bad)) : tr("Gmail was not connected: {}", tr(bad)) };
     if (ok === "gmail") return { kind: "ok", text: tr("Gmail is connected. The first sync is running and can take a few minutes.") };
     if (ok === "gcal") return { kind: "ok", text: tr("Google Calendar is connected. Your meetings will show in your daily brief.") };
+    if (ok === "gmail_send") return { kind: "ok", text: tr("Your daily brief will now be sent from your own Gmail. Try \"Send it to me now\" below.") };
     return null;
   });
   useEffect(() => { if (sp.has("connected") || sp.has("error")) setSp({}, { replace: true }); }, []);
@@ -146,7 +149,7 @@ export default function Connections() {
         <BluedotCard c={get("bluedot")} vault={vault} reload={load} />
         <GcalCard c={get("gcal")} vault={vault} ready={d.gmail_ready} reload={load} />
       </div>
-      <DailyBriefSection />
+      <DailyBriefSection sender={get("gmail_send")} usable={vault && d.gmail_ready} reload={load} />
       <SignatureSection />
     </>}
     <AiSection />
@@ -328,8 +331,21 @@ type Brief = { on: boolean; sender_ready: boolean; send_at: string; time_zone: s
   subject: string; text: string; html: string };
 
 /** The daily brief email: whether it is on for you, a preview of today's, and a test send. The preview is worked out on request (it reads a lot). */
-function DailyBriefSection() {
+function DailyBriefSection({ sender, usable, reload }: { sender: Conn; usable: boolean; reload: () => Promise<unknown> }) {
   const { busy, note, run } = useAct();
+  const sending = sender.status === "connected";
+  const connectSend = () => run("sender", async () => {
+    const r = await post<{ url?: string }>("/api/me/connections/gmail_send/start");
+    if (!r?.url || !/^https:\/\//i.test(r.url)) throw new ApiError(500, "no address");
+    window.location.href = r.url;
+    await new Promise(() => undefined);                           // the page is leaving: keep the button busy
+  });
+  const stopSend = () => run("sender", async () => {
+    await post("/api/me/connections/gmail_send/disconnect", {});
+    await reload();
+    setB(null);
+    return tr("Your brief is no longer sent from your Gmail. We forgot the access.");
+  });
   const [b, setB] = useState<Brief | null>(null);
   const [err, setErr] = useState<unknown>(null);
   const load = () => run("load", async () => { setErr(null); try { setB(await api<Brief>("/api/me/daily-brief")); } catch (e) { setErr(e); } });
@@ -343,10 +359,15 @@ function DailyBriefSection() {
     <p className="cn-for">{tr("Each working morning: your plan for the day, today's meetings, tenders, what changed on your accounts and the market, in one email.")}</p>
     <div className="cn-body"><div className="cn-main">
       {b && <p className="cn-meta m-0">{b.on ? tr("Sent at {} ({}), {}.", b.send_at, b.time_zone, tr(b.days)) : tr("Off for you. An administrator turns it on by adding your address to RI_DAILY_BRIEF_TO.")}</p>}
-      {b && b.on && !b.sender_ready && <p className="cn-warn"><Ico.alert /><span>{tr("Email is not set up on the server yet (RI_SMTP_HOST and RI_SMTP_FROM), so nothing is sent.")}</span></p>}
+      {sending
+        ? <p className="cn-meta m-0">{tr("Sent from your Gmail ({}). Send-only access: it cannot read or delete mail.", sender.account_label ?? "")}</p>
+        : <p className="cn-hint m-0">{tr("Connect your Gmail for sending: the brief then goes from your own address, with no server email setup. Google asks for send-only access.")}</p>}
+      {b && b.on && !b.sender_ready && <p className="cn-warn"><Ico.alert /><span>{tr("Nothing can send it yet: connect your Gmail for sending below.")}</span></p>}
       {b && !b.calendar_connected && <p className="cn-hint m-0">{tr("Connect Google Calendar above to see your meetings in it.")}</p>}
       <div className="cn-actions">
         <button type="button" disabled={busy !== null} onClick={load}>{busy === "load" ? tr("Putting it together…") : b ? tr("Refresh the preview") : tr("Preview today's email")}</button>
+        {!sending && <button type="button" disabled={!usable || busy !== null} onClick={connectSend}>{busy === "sender" ? tr("Opening Google…") : sender.status === "needs_attention" ? tr("Connect Gmail for sending again") : tr("Connect Gmail for sending")}</button>}
+        {sending && <button type="button" disabled={busy !== null} onClick={stopSend}>{busy === "sender" ? tr("Stopping…") : tr("Stop sending from Gmail")}</button>}
         {b?.on && b.sender_ready && <button type="button" className="primary" disabled={busy !== null} onClick={send}>{busy === "send" ? tr("Sending…") : tr("Send it to me now")}</button>}
       </div>
       {err ? <Err e={err} onRetry={load} /> : null}

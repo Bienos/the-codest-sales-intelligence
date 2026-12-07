@@ -56,8 +56,8 @@ def test_connecting_again_renews_without_losing_settings_and_lists_every_provide
     again = store.connect(conn, KEY, uid, "lemlist", secret="key-2")
     assert again["account_label"] == "Team A" and again["settings"]["x"] == 1
     assert store.secret(conn, KEY, uid, "lemlist") == "key-2"
-    assert [c["provider"] for c in store.list_public(conn, uid)] == ["gmail", "lemlist", "bluedot", "gcal"]
-    assert {c["provider"]: c["status"] for c in store.list_public(conn, uid)} == {"gmail": "disconnected", "lemlist": "connected", "bluedot": "disconnected", "gcal": "disconnected"}
+    assert [c["provider"] for c in store.list_public(conn, uid)] == ["gmail", "lemlist", "bluedot", "gcal", "gmail_send"]
+    assert {c["provider"]: c["status"] for c in store.list_public(conn, uid)} == {"gmail": "disconnected", "lemlist": "connected", "bluedot": "disconnected", "gcal": "disconnected", "gmail_send": "disconnected"}
 
 
 def test_an_email_stays_with_its_owner_unless_they_share_it(conn):

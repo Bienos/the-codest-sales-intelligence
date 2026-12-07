@@ -66,7 +66,7 @@ def test_the_list_has_the_four_providers_in_order_with_the_contract_fields(env):
     assert r.status_code == 200
     body = r.json()
     assert body["vault_ready"] is True and body["gmail_ready"] is True
-    assert [i["provider"] for i in body["items"]] == ["gmail", "lemlist", "bluedot", "gcal"]
+    assert [i["provider"] for i in body["items"]] == ["gmail", "lemlist", "bluedot", "gcal", "gmail_send"]
     for i in body["items"]:
         assert set(i) == {"provider", "status", "account_label", "connected_at", "last_sync_at", "last_error", "settings", "has_webhook", "stored"}
         assert i["status"] == "disconnected" and i["settings"] == {"share_email_gist": False} and i["has_webhook"] is False and i["stored"] == 0
