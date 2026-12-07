@@ -248,7 +248,7 @@ def test_preview_and_test_send(app_world, conn, monkeypatch):
     r = w["c"].get("/api/me/daily-brief", headers=w["h"])
     assert r.status_code == 200
     body = r.json()
-    assert body["on"] is False and body["send_at"] == "07:30" and body["subject"].startswith("Your day") and "<html>" in body["html"]
+    assert body["on"] is False and body["send_at"] == "07:30" and body["subject"].startswith("Your day") and "<html" in body["html"] and "#0D124C" in body["html"]
     assert not qa(conn, "SELECT 1 FROM product_events WHERE event='today_viewed'")
     assert w["c"].post("/api/me/daily-brief/send", headers=w["h"]).status_code == 403          # not on the list
     monkeypatch.setenv("RI_DAILY_BRIEF_TO", OWN)
