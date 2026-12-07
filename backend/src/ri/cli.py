@@ -234,8 +234,9 @@ def main(argv: list[str] | None = None) -> int:
                 res["competitor_digest_error"] = f"{type(exc).__name__}: {exc}"[:200]
             try:      # the daily brief email, only to RI_DAILY_BRIEF_TO; once per person per working day from RI_DAILY_BRIEF_AT
                 from .competitor_digest import email_sink as brief_sink
-                from .notify.daily_brief import step as daily_brief_step
-                res.update(daily_brief_step(conn, s, brief_sink("Your day")))
+                from .notify.daily_brief import locked_step as daily_brief_step
+                if s.vault_key:          # without RI_VAULT_KEY it cannot open anyone's Gmail or Calendar: the web app sends it instead
+                    res.update(daily_brief_step(conn, s, brief_sink("Your day")))
                 conn.commit()
             except Exception as exc:  # noqa: BLE001  (a notification failure must never stop scheduling)
                 conn.rollback()

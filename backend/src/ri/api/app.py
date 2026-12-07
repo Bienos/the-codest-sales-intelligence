@@ -2,6 +2,7 @@
 ever *proposals*; execution goes through the approval executor (separate function, separate credential)."""
 from __future__ import annotations
 
+import os
 import uuid
 from datetime import datetime, timezone
 from typing import Any
@@ -121,7 +122,18 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
     app.state.writer_factory = writer_factory
     app.state.limiter = RateLimiter(settings.api_rate_per_minute)
     import secrets as _secrets
-    app.state.internal_key = _secrets.token_bytes(32)       # signs the assistants' in-process reads (api/auth.py issue_internal); never leaves memory
+    app.state.internal_key = _secrets.token_bytes(32)
+    if settings.env == "production" and settings.vault_key and os.environ.get("RI_DAILY_BRIEF_IN_WEB", "1") != "0":
+        @app.on_event("startup")
+        def _daily_brief_timer() -> None:          # the morning brief email is sent from here (notify/daily_brief.start_in_web)
+            from ..notify.daily_brief import start_in_web
+            start_in_web(app)
+
+        @app.on_event("shutdown")
+        def _daily_brief_stop() -> None:
+            ev = getattr(app.state, "brief_stop", None)
+            if ev:
+                ev.set()       # signs the assistants' in-process reads (api/auth.py issue_internal); never leaves memory
 
     @app.middleware("http")
     async def body_limit(request: Request, call_next):

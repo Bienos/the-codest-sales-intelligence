@@ -349,3 +349,19 @@ def test_test_send_uses_their_gmail_without_smtp(app_world, conn, monkeypatch):
     monkeypatch.setattr(gmail_send.GmailApiSink, "send_message", lambda self, *a: sends.append(a))
     r = w["c"].post("/api/me/daily-brief/send", headers=w["h"])
     assert r.status_code == 200 and sends and sends[0][0] == OWN
+
+
+def test_the_lock_lets_only_one_runner_send(conn, db_url, monkeypatch):
+    import psycopg
+    mk_user(conn)
+    conn.commit()
+    monkeypatch.setattr(db_, "is_quiet", lambda d: False)
+    other = psycopg.connect(db_url, autocommit=True)
+    try:
+        other.execute("SELECT pg_advisory_lock(hashtext('daily-brief'))")
+        sink = Sink()
+        assert db_.locked_step(conn, settings(), sink, now=TUE_0800, cfg=CFG) == {"daily_brief_busy": 1} and sink.sent == []
+        other.execute("SELECT pg_advisory_unlock(hashtext('daily-brief'))")
+        assert db_.locked_step(conn, settings(), sink, now=TUE_0800, cfg=CFG) == {"daily_brief_sent": 1} and len(sink.sent) == 1
+    finally:
+        other.close()

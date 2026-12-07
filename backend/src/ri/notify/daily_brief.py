@@ -504,3 +504,46 @@ def step(conn: Conn, settings: Any, sink: Any, now: datetime | None = None, cfg:
         conn.commit()
         out[f"daily_brief_{status}"] = out.get(f"daily_brief_{status}", 0) + 1
     return out
+
+
+# ------------------------------------------------------------------ who runs it
+TICK_S = 300
+
+
+def locked_step(conn: Conn, settings: Any, sink: Any, now: datetime | None = None, cfg: Config | None = None) -> dict[str, Any]:
+    """step() under a session lock, so the web app and the scheduler never work on the same brief at once (no double email)."""
+    conn.commit()
+    if not q1(conn, "SELECT pg_try_advisory_lock(hashtext('daily-brief')) AS ok")["ok"]:
+        conn.commit()
+        return {"daily_brief_busy": 1}
+    try:
+        return step(conn, settings, sink, now=now, cfg=cfg)
+    finally:
+        conn.rollback()
+        conn.execute("SELECT pg_advisory_unlock(hashtext('daily-brief'))")
+        conn.commit()
+
+
+def start_in_web(app: Any) -> None:
+    """The web app sends the brief itself, every TICK_S: it holds RI_VAULT_KEY, which opens each person's Gmail and Calendar
+    connections. (The cron scheduler may not have that key; without it the brief could only fall back to SMTP.)"""
+    import threading
+
+    settings = app.state.settings
+
+    def loop() -> None:
+        from ..competitor_digest import email_sink
+        stop = app.state.brief_stop
+        stop.wait(30)
+        while not stop.is_set():
+            try:
+                with app.state.db.tx() as conn:
+                    res = locked_step(conn, settings, email_sink("Your day"))
+                if res:
+                    log.info("daily brief tick: %s", res)
+            except Exception as exc:  # noqa: BLE001 - the loop must survive one bad tick
+                log.warning("daily brief tick failed (%s)", type(exc).__name__)
+            stop.wait(TICK_S)
+
+    app.state.brief_stop = threading.Event()
+    threading.Thread(target=loop, name="daily-brief", daemon=True).start()
