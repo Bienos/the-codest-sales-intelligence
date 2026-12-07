@@ -11,6 +11,14 @@ from ri.migrate import migrate
 BASE_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://postgres@localhost:54329/postgres")
 
 
+def _ident(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
+def _literal(text: str) -> str:
+    return "'" + text.replace("'", "''") + "'"
+
+
 def _admin(url: str):
     import psycopg
     return psycopg.connect(url, autocommit=True)
@@ -49,8 +57,15 @@ def conn(db_url):
         yield c
     finally:
         c.rollback()
-        tables = [r["tablename"] for r in c.execute(
+        names = [r["tablename"] for r in c.execute(
             "select tablename from pg_tables where schemaname='public' and tablename not in ('schema_migrations','legacy_signals')")]
+        # Truncating all ~175 tables costs about a second even when they are empty, which made the suite take ~20 minutes in CI.
+        # Only the tables this test left rows in need it; finding them is one query of a few milliseconds.
+        tables = []
+        if names:
+            probe = " union all ".join(
+                f"select {_literal(t)} as t where exists (select 1 from {_ident(t)})" for t in names)
+            tables = [r["t"] for r in c.execute(probe)]
         if tables:
             c.execute("TRUNCATE " + ", ".join(f'"{t}"' for t in tables) + " RESTART IDENTITY CASCADE")
             c.commit()

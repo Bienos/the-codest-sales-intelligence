@@ -16,6 +16,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.13"}
+      - name: throw-away test database, no crash safety needed (faster writes and truncates)
+        run: |
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -qc "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" \
+            -c "ALTER SYSTEM SET full_page_writes = off" -c "SELECT pg_reload_conf()"
       - run: pip install -e "backend[dev]"
       - run: ruff check backend/src backend/tests --select F,E9,B --ignore B008,B904,B007
       - run: pytest backend -q           # unit + integration + signal-fixture coverage gate + replay/idempotency
