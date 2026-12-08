@@ -10,6 +10,11 @@ from ..sources.base import ConnectorError
 from .queue import JobError, RequiresApproval
 
 
+def _readmodel_job() -> Callable[[Conn, dict], dict]:
+    from ..competitor_readmodel import job
+    return job
+
+
 def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory: Callable[[Conn], Any] | None = None,
                    resolve_org_factory: Callable[[Conn], Callable[[str], str | None]] | None = None,
                    fetch_factory: Callable[[], Callable[[str], Any]] | None = None, discovery_factory: Callable[[Conn], dict[str, Any] | None] | None = None,
@@ -327,18 +332,41 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
         return run_window(conn, job["payload"]["start"], job["payload"]["end"])      # official award notices only; commits per page
 
     ted_awards_window.own_transactions = True  # type: ignore[attr-defined]
-    def competitor_watch(conn: Conn, job: dict[str, Any]) -> dict[str, Any]:
-        from ..competitor_watch import http_fetch, http_post, run
+    def _competitor_search(conn: Conn, ref_type: str, ref_id: str) -> Any:
+        """Exa news search for competitor checks, inside the monthly Exa cap; None when Exa is not set up (the news check then does nothing)."""
         from ..config import Settings
         st = Settings.from_env(require_auth=False)
-        search = None
-        if st.exa_api_key and float(st.exa_monthly_cap_usd or 0) > 0:
-            from ..research.exa_search import ExaSearcher, exa_post
-            searcher = ExaSearcher(conn, post=exa_post(st.exa_api_key), operation="competitor_news", ref_type="competitor_watch", ref_id=job["payload"].get("day", "run"))
-            search = lambda purpose, body: searcher.search(purpose, body, text_cap=1500)      # noqa: E731
-        return run(conn, fetch=http_fetch, search=search, post=http_post)
+        if not (st.exa_api_key and float(st.exa_monthly_cap_usd or 0) > 0):
+            return None
+        from ..research.exa_search import ExaSearcher, exa_post
+        searcher = ExaSearcher(conn, post=exa_post(st.exa_api_key), operation="competitor_news", ref_type=ref_type, ref_id=ref_id)
+        return lambda purpose, body: searcher.search(purpose, body, text_cap=1500)
+
+    def _renewer(conn: Conn, job: dict[str, Any]) -> Any:
+        from .queue import renew_lease
+        return lambda: renew_lease(conn, job)
+
+    def competitor_watch(conn: Conn, job: dict[str, Any]) -> dict[str, Any]:
+        """The single job of every competitor check (RI_COMPETITOR_WATCH_MODE=legacy); split mode queues competitor_check jobs instead."""
+        from ..competitor_watch import http_fetch, http_post, run
+        p = job["payload"]
+        search = _competitor_search(conn, "competitor_watch", str(p.get("day") or p.get("week") or "run"))
+        return run(conn, fetch=http_fetch, search=search, post=http_post, renew=_renewer(conn, job))
 
     competitor_watch.own_transactions = True  # type: ignore[attr-defined]
+
+    def competitor_check(conn: Conn, job: dict[str, Any]) -> dict[str, Any]:
+        """One competitor check for the firms due for it (ri/competitor_watch.run_check); short, idempotent, renews its lease while it works."""
+        from ..competitor_watch import http_fetch, http_post, run_check
+        p = job["payload"]
+        check = str(p.get("check") or "")
+        search = _competitor_search(conn, "competitor_check", f"{p.get('day')}:{check}") if check == "news" else None
+        try:
+            return run_check(conn, check, fetch=http_fetch, post=http_post, search=search, renew=_renewer(conn, job))
+        except ValueError as exc:
+            raise JobError(str(exc), "invalid_payload") from exc
+
+    competitor_check.own_transactions = True  # type: ignore[attr-defined]
 
     def market_sec(conn: Conn, job: dict[str, Any]) -> dict[str, Any]:
         """Quarterly revenue of US-listed IT services firms from SEC filings, for Market trends (ri/market_pulse.py)."""
@@ -349,14 +377,8 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
         """A person's "Check now" for one competitor: every per-firm check at once, then its case studies (interactive lane)."""
         from ..competitor_cases import make_ask
         from ..competitor_watch import http_fetch, http_post, refresh_firm
-        from ..config import Settings
-        st = Settings.from_env(require_auth=False)
-        search = None
-        if st.exa_api_key and float(st.exa_monthly_cap_usd or 0) > 0:
-            from ..research.exa_search import ExaSearcher, exa_post
-            searcher = ExaSearcher(conn, post=exa_post(st.exa_api_key), operation="competitor_news", ref_type="competitor_refresh", ref_id=job["payload"]["key"])
-            search = lambda purpose, body: searcher.search(purpose, body, text_cap=1500)      # noqa: E731
-        return refresh_firm(conn, job["payload"]["key"], fetch=http_fetch, search=search, post=http_post, ask=make_ask(conn, job))
+        search = _competitor_search(conn, "competitor_refresh", job["payload"]["key"])
+        return refresh_firm(conn, job["payload"]["key"], fetch=http_fetch, search=search, post=http_post, ask=make_ask(conn, job), renew=_renewer(conn, job))
 
     def competitor_cases(conn: Conn, job: dict[str, Any]) -> dict[str, Any]:
         from ..competitor_cases import job as run_cases
@@ -439,7 +461,7 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
     exa_followup.own_transactions = True  # type: ignore[attr-defined]
     sheet_sync.own_transactions = True  # type: ignore[attr-defined]
     sheet_import_xlsx.own_transactions = True  # type: ignore[attr-defined]
-    return {"competitor_watch": competitor_watch, "market_sec": market_sec, "competitor_refresh": competitor_refresh, "competitor_cases": competitor_cases, "ted_probe": ted_probe, "ted_awards_window": ted_awards_window, "source_run": source_run, "evaluate_event": evaluate, "approval_gate": approval_gate, "sheet_import_xlsx": sheet_import_xlsx, "verify_url": verify_url, "confirm_event": confirm_event, "discovery_run": discovery_run, "exa_followup": exa_followup, "sources_validate_all": sources_validate_all, "account_scan": account_scan, "account_scan_background": account_scan, "account_scan_now": account_scan, "sheet_sync": sheet_sync, "account_brief": account_brief, "campaign_draft": campaign_draft, "assess_fit": assess_fit,
+    return {"competitor_watch": competitor_watch, "competitor_check": competitor_check, "competitor_readmodel": _readmodel_job(), "market_sec": market_sec, "competitor_refresh": competitor_refresh, "competitor_cases": competitor_cases, "ted_probe": ted_probe, "ted_awards_window": ted_awards_window, "source_run": source_run, "evaluate_event": evaluate, "approval_gate": approval_gate, "sheet_import_xlsx": sheet_import_xlsx, "verify_url": verify_url, "confirm_event": confirm_event, "discovery_run": discovery_run, "exa_followup": exa_followup, "sources_validate_all": sources_validate_all, "account_scan": account_scan, "account_scan_background": account_scan, "account_scan_now": account_scan, "sheet_sync": sheet_sync, "account_brief": account_brief, "campaign_draft": campaign_draft, "assess_fit": assess_fit,
             "crm_sync": crm_sync, "lemlist_sync": lemlist_sync, "sheet_writeback": sheet_writeback, "tender_summaries": tender_summaries, **_exa_research_jobs(), **_admin_ops_jobs()}
 
 

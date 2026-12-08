@@ -99,6 +99,26 @@ def register(app: FastAPI) -> None:
             headers = {"Retry-After": str(exc.retry_after)} if exc.retry_after else None
             return JSONResponse({"detail": exc.message, "code": exc.code}, status_code=exc.status, headers=headers)
 
+    @app.get("/api/competitors/overview")
+    def overview(request: Request, p: Principal = Depends(require("competitors.read"))):
+        """The precomputed overview (firms by tier and origin, recent confirmed moves, check coverage, movers). Never built on a read: answers
+        the last copy with dataAsOf and stale (a rebuild is queued by the scheduler when inputs change). Firm-level public facts only."""
+        from .. import competitor_readmodel as rm
+        with tx(request) as conn:
+            return rm.overview(conn, can_manage=p.can("competitors.manage"))
+
+    @app.get("/api/competitors/list")
+    def firm_list(request: Request, cursor: str | None = Query(None, max_length=600), limit: int = Query(50, ge=1, le=200),
+                  tier: int | None = Query(None, ge=1, le=3), origin: str | None = Query(None, pattern="^(PL|UA|EU|US)$"),
+                  q: str | None = Query(None, max_length=80), late: bool | None = None, p: Principal = Depends(require("competitors.read"))):
+        """One page of tracked firms (stable order: tier, name), keyset-paginated with ``nextCursor``; filters by tier, origin, name and late checks."""
+        from .. import competitor_readmodel as rm
+        with tx(request) as conn:
+            try:
+                return rm.firms(conn, cursor=cursor, limit=limit, tier=tier, origin=origin, q=q, late=late)
+            except ValueError as exc:
+                raise HTTPException(400, str(exc)) from exc
+
     @app.get("/api/competitors/clients")
     def their_clients(request: Request, p: Principal = Depends(require("competitors.read"))):
         """Accounts of ours that a rival names as a client in its own case studies, with the rival, the page, and the account's own live,

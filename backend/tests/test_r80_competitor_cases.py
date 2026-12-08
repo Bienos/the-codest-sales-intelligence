@@ -30,6 +30,14 @@ CASE = """<html><head><title>Kestrel Bank – mobile banking rebuild</title><scr
 <p>The new app cut onboarding time by 60% and went live in March 2025.</p>""" + "<p>More detail about the engagement and the delivery process.</p>" * 6 + "</body></html>"
 
 
+
+class NotFound404(RuntimeError):
+    """What the real fetcher raises for a missing page (httpx.HTTPStatusError carries the response and its status)."""
+
+    def __init__(self, url):
+        super().__init__("404")
+        self.response = type("R", (), {"status_code": 404})()
+
 def answer(**over):
     a = {"is_case_study": True, "client_name": "Kestrel Bank", "client_described": "", "client_industry": "Retail banking", "client_country": "GB",
          "finance": True, "built": "Rebuilt the mobile app and the payments backend.", "services": ["Mobile app", "Backend development"],
@@ -65,7 +73,7 @@ def site(firm_url, case_paths, pages=None):
         calls.append(url)
         if url in out:
             return out[url]
-        raise RuntimeError("404")
+        raise NotFound404(url)
     fetch.calls = calls
     return fetch
 

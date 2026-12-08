@@ -108,10 +108,12 @@ function FreshStrip({ f, manage }: { f: Fresh | null; manage?: boolean }) {
       <span className="more">{tr("Details")}</span>
     </summary>
     <p className="xs muted">{tr("Facts with a date (headcount, revenue, homepage headline) show the date of their source. Collectors re-check every firm on the schedule below; what they find about moves waits for a reviewer before it shows here, so a long review queue means this page is behind what was collected.")}</p>
-    <table className="ct-data"><thead><tr><th>{tr("Check")}</th><th>{tr("How often")}</th><th>{tr("Last run")}</th><th>{tr("Oldest firm")}</th><th>{tr("Firms")}</th><th>{tr("Late or failed")}</th></tr></thead><tbody>
+    <p className="xs muted">{tr("Times are of the last successful read. A check that failed is retried after a pause and stays late until it works; an incomplete read (part of the source did not load) never counts as a job cut or a removal.")}</p>
+    <table className="ct-data"><thead><tr><th>{tr("Check")}</th><th>{tr("How often")}</th><th>{tr("Last success")}</th><th>{tr("Oldest firm")}</th><th>{tr("Firms")}</th><th>{tr("Late or failed")}</th></tr></thead><tbody>
       {f.checks.map((c) => <tr key={c.key}><td><b>{tr(c.label)}</b><br /><span className="xs muted">{tr(c.what)}</span></td><td className="small">{every(c.everyDays)}</td>
         <td className="small">{since(c.newest)}</td><td className="small">{c.oldest ? since(c.oldest) : "–"}</td><td className="small">{c.covered} / {c.firms}</td>
-        <td className="small">{c.late || c.errors ? <span className="ct-warn">{[c.late ? tr("{} late", c.late) : "", c.errors ? tr("{} failed", c.errors) : ""].filter(Boolean).join(", ")}</span> : "–"}</td></tr>)}
+        <td className="small">{c.late || c.errors || c.partial ? <span className="ct-warn">{[c.late ? tr("{} late", c.late) : "", c.failing ? tr("{} failed", c.failing) : "",
+          c.partial ? tr("{} incomplete", c.partial) : ""].filter(Boolean).join(", ") || tr("{} failed", c.errors)}</span> : "–"}</td></tr>)}
       {f.shared.map((c) => <tr key={c.key}><td><b>{tr(c.label)}</b><br /><span className="xs muted">{tr(c.what)}</span></td><td className="small">{every(c.everyDays)}</td>
         <td className="small">{since(c.at)}</td><td className="small">{tr("all firms at once")}</td><td className="small">–</td>
         <td className="small">{c.late || c.error ? <span className="ct-warn">{c.error || tr("late")}</span> : "–"}</td></tr>)}

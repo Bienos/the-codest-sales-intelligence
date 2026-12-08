@@ -31,6 +31,7 @@ class Lane:
 
 
 HOUR = 3600
+DAY = 86400
 WEEK = 7 * 86400                   # slow-moving checks run weekly: every run reads from the database, and Supabase bills what it sends back
 CONNECTION_CHECK_S = 15 * 60       # a connection that fell due just after a check waits at most this long, not a whole hour
 LANES: tuple[Lane, ...] = (
@@ -97,10 +98,18 @@ LANES: tuple[Lane, ...] = (
          "Once a day, finds engineering ads at our accounts still open after 30 days, or posted again after an earlier ad for the same role closed, and turns each into a hiring signal.",
          86400, can_pause=True, main=True),
     Lane("competitor_watch", "Competitor checks",
-         "Once a week, queues the competitor check: new public awards won by tracked firms, open roles on justjoin.it, homepage headlines (weekly per firm) and news through Exa (within the Exa budget). Findings wait in Competitors, Review.", WEEK, can_pause=True, main=True, queues="competitor_watch"),
+         "Once a day, queues one short job per competitor check (public awards and tenders, justjoin.it roles, homepage headlines, sitemaps, feeds, "
+         "job systems, Clutch, registers, AWS and partner pages, and news through Exa within the Exa budget), spaced 20 minutes apart. Each job "
+         "checks the firms due on their own cadence, most overdue first; a failed check is retried after a back-off and never counts as fresh. "
+         "Findings wait in Competitors, Review. RI_COMPETITOR_WATCH_MODE=legacy goes back to one weekly job of every check.", DAY, can_pause=True, main=True,
+         queues="competitor_check"),
     Lane("competitor_cases", "Competitor case studies",
-         "Once a week, queues the reader of competitor case-study pages: client, industry, country, what was built and in which technologies and languages (weekly for tier 1, every two weeks tier 2, monthly tier 3; at most 25 pages a run, while the AI budget has more than 30% left).",
-         WEEK, can_pause=True, main=True, queues="competitor_cases"),
+         "Once a day while a firm is due, queues the reader of competitor case-study pages: client, industry, country, what was built and in which technologies and languages (weekly for tier 1, every two weeks tier 2, monthly tier 3; at most 25 pages a run, while the AI budget has more than 30% left).",
+         DAY, can_pause=True, main=True, queues="competitor_cases"),
+    Lane("competitor_readmodel", "Competitor overview and list",
+         "Every tick, compares what the competitor overview and paginated list were built from with the data now (firms, moves, checks, case "
+         "studies, snapshots); when anything changed, queues one rebuild of the precomputed rows (database only, no web calls), so the page never "
+         "builds them on a click.", can_pause=True, queues="competitor_readmodel"),
     Lane("competitor_snapshot", "Quarterly competitor snapshot",
          "Once a week, checks that this quarter's snapshot of every tracked firm exists (tier, overlap, map position, scorecard) and stores the missing ones. "
          "The map uses them to show who moved since last quarter. Append-only: a quarter's snapshot is never rewritten.", WEEK, can_pause=True),
@@ -555,6 +564,8 @@ def run_maintenance(conn: Conn, now: datetime | None = None) -> dict:
     step("competitor_watch", lambda: schedule_competitor_watch(conn, now))
     from .competitor_cases import schedule as schedule_competitor_cases
     step("competitor_cases", lambda: schedule_competitor_cases(conn, now))
+    from .competitor_readmodel import schedule as schedule_competitor_readmodel
+    step("competitor_readmodel", lambda: schedule_competitor_readmodel(conn, now))
     from .competitors import snapshot as competitor_snapshot
     step("competitor_snapshot", lambda: competitor_snapshot(conn, now))
     from .market_pulse import schedule as schedule_market_pulse

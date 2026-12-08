@@ -9124,5 +9124,8 @@
   "Next steps": "Następne kroki",
   "Where buyers' words, competitors' words and our case studies meet": "Gdzie spotykają się słowa klientów, konkurencji i nasze case studies",
   "Candidate offers, scored 1 to 5 by several people. Strategic fit comes first: an offer under 3 on it is set aside, whatever its other scores. Each score can cite what buyers told us in research. The USP check crosses each offer with research, tracked competitors and our case studies. It feeds the entry-offer workshop.": "Oferty do rozważenia, oceniane w skali od 1 do 5 przez kilka osób. Najpierw liczy się zgodność ze strategią: oferta z oceną poniżej 3 odpada niezależnie od pozostałych ocen. Każda ocena może przywołać to, co klienci powiedzieli nam w badaniach. Sprawdzenie USP zestawia każdą ofertę z badaniami, śledzonymi konkurentami i naszymi case studies. Wyniki trafiają na warsztat ofert wejściowych.",
-  "see below the table": "zobacz pod tabelą"
+  "see below the table": "zobacz pod tabelą",
+  "Last success": "Ostatni sukces",
+  "{} incomplete": "Niepełne: {}",
+  "Times are of the last successful read. A check that failed is retried after a pause and stays late until it works; an incomplete read (part of the source did not load) never counts as a job cut or a removal.": "Czasy dotyczą ostatniego udanego odczytu. Nieudane sprawdzenie jest ponawiane po przerwie i pozostaje opóźnione, dopóki się nie powiedzie; niepełny odczyt (część źródła się nie wczytała) nigdy nie jest liczony jako redukcja ogłoszeń ani usunięcie."
 }

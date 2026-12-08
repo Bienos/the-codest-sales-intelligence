@@ -14,7 +14,15 @@ from .db import connect
 def _seed_competitors(conn) -> dict[str, int]:
     """The competitor tracker's research seed (rules/competitors_seed.json); never overwrites a row a person edited."""
     from .competitors import load_seed
-    return load_seed(conn)
+    out = load_seed(conn)
+    conn.commit()
+    try:      # the competitor read model (overview, paginated list): built here once, then kept current by the scheduler; never blocks a deploy
+        from .competitor_readmodel import rebuild
+        out["read_model"] = rebuild(conn).get("firms", 0)
+    except Exception as exc:  # noqa: BLE001
+        conn.rollback()
+        out["read_model_error"] = f"{type(exc).__name__}: {exc}"[:200]
+    return out
 
 
 def _seed_proofs(conn) -> dict:

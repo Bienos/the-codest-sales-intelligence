@@ -85,6 +85,30 @@ def set_stage(conn: Conn, job_id: str, stage: str) -> None:
                  (stage, LEASE_SECONDS, job_id))
 
 
+class LeaseLost(JobError):
+    """Another worker took this job over (our lease expired and it was reclaimed): stop before writing more."""
+
+    def __init__(self, msg: str = "lease lost: the job was reclaimed by another worker"):
+        super().__init__(msg, "timeout")
+
+
+def renew_lease(conn: Conn, job: dict[str, Any], every_s: float = 60.0) -> None:
+    """Extend a long job's lease while it works (call between units of work, outside any open transaction: it commits). Fenced on
+    ``claimed_by``: when the lease was lost and another worker claimed the job, raises LeaseLost so this one stops instead of writing twice.
+    Cheap to call often: it touches the row at most once every ``every_s`` seconds."""
+    import time
+    last = job.get("_lease_renewed_at") or 0.0
+    if time.monotonic() - last < every_s:
+        return
+    row = conn.execute("UPDATE jobs SET lease_expires_at=now() + make_interval(secs => %s), updated_at=now() WHERE id=%s AND claimed_by=%s "
+                       "AND status IN ('claimed','fetching','parsing','verifying','committing') RETURNING id",
+                       (LEASE_SECONDS, job["id"], job.get("claimed_by"))).fetchone()
+    conn.commit()
+    if row is None:
+        raise LeaseLost()
+    job["_lease_renewed_at"] = time.monotonic()
+
+
 def complete(conn: Conn, job_id: str, result: dict[str, Any] | None = None) -> None:
     conn.execute("UPDATE jobs SET status='completed', result=%s, updated_at=now(), lease_expires_at=NULL WHERE id=%s",
                  (jb(result or {}), job_id))

@@ -8,6 +8,14 @@ from ri.crm import pipedrive as pd
 NOW = datetime(2026, 12, 1, 6, 0, tzinfo=timezone.utc)
 
 
+
+class NotFound404(RuntimeError):
+    """What the real fetcher raises for a missing page (httpx.HTTPStatusError carries the response and its status)."""
+
+    def __init__(self, url):
+        super().__init__("404")
+        self.response = type("R", (), {"status_code": 404})()
+
 def sitemap(*paths):
     return "<urlset>" + "".join(f"<url><loc>https://justjoin.it/job-offer/{p}</loc></url>" for p in paths) + "</urlset>"
 
@@ -19,7 +27,7 @@ def fake_fetch(pages):
         calls.append(url)
         if url in pages:
             return pages[url]
-        raise RuntimeError("404")
+        raise NotFound404(url)
     fetch.calls = calls
     return fetch
 
@@ -99,11 +107,25 @@ def test_new_awards_and_news_become_candidates(conn):
     assert len([m for m in candidates(conn, key) if m["move_type"] == "client"]) == 1                     # never suggested twice
 
 
-def test_the_lane_queues_one_job_a_day(conn):
+def test_the_lane_queues_one_small_job_per_check_a_day(conn, monkeypatch):
+    monkeypatch.delenv("RI_COMPETITOR_WATCH_MODE", raising=False)
     assert cw.schedule(conn, NOW) == 0                    # nothing tracked yet
     ct.load_seed(conn)
-    assert cw.schedule(conn, NOW) == 1 and cw.schedule(conn, NOW + timedelta(hours=1)) == 0 and cw.schedule(conn, NOW + timedelta(days=1)) == 1
-    assert "competitor_watch" in {lane.key for lane in __import__("ri.scheduler", fromlist=["LANES"]).LANES}
+    n = len(cw.CHECK_ORDER)
+    assert cw.schedule(conn, NOW) == n and cw.schedule(conn, NOW + timedelta(hours=1)) == 0 and cw.schedule(conn, NOW + timedelta(days=1)) == n
+    jobs = conn.execute("select payload->>'check' c, run_after from jobs where kind='competitor_check' and payload->>'day'=%s order by run_after",
+                        (NOW.date().isoformat(),)).fetchall()
+    assert [j["c"] for j in jobs] == list(cw.CHECK_ORDER)                      # spaced out over the day, never all at once
+    assert jobs[-1]["run_after"] - jobs[0]["run_after"] == timedelta(minutes=cw.CHECK_SPACING_MINUTES * (n - 1))
+    lanes = {lane.key: lane for lane in __import__("ri.scheduler", fromlist=["LANES"]).LANES}
+    assert lanes["competitor_watch"].every_s == 86400 and lanes["competitor_watch"].queues == "competitor_check"
+
+
+def test_legacy_mode_queues_the_single_job_once_a_week(conn, monkeypatch):
+    monkeypatch.setenv("RI_COMPETITOR_WATCH_MODE", "legacy")
+    ct.load_seed(conn)
+    assert cw.schedule(conn, NOW) == 1 and cw.schedule(conn, NOW + timedelta(days=1)) == 0 and cw.schedule(conn, NOW + timedelta(days=7)) == 1
+    assert conn.execute("select count(*) n from jobs where kind='competitor_check'").fetchone()["n"] == 0
 
 
 def test_pipedrive_v2_custom_fields_are_read(conn, monkeypatch):

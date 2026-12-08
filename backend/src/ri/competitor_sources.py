@@ -33,7 +33,7 @@ from typing import Any, Callable
 from urllib.parse import quote, urljoin, urlparse
 
 from . import competitors as ct
-from .competitor_watch import Fetch, candidate, due, last_run, remember
+from .competitor_watch import Fetch, candidate, due, last_run, most_overdue, remember
 from .db import Conn, jb
 
 Post = Callable[[str, dict[str, Any]], str]
@@ -69,7 +69,7 @@ def _track(c: dict[str, Any]) -> dict[str, Any]:
 
 def _due_firms(conn: Conn, comps: list[dict[str, Any]], check: str, now: datetime, need: Callable[[dict[str, Any]], Any]) -> list[dict[str, Any]]:
     out = []
-    for c in sorted(comps, key=lambda c: (c["tier"], c["key"])):
+    for c in most_overdue(conn, comps, check, now, lambda c: DAYS[check].get(c["tier"])):     # most overdue for its cadence first: a capped batch rotates fairly
         days = DAYS[check].get(c["tier"])
         if days and need(c) and due(conn, c["key"], check, days, now):
             out.append(c)
@@ -513,7 +513,7 @@ def careers(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, post: Post | 
             if mix["fs"] - (prev.get("fs") or 0) >= 3:
                 made += candidate(conn, c["key"], day=_today(now), kind="vertical", headline=f"More finance-domain roles (banking, payments, insurance): {prev.get('fs') or 0} to {mix['fs']}",
                                   source=_tag(sources[0], now) + "-fs", grade="official", impact=2 if c["tier"] == 1 else 1, actor="collector:careers")
-        remember(conn, c["key"], "careers", mix, now, error="; ".join(errors)[:200] or None)
+        remember(conn, c["key"], "careers", mix, now, error="; ".join(errors)[:200] or None, outcome="partial" if errors else "complete")
     return {"careers_checked": done, "careers_candidates": made, "careers_failed": failed}
 
 
@@ -639,7 +639,10 @@ def _store_award(conn: Conn, notice_id: str, *, buyer: str, country: str, title:
 def tenders(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetime, sleep: Callable[[float], None] = time.sleep) -> dict[str, int]:
     """Award notices since the last run, kept only when a tracked firm won. The awards step then raises candidate client wins."""
     prev = last_run(conn, "_all", "tenders")
-    start = (prev["last_run_at"].date() if prev and prev["last_run_at"] else (now - timedelta(days=3)).date())
+    # From the last COMPLETE read, with a day of overlap (notices are stored once by notice id): a day whose source failed is read again
+    # next run instead of being skipped because the run as a whole moved the clock.
+    since = prev and (prev.get("last_complete_success_at") or prev.get("last_success_at") or prev.get("last_run_at"))
+    start = (since.date() - timedelta(days=1)) if since else (now - timedelta(days=3)).date()
     days = [(start + timedelta(days=i)) for i in range(max(1, min(14, (now.date() - start).days + 1)))]
     match = ct._matcher(comps)
     out = {"bzp_notices": 0, "uk_notices": 0, "awards_stored": 0}
@@ -687,7 +690,9 @@ def tenders(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetime
             url = (d.get("links") or {}).get("next")
             if url and label == "fts":
                 sleep(2.0)                                   # Find a Tender rate-limits hard
-    remember(conn, "_all", "tenders", out, now, error="; ".join(errors)[:300] or None)
+    read = out["bzp_notices"] + out["uk_notices"]
+    outcome = "complete" if not errors else ("partial" if read else "failed")
+    remember(conn, "_all", "tenders", out, now, error="; ".join(errors)[:300] or None, outcome=outcome)
     return out
 
 
@@ -765,7 +770,8 @@ def partner_pages(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: da
             for k in sorted(set(seen[vendor]) - set(prev[vendor])):
                 made += candidate(conn, k, day=_today(now), kind="partner", headline=f"Listed as a {vendor} partner", source=_tag(url, now), grade="official",
                                   impact=2 if vendor in ("Thought Machine", "10x Banking", "Mambu") else 1, actor="collector:partners")
-    remember(conn, "_all", "partners", seen, now, error=f"{failed} pages failed" if failed else None)
+    outcome = "complete" if not failed else ("partial" if failed < len(pages) else "failed")
+    remember(conn, "_all", "partners", seen, now, error=f"{failed} pages failed" if failed else None, outcome=outcome)
     return {"partner_pages": len(pages), "partner_candidates": made}
 
 

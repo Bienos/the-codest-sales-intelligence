@@ -55,6 +55,16 @@ def _iso(t: datetime | None) -> str | None:
     return t.isoformat() if t else None
 
 
+def _late(r: dict[str, Any] | None, days: int, now: datetime) -> bool:
+    """Past twice its cadence since the last SUCCESS (migration 0122): a check that keeps failing is late, however recently it was tried.
+    A check that was never attempted is not late yet (it is waiting for its first run)."""
+    if not r or not r.get("last_run_at"):
+        return False
+    ok = r.get("last_success_at")
+    since = ok or r.get("last_run_at")
+    return now - since > timedelta(days=2 * days) or (ok is None and bool(r.get("consecutive_failures")) and r.get("consecutive_failures", 0) >= 3)
+
+
 def _beat_minutes(conn: Conn, component: str) -> float | None:
     r = q1(conn, "SELECT extract(epoch FROM now()-at)/60 AS m FROM system_heartbeats WHERE component=%s", (component,))
     return float(r["m"]) if r and r["m"] is not None else None
@@ -75,7 +85,8 @@ def freshness(conn: Conn, can_refresh: bool) -> dict[str, Any]:
     now = q1(conn, "SELECT now() AS t")["t"]  # type: ignore[index]
     comps = tracked(conn)
     tiers = {c["key"]: c["tier"] for c in comps}
-    rows = qa(conn, "SELECT competitor_key, check_name, last_run_at, last_error FROM competitor_watch")
+    rows = qa(conn, "SELECT competitor_key, check_name, last_run_at, last_error, last_success_at, last_complete_success_at, completeness, "
+                    "consecutive_failures, next_retry_at FROM competitor_watch")
     per: dict[str, dict[str, dict[str, Any]]] = {}
     for r in rows:
         per.setdefault(r["competitor_key"], {})[r["check_name"]] = r
@@ -83,31 +94,34 @@ def freshness(conn: Conn, can_refresh: bool) -> dict[str, Any]:
     for name, (label, what, days) in CHECKS.items():
         firms = [c for c in comps if days[c["tier"] - 1]]
         ran = [per.get(c["key"], {}).get(name) for c in firms]
-        ats = [r["last_run_at"] for r in ran if r and r["last_run_at"]]
-        late = sum(1 for c, r in zip(firms, ran, strict=True)
-                   if r and r["last_run_at"] and now - r["last_run_at"] > timedelta(days=2 * days[c["tier"] - 1]))
-        checks.append({"key": name, "label": label, "what": what, "everyDays": [d for d in days], "firms": len(firms), "covered": len(ats),
-                       "newest": _iso(max(ats, default=None)), "oldest": _iso(min(ats, default=None)), "late": late,
-                       "errors": sum(1 for r in ran if r and r["last_error"])})
+        oks = [r["last_success_at"] for r in ran if r and r["last_success_at"]]
+        late = sum(1 for c, r in zip(firms, ran, strict=True) if _late(r, days[c["tier"] - 1], now))
+        checks.append({"key": name, "label": label, "what": what, "everyDays": [d for d in days], "firms": len(firms), "covered": len(oks),
+                       "newest": _iso(max(oks, default=None)), "oldest": _iso(min(oks, default=None)), "late": late,
+                       "errors": sum(1 for r in ran if r and r["last_error"]),
+                       "failing": sum(1 for r in ran if r and r["completeness"] == "failed"),
+                       "partial": sum(1 for r in ran if r and r["completeness"] == "partial"),
+                       "attempted": sum(1 for r in ran if r and r["last_run_at"])})
     shared = []
     for name, (label, what, days) in SHARED.items():
         r = per.get("_all", {}).get(name)
-        shared.append({"key": name, "label": label, "what": what, "everyDays": days, "at": _iso(r["last_run_at"]) if r else None,
-                       "late": bool(r and r["last_run_at"] and now - r["last_run_at"] > timedelta(days=2 * days)),
-                       "error": r["last_error"] if r else None})
+        shared.append({"key": name, "label": label, "what": what, "everyDays": days, "at": _iso(r["last_success_at"]) if r else None,
+                       "attemptedAt": _iso(r["last_run_at"]) if r else None, "completeness": r["completeness"] if r else None,
+                       "late": _late(r, days, now), "error": r["last_error"] if r else None})
     running = active_refreshes(conn)
     presses = {r["record_id"]: r["at"] for r in qa(conn, "SELECT record_id, max(at) AS at FROM audit_events WHERE operation=%s AND record_type='competitor' "
                                                          "AND at > now() - make_interval(mins => %s) GROUP BY record_id", (AUDIT_OP, COOLDOWN_MINUTES))}
     firms: dict[str, Any] = {}
     for c in comps:
         mine = per.get(c["key"], {})
-        ats = [r["last_run_at"] for r in mine.values() if r["last_run_at"]]
-        late = [k for k, (_, _, days) in CHECKS.items() if (d := days[c["tier"] - 1]) and (r := mine.get(k)) and r["last_run_at"]
-                and now - r["last_run_at"] > timedelta(days=2 * d)]
+        ats = [r["last_success_at"] for r in mine.values() if r["last_success_at"]]
+        late = [k for k, (_, _, days) in CHECKS.items() if (d := days[c["tier"] - 1]) and _late(mine.get(k), d, now)]
         last_press = presses.get(c["key"])
         cool = last_press + timedelta(minutes=COOLDOWN_MINUTES) if last_press and last_press + timedelta(minutes=COOLDOWN_MINUTES) > now else None
         firms[c["key"]] = {"checkedAt": _iso(max(ats, default=None)), "oldestCheck": _iso(min(ats, default=None)),
-                           "checks": {k: {"at": _iso(r["last_run_at"]), "error": r["last_error"]} for k, r in mine.items()},
+                           "checks": {k: {"at": _iso(r["last_success_at"]), "attemptedAt": _iso(r["last_run_at"]), "completeness": r["completeness"],
+                                          "failures": r["consecutive_failures"], "retryAt": _iso(r["next_retry_at"]), "error": r["last_error"]}
+                                      for k, r in mine.items()},
                            "late": late, "errors": sorted(k for k, r in mine.items() if r["last_error"]),
                            "refreshing": running.get(c["key"]), "cooldownUntil": _iso(cool), "tier": tiers[c["key"]]}
     waiting = q1(conn, "SELECT count(*) AS n, min(created_at) AS oldest FROM competitor_moves WHERE status='candidate'") or {}
