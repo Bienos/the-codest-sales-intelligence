@@ -4,10 +4,11 @@ Where-we-meet-them lists only accounts inside the person's row scope; head-to-he
 from __future__ import annotations
 
 import re
+from datetime import date
 from typing import Any
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
 from pydantic import BaseModel, Field
 
 from .. import competitors as ct
@@ -34,6 +35,32 @@ class ReviewIn(BaseModel):
     status: str = Field(pattern="^(confirmed|dismissed)$")
     impact: int | None = Field(None, ge=1, le=3)
     sowhat: str | None = Field(None, max_length=1000)
+
+
+class EntityIn(BaseModel):
+    jurisdiction: str = Field(pattern="^(PL|GB)$")
+    registry_id: str = Field(min_length=6, max_length=12, alias="registryId")
+    role: str = Field("main", pattern="^(main|group)$")
+    name: str | None = Field(None, max_length=300)
+    model_config = {"populate_by_name": True}
+
+
+class FilingReviewIn(BaseModel):
+    action: str = Field(pattern="^(accept|reject)$")
+    note: str | None = Field(None, max_length=500)
+
+
+class BenchmarkIn(BaseModel):
+    metric: str = Field(pattern="^(revenue|headcount)$")
+    value: float = Field(ge=0, le=1e15, allow_inf_nan=False)
+    currency: str | None = Field(None, pattern="^[A-Z]{3}$")
+    period_label: str = Field(min_length=2, max_length=60, alias="periodLabel")
+    period_end: date | None = Field(None, alias="periodEnd")
+    scope: str = Field("unconfirmed", pattern="^(unconfirmed|standalone|group)$")
+    basis: str | None = Field(None, max_length=300)
+    confirmation: str = Field("provisional", pattern="^(provisional|confirmed)$")
+    source: str = Field(min_length=2, max_length=300)
+    model_config = {"populate_by_name": True}
 
 
 class DismissIn(BaseModel):
@@ -170,6 +197,129 @@ def register(app: FastAPI) -> None:
             if not conn.execute("SELECT 1 FROM competitors WHERE key=%s AND NOT is_us", (key,)).fetchone():
                 raise HTTPException(404, "no such competitor")
             return co.history(conn, key, predicate=predicate, limit=limit, before=before)
+
+    # ------------------------------------------------------------------ financials (ri/competitor_financials.py, Phase 4)
+    @app.get("/api/competitors/financials/peers")
+    def financial_peers(request: Request, metric: str = Query("revenue"), year: int = Query(..., ge=2000, le=2100),
+                        scope: str = Query("standalone", pattern="^(standalone|consolidated)$"), currency: str = Query("PLN", pattern="^(PLN|GBP)$"),
+                        p: Principal = Depends(require("competitors.read"))):
+        """One figure across firms for one year, scope and currency, from accepted full-year filings of each firm's own company: the
+        distribution (quartiles), each firm's figure, what was left out and why, and coverage. With the restricted permission, where our own
+        confirmed figure would sit (never part of the distribution)."""
+        from .. import competitor_financials as fin
+        with tx(request) as conn:
+            try:
+                out = fin.peers(conn, metric=metric, year=year, scope=scope, currency=currency)
+            except fin.FinancialsError as exc:
+                raise HTTPException(422, str(exc)) from exc
+            if p.can("benchmark.internal"):
+                out["internal"] = fin.benchmark_position(conn, out)
+            return out
+
+    @app.get("/api/competitors/financials/queue")
+    def financial_queue(request: Request, limit: int = Query(100, ge=1, le=500), p: Principal = Depends(require("competitors.read"))):
+        """Annual statements the Polish register lists as filed for a firm's own company that nobody has uploaded yet, newest first; and
+        whether UK accounts can be read (they need COMPANIES_HOUSE_API_KEY)."""
+        from .. import competitor_financials as fin
+        with tx(request) as conn:
+            return fin.queue(conn, limit=limit)
+
+    @app.post("/api/competitors/financials/{filing_id}/review")
+    def financial_review(filing_id: int, body: FilingReviewIn, request: Request, p: Principal = Depends(require("competitors.manage"))):
+        """Accept a filing waiting for review (its figures then count in comparisons) or reject one (kept, never used). Audited."""
+        from datetime import datetime, timezone
+
+        from .. import competitor_financials as fin
+        with tx(request) as conn:
+            try:
+                out = fin.review(conn, filing_id, action=body.action, actor=p.email, note=body.note, now=datetime.now(timezone.utc))
+            except KeyError as exc:
+                raise HTTPException(404, "no such filing") from exc
+            except fin.FinancialsError as exc:
+                raise HTTPException(409, str(exc)) from exc
+            audit(conn, actor=p.email, operation=f"competitor_filing_{body.action}", record_type="competitor_filing", record_id=str(filing_id),
+                  detail={"note": body.note, "status": out["status"]})
+        return out
+
+    @app.get("/api/competitors/{key}/financials")
+    def financials(key: str, request: Request, p: Principal = Depends(require("competitors.read"))):
+        """A firm's registered companies, every filing read (with each figure's column, unit, line and checks), the accepted series with
+        year-on-year change, margins and growth where periods match, and what the register lists as filed but not read yet. Public filings only."""
+        from .. import competitor_financials as fin
+        with tx(request) as conn:
+            if not conn.execute("SELECT 1 FROM competitors WHERE key=%s AND NOT is_us", (key,)).fetchone():
+                raise HTTPException(404, "no such competitor")
+            return fin.history(conn, key)
+
+    @app.post("/api/competitors/{key}/financials/upload")
+    def financial_upload(key: str, request: Request, file: UploadFile = File(...), p: Principal = Depends(require("competitors.manage"))):
+        """Upload the structured annual statement (e-sprawozdanie XML, the signed .xades file, or a ZIP of either) a Polish company filed,
+        as downloaded from the register's document viewer. It is read on the spot, checked, and stored as figures; the file itself is not
+        kept, only its SHA-256. A statement whose sums do not add up waits for review. Audited."""
+        from datetime import datetime, timezone
+
+        from .. import competitor_financials as fin
+        from ..financials_pl import MAX_BYTES, StatementError
+        data = file.file.read(MAX_BYTES + 1)
+        with tx(request) as conn:
+            try:
+                out = fin.upload(conn, key, data, filename=file.filename, actor=p.email, now=datetime.now(timezone.utc))
+            except KeyError as exc:
+                raise HTTPException(404, "no such competitor") from exc
+            except (StatementError, fin.FinancialsError) as exc:
+                raise HTTPException(422, str(exc)) from exc
+            audit(conn, actor=p.email, operation="competitor_filing_upload", record_type="competitor", record_id=key,
+                  detail={"filing_id": out["id"], "krs": out["krs"], "period_end": out["periodEnd"], "status": out["status"], "duplicate": out["duplicate"]})
+        return out
+
+    @app.post("/api/competitors/{key}/entities")
+    def add_entity(key: str, body: EntityIn, request: Request, p: Principal = Depends(require("competitors.manage"))):
+        """Record a registered company behind a firm (its own, or another of its group). One company belongs to one firm. Audited."""
+        from .. import competitor_financials as fin
+        with tx(request) as conn:
+            try:
+                out = fin.add_entity(conn, key, body.jurisdiction, body.registry_id, role=body.role, actor=p.email, name=body.name)
+            except KeyError as exc:
+                raise HTTPException(404, "no such competitor") from exc
+            except fin.FinancialsError as exc:
+                raise HTTPException(409 if "already recorded" in str(exc) else 422, str(exc)) from exc
+            audit(conn, actor=p.email, operation="competitor_entity_added", record_type="competitor", record_id=key, detail=out)
+        return out
+
+    @app.delete("/api/competitors/{key}/entities/{entity_id}")
+    def retire_entity(key: str, entity_id: int, request: Request, p: Principal = Depends(require("competitors.manage"))):
+        """Retire a company from a firm (its filings stay). Audited."""
+        from .. import competitor_financials as fin
+        with tx(request) as conn:
+            if not fin.retire_entity(conn, key, entity_id):
+                raise HTTPException(404, "no such company for this firm")
+            audit(conn, actor=p.email, operation="competitor_entity_retired", record_type="competitor", record_id=key, detail={"entity_id": entity_id})
+        return {"key": key, "entityId": entity_id, "retired": True}
+
+    @app.get("/api/internal/benchmark")
+    def internal_benchmark(request: Request, p: Principal = Depends(require("benchmark.internal"))):
+        """Our own figures (restricted): never seeded, never in a peer distribution."""
+        from .. import competitor_financials as fin
+        with tx(request) as conn:
+            return {"items": fin.benchmark(conn)}
+
+    @app.put("/api/internal/benchmark")
+    def set_internal_benchmark(body: BenchmarkIn, request: Request, p: Principal = Depends(require("benchmark.internal"))):
+        """Record our own figure with its period, scope, basis, source and whether it is confirmed; the previous one for the metric is
+        retired. Audited without the value."""
+        from decimal import Decimal
+
+        from .. import competitor_financials as fin
+        with tx(request) as conn:
+            try:
+                bid = fin.set_benchmark(conn, metric=body.metric, value=Decimal(str(body.value)), currency=body.currency, period_label=body.period_label,
+                                        period_end=body.period_end, scope=body.scope, basis=body.basis,
+                                        confirmation=body.confirmation, source=body.source, actor=p.email)
+            except fin.FinancialsError as exc:
+                raise HTTPException(422, str(exc)) from exc
+            audit(conn, actor=p.email, operation="internal_benchmark_set", record_type="internal_benchmark", record_id=str(bid),
+                  detail={"metric": body.metric, "scope": body.scope, "confirmation": body.confirmation})
+        return {"id": bid}
 
     @app.get("/api/competitors/{key}/jobs")
     def jobs(key: str, request: Request, status: str | None = Query(None, pattern="^(open|closed)$"), limit: int = Query(100, ge=1, le=200),

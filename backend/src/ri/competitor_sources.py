@@ -13,8 +13,9 @@ Sources, all public:
 * careers     the firm's job system (Workable, Lever, Greenhouse, Recruitee, SmartRecruiters, Ashby, Teamtailor, Personio)
 * nfj         NoFluffJobs postings by company                                                    weekly
               -> together with justjoin.it: the mix of roles (AI and data, finance domain, sales in our markets, delivery leads)
-* krs         Polish court register: board members and the latest entry                         monthly
-* ch          UK Companies House: active officers (API when COMPANIES_HOUSE_API_KEY is set, else the public page)   monthly
+* krs         Polish court register: board members, the latest entry, filed annual statements   weekly tier 1, else monthly
+* ch          UK Companies House: active officers (API with COMPANIES_HOUSE_API_KEY, else the public page)   weekly tier 1, else monthly
+              -> with the key, also annual accounts in inline XBRL (competitor_financials)
 * tenders     Polish (BZP), UK Contracts Finder and Find a Tender award notices won by a tracked firm -> awarded_contracts,
               which the existing awards step turns into candidate client wins                     daily
 * aws         AWS Partner finder: partner tier, certifications, case studies                     monthly
@@ -39,7 +40,7 @@ from .db import Conn, jb
 Post = Callable[[str, dict[str, Any]], str]
 UA_NOTE = "Mozilla/5.0 (compatible; CodestResearch/1.0)"
 DAYS = {"sitemap": {1: 7, 2: 7, 3: 30}, "feed": {1: 7, 2: 7, 3: 30}, "gdelt": {1: 7, 2: 7}, "clutch": {1: 30, 2: 30, 3: 30},
-        "careers": {1: 7, 2: 7, 3: 30}, "nfj": {1: 7, 2: 7, 3: 30}, "krs": {1: 30, 2: 30, 3: 30}, "ch": {1: 30, 2: 30, 3: 30},
+        "careers": {1: 7, 2: 7, 3: 30}, "nfj": {1: 7, 2: 7, 3: 30}, "krs": {1: 7, 2: 30, 3: 30}, "ch": {1: 7, 2: 30, 3: 30},
         "aws": {1: 30, 2: 30, 3: 30}}
 PER_RUN = {"sitemap": 10, "feed": 15, "clutch": 15, "careers": 15, "nfj": 15, "krs": 10, "ch": 10, "aws": 15}
 GDELT_GAP_S = 5.5
@@ -597,7 +598,41 @@ def parse_krs(d: dict[str, Any]) -> dict[str, Any]:
     last = str(head.get("dataOstatniegoWpisu") or "")
     m = re.match(r"(\d{2})\.(\d{2})\.(\d{4})", last)
     return {"name": name if isinstance(name, str) else "", "lastEntry": f"{m.group(3)}-{m.group(2)}-{m.group(1)}" if m else (last[:10] or None), "entryNo": head.get("numerOstatniegoWpisu"),
-            "board": sorted(set(board))}
+            "board": sorted(set(board)), "filings": krs_filings(d)}
+
+
+_KRS_DATE = re.compile(r"(\d{2})\.(\d{2})\.(\d{4})")
+_KRS_PERIOD = re.compile(r"OD\s+(\d{2}\.\d{2}\.\d{4})\s+DO\s+(\d{2}\.\d{2}\.\d{4})", re.I)
+
+
+def _krs_day(s: str | None) -> str | None:
+    m = _KRS_DATE.search(s or "")
+    return f"{m.group(3)}-{m.group(2)}-{m.group(1)}" if m else None
+
+
+def krs_filings(d: dict[str, Any]) -> list[dict[str, Any]]:
+    """The annual statements the register lists as filed (section 3 of the current extract), newest period first: the period, the filing
+    date, and whether an auditor's report and an approving resolution were filed for the same period. A period the register words
+    without dates ("ROK OBROTOWY 2012") is left out: its days are not stated."""
+    notes = (((d.get("odpis") or {}).get("dane") or {}).get("dzial3") or {}).get("wzmiankiOZlozonychDokumentach") or {}
+
+    def periods(name: str) -> set[tuple[str, str]]:
+        out = set()
+        for w in notes.get(name) or []:
+            m = _KRS_PERIOD.search(str((w or {}).get("zaOkresOdDo") or ""))
+            if m:
+                out.add((_krs_day(m.group(1)) or "", _krs_day(m.group(2)) or ""))
+        return out
+    audit = periods("wzmiankaOZlozeniuOpiniiBieglegoRewidentaSprawozdaniaZBadania")
+    approved = periods("wzmiankaOZlozeniuUchwalyPostanowieniaOZatwierdzeniuRocznegoSprawozdaniaFinansowego")
+    out = []
+    for w in notes.get("wzmiankaOZlozeniuRocznegoSprawozdaniaFinansowego") or []:
+        m = _KRS_PERIOD.search(str((w or {}).get("zaOkresOdDo") or ""))
+        if not m:
+            continue
+        f, t = _krs_day(m.group(1)), _krs_day(m.group(2))
+        out.append({"from": f, "to": t, "filed": _krs_day((w or {}).get("dataZlozenia")), "audit": (f, t) in audit, "approved": (f, t) in approved})
+    return sorted(out, key=lambda x: x["to"] or "", reverse=True)
 
 
 def registers(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetime) -> dict[str, int]:
@@ -643,32 +678,58 @@ def parse_ch_officers(html: str) -> list[str]:
     return sorted(set(out))
 
 
-def companies_house(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetime) -> tuple[int, int, int]:
+def companies_house(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetime, *, http: Any = None) -> tuple[int, int, int]:
+    """Officers of each due firm's UK company; with ``COMPANIES_HOUSE_API_KEY`` also its newest accounts filed in inline XBRL
+    (ri/competitor_financials.uk_sync). ``http``: a client for the API (tests pass a mock); one is opened when needed."""
+    from . import competitor_financials as fin
     done = made = failed = 0
-    key = os.environ.get("COMPANIES_HOUSE_API_KEY")
+    key = fin.uk_key()
+    checkpoint = getattr(fetch, "checkpoint", None)          # commit and renew the lease before each network read (the API calls bypass ``fetch``)
+    client = http
     for c in _due_firms(conn, comps, "ch", now, lambda c: _track(c).get("ukCompany")):
         done += 1
-        n = str(_track(c)["ukCompany"]).upper()
+        n = fin._uk(_track(c))
+        prev = (last_run(conn, c["key"], "ch") or {}).get("last_value") or {}
+        if not n:                                    # not a company number: nothing is requested with it (the API calls carry the key)
+            failed += 1
+            remember(conn, c["key"], "ch", None, now, error="InvalidCompanyNumber")
+            continue
+        accounts: dict[str, Any] | None = None
         try:
             if key:
                 import base64
-                import httpx
-                r = httpx.get(CH_API.format(n=n), headers={"Authorization": "Basic " + base64.b64encode(f"{key}:".encode()).decode()}, timeout=20)
+                if client is None:
+                    import httpx
+                    client = httpx.Client(timeout=20)
+                conn.commit()
+                if checkpoint:
+                    checkpoint()
+                r = client.get(CH_API.format(n=n), headers={"Authorization": "Basic " + base64.b64encode(f"{key}:".encode()).decode()})
                 r.raise_for_status()
                 officers = sorted({f"{o['name'].title()} ({o.get('officer_role', '').replace('-', ' ')})" for o in r.json().get("items") or [] if not o.get("resigned_on")})
+                try:
+                    accounts = fin.uk_sync(conn, n, http=client, api_key=key, now=now, checkpoint=checkpoint,
+                                           skip=set((prev.get("accounts") or {}).get("pdfOnly") or []))
+                except Exception as exc:  # noqa: BLE001 - the officers read stands; the accounts are tried again next time
+                    accounts = {"error": type(exc).__name__}
             else:
                 officers = parse_ch_officers(fetch(CH_PAGE.format(n=n)))
         except Exception as exc:  # noqa: BLE001
             failed += 1
             remember(conn, c["key"], "ch", (last_run(conn, c["key"], "ch") or {}).get("last_value"), now, error=type(exc).__name__)
             continue
-        prev = (last_run(conn, c["key"], "ch") or {}).get("last_value") or {}
         if prev.get("officers") is not None and officers != prev["officers"]:
             gone, new = sorted(set(prev["officers"]) - set(officers)), sorted(set(officers) - set(prev["officers"]))
             parts = ([f"appointed: {', '.join(new)}"] if new else []) + ([f"resigned: {', '.join(gone)}"] if gone else [])
             made += candidate(conn, c["key"], day=_today(now), kind="leadership", headline=f"UK company officers change: {'; '.join(parts)}"[:300],
                               source=_tag(CH_PAGE.format(n=n), now), grade="official", impact=2 if c["tier"] == 1 else 1, actor="collector:companies_house")
-        remember(conn, c["key"], "ch", {"officers": officers}, now)
+        value: dict[str, Any] = {"officers": officers}
+        if accounts is not None or prev.get("accounts") is not None:
+            value["accounts"] = accounts if accounts is not None else prev["accounts"]
+        remember(conn, c["key"], "ch", value, now, error=f"accounts: {accounts['error']}" if accounts and accounts.get("error") else None,
+                 outcome="partial" if accounts and accounts.get("error") else None)
+    if client is not None and http is None:
+        client.close()
     return done, made, failed
 
 

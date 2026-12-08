@@ -81,6 +81,25 @@ first/last seen, open/closed), the source registry (`sources`, `source_health`, 
 
 Gates: account-side job tests unchanged; a failed or partial scan closes nothing; replaying a scan is idempotent; egress per careers job bounded.
 
+## Phase 4 — financial vertical slice (done 2026-12-08; see the progress journal)
+
+Access verified before building (no undocumented bypass): the KRS API (`api-krs.ms.gov.pl`) is official and lists filed statements per
+period (section 3) but not their figures; the register's document viewer (RDF) has no API and refuses automated reading, so Polish statements
+come from a person's upload; Companies House documents come from the official document API with a key. Statement layouts were checked line
+by line against the Ministry of Finance schemas (v1-0: annexes 1, 4, 5 and the consolidated structure, in złoty and in thousands).
+
+| Step | Change |
+|---|---|
+| 4.1 | `competitor_legal_entities` (migration 0128): KRS and Companies House companies per firm, from `track.krs`/`track.ukCompany` (first KRS = the firm's own company) or added by a person; one company belongs to one firm; retired, never deleted |
+| 4.2 | `ri/financials_pl.py`: e-sprawozdanie XML (plain, XAdES, ZIP) read with defusedxml (no DTD), layout per section, columns KwotaA/B/B1, unit (złoty or thousands), period, KRS; net sales, line A, operating and net profit, assets, equity, liabilities, cash; sum checks |
+| 4.3 | `ri/financials_uk.py`: inline XBRL facts without dimensions, scale and sign, conflicts left out; filing history → document metadata → content, key never sent to the signed download link |
+| 4.4 | `competitor_filings` / `competitor_financials`: document hash, layout, standard, unit, filing and audit facts from the register, review state, supersession; every figure with its column, line and printed text |
+| 4.5 | History: YoY and margins only between matching full years (same company, scope, currency), restated comparatives shown next to the as-filed figure, CAGR; peer distributions per year/scope/currency with exclusions and coverage |
+| 4.6 | Restricted internal benchmark (`internal_benchmarks`, permission `benchmark.internal`, admin only): never seeded, never in a distribution, compared only once confirmed for the same year, scope and currency; the audit trail never holds the value |
+
+Gates: unit/scope/restatement tests, unknown stays unknown (micro statements have no net sales line; UK filleted accounts no P&L), no automated
+download from RDF, no internal figures in the repository.
+
 ## Next phases (each a reviewable slice, owner approval before production rollout)
 
 - **Phase 1 remainder** — wire the overview/list endpoints into the Competitors page (Rivals list paginated, overview card), so the 450 KB

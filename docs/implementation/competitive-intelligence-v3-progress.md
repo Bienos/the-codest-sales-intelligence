@@ -6,23 +6,26 @@ branch, and run the **next smallest task** below. Keep entries short; record onl
 ## State
 
 - Branch: `claude/optimistic-hamilton-kcxkc3` (base `main` @ `dbffa45`).
-- Phase: **3 — hiring: slice 3.1–3.5 done** (competitor job boards advert by advert, two-scan closure, one basis per firm, moves only
-  between complete reads). Phase 2 (identity, observations, source plan) done and reviewed (fixes in the 2026-12-08 Phase 2 review entry).
+- Phase: **4 — financials: slice 4.1–4.6 done** (legal entities, Polish statements by upload, UK accounts from Companies House, exact
+  figures with history and restatements, peer distributions, restricted internal benchmark). Phases 2 and 3 done and reviewed.
   Local only; not deployed; production migration needs owner approval.
 - Migrations added: `0122_competitor_watch_success.sql`, `0123_competitor_read_model.sql`, `0124_competitor_identity.sql`,
-  `0125_competitor_observations.sql`, `0126_competitor_source_overrides.sql`, `0127_competitor_jobs.sql` (additive; 0124–0127 re-run on a
-  migrated database without error; 0127's constraints validated).
+  `0125_competitor_observations.sql`, `0126_competitor_source_overrides.sql`, `0127_competitor_jobs.sql`,
+  `0128_competitor_financials.sql` (additive; each re-runs on a migrated database without error; 0127's constraints validated).
 - Feature switch: `RI_COMPETITOR_WATCH_MODE=legacy` → single weekly `competitor_watch` job (default: split daily `competitor_check` jobs).
 
 ## Next smallest task
 
-1. Phase 4 — firm financials and registry filings, per the plan (legal entities, KRS/Companies House filings as observations with as-of
-   dates; restricted internal benchmark stays out of the public repo).
-2. Read paths for Phase 2/3 data in the UI (identity review, source plan, observation history, a firm's adverts) — with Phase 7
-   consolidation unless a person needs them sooner. The APIs exist: `/api/competitors/identity`, `/sources`, `/{key}/observations`, `/{key}/jobs`.
+1. Financials in use (needs people, not code): upload the latest e-sprawozdanie of the 41 firms with a KRS company of their own (the
+   review queue lists what the register shows as filed and not yet uploaded); set `COMPANIES_HOUSE_API_KEY` for UK accounts; the owner
+   enters the internal benchmark through `PUT /api/internal/benchmark` once the figures are confirmed (never in the repository).
+2. Read paths for Phase 2–4 data in the UI (identity review, source plan, observation history, a firm's adverts, financials with the
+   upload and review queue) — with Phase 7 consolidation unless a person needs them sooner. The APIs exist: `/api/competitors/identity`,
+   `/sources`, `/{key}/observations`, `/{key}/jobs`, `/{key}/financials`, `/financials/peers`, `/financials/queue`.
 3. Phase 1 UI remainder: Competitors page on `/overview` + `/list`.
 4. Hiring follow-ups (not blocking): No Fluff Jobs as advert-by-advert history (each posting carries `reference` and `posted`); shared
    readers for Traffit, BambooHR and Breezy (6 firms on counts only).
+5. Phase 5 — discovery and continuous monitoring (directory/query matrix, staged rollout 84 → 250 → 500).
 
 ## Log
 
@@ -198,3 +201,76 @@ Commands and results:
 - Full backend suite before the Phase 2 review fixes and Phase 3 (`pytest -q .`, 15 min) → **2912 passed**.
 - Full backend suite with the Phase 2 review fixes and Phase 3 (`pytest -q .`, 17 min) → **2931 passed**, 0 failed.
 
+
+### 2026-12-08 — Phase 4 financials (migration 0128)
+
+- Access checked first, no undocumented bypass: the KRS API (`OdpisAktualny`, section 3) lists each filed statement's period, filing date,
+  auditor's report and approval, but no figures; the register's document viewer (RDF) has no API and refuses automated reading, so Polish
+  statements come only from a person's upload. Companies House accounts come from the official filing history and document API, with a key
+  (`COMPANIES_HOUSE_API_KEY`; without one the collector reads nothing new, as before).
+- Migration 0128 (new tables only): `competitor_legal_entities`, `competitor_filings`, `competitor_financials`, `internal_benchmarks`.
+- Legal entities: `sync_entities` on seed load — the first KRS number of a profile is the firm's own company, further numbers and a UK company
+  of a firm with a KRS number are group companies; one company belongs to one firm (a second claim is counted as a conflict, not moved); a
+  company dropped from the profile is retired, never deleted. Seed: 71 companies — 41 firms with their own KRS company, 3 with a UK company
+  as their own, 14 further Polish group companies (6 firms), 13 UK group companies; 44 of 84 firms have a company of their own.
+- `ri/financials_pl.py`: e-sprawozdanie XML (plain, XAdES with the statement inline or base64, ZIP up to 20 files / 60 MB) parsed with
+  defusedxml (DTDs refused); PDFs refused with a clear message. Layout from the section name (annex 1 full, 4 small, 5 micro, consolidated;
+  comparative and by-function P&L), columns KwotaA / KwotaB / KwotaB1, złoty or thousands, period, KRS and NIP from the header. Net sales =
+  A_I + A_IV (computed as A − A_II − A_III when the sub-lines are printed; marked derived), operating and net profit, assets, equity,
+  liabilities, cash. Micro statements have no net sales line: revenue stays unknown. Sum checks per column (balance, liability parts,
+  profit cascade, net sales); a failed check or a period that is not twelve months sends the filing to review.
+- `ri/financials_uk.py`: inline XBRL facts without dimensions (scale, sign, European number formats, zero dashes); a concept with two
+  different values in one context is left out with a warning; group accounts are consolidated and go to review. Filing history → document
+  metadata → content on Companies House hosts only; the signed download link (S3) is fetched without the key; 15 MB cap; PDF-only accounts
+  are remembered and not fetched again.
+- `ri/competitor_financials.py`: each statement stored once per company (SHA-256; the document itself is not kept); filing date and
+  "auditor's report filed" from the register when the KRS period matches (otherwise unknown, never "not audited"); a newer statement for the
+  same company, scope and period supersedes the old one, and rejecting it restores the old one to review. A valid full-year statement of the
+  firm's own company that is its newest period and has net sales adds one candidate move ("Filed accounts for FY2025 (standalone): net sales
+  PLN 11.5m, up 16.2% on the year before"; grade official).
+- History: YoY and margins only between full years of the same company, scope and currency — from the statement's own comparative (restated
+  column preferred, shown next to the as-filed figure) when the prior period is known to be a full year, else the previous year's own
+  statement; CAGR over full years. Peers: one statement per firm (newest valid) for a year, scope and currency, with the firms left out and
+  why, coverage, and quartiles; never estimated.
+- Internal benchmark: `internal_benchmarks`, permission `benchmark.internal` (admin only), `GET/PUT /api/internal/benchmark`; never seeded,
+  never in a peer distribution; compared with peers only once confirmed and for the same year, scope and currency; the audit event records
+  the metric and period, not the value. No internal figure is in the repository or its tests.
+- API: `GET /api/competitors/{key}/financials`, `POST /api/competitors/{key}/financials/upload` (manage; 20 MB), `POST/DELETE
+  /api/competitors/{key}/entities`, `GET /api/competitors/financials/peers`, `GET /api/competitors/financials/queue`,
+  `POST /api/competitors/financials/{id}/review`. Reads are database-only.
+- Collectors: `krs` records the filed-statement list on the existing request (no extra call); `companies_house` reads accounts after a
+  checkpoint (no transaction open while the service answers), at most 3 new documents per company a run. KRS and Companies House checks for the seven tier-1 firms move
+  from monthly to weekly so a new filing shows within a week (about three more small register reads per firm a month); tiers 2–3 stay
+  monthly. No new paid source.
+
+Commands and results:
+- Schema check: every layout's lines checked against the Ministry of Finance v1-0 schemas (annexes 1, 4, 5, consolidated; złoty and
+  thousands) → 0 mismatches across 8 layouts.
+- Migration on a scratch database: up to 0127 (124 files), then 0128 alone → applied; second run → nothing to do; the file executed again →
+  ok; tables dropped and the 0128 row removed → applied again.
+- `ruff check backend/src backend/tests --select F,E9,B --ignore B008,B904,B007` → All checks passed.
+- `pytest tests/test_r130_competitor_financials.py` → **16 passed** (all synthetic: the KRS numbers 000099000x and UK 01234567 are made up).
+- `pytest` on the 17 competitor files (r65–r130) → **138 passed**.
+
+### 2026-12-08 — Phase 4 independent security review + fixes
+
+An independent security review (read-only) found the benchmark isolation, the Companies House host and key handling, XML entity handling
+and authorization sound, and raised these, all fixed:
+- Nested archives multiplied the upload allowance (each ZIP level had its own 20 files / 60 MB): one allowance of files and bytes now
+  covers the whole upload, signed wrappers included (`financials_pl._take`).
+- `NaN`, `Infinity` or a huge number in a statement line raised a decimal error (500) on upload; in UK accounts it could be stored and break
+  the peer distribution. A Polish line must be a finite number below 10^15 (else a plain refusal); a UK fact that is not one, or has a scale
+  outside −6…9, is left out.
+- A deeply nested signed file raised `RecursionError` (500): now a plain refusal.
+- Benchmark input: `periodEnd` is a real date and `value` finite and ≤ 10^15 (422 otherwise).
+- A retired company with filings could be re-pointed to another firm, taking its history along: refused; it can be restored to its firm.
+- A UK company number that is not one is no longer sent to the Companies House API (with the key); the firm's check records
+  `InvalidCompanyNumber` (all 16 seeded numbers are valid).
+- Found while checking: the financials upload fell under the 2 MB limit for JSON calls; it now has its own 21 MB limit, refused from
+  `Content-Length` before the body is read.
+
+Commands and results:
+- `pytest tests/test_r130_competitor_financials.py` → **17 passed** (new cases: nested archives, non-finite and oversized numbers in both
+  readers, deep nesting, retired-company takeover, benchmark date and value, a 2.5 MB statement through the API).
+- `pytest` security hardening, outbound, connections API, competitor sources and financials → **102 passed**.
+- `ruff check backend/src backend/tests --select F,E9,B --ignore B008,B904,B007` → All checks passed.

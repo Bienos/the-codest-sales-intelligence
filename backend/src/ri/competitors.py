@@ -111,6 +111,8 @@ def load_seed(conn: Conn, path: Path = SEED_PATH) -> dict[str, int]:
         r = conn.execute("INSERT INTO competitor_market(name, content, updated_by) VALUES (%s,%s,'seed') ON CONFLICT (name) DO UPDATE SET content=EXCLUDED.content, "
                          "updated_at=now() WHERE competitor_market.updated_by='seed' RETURNING name", (name, jb(content))).fetchone()
         out["market"] += 1 if r else 0
+    from .competitor_financials import sync_entities          # the registered companies behind each firm (KRS, Companies House)
+    out["entities"] = sync_entities(conn)["added"]
     conn.commit()
     return out
 
