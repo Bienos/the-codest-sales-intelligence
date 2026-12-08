@@ -274,3 +274,4 @@ Commands and results:
   readers, deep nesting, retired-company takeover, benchmark date and value, a 2.5 MB statement through the API).
 - `pytest` security hardening, outbound, connections API, competitor sources and financials → **102 passed**.
 - `ruff check backend/src backend/tests --select F,E9,B --ignore B008,B904,B007` → All checks passed.
+- Full backend suite with Phase 4 and the review fixes (`pytest -q .`, 18 min) → **2948 passed**, 0 failed.
