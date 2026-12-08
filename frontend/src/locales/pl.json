@@ -9312,5 +9312,7 @@
   "our figure is for another or an unconfirmed period": "nasza wartość dotyczy innego lub niepotwierdzonego okresu",
   "our figure is in another currency": "nasza wartość jest w innej walucie",
   "our figure is provisional": "nasza wartość jest wstępna",
-  "our figure's scope differs or is unconfirmed": "zakres naszej wartości jest inny lub niepotwierdzony"
+  "our figure's scope differs or is unconfirmed": "zakres naszej wartości jest inny lub niepotwierdzony",
+  "Show more ({} of {})": "Pokaż więcej ({} z {})",
+  "Could not load the rivals.": "Nie udało się wczytać konkurentów."
 }

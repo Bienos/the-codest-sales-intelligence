@@ -46,6 +46,18 @@ def test_an_input_change_marks_it_stale_and_queues_one_rebuild_that_rewrites_onl
     assert rm.overview(conn, can_manage=False)["stale"] is False
 
 
+def test_a_copy_from_an_earlier_formula_is_served_as_outdated_until_rebuilt(conn):
+    ct.load_seed(conn)
+    rm.rebuild(conn)
+    conn.execute("update competitor_read_model_state set formula_version = formula_version - 1")
+    conn.commit()
+    out = rm.overview(conn, can_manage=False)
+    assert out["status"] == "outdated" and out["stale"] is True and out["overview"]["firms"] == 84
+    assert rm.schedule(conn, NOW) == 1
+    rm.rebuild(conn)
+    assert rm.overview(conn, can_manage=False)["status"] == "ready"
+
+
 def test_a_retired_firm_leaves_the_list(conn):
     ct.load_seed(conn)
     rm.rebuild(conn)
@@ -85,6 +97,63 @@ def test_unknown_stays_unknown(conn):
     item = next(i for i in rm.firms(conn, limit=200)["items"] if i["key"] == "neontri")
     assert item["headcount"] is None and item["revenue"] is None                 # never shown as zero
     assert item["freshness"]["checkedAt"] is None
+
+
+def test_rows_and_overview_carry_what_the_competitors_home_shows_as_the_tracker_has_it(conn):
+    ct.load_seed(conn)
+    rm.rebuild(conn)
+    d = ct.tracker(conn)
+    by = {i["key"]: i for i in rm.firms(conn, limit=200)["items"]}
+    newest = lambda ms: sorted(ms, key=lambda m: str(m["date"]), reverse=True)                # noqa: E731  (stable, as the page's sort)
+    for c in d["competitors"]:
+        i = by[c["key"]]
+        assert i["oneLiner"] == (c.get("oneLiner") or None) and i["hq"] == (c.get("hq") or None)
+        assert (i["clutch"] or {}) == {k: c["clutch"][k] for k in ("rating", "reviews", "rate", "min") if (c.get("clutch") or {}).get(k) not in (None, "")}
+        top = newest([m for m in c["moves"] if m["impact"] >= 2])
+        assert (i["moves"]["latestMatter"] or {}).get("headline") == (top[0]["headline"] if top else None)
+        if (c.get("revenue") or {}).get("trend"):
+            assert i["revenue"]["trend"] == c["revenue"]["trend"]
+    ov = rm.overview(conn, can_manage=False)["overview"]
+    moves = [m for c in d["competitors"] for m in c["moves"]]
+    assert ov["moves"]["total"] == len(moves) and ov["moves"]["matter"] == sum(1 for m in moves if m["impact"] >= 2)
+    page_top = newest([{**m, "c": c["key"]} for c in d["competitors"] for m in c["moves"] if m["impact"] >= 2 and m["sowhat"]])[:3]
+    assert [(m["competitor"], m["id"]) for m in ov["forUs"]] == [(m["c"], m["id"]) for m in page_top] and all(m["sowhat"] for m in ov["forUs"])
+    assert ov["moveTypes"]["pricing"]["label"] and ov["price"]["us"].get("min")
+    assert {f["key"] for f in ov["price"]["firms"]} == {c["key"] for c in d["competitors"] if c["tier"] in (1, 2)}
+
+
+def test_overlap_order_pages_like_the_page_and_refuses_a_cursor_from_the_other_order(conn):
+    ct.load_seed(conn)
+    rm.rebuild(conn)
+    seen, cursor = [], None
+    while True:
+        page = rm.firms(conn, limit=17, cursor=cursor, sort="overlap")
+        seen += page["items"]
+        cursor = page["nextCursor"]
+        if not cursor:
+            break
+    assert len({i["key"] for i in seen}) == len(seen) == 84
+    order = [(i["tier"], -i["overlap"], i["name"].lower(), i["key"]) for i in seen]
+    assert order == sorted(order)                                    # tier, then highest overlap first, then name whatever its case
+    by_name = rm.firms(conn, limit=5)["nextCursor"]
+    with pytest.raises(ValueError):
+        rm.firms(conn, cursor=by_name, sort="overlap")
+    with pytest.raises(ValueError):
+        rm.firms(conn, sort="size")
+
+
+def test_polish_is_looked_up_on_the_read_and_keys_stay(conn):
+    ct.load_seed(conn)
+    rm.rebuild(conn)
+    en = {i["key"]: i for i in rm.firms(conn, limit=200)["items"]}
+    pl = {i["key"]: i for i in rm.firms(conn, limit=200, lang="pl")["items"]}
+    assert en.keys() == pl.keys()
+    changed = [k for k in en if en[k]["oneLiner"] and pl[k]["oneLiner"] != en[k]["oneLiner"]]
+    assert changed and all(pl[k]["oneLiner"] == ct.translate(en[k]["oneLiner"], "pl") for k in en)
+    k = changed[0]
+    assert pl[k]["freshness"] == en[k]["freshness"] and pl[k]["sources"] == en[k]["sources"] and pl[k]["score"] == en[k]["score"]
+    ov_pl = rm.overview(conn, can_manage=False, lang="pl")["overview"]
+    assert ov_pl["moveTypes"]["pricing"]["label"] == ct.translate(rm.overview(conn, can_manage=False)["overview"]["moveTypes"]["pricing"]["label"], "pl")
 
 
 def test_it_is_small_whatever_the_page_size(conn):
@@ -131,3 +200,17 @@ def test_api_access_scope_and_errors(api):
     assert c.get("/api/competitors/list?limit=500", headers=h("bdm")).status_code == 422
     assert c.get("/api/competitors/list?origin=XX", headers=h("bdm")).status_code == 422
     assert c.get("/api/competitors", headers=h("bdm")).status_code == 200                     # the existing route is unchanged
+    assert ov["can"] == {"manage": False, "record": True}                                  # a seller records rivals, does not manage the list
+    assert c.get("/api/competitors/list?sort=size", headers=h("bdm")).status_code == 422
+    first = c.get("/api/competitors/list?limit=5", headers=h("bdm")).json()["nextCursor"]
+    assert c.get(f"/api/competitors/list?sort=overlap&cursor={first}", headers=h("bdm")).status_code == 400
+    assert c.get("/api/competitors/list?lang=pl&tier=1&sort=overlap", headers=h("bdm")).json()["sort"] == "overlap"
+
+
+def test_our_record_is_counts_only(api):
+    c, h = api
+    assert c.get("/api/competitors/record", headers=h("comp")).status_code == 403
+    r = c.get("/api/competitors/record", headers=h("bdm")).json()
+    assert r["byCompetitor"]["neontri"] == {"met": 1, "won": 0, "lost": 0, "win_rate": None} and r["names"]["neontri"]    # the deal is still open
+    body = json.dumps(r)
+    assert "Kestrel" not in body and "lost_to" not in body and "reason" not in body             # no deal, account or reason text

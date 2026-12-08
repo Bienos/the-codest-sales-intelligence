@@ -22,7 +22,11 @@ branch, and run the **next smallest task** below. Keep entries short; record onl
    enters the internal benchmark through `PUT /api/internal/benchmark` once the figures are confirmed (never in the repository).
 2. ~~Read paths for Phase 2–3 data in the UI~~ done 2026-12-08 (see the log). Left for Phase 7 consolidation: the observation history
    filtered by fact, and the internal benchmark entry form (`PUT /api/internal/benchmark` stays API-only until the owner wants a form).
-3. Phase 1 UI remainder: Competitors page on `/overview` + `/list`.
+3. Phase 1 remainder: ~~Competitors home on `/overview` + `/list`~~ done 2026-12-08. Left: (a) the rival page and the other tabs still
+   load the whole tracker — a per-firm endpoint would remove it from the rival page; (b) `/api/competitors/freshness` is 104 KB and is
+   polled every 2 minutes on Rivals and Market map — a summary for the strip; (c) API responses are not compressed (a 453 KB JSON goes
+   as 453 KB) — gzip for JSON, keeping streamed responses as they are; (d) Operations view of check coverage, cost reporting from
+   `budget_ledger`, per-check job telemetry in Administration.
 4. Hiring follow-ups (not blocking): No Fluff Jobs as advert-by-advert history (each posting carries `reference` and `posted`); shared
    readers for Traffit, BambooHR and Breezy (6 firms on counts only).
 5. Phase 5 — discovery and continuous monitoring (directory/query matrix, staged rollout 84 → 250 → 500).
@@ -331,3 +335,37 @@ Commands and results:
 - Fixed on the way: the cross-firm queue crashed against a server started before the backend change (guarded with an empty list); the
   matrix squeezed the firm column and wrapped dates (min width, no wrap); two labels collided with existing translations (renamed); the
   floating source panel was see-through because `.main .card` sets a translucent background (more specific rule, solid white).
+
+### 2026-12-08 — Competitors home on the read model (Phase 1 remainder)
+
+- The landing view (`/competitors/rivals`) and "Their clients" no longer fetch the whole tracker (`GET /api/competitors`, 453 KB for 84
+  firms and growing with every firm). They read the precomputed overview, the paginated list (50 rows a page, "Show more") and a small
+  live `GET /api/competitors/record`. "What changed", "In our deals", "Market map" and the rival page still load the tracker, once, when
+  first opened; going back to Rivals does not fetch it again.
+- Read model (formula 5): each row now carries what the home shows (one-liner, place, Clutch rating, reviews, rate and smallest project,
+  revenue trend, the latest move that changes something for us); the overview carries the three latest such moves with what they mean for
+  us, move counts, move-type labels and the closest firms' Clutch prices. Polish is looked up on the read (text fields only; keys, check
+  names and dates untouched). The list sorts by tier then overlap (`sort=overlap`) as the page does; names compare in lower case.
+- Fixed on the way: the read model stored `hq` as a dated fact, but profiles hold a plain place name, so every row had `hq: null`.
+- After a deploy the stored copy is from the previous formula: the API now says `status: "outdated"` for it, and the page falls back to
+  the whole tracker until the scheduler's rebuild (one tick). Checked both ways in the browser.
+- `GET /api/competitors/record`: met, won, lost and win rate per firm, with names; counts only (no deal or account names, no reasons).
+- Also fixed: the Polish price note read "$50–99/h za godzinę" (per hour twice); the rate's "/h" is now stripped as "/hr" was.
+
+Commands and results:
+- `pytest tests/test_r124_competitor_readmodel.py` → 12 passed (new: rows and overview agree with the tracker for every firm and the top
+  three moves; overlap order pages every firm once and refuses a cursor from the other order; Polish on read leaves keys and check names;
+  an earlier formula's copy is `outdated` until rebuilt; `/record` is counts only and 403 without `competitors.read`).
+- `ruff check backend/src backend/tests --select F,E9,B --ignore B008,B904,B007` → all checks passed.
+- `npx tsc --noEmit` → no errors; `npm run build` → built.
+- Throwaway database (seed, sample data, three made-up deals naming two firms): the home read from the read model and the same home with
+  the copy marked outdated (whole tracker) give **identical text** on all three tabs (7, 57 and 84 rows after "Show more") in English and
+  Polish, and pixel-identical desktop screenshots; no page errors. The first comparison found the row's latest-move line missing (the list
+  nests it under `moves`) and a tie order that depended on the database collation; both fixed before the identical run.
+- Walk-through: Rivals and Their clients fetch no tracker; What changed fetches it once; back to Rivals and opening a rival fetch nothing
+  more; adding a firm lands on its new page.
+- Sizes and times on that database (median of 5, no other load): before, the landing view fetched the tracker, 453 KB in 60 ms; now
+  overview 14 KB in 7 ms (Polish 14 KB, 7 ms), the first tab's list 10 KB in 10 ms, `/record` 0.2 KB in 6 ms: about 25 KB instead of
+  453 KB, and it stays that size as firms are added. A full 50-row page (Next closest) is 67 KB in 22 ms. The freshness strip's 104 KB is
+  unchanged (next task 3b).
+- `npm run check:ui` → **UI check passed: 106 screens**. Full backend suite → **2953 passed** (17 min).
