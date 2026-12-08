@@ -34,7 +34,7 @@ from html import unescape
 from typing import Any, Callable
 from urllib.parse import urlparse
 
-from .competitor_watch import FORCE, Fetch, candidate, guarded, last_run, most_overdue, remember, tracked
+from .competitor_watch import FORCE, Fetch, candidate, guarded, last_run, most_overdue, remember, switched_off, tracked
 from .db import Conn, q1, qa
 from .research.company_profile import STR, arr, obj, quote_ok
 from .research.vendor_intel import on_page
@@ -374,7 +374,8 @@ def run(conn: Conn, *, fetch: Fetch, ask: Ask, now: datetime | None = None, only
     from .competitor_sources import sitemap_urls
     from .sources.base import BudgetExceeded
     now = now or datetime.now(timezone.utc)
-    comps = [c for c in tracked(conn, lean=True) if (c.get("url") or "").startswith("https://") and (only is None or c["key"] == only)]
+    off = switched_off(conn, "cases")
+    comps = [c for c in tracked(conn, lean=True) if (c.get("url") or "").startswith("https://") and (only is None or c["key"] == only) and c["key"] not in off]
     out: dict[str, Any] = {"firms": 0, "pages_found": 0, "read": 0, "not_cases": 0, "failed": 0, "moves": 0, "linked": 0}
     done = lambda: out["read"] + out["not_cases"] + out["failed"]       # noqa: E731  (pages handled in this run)
     token = FORCE.set(frozenset([only])) if only else None
@@ -651,7 +652,8 @@ def schedule(conn: Conn, now: datetime) -> int:
     from .jobs.queue import enqueue
     if budget_short(conn):
         return 0
-    if not any(_due(conn, c, now) for c in tracked(conn, lean=True) if (c.get("url") or "").startswith("https://")):
+    off = switched_off(conn, "cases")
+    if not any(_due(conn, c, now) for c in tracked(conn, lean=True) if (c.get("url") or "").startswith("https://") and c["key"] not in off):
         return 0
     _, created = enqueue(conn, KIND, {"day": now.date().isoformat()}, idempotency_key=f"{KIND}:{now.date().isoformat()}", max_attempts=2,
                          correlation_id="sched-competitor-cases")

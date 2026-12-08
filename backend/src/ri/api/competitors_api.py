@@ -54,6 +54,11 @@ class CertCheckIn(BaseModel):
     note: str | None = Field(None, max_length=300)
 
 
+class SourceOffIn(BaseModel):
+    status: str = Field(pattern="^(not_applicable|blocked|unsupported)$")
+    reason: str = Field(min_length=3, max_length=300)
+
+
 class IdentityIn(BaseModel):
     action: str = Field(pattern="^(link|reject|reset)$")
     organization_id: UUID | None = None
@@ -155,6 +160,28 @@ def register(app: FastAPI) -> None:
                 raise HTTPException(404, "no such competitor")
             return cc.for_firm(conn, key, scope, args)
 
+    @app.get("/api/competitors/{key}/observations")
+    def observations(key: str, request: Request, predicate: str | None = Query(None, pattern=r"^[a-z][a-z0-9_.]{1,59}$"),
+                     limit: int = Query(100, ge=1, le=200), before: int | None = Query(None, ge=1), p: Principal = Depends(require("competitors.read"))):
+        """The dated history behind this firm's profile facts (ri/competitor_observations.py), newest first: value, unit, as-of date at the
+        source's precision, when it was read, source, grade, completeness and how it was recorded. Public firm facts only."""
+        from .. import competitor_observations as co
+        with tx(request) as conn:
+            if not conn.execute("SELECT 1 FROM competitors WHERE key=%s AND NOT is_us", (key,)).fetchone():
+                raise HTTPException(404, "no such competitor")
+            return co.history(conn, key, predicate=predicate, limit=limit, before=before)
+
+    @app.get("/api/competitors/{key}/jobs")
+    def jobs(key: str, request: Request, status: str | None = Query(None, pattern="^(open|closed)$"), limit: int = Query(100, ge=1, le=200),
+             p: Principal = Depends(require("competitors.read"))):
+        """This firm's adverts from its own job board (ri/competitor_hiring.py), newest first: posted, first and last seen, closed dates, and
+        whether an open advert was missing from the last listing (it closes after a second). Public adverts only."""
+        from .. import competitor_hiring as ch
+        with tx(request) as conn:
+            if not conn.execute("SELECT 1 FROM competitors WHERE key=%s AND NOT is_us", (key,)).fetchone():
+                raise HTTPException(404, "no such competitor")
+            return ch.history(conn, key, status=status, limit=limit)
+
     @app.get("/api/competitors/{key}/presence")
     def presence(key: str, request: Request, p: Principal = Depends(require("competitors.read"))):
         scope, args = org_scope_sql(p, "o.id")
@@ -164,6 +191,46 @@ def register(app: FastAPI) -> None:
                 raise HTTPException(404, "no such competitor")
             pres = ct.presence(conn, [{"key": row["key"], "name": row["name"], **row["profile"]}], scope, args, key=key)
             return pres[key]
+
+    @app.get("/api/competitors/sources")
+    def source_plan(request: Request, check: str | None = Query(None, pattern="^(homepage|news|sitemap|feed|careers|clutch|krs|ch|aws|cases|gdelt)$"),
+                    status: str | None = Query(None, pattern="^(active|missing|not_applicable|blocked|unsupported)$"),
+                    p: Principal = Depends(require("competitors.manage"))):
+        """The source plan (ri/competitor_sourceplan.py): for each firm and per-firm check, whether there is a source (active, missing,
+        not_applicable, blocked, unsupported), why, whether a person set it, and the check's last success, completeness and failures."""
+        from .. import competitor_sourceplan as sp
+        from ..competitor_sources import GDELT_ON
+        from ..competitor_watch import tracked
+        with tx(request) as conn:
+            return sp.matrix(conn, tracked(conn, lean=True), check=check, status=status, gdelt_on=GDELT_ON())
+
+    @app.put("/api/competitors/{key}/sources/{check}")
+    def source_off(key: str, check: str, body: SourceOffIn, request: Request, p: Principal = Depends(require("competitors.manage"))):
+        """Switch one source off for one firm, with a reason: the collectors skip it; coverage counts it as switched off. Audited."""
+        from .. import competitor_sourceplan as sp
+        with tx(request) as conn:
+            try:
+                diff = sp.switch_off(conn, key, check, status=body.status, reason=body.reason, actor=p.email)
+            except KeyError as exc:
+                raise HTTPException(404, "no such competitor") from exc
+            except sp.SourcePlanError as exc:
+                raise HTTPException(422, str(exc)) from exc
+            audit(conn, actor=p.email, operation="competitor_source_switched_off", record_type="competitor", record_id=key,
+                  before=diff["before"], after=diff["after"], detail={"check": check, **diff["after"]})
+        return {"key": key, "check": check, **diff["after"]}
+
+    @app.delete("/api/competitors/{key}/sources/{check}")
+    def source_on(key: str, check: str, request: Request, p: Principal = Depends(require("competitors.manage"))):
+        """Undo a switch-off: the source is worked out from the profile again. Audited."""
+        from .. import competitor_sourceplan as sp
+        with tx(request) as conn:
+            try:
+                diff = sp.switch_on(conn, key, check)
+            except KeyError as exc:
+                raise HTTPException(404, "this source is not switched off") from exc
+            audit(conn, actor=p.email, operation="competitor_source_switched_on", record_type="competitor", record_id=key,
+                  before=diff["before"], after=None, detail={"check": check})
+        return {"key": key, "check": check, "status": "derived"}
 
     @app.get("/api/competitors/identity")
     def identity(request: Request, status: str | None = Query(None, pattern="^(unlinked|linked|review|rejected)$"),

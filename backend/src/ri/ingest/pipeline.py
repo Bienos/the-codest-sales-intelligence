@@ -106,19 +106,27 @@ def upsert_job(conn: Conn, rec: dict[str, Any], org_id: str | None, now) -> tupl
     elif vm and not cur["had_vendor"]:
         change = "vendor"
     conn.execute("UPDATE job_postings SET title=%s, team=%s, location=%s, employment_type=%s, updated_at_source=%s, open_status='open', closed_at=NULL, "
-                 "url=%s, tech_keywords=%s, last_seen_at=%s, vendor_mention=COALESCE(%s, vendor_mention) WHERE id=%s",
+                 "url=%s, tech_keywords=%s, last_seen_at=%s, vendor_mention=COALESCE(%s, vendor_mention), missed_scans=0 WHERE id=%s",
                  (rec["title"], rec.get("team"), rec.get("location"), rec["employment_type"], rec.get("updated_at_source"), rec.get("url"),
                   rec.get("tech_keywords") or [], now, jb(vm) if vm else None, cur["id"]))
     return str(cur["id"]), change
 
 
-def close_unseen_jobs(conn: Conn, provider: str, board: str, seen_ids: set[str], now) -> list[str]:
-    """ONLY called after an affirmative complete listing. Returns closed job row ids."""
+def close_unseen_jobs(conn: Conn, provider: str, board: str, seen_ids: set[str], now, *, close_after: int = 1) -> list[str]:
+    """ONLY called after an affirmative complete listing. ``close_after``: complete listings in a row an open advert must be missing from
+    before it is closed (1, the account boards: the first; competitor boards pass 2, so one bad listing never closes a firm's adverts). A
+    miss short of that only counts (``missed_scans``); a row seen again goes back to 0 (``upsert_job``). Returns closed job row ids."""
+    if close_after < 1:
+        raise ValueError("close_after must be at least 1")
     closed = []
-    for r in conn.execute("SELECT id, job_id FROM job_postings WHERE provider=%s AND board=%s AND open_status='open'", (provider, board)).fetchall():
-        if r["job_id"] not in seen_ids:
-            conn.execute("UPDATE job_postings SET open_status='closed', closed_at=%s WHERE id=%s", (now, r["id"]))
+    for r in conn.execute("SELECT id, job_id, missed_scans FROM job_postings WHERE provider=%s AND board=%s AND open_status='open'", (provider, board)).fetchall():
+        if r["job_id"] in seen_ids:
+            continue
+        if r["missed_scans"] + 1 >= close_after:
+            conn.execute("UPDATE job_postings SET open_status='closed', closed_at=%s, missed_scans=missed_scans+1 WHERE id=%s", (now, r["id"]))
             closed.append(str(r["id"]))
+        else:
+            conn.execute("UPDATE job_postings SET missed_scans=missed_scans+1 WHERE id=%s", (r["id"],))
     return closed
 
 

@@ -85,7 +85,8 @@ def propose(conn: Conn, row: dict[str, Any], taken: set[str]) -> dict[str, Any]:
 def link_all(conn: Conn, *, now: datetime | None = None, keys: list[str] | None = None) -> dict[str, int]:
     """The automatic pass over tracked firms that are not linked. Idempotent; commits every BATCH firms."""
     now = now or datetime.now(timezone.utc)
-    rows = qa(conn, "SELECT key, name, origin, jsonb_build_object('url', profile->'url', 'track', profile->'track') AS profile, link_status, link_rejected "
+    rows = qa(conn, "SELECT key, name, origin, jsonb_build_object('url', profile->'url', 'track', profile->'track') AS profile, link_status, link_rejected, "
+                    "linked_by "
                     "FROM competitors WHERE NOT is_us AND retired_at IS NULL "
                     "AND link_status <> 'linked'" + (" AND key = ANY(%s)" if keys else "") + " ORDER BY key", ((keys,) if keys else ()))
     out = {s: 0 for s in STATUSES}
@@ -94,11 +95,11 @@ def link_all(conn: Conn, *, now: datetime | None = None, keys: list[str] | None 
         p = propose(conn, row, taken)
         try:
             with conn.transaction():
-                wrote = _write(conn, row["key"], p, now)
+                wrote = _write(conn, row, p, now)
         except psycopg.errors.UniqueViolation:          # another pass or a person linked the same company a moment ago
             p = {"status": "review", "organization_id": None, "reason": "company_linked_to_another_firm", "candidates": [p["organization_id"]]}
-            wrote = _write(conn, row["key"], p, now)
-        if not wrote:                                    # a person linked it while this pass ran: their decision stands
+            wrote = _write(conn, row, p, now)
+        if not wrote:                                    # a person decided while this pass ran: their decision stands
             continue
         if p["status"] == "linked":
             taken.add(p["organization_id"])
@@ -111,10 +112,16 @@ def link_all(conn: Conn, *, now: datetime | None = None, keys: list[str] | None 
     return out
 
 
-def _write(conn: Conn, key: str, p: dict[str, Any], now: datetime) -> bool:
-    return conn.execute("UPDATE competitors SET organization_id=%s, link_status=%s, link_reason=%s, link_candidates=%s::uuid[], link_checked_at=%s, "
-                 "linked_by=CASE WHEN %s='linked' THEN 'auto' ELSE linked_by END WHERE key=%s AND link_status <> 'linked' RETURNING key",
-                        (p["organization_id"], p["status"], p["reason"], p["candidates"], now, p["status"], key)).fetchone() is not None
+def _write(conn: Conn, row: dict[str, Any], p: dict[str, Any], now: datetime) -> bool:
+    """Compare-and-set against the state the pass read: a person who linked, rejected or reset the firm since then wins (nothing is written).
+    A firm a person rejected keeps the reason 'manual' when the pass finds nothing new."""
+    return conn.execute(
+        "UPDATE competitors SET organization_id=%s, link_status=%s, link_candidates=%s::uuid[], link_checked_at=%s, "
+        "link_reason=CASE WHEN %s='rejected' AND link_reason='manual' THEN link_reason ELSE %s END, "
+        "linked_by=CASE WHEN %s='linked' THEN 'auto' ELSE linked_by END "
+        "WHERE key=%s AND link_status <> 'linked' AND link_status=%s AND link_rejected=%s::uuid[] AND linked_by IS NOT DISTINCT FROM %s RETURNING key",
+        (p["organization_id"], p["status"], p["candidates"], now, p["status"], p["reason"], p["status"], row["key"], row["link_status"],
+         [str(x) for x in row["link_rejected"] or []], row["linked_by"])).fetchone() is not None
 
 
 def _state(row: dict[str, Any]) -> dict[str, Any]:
@@ -128,7 +135,8 @@ def decide(conn: Conn, key: str, *, action: str, actor: str, organization_id: st
     are not this firm. reset: forget earlier decisions and let the automation look again. Returns before/after for the audit."""
     if action not in ACTIONS:
         raise IdentityError("unknown action")
-    row = q1(conn, "SELECT key, link_status, organization_id, link_reason, link_candidates, link_rejected FROM competitors WHERE key=%s FOR UPDATE", (key,))
+    row = q1(conn, "SELECT key, link_status, organization_id, link_reason, link_candidates, link_rejected FROM competitors "
+                   "WHERE key=%s AND NOT is_us AND retired_at IS NULL FOR UPDATE", (key,))
     if not row:
         raise KeyError(key)
     before = _state(row)
@@ -140,8 +148,12 @@ def decide(conn: Conn, key: str, *, action: str, actor: str, organization_id: st
         other = q1(conn, "SELECT key FROM competitors WHERE organization_id=%s AND key<>%s", (organization_id, key))
         if other:
             raise IdentityError(f"this company is already linked to {other['key']}")
-        conn.execute("UPDATE competitors SET organization_id=%s, link_status='linked', link_reason='manual', link_candidates='{}', "
-                     "link_rejected=array_remove(link_rejected, %s::uuid), linked_by=%s WHERE key=%s", (organization_id, organization_id, actor, key))
+        try:
+            with conn.transaction():                   # two people linking the same company at once: the second is told, not shown an error page
+                conn.execute("UPDATE competitors SET organization_id=%s, link_status='linked', link_reason='manual', link_candidates='{}', "
+                             "link_rejected=array_remove(link_rejected, %s::uuid), linked_by=%s WHERE key=%s", (organization_id, organization_id, actor, key))
+        except psycopg.errors.UniqueViolation:
+            raise IdentityError("this company is already linked to another firm") from None
     elif action == "reject":
         gone = [str(x) for x in ([row["organization_id"]] if row["organization_id"] else []) + list(row["link_candidates"] or [])]
         if not gone:

@@ -16,6 +16,13 @@ def _seed_competitors(conn) -> dict[str, int]:
     from .competitors import load_seed
     out = load_seed(conn)
     conn.commit()
+    try:      # facts already on profiles become observations once (append-only history; idempotent)
+        from .competitor_observations import backfill
+        out["observations"] = backfill(conn)
+        conn.commit()
+    except Exception as exc:  # noqa: BLE001
+        conn.rollback()
+        out["observations_error"] = f"{type(exc).__name__}: {exc}"[:200]
     try:      # link new firms to their company in organizations (database only, never creates a company); kept current by the daily checks
         from .competitor_identity import link_all
         out["identity"] = link_all(conn)

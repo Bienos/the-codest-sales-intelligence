@@ -11,7 +11,7 @@ Costs are not hardcoded anywhere: paid lanes reserve against `provider_budgets` 
 | sitemap | firm sitemap (robots, index) | public fetch, ≤25k URLs, ≤12 child sitemaps | per firm | 7 / 7 / 30 | free | partial not yet tracked | live |
 | feed | firm RSS/Atom | public fetch | per firm | 7 / 7 / 30 | free | single feed | live |
 | cases | case-study pages + model extraction | public fetch + Anthropic (monthly token cap) | per firm | 7 / 14 / 30 | model tokens | per page | live when AI configured |
-| careers | ATS (Lever, Greenhouse, Ashby, SmartRecruiters, Workable, Teamtailor, Recruitee, Personio, TRAFFIT…) + No Fluff Jobs page 1 | public JSON/XML | per firm | 7 / 7 / 30 | free | `partial` when one sub-source fails; NFJ page 1 only (incomplete) | live — to be moved onto `sources/ats.py` (Phase 3) |
+| careers | The firm's own job system, else No Fluff Jobs — one basis, never summed. Shared readers (`sources/ats.py`, `ats_more.py`: Lever, Greenhouse, Ashby, SmartRecruiters, Workday, Personio, Teamtailor, Recruitee, Workable) keep adverts in `job_postings` (`competitor_key`); Traffit, BambooHR, Breezy and own-domain Teamtailor feeds give counts only | public JSON/XML | per firm | 7 / 7 / 30 | free | an advert closes after 2 complete listings without it; a failed or unfinished read closes nothing; No Fluff Jobs complete only when page 1 holds `totalCount` results; Traffit partial at a full 100-advert page | live (Phase 3, migration 0127) |
 | clutch | Clutch widget | public fetch | per firm | 30 | free | single page | live |
 | krs | KRS public API (board, latest entry) | public JSON | per firm | 30 | free | single record | live — not a financial statement |
 | ch | Companies House officers | public page/API | per firm | 30 | free | single record | live |
@@ -22,6 +22,10 @@ Costs are not hardcoded anywhere: paid lanes reserve against `provider_budgets` 
 | awards (`_all`) | stored contract awards (TED etc.) | database only | shared | daily | free | n/a | live |
 | jobs (`_all`) | justjoin.it active-offers sitemap | public XML | shared | weekly | free | only a 404 ends the list; any other failed part = failed, counts kept | live |
 | partners (`_all`) | core-banking vendor partner pages | public fetch | shared | 30 | free | `partial` when some pages fail | live |
+
+Per-firm status of each source (active / missing / not_applicable / blocked / unsupported, and who switched one off and why):
+`GET /api/competitors/sources` (`ri/competitor_sourceplan.py`). Every fact a source produces is kept as a dated observation
+(`competitor_observations`, `GET /api/competitors/{key}/observations`).
 
 ## Not yet implemented (explicitly blocked/unsupported until built and approved)
 

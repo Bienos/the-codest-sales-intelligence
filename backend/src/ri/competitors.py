@@ -675,6 +675,9 @@ def update_profile(conn: Conn, key: str, changes: dict[str, Any], actor: str) ->
     conn.execute("UPDATE competitors SET profile=%s, name=%s, reference=coalesce(%s::boolean, reference), retired_at=CASE WHEN %s::boolean IS NULL THEN retired_at WHEN %s::boolean THEN now() ELSE NULL END, "
                  "updated_by=%s, updated_at=now() WHERE key=%s",
                  (jb(profile), changes.get("name") or row["name"], changes.get("reference"), changes.get("retired"), changes.get("retired"), actor, key))
+    from .competitor_observations import record
+    for f in FACT_FIELDS & set(changes):                 # a fact a person entered, with its own source and date (who: in the audit trail)
+        record(conn, key, f, changes[f], extractor="manual", observed_at=None)
     return {"before": {k: before.get(k) for k in changes}, "after": changes}
 
 
@@ -711,6 +714,8 @@ def review_move(conn: Conn, move_id: str, *, status: str, actor: str, impact: in
     if status == "confirmed" and hero:          # a confirmed new homepage headline becomes the headline on record
         fact = {"value": hero, "source": (m["payload"].get("url") or m["source_url"]), "asOf": m["happened_on"], "grade": "official"}
         conn.execute("UPDATE competitors SET profile = jsonb_set(profile, '{hero}', %s) WHERE key=%s", (jb(fact), m["competitor_key"]))
+        from .competitor_observations import record
+        record(conn, m["competitor_key"], "hero", fact, extractor="collector:homepage+review", observed_at=m.get("created_at"))   # read then, confirmed now
     return {"before": {"status": m["status"], "impact": m["impact"]}, "after": {"status": status, "impact": imp}}
 
 

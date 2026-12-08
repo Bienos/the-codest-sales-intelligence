@@ -23,10 +23,11 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from . import competitor_sourceplan as sp
 from .db import Conn, canonical_json, jb, q1, qa
 
 KIND = "competitor_readmodel"
-FORMULA_VERSION = 2
+FORMULA_VERSION = 4
 RECENT_MOVES = 10                  # moves in the overview
 LIST_DEFAULT, LIST_MAX = 50, 200
 WATERMARK_SQL = """
@@ -40,7 +41,8 @@ SELECT
   (SELECT concat_ws('|', count(*), max(read_at)) FROM competitor_cases) AS cases,
   (SELECT concat_ws('|', count(*), max(taken_at)) FROM competitor_snapshots) AS snaps,
   (SELECT concat_ws('|', count(*), max(checked_on)) FROM competitor_cert_checks) AS certs,
-  (SELECT concat_ws('|', count(*), max(updated_at)) FROM competitor_market) AS market
+  (SELECT concat_ws('|', count(*), max(updated_at)) FROM competitor_market) AS market,
+  (SELECT concat_ws('|', count(*), max(set_at)) FROM competitor_source_overrides) AS sources
 """
 
 
@@ -78,11 +80,19 @@ def _item(c: dict[str, Any], fresh: dict[str, Any], cases: dict[str, Any], now: 
                   "latest": ({k: moves[0].get(k) for k in ("date", "type", "headline", "grade", "impact")} if moves else None)},
         "cases": {"read": int(cases.get("n") or 0), "named": int(cases.get("named") or 0), "finance": int(cases.get("finance") or 0)},
         "freshness": {"checkedAt": f.get("checkedAt"), "lastAttemptAt": max((x.get("attemptedAt") or "" for x in checks.values()), default="") or None,
-                      "late": sorted(f.get("late") or []), "failing": sorted(k for k, x in checks.items() if x.get("completeness") == "failed"),
-                      "partial": sorted(k for k, x in checks.items() if x.get("completeness") == "partial"),
+                      "late": sorted(f.get("late") or []), "failing": sorted(k for k, x in checks.items() if x.get("completeness") == "failed" and k not in (f.get("switchedOff") or [])),
+                      "partial": sorted(k for k, x in checks.items() if x.get("completeness") == "partial" and k not in (f.get("switchedOff") or [])),
+                      "switchedOff": list(f.get("switchedOff") or []),
                       "checks": len(checks)},
         "mover": c.get("mover"),
     }
+
+
+def _sources(row: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """A firm's source plan in a list row: how many checks have a source, which are missing, which are switched off or do not apply."""
+    return {"active": sum(1 for x in row.values() if x["status"] == "active"),
+            "missing": sorted(k for k, x in row.items() if x["status"] == "missing"),
+            "off": sorted(k for k, x in row.items() if x["status"] in ("blocked", "unsupported") or x["origin"] == "override")}
 
 
 def _overview(d: dict[str, Any], items: list[dict[str, Any]], fresh: dict[str, Any], now: datetime) -> dict[str, Any]:
@@ -98,7 +108,7 @@ def _overview(d: dict[str, Any], items: list[dict[str, Any]], fresh: dict[str, A
                              for m in moves[:RECENT_MOVES]]},
         "coverage": {"checked": sum(1 for i in items if i["freshness"]["checkedAt"]), "neverChecked": sum(1 for i in items if not i["freshness"]["checkedAt"]),
                      "withLateChecks": len(late), "withFailingChecks": sum(1 for i in items if i["freshness"]["failing"]),
-                     "checks": [{k: c.get(k) for k in ("key", "label", "firms", "covered", "late", "failing", "partial", "errors", "newest", "oldest")}
+                     "checks": [{k: c.get(k) for k in ("key", "label", "firms", "covered", "late", "failing", "partial", "errors", "newest", "oldest", "switchedOff")}
                                 for c in fresh.get("checks") or []],
                      "shared": [{k: s.get(k) for k in ("key", "label", "at", "late", "completeness")} for s in fresh.get("shared") or []]},
         "review": {"waiting": (fresh.get("review") or {}).get("waiting"), "oldest": (fresh.get("review") or {}).get("oldest")},
@@ -128,7 +138,10 @@ def rebuild(conn: Conn, *, force: bool = False, now: datetime | None = None) -> 
     fresh = freshness(conn, can_refresh=False)
     cases = case_summaries(conn, "FALSE", [])
     links = {r["link_status"]: int(r["n"]) for r in qa(conn, "SELECT link_status, count(*) AS n FROM competitors WHERE NOT is_us AND retired_at IS NULL GROUP BY 1")}
-    items = [_item(c, fresh["firms"].get(c["key"]) or {}, cases.get(c["key"]) or {}, now) for c in d["competitors"]]
+    from .competitor_sources import GDELT_ON
+    plan = sp.plan(conn, d["competitors"], gdelt_on=GDELT_ON())
+    items = [{**_item(c, fresh["firms"].get(c["key"]) or {}, cases.get(c["key"]) or {}, now), "sources": _sources(plan.get(c["key"]) or {})}
+             for c in d["competitors"]]
     have = {r["competitor_key"]: r["item_hash"] for r in qa(conn, "SELECT competitor_key, item_hash FROM competitor_read_model")}
     written = 0
     for i in items:
@@ -146,7 +159,8 @@ def rebuild(conn: Conn, *, force: bool = False, now: datetime | None = None) -> 
     conn.execute("INSERT INTO competitor_read_model_state(id, watermark, formula_version, overview, firms, build_ms, computed_at) VALUES (true,%s,%s,%s,%s,%s,%s) "
                  "ON CONFLICT (id) DO UPDATE SET watermark=EXCLUDED.watermark, formula_version=EXCLUDED.formula_version, overview=EXCLUDED.overview, "
                  "firms=EXCLUDED.firms, build_ms=EXCLUDED.build_ms, computed_at=EXCLUDED.computed_at",
-                 (wm, FORMULA_VERSION, jb({**_overview(d, items, fresh, now), "identity": {k: links.get(k, 0) for k in ("linked", "review", "unlinked", "rejected")}}),
+                 (wm, FORMULA_VERSION, jb({**_overview(d, items, fresh, now), "identity": {k: links.get(k, 0) for k in ("linked", "review", "unlinked", "rejected")},
+                                           "sources": sp.counts(plan)}),
                   len(items), ms, now))
     conn.commit()
     return {"firms": len(items), "written": written, "removed": gone, "build_ms": ms, "watermark": wm}

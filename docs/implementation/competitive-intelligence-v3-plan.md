@@ -53,13 +53,33 @@ partial sources, read model and API scope; overview ≤ 30 KB for 84 firms. Resu
 Review of M1 (independent, read-only): tenders window freeze, ineffective lease fence, watermark gaps, error class, failure-count race,
 provider stops charged to firms — all fixed with tests; daily lanes read a lean profile copy (27% of the bytes) to respect the egress guard.
 
-## Phase 2 — evidence and identity (in progress)
+## Phase 2 — evidence and identity
 
 | Step | Change | Status |
 |---|---|---|
 | 2.1 | Migration 0124 + `ri/competitor_identity.py`: link each firm to its company via the shared resolver (registry numbers; exact name + own website); review queue with candidates; link / reject / reset audited; `identity.manage` API; daily `identity` check | done |
-| 2.2 | Append-only `competitor_observations` written where collectors set facts; profile facts become a projection; honest backfill | next |
-| 2.3 | Source plan per firm × check (status, manual override) feeding coverage | planned |
+| 2.2 | Migration 0125 + `ri/competitor_observations.py`: append-only typed observations written wherever a fact is set (collectors, confirmed headline, a person's edit); seed/profile backfill with unknown read time; history API | done |
+| 2.3 | Migration 0126 + `ri/competitor_sourceplan.py`: source plan per firm × check (active/missing/not_applicable/blocked/unsupported); switch-off with reason, honoured by every collector; coverage in the read model; ops API | done |
+
+Not in Phase 2 (deliberately): a `competitor_legal_entities` table (comes with Phase 4 filings), switching page reads from the profile JSON to
+observations (the profile stays the projection until a UI needs history), a canonical events table (moves keep that role for now).
+
+## Phase 3 — hiring vertical slice (done 2026-12-08; see the progress journal)
+
+Reuse, do not rebuild: the account side already has the job lifecycle — `job_postings` (provider, board, native job id, posted date,
+first/last seen, open/closed), the source registry (`sources`, `source_health`, `monitoring_runs`), the ingest pipeline
+(`ingest/pipeline.py`: upsert, close on an affirmative complete listing) and async ATS connectors with `complete_listing`
+(`sources/ats.py`, `ats_more.py`: Lever, Greenhouse, Ashby, SmartRecruiters, Workday, Personio, Teamtailor, Recruitee, Workable).
+
+| Step | Change |
+|---|---|
+| 3.1 | The competitor `careers` check reads `track.ats` boards with the account scan's readers (`ats_connectors()`) for due firms instead of `competitor_sources.ats_jobs` (kept for job systems without a shared reader: counts only). Built: no per-board `sources` row — the account scan reads boards the same way, without registering each one; documents for rival adverts are not stored |
+| 3.2 | `job_postings.competitor_key` (nullable, indexed) so competitor jobs are attributable without an organization link; account job signals keep keying on `organization_id` only (no new account signals from rival boards) |
+| 3.3 | Closure after N complete scans: `job_postings.missed_scans`; `close_unseen_jobs` closes when `missed_scans + 1 >= close_after_misses` (source config; default 1 = today's account behaviour; competitor boards 2); a job seen again resets the count; an incomplete or failed scan never counts |
+| 3.4 | Role mix and counts from `job_postings` (open jobs per firm with first-seen / closed dates), observations `jobs.ats_open` with completeness, and the coverage qualifier (ATS complete vs NFJ page 1 vs justjoin.it sitemap — never summed as one total) |
+| 3.5 | Moves: "hiring up/down" only from complete scans, against the previous complete scan; first scan is the baseline |
+
+Gates: account-side job tests unchanged; a failed or partial scan closes nothing; replaying a scan is idempotent; egress per careers job bounded.
 
 ## Next phases (each a reviewable slice, owner approval before production rollout)
 

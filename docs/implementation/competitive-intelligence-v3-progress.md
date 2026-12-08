@@ -6,18 +6,23 @@ branch, and run the **next smallest task** below. Keep entries short; record onl
 ## State
 
 - Branch: `claude/optimistic-hamilton-kcxkc3` (base `main` @ `dbffa45`).
-- Phase: **2 — evidence and identity, in progress**: identity link done (2.1); observations (2.2) and source plan (2.3) next.
-  Milestone 1 complete and reviewed (fixes in the 2026-12-08 review entry). Local only; not deployed; production migration needs owner approval.
-- Migrations added: `0122_competitor_watch_success.sql`, `0123_competitor_read_model.sql`, `0124_competitor_identity.sql` (additive, re-runnable).
+- Phase: **3 — hiring: slice 3.1–3.5 done** (competitor job boards advert by advert, two-scan closure, one basis per firm, moves only
+  between complete reads). Phase 2 (identity, observations, source plan) done and reviewed (fixes in the 2026-12-08 Phase 2 review entry).
+  Local only; not deployed; production migration needs owner approval.
+- Migrations added: `0122_competitor_watch_success.sql`, `0123_competitor_read_model.sql`, `0124_competitor_identity.sql`,
+  `0125_competitor_observations.sql`, `0126_competitor_source_overrides.sql`, `0127_competitor_jobs.sql` (additive; 0124–0127 re-run on a
+  migrated database without error; 0127's constraints validated).
 - Feature switch: `RI_COMPETITOR_WATCH_MODE=legacy` → single weekly `competitor_watch` job (default: split daily `competitor_check` jobs).
 
 ## Next smallest task
 
-1. Phase 2.2 — append-only `competitor_observations` (predicate, typed value/unit, period + precision, source URL, grade, excerpt, extractor
-   version, completeness, idempotency key); collectors append where they `set_fact` (clutch `competitor_sources.py`, roleMix, aws; jobs in
-   `competitor_watch.open_roles`; hero in `competitors.review_move`); backfill the seed facts with their own `asOf` precision only.
-2. Phase 2.3 — source plan per firm × check (active / missing / not_applicable / blocked / unsupported, manual overrides) feeding coverage.
-3. Phase 1 UI remainder (deferred to Phase 7 consolidation unless needed earlier): Competitors page on `/overview` + `/list`; identity review screen.
+1. Phase 4 — firm financials and registry filings, per the plan (legal entities, KRS/Companies House filings as observations with as-of
+   dates; restricted internal benchmark stays out of the public repo).
+2. Read paths for Phase 2/3 data in the UI (identity review, source plan, observation history, a firm's adverts) — with Phase 7
+   consolidation unless a person needs them sooner. The APIs exist: `/api/competitors/identity`, `/sources`, `/{key}/observations`, `/{key}/jobs`.
+3. Phase 1 UI remainder: Competitors page on `/overview` + `/list`.
+4. Hiring follow-ups (not blocking): No Fluff Jobs as advert-by-advert history (each posting carries `reference` and `posted`); shared
+   readers for Traffit, BambooHR and Breezy (6 firms on counts only).
 
 ## Log
 
@@ -107,4 +112,89 @@ Commands and results:
 - `identity/review._drop_created_org` treats a company a rival links to as in use.
 - Decision: no `competitor_legal_entities` table yet — registry numbers stay in `profile.track` (seed-owned, not editable through the API),
   so there is one source; a per-entity table comes with Phase 4 financials, where filings attach to legal entities.
+
+### 2026-12-08 — Phase 2.2 observations (migration 0125) and 2.3 source plan (migration 0126)
+
+Observations (`ri/competitor_observations.py`):
+- `competitor_observations`: typed rows per fact (predicate, `value_num` only where the source gave a number, `value_text`, unit), `as_of`
+  at the source's precision (YYYY / YYYY-MM / YYYY-MM-DD; '' → NULL), `observed_at` (NULL when the read time is unknown), source, grade,
+  extractor, completeness, `fingerprint` (firm, predicate, as_of, source, value: the same fact is one row). Append-only (UPDATE trigger
+  raises); RLS on, anon/authenticated revoked.
+- Written where facts are set: `competitor_sources.set_fact` (clutch: rating and reviews only — the widget does not give rate/minimum;
+  roleMix: partial when a source failed or only No Fluff Jobs page 1 was read; aws), `competitor_watch.open_roles` (jobs, complete reads
+  only), `competitors.review_move` (confirmed headline: read time = the move's creation), `competitors.update_profile` (a person's fact:
+  `manual`, read time unknown). `ri seed` backfills facts already on profiles once (`extractor=profile`, read time unknown).
+- Our own firm's figures are never recorded (restricted internal benchmark). Analyst scores (`fs`, `ai`) are inference, not observations.
+- `GET /api/competitors/{key}/observations?predicate&limit&before` (competitors.read; keyset on id; 404 for our own row).
+- Found while mapping: the Clutch collector re-stamps the seed's `rate`/`min` with today's `asOf` on the profile; observations record only
+  what was read. The profile projection is unchanged for now (the page reads it).
+
+Source plan (`ri/competitor_sourceplan.py`):
+- Per firm × per-firm check (homepage, news, sitemap, feed, careers, clutch, krs, ch, aws, cases, gdelt): active / missing / not_applicable /
+  blocked / unsupported with a reason, from the profile and the feed check's last result; never fetched.
+- `competitor_source_overrides`: a person switches a source off (not_applicable / blocked / unsupported + reason); every collector skips it
+  (`competitor_watch.switched_off` in `_due_firms`, homepages, news, cases, gdelt; a forced check included); DELETE undoes it. Audited.
+- Read model (formula 3): overview `sources` = check × status counts; list rows carry `sources` {active, missing[], off[]}; the watermark
+  includes overrides.
+- `GET /api/competitors/sources?check&status`, `PUT|DELETE /api/competitors/{key}/sources/{check}` (competitors.manage).
+
+Commands and results:
+- `ruff check backend/src backend/tests --select F,E9,B --ignore B008,B904,B007` → All checks passed.
+- `pytest tests/test_r125_competitor_identity.py tests/test_r126_competitor_observations.py tests/test_r127_competitor_sourceplan.py` → 20 passed.
+- Seed facts: 41 firms have a KRS number (krs active 41/84); GDELT off → 0 active.
+
+### 2026-12-08 — Phase 2 independent review + fixes
+
+An independent read-only review of `git diff 7043e7f` (identity, observations, source plan, job fencing) found no high-severity defect;
+each finding below was checked against the code, then fixed with a regression test (`test_r129_competitor_review_fixes.py`, 8 tests; the
+identity, freshness and lease tests fail on the code before the fix — checked by restoring the committed modules):
+- Medium — **Clutch rate and minimum re-dated.** The widget read re-dates the whole Clutch fact; `ri seed` backfills on every deploy, so
+  rate/minimum would have been recorded again with the read date. The collector now keeps their date in `rateAsOf`; without it, a
+  day-precise `asOf` (the seed dates Clutch by month) leaves them undated rather than wrongly dated (`research_as_of`).
+- Medium — **"Not found" placeholders recorded as values** (about 90 seed facts). A note that nothing was found is not a value and is
+  skipped; a note that goes on with a fact ("Not found for the group; the Ukrainian entity fell about 10%") is kept.
+- Medium — **switched-off sources still late/failing.** `competitor_freshness` and the read model leave switched-off (firm, check) pairs out
+  of late, failing, partial and the per-check totals, and list them as `switchedOff` (read model formula 4).
+- Medium — **the identity pass could overwrite a decision made while it ran.** The write is a compare-and-set on the status, rejected list
+  and `linked_by` the pass read; a rejected firm keeps the reason `manual`.
+- Low — `decide` refuses our own row and retired firms (404) and turns a concurrent link of the same company into 409, not 500.
+- Low — a failed UK tender read is no longer also reported as "stopped after N pages".
+- Low — the source plan reads only `last_value->'feed'`, not the 400 seen hashes of each firm's feed check.
+- Low — an A→B→A value is recorded again: an observation is skipped only when the **latest** row for that predicate says the same; the
+  fingerprint chains on the previous row, so two writers recording the same change keep one row.
+- Low — **a lost lease committed one unit of work.** `guarded` renews before it commits, and `renew_lease` rolls back (not commits) when the
+  fence fails.
+- Tests added for paths the review found untested: news, case studies and "Check now" skip switched-off sources; the Clutch collector
+  path (not `set_fact` directly); the `link_all` UniqueViolation fallback.
+- Not changed (by design): switching off `homepage` does not switch off `sitemap`, `feed`, `aws` or `cases` for the same site — each is its
+  own source; a person switches off each one (the API takes one check at a time). `queue(scope="FALSE")` in the identity test exercises the
+  function's hiding, which only managers with scope TRUE reach through the API today.
+
+### 2026-12-08 — Phase 3 hiring (migration 0127)
+
+- `job_postings` gains `competitor_key` (FK to `competitors`, NOT VALID then validated) and `missed_scans` (CHECK ≥ 0). Competitor rows
+  carry no `organization_id` of their own, so the account hiring signals (`organization_id IS NOT NULL`) never fire on a rival's board.
+- `ingest.pipeline.close_unseen_jobs(..., close_after=1)`: account boards unchanged (closed at the first complete listing without the
+  advert); a miss short of `close_after` only counts; `upsert_job` resets the count when the advert is seen again.
+- `ri/competitor_hiring.py`: the account scan's readers (`ats_connectors()`: Lever, Greenhouse, Ashby, SmartRecruiters, Workday, Personio,
+  Teamtailor, Recruitee, Workable) read the firm's own board; adverts upserted with native id, posted date, first/last seen; closed after
+  **2** complete listings without them; a failed read or an unfinished listing closes nothing. The board is read after a checkpoint
+  (renew the lease, then commit): no transaction is open while the board answers. No `source_documents` are stored for rival adverts.
+- `competitor_sources.careers`: one basis per firm, never summed — its own job system when recorded (advert by advert, or counts only for
+  Traffit, BambooHR, Breezy and a Teamtailor feed on the firm's own domain), else No Fluff Jobs (complete when the first page holds
+  `totalCount` results). Firms with both no longer get No Fluff Jobs added on top (6 firms; one request of ≈ 0.5 MB fewer each).
+  `roleMix` carries `basis`, `complete` and, for advert-by-advert boards, `lifecycle` {listed, opened, closed, pending, firstScan}.
+- Moves only between two complete reads on the same basis; the first read on a basis, a partial read and a change of basis are baselines.
+  New move: "Hiring up/down: N to M open roles" when the change is ≥ 5 roles and ≥ 50 %. Grade follows the basis (No Fluff Jobs: reported).
+- Source plan: careers on a job system without a shared reader is `active` with the note "counts only".
+- API: `GET /api/competitors/{key}/jobs?status=open|closed&limit` (competitors.read; 404 for our own row).
+- Seed coverage: 20 firms record a job system — 14 on a shared reader (advert by advert), 6 counts only; 6 more on No Fluff Jobs only.
+- Egress: the careers job reads the open adverts of each due firm's board (title, location) after the scan — at most 15 firms a run.
+
+Commands and results:
+- `ruff check backend/src backend/tests --select F,E9,B --ignore B008,B904,B007` → All checks passed.
+- `pytest` r71, r123–r129 (competitor sources, runtime, read model, identity, observations, source plan, hiring, review fixes) → **80 passed**.
+- No Fluff Jobs response shape checked once against the live service (one public search): `postings` (one per city), `totalCount`.
+- Full backend suite before the Phase 2 review fixes and Phase 3 (`pytest -q .`, 15 min) → **2912 passed**.
+- Full backend suite with the Phase 2 review fixes and Phase 3 (`pytest -q .`, 17 min) → **2931 passed**, 0 failed.
 

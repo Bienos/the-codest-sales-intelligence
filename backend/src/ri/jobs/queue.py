@@ -111,9 +111,10 @@ def renew_lease(conn: Conn, job: dict[str, Any], every_s: float = 60.0) -> None:
     row = conn.execute("UPDATE jobs SET lease_expires_at=now() + make_interval(secs => %s), updated_at=now() WHERE id=%s AND claimed_by=%s "
                        f"AND status IN {_ACTIVE} RETURNING id",
                        (LEASE_SECONDS, job["id"], job.get("claimed_by"))).fetchone()
-    conn.commit()
-    if row is None:
+    if row is None:                 # another worker owns the job: whatever this one wrote since its last commit is dropped, not committed
+        conn.rollback()
         raise LeaseLost()
+    conn.commit()
     job["_lease_renewed_at"] = time.monotonic()
 
 

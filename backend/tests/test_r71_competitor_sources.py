@@ -141,22 +141,33 @@ def test_clutch_widget_updates_the_profile_and_flags_new_reviews(conn):
     assert conn.execute("SELECT profile->'clutch'->>'reviews' r FROM competitors WHERE key=%s", (f["key"],)).fetchone()["r"] == "61"
 
 
+def workable(*jobs):
+    """Workable's public widget through the account scan's reader (robots.txt absent: allowed)."""
+    import httpx
+    body = {"name": "Acme", "jobs": [{"shortcode": f"J{i}", "title": t, "city": city, "country": country} for i, (t, city, country) in enumerate(jobs)]}
+
+    def handler(request):
+        if request.url.path == "/robots.txt":
+            return httpx.Response(404)
+        assert request.url.path == "/api/v1/widget/accounts/acme"
+        return httpx.Response(200, json=body)
+    return httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+
 def test_job_systems_give_the_role_mix_and_sales_hiring_in_our_markets(conn):
     ct.load_seed(conn)
     f = firm(conn)
     track(conn, f["key"], ats={"kind": "workable", "slug": "acme"}, nfj=f["name"])
-    wk1 = json.dumps({"jobs": [{"title": "Senior Python Developer", "city": "Krakow", "country": "Poland"}]})
-    wk2 = json.dumps({"jobs": [{"title": "Senior Python Developer", "city": "Krakow", "country": "Poland"},
-                               {"title": "Account Executive, Financial Services", "city": "London", "country": "United Kingdom"},
-                               {"title": "Machine Learning Engineer", "city": "", "country": "Poland"}]})
-    nfj = json.dumps({"postings": [{"name": f["name"], "title": "AI Engineer (LLM)", "location": {"places": [{"city": "Remote"}]}},
-                                   {"name": "Someone Else", "title": "Sales Manager", "location": {"places": [{"city": "London"}]}}]})
-    post = lambda url, body: nfj                                             # noqa: E731
-    cs.careers(conn, only(conn, f), pages({"https://apply.workable.com/api/v1/widget/accounts/acme": wk1}), post, NOW)
+    asked = []
+    post = lambda url, body: asked.append(url) or "{}"                       # noqa: E731
+    cs.careers(conn, only(conn, f), pages({}), post, NOW, http=workable(("Senior Python Developer", "Krakow", "Poland")))
     assert not cands(conn, f["key"])                                         # baseline
+    assert asked == []                                                       # its own job system is the one basis: No Fluff Jobs is not added on top
     mix = conn.execute("SELECT profile->'roleMix' m FROM competitors WHERE key=%s", (f["key"],)).fetchone()["m"]
-    assert mix["total"] == 2 and mix["ai"] == 1 and mix["grade"] == "official"
-    cs.careers(conn, only(conn, f), pages({"https://apply.workable.com/api/v1/widget/accounts/acme": wk2}), post, NOW + timedelta(days=8))
+    assert mix["total"] == 1 and mix["grade"] == "official" and mix["basis"] == "ats" and mix["complete"] and mix["lifecycle"]["firstScan"]
+    cs.careers(conn, only(conn, f), pages({}), post, NOW + timedelta(days=8),
+               http=workable(("Senior Python Developer", "Krakow", "Poland"), ("Account Executive, Financial Services", "London", "United Kingdom"),
+                             ("Machine Learning Engineer", "", "Poland")))
     c = cands(conn, f["key"], "collector:careers")
     assert [m["headline"] for m in c] == ["Hiring sales in UK: 1 open sales role"] and c[0]["impact"] == 2 and "Account Executive" in c[0]["detail"]
     assert cs.classify_roles([{"title": "Business Development Manager DACH", "location": "Berlin"}])["salesMarkets"] == {"DACH": 1}

@@ -28,6 +28,7 @@ from typing import Any, Callable
 from urllib.parse import urlparse
 
 from . import competitors as ct
+from .competitor_observations import record as record_observation
 from .db import Conn, jb, qa
 from .research.vendor_intel import on_page
 
@@ -90,6 +91,11 @@ def remember(conn: Conn, key: str, check: str, value: Any, now: datetime, error:
         (key, check, now, now, now, complete, jb(value), error if outcome == "partial" else None, outcome))
 
 
+def switched_off(conn: Conn, check: str) -> set[str]:
+    """Firms a person switched this source off for (ri/competitor_sourceplan.py): every collector skips them, a forced check included."""
+    return {r["competitor_key"] for r in qa(conn, "SELECT competitor_key FROM competitor_source_overrides WHERE check_name=%s", (check,))}
+
+
 def _due_row(r: dict[str, Any] | None, days: int, now: datetime) -> bool:
     if r is None:
         return True
@@ -135,12 +141,17 @@ def most_overdue(conn: Conn, comps: list[dict[str, Any]], check: str, now: datet
 
 def guarded(conn: Conn, fn: Callable[..., Any], *, renew: Callable[[], None] | None = None) -> Callable[..., Any]:
     """Wrap a network call (fetch, post) so it never runs inside an open transaction: whatever the step wrote so far is committed first, so no
-    row lock, snapshot or idle-in-transaction connection is held while a remote site answers. ``renew`` extends the job's lease on the way."""
-    def call(*args: Any, **kwargs: Any) -> Any:
-        conn.commit()
+    row lock, snapshot or idle-in-transaction connection is held while a remote site answers. ``renew`` extends the job's lease on the way, BEFORE
+    the commit: when the lease was lost (another worker owns the job), the unit of work is rolled back instead of committed (LeaseLost)."""
+    def checkpoint() -> None:
         if renew is not None:
             renew()
+        conn.commit()
+
+    def call(*args: Any, **kwargs: Any) -> Any:
+        checkpoint()
         return fn(*args, **kwargs)
+    call.checkpoint = checkpoint          # type: ignore[attr-defined]  # readers with their own client (competitor_hiring.scan) call it before reading
     return call
 
 
@@ -252,6 +263,7 @@ def open_roles(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datet
             continue            # never seen on justjoin.it: leave the profile as it is
         fact = {"value": f"{n} open offers", "n": n, "source": source, "asOf": now.date().isoformat(), "grade": "reported"}
         conn.execute("UPDATE competitors SET profile = jsonb_set(profile, '{jobs}', %s) WHERE key=%s", (jb(fact), c["key"]))
+        record_observation(conn, c["key"], "jobs", fact, extractor="collector:jobs", observed_at=now)     # only a complete read gets here
         if isinstance(before, int) and c["tier"] in (1, 2) and abs(n - before) >= 10 and abs(n - before) >= max(before, 1) * 0.5:
             verb = "Opens" if n > before else "Cuts"
             candidate(conn, c["key"], day=now.date().isoformat(), kind="hiring", headline=f"{verb} job ads on justjoin.it: {before} to {n} open offers in a week",
@@ -310,7 +322,8 @@ def _same(a: str, b: str) -> bool:
 
 def homepages(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetime) -> dict[str, int]:
     done = changed = failed = 0
-    for c in most_overdue(conn, comps, "homepage", now, lambda c: EVERY_DAYS.get(c["tier"])):
+    off = switched_off(conn, "homepage")
+    for c in most_overdue(conn, [c for c in comps if c["key"] not in off], "homepage", now, lambda c: EVERY_DAYS.get(c["tier"])):
         if done >= HOMEPAGES_PER_RUN:
             break
         url = c.get("url") or ""
@@ -370,7 +383,8 @@ def news(conn: Conn, comps: list[dict[str, Any]], search: Callable[[str, dict[st
     from .research.exa_search import since, text_contents
     done = made = failed = 0
     stopped = None
-    for c in most_overdue(conn, comps, "news", now, lambda c: NEWS_DAYS.get(c["tier"])):
+    off = switched_off(conn, "news")
+    for c in most_overdue(conn, [c for c in comps if c["key"] not in off], "news", now, lambda c: NEWS_DAYS.get(c["tier"])):
         days = NEWS_DAYS.get(c["tier"])
         if not days or done >= SEARCHES_PER_RUN or not due(conn, c["key"], "news", days, now):
             continue

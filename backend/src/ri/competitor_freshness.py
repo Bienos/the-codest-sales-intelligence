@@ -83,16 +83,19 @@ def _last_press(conn: Conn, key: str) -> datetime | None:
 def freshness(conn: Conn, can_refresh: bool) -> dict[str, Any]:
     from .competitor_watch import tracked
     now = q1(conn, "SELECT now() AS t")["t"]  # type: ignore[index]
-    comps = tracked(conn)
+    comps = tracked(conn, lean=True)                 # key and tier only: no battlecard text
     tiers = {c["key"]: c["tier"] for c in comps}
     rows = qa(conn, "SELECT competitor_key, check_name, last_run_at, last_error, last_success_at, last_complete_success_at, completeness, "
                     "consecutive_failures, next_retry_at FROM competitor_watch")
     per: dict[str, dict[str, dict[str, Any]]] = {}
     for r in rows:
         per.setdefault(r["competitor_key"], {})[r["check_name"]] = r
+    # a source a person switched off for a firm (ri/competitor_sourceplan.py) is not late or failing: it is not read any more
+    off: set[tuple[str, str]] = {(r["competitor_key"], r["check_name"]) for r in qa(conn, "SELECT competitor_key, check_name FROM competitor_source_overrides")}
     checks = []
     for name, (label, what, days) in CHECKS.items():
-        firms = [c for c in comps if days[c["tier"] - 1]]
+        switched = sum(1 for c in comps if days[c["tier"] - 1] and (c["key"], name) in off)
+        firms = [c for c in comps if days[c["tier"] - 1] and (c["key"], name) not in off]
         ran = [per.get(c["key"], {}).get(name) for c in firms]
         oks = [r["last_success_at"] for r in ran if r and r["last_success_at"]]
         late = sum(1 for c, r in zip(firms, ran, strict=True) if _late(r, days[c["tier"] - 1], now))
@@ -101,7 +104,7 @@ def freshness(conn: Conn, can_refresh: bool) -> dict[str, Any]:
                        "errors": sum(1 for r in ran if r and r["last_error"]),
                        "failing": sum(1 for r in ran if r and r["completeness"] == "failed"),
                        "partial": sum(1 for r in ran if r and r["completeness"] == "partial"),
-                       "attempted": sum(1 for r in ran if r and r["last_run_at"])})
+                       "attempted": sum(1 for r in ran if r and r["last_run_at"]), "switchedOff": switched})
     shared = []
     for name, (label, what, days) in SHARED.items():
         r = per.get("_all", {}).get(name)
@@ -114,15 +117,16 @@ def freshness(conn: Conn, can_refresh: bool) -> dict[str, Any]:
     firms: dict[str, Any] = {}
     for c in comps:
         mine = per.get(c["key"], {})
+        mine_off = sorted(k for k in CHECKS if (c["key"], k) in off)
         ats = [r["last_success_at"] for r in mine.values() if r["last_success_at"]]
-        late = [k for k, (_, _, days) in CHECKS.items() if (d := days[c["tier"] - 1]) and _late(mine.get(k), d, now)]
+        late = [k for k, (_, _, days) in CHECKS.items() if (d := days[c["tier"] - 1]) and k not in mine_off and _late(mine.get(k), d, now)]
         last_press = presses.get(c["key"])
         cool = last_press + timedelta(minutes=COOLDOWN_MINUTES) if last_press and last_press + timedelta(minutes=COOLDOWN_MINUTES) > now else None
         firms[c["key"]] = {"checkedAt": _iso(max(ats, default=None)), "oldestCheck": _iso(min(ats, default=None)),
                            "checks": {k: {"at": _iso(r["last_success_at"]), "attemptedAt": _iso(r["last_run_at"]), "completeness": r["completeness"],
                                           "failures": r["consecutive_failures"], "retryAt": _iso(r["next_retry_at"]), "error": r["last_error"]}
                                       for k, r in mine.items()},
-                           "late": late, "errors": sorted(k for k, r in mine.items() if r["last_error"]),
+                           "late": late, "errors": sorted(k for k, r in mine.items() if r["last_error"] and k not in mine_off), "switchedOff": mine_off,
                            "refreshing": running.get(c["key"]), "cooldownUntil": _iso(cool), "tier": tiers[c["key"]]}
     waiting = q1(conn, "SELECT count(*) AS n, min(created_at) AS oldest FROM competitor_moves WHERE status='candidate'") or {}
     confirmed = q1(conn, "SELECT max(reviewed_at) AS t FROM competitor_moves WHERE status='confirmed' AND added_by <> 'seed'")
