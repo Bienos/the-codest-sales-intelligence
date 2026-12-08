@@ -16,6 +16,12 @@ def _seed_competitors(conn) -> dict[str, int]:
     from .competitors import load_seed
     out = load_seed(conn)
     conn.commit()
+    try:      # link new firms to their company in organizations (database only, never creates a company); kept current by the daily checks
+        from .competitor_identity import link_all
+        out["identity"] = link_all(conn)
+    except Exception as exc:  # noqa: BLE001
+        conn.rollback()
+        out["identity_error"] = f"{type(exc).__name__}: {exc}"[:200]
     try:      # the competitor read model (overview, paginated list): built here once, then kept current by the scheduler; never blocks a deploy
         from .competitor_readmodel import rebuild
         out["read_model"] = rebuild(conn).get("firms", 0)

@@ -26,15 +26,17 @@ from typing import Any
 from .db import Conn, canonical_json, jb, q1, qa
 
 KIND = "competitor_readmodel"
-FORMULA_VERSION = 1
+FORMULA_VERSION = 2
 RECENT_MOVES = 10                  # moves in the overview
 LIST_DEFAULT, LIST_MAX = 50, 200
 WATERMARK_SQL = """
 SELECT
-  (SELECT concat_ws('|', count(*), max(updated_at), count(*) FILTER (WHERE retired_at IS NOT NULL)) FROM competitors) AS firms,
+  (SELECT concat_ws('|', count(*), max(updated_at), count(*) FILTER (WHERE retired_at IS NOT NULL),
+                         md5(string_agg(key || ':' || link_status, ',' ORDER BY key))) FROM competitors) AS firms,
   (SELECT concat_ws('|', count(*), max(created_at), max(reviewed_at), count(*) FILTER (WHERE status='confirmed'),
                          count(*) FILTER (WHERE status='candidate')) FROM competitor_moves) AS moves,
-  (SELECT concat_ws('|', count(*), max(last_attempt_at), max(last_run_at)) FROM competitor_watch) AS watch,
+  (SELECT concat_ws('|', count(*), max(last_attempt_at), max(last_run_at), max(last_success_at), sum(consecutive_failures),
+                         count(*) FILTER (WHERE completeness='failed'), count(*) FILTER (WHERE completeness='partial')) FROM competitor_watch) AS watch,
   (SELECT concat_ws('|', count(*), max(read_at)) FROM competitor_cases) AS cases,
   (SELECT concat_ws('|', count(*), max(taken_at)) FROM competitor_snapshots) AS snaps,
   (SELECT concat_ws('|', count(*), max(checked_on)) FROM competitor_cert_checks) AS certs,
@@ -125,6 +127,7 @@ def rebuild(conn: Conn, *, force: bool = False, now: datetime | None = None) -> 
         return {"firms": 0, "watermark": wm}
     fresh = freshness(conn, can_refresh=False)
     cases = case_summaries(conn, "FALSE", [])
+    links = {r["link_status"]: int(r["n"]) for r in qa(conn, "SELECT link_status, count(*) AS n FROM competitors WHERE NOT is_us AND retired_at IS NULL GROUP BY 1")}
     items = [_item(c, fresh["firms"].get(c["key"]) or {}, cases.get(c["key"]) or {}, now) for c in d["competitors"]]
     have = {r["competitor_key"]: r["item_hash"] for r in qa(conn, "SELECT competitor_key, item_hash FROM competitor_read_model")}
     written = 0
@@ -143,7 +146,8 @@ def rebuild(conn: Conn, *, force: bool = False, now: datetime | None = None) -> 
     conn.execute("INSERT INTO competitor_read_model_state(id, watermark, formula_version, overview, firms, build_ms, computed_at) VALUES (true,%s,%s,%s,%s,%s,%s) "
                  "ON CONFLICT (id) DO UPDATE SET watermark=EXCLUDED.watermark, formula_version=EXCLUDED.formula_version, overview=EXCLUDED.overview, "
                  "firms=EXCLUDED.firms, build_ms=EXCLUDED.build_ms, computed_at=EXCLUDED.computed_at",
-                 (wm, FORMULA_VERSION, jb(_overview(d, items, fresh, now)), len(items), ms, now))
+                 (wm, FORMULA_VERSION, jb({**_overview(d, items, fresh, now), "identity": {k: links.get(k, 0) for k in ("linked", "review", "unlinked", "rejected")}}),
+                  len(items), ms, now))
     conn.commit()
     return {"firms": len(items), "written": written, "removed": gone, "build_ms": ms, "watermark": wm}
 
@@ -186,6 +190,7 @@ def overview(conn: Conn, *, can_manage: bool) -> dict[str, Any]:
     out = {**_meta(conn, st), "overview": dict(st["overview"]) if st else None}
     if out["overview"] is not None and not can_manage:
         out["overview"].pop("review", None)                # the review queue size is for people who review (as on the tracker)
+        out["overview"].pop("identity", None)              # how many rivals are also in our company graph: for people who manage the list
     return out
 
 

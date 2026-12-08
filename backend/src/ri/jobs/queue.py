@@ -85,11 +85,19 @@ def set_stage(conn: Conn, job_id: str, stage: str) -> None:
                  (stage, LEASE_SECONDS, job_id))
 
 
-class LeaseLost(JobError):
-    """Another worker took this job over (our lease expired and it was reclaimed): stop before writing more."""
+class LeaseLost(BaseException):
+    """This worker no longer owns the job (its lease expired and another worker reclaimed it, or it was dead-lettered): stop before writing
+    more. A BaseException on purpose: collectors catch ``Exception`` per firm and record it as that firm's failure, and must not do that
+    here (every firm left in the batch would be marked failed and backed off while the new owner works on them). ``run_one`` catches it and
+    writes nothing to the job row, which belongs to the new owner."""
+
+    error_class = "timeout"
 
     def __init__(self, msg: str = "lease lost: the job was reclaimed by another worker"):
-        super().__init__(msg, "timeout")
+        super().__init__(msg)
+
+
+_ACTIVE = "('claimed','fetching','parsing','verifying','committing')"
 
 
 def renew_lease(conn: Conn, job: dict[str, Any], every_s: float = 60.0) -> None:
@@ -101,7 +109,7 @@ def renew_lease(conn: Conn, job: dict[str, Any], every_s: float = 60.0) -> None:
     if time.monotonic() - last < every_s:
         return
     row = conn.execute("UPDATE jobs SET lease_expires_at=now() + make_interval(secs => %s), updated_at=now() WHERE id=%s AND claimed_by=%s "
-                       "AND status IN ('claimed','fetching','parsing','verifying','committing') RETURNING id",
+                       f"AND status IN {_ACTIVE} RETURNING id",
                        (LEASE_SECONDS, job["id"], job.get("claimed_by"))).fetchone()
     conn.commit()
     if row is None:
@@ -109,9 +117,17 @@ def renew_lease(conn: Conn, job: dict[str, Any], every_s: float = 60.0) -> None:
     job["_lease_renewed_at"] = time.monotonic()
 
 
-def complete(conn: Conn, job_id: str, result: dict[str, Any] | None = None) -> None:
-    conn.execute("UPDATE jobs SET status='completed', result=%s, updated_at=now(), lease_expires_at=NULL WHERE id=%s",
-                 (jb(result or {}), job_id))
+def complete(conn: Conn, job_id: str, result: dict[str, Any] | None = None, *, claimed_by: str | None = None) -> None:
+    """Mark done. With ``claimed_by`` (run_one passes it) the write is fenced: when another worker owns the job now, raises LeaseLost (inside
+    a wrapping transaction this also rolls back the handler's own writes)."""
+    if claimed_by is None:
+        conn.execute("UPDATE jobs SET status='completed', result=%s, updated_at=now(), lease_expires_at=NULL WHERE id=%s",
+                     (jb(result or {}), job_id))
+        return
+    row = conn.execute(f"UPDATE jobs SET status='completed', result=%s, updated_at=now(), lease_expires_at=NULL WHERE id=%s AND claimed_by=%s "
+                       f"AND status IN {_ACTIVE} RETURNING id", (jb(result or {}), job_id, claimed_by)).fetchone()     # noqa: S608 - fixed list
+    if row is None:
+        raise LeaseLost()
 
 
 def fail(conn: Conn, job: dict[str, Any], exc: Exception) -> str:
@@ -135,10 +151,13 @@ def fail(conn: Conn, job: dict[str, Any], exc: Exception) -> str:
         base = getattr(exc, "retry_after", None)
         delay = base if base else min(2 ** job["attempts"] * 30, 3600)
         status = "retryable_failed"
-    conn.execute(
+    fence = f" AND claimed_by=%s AND status IN {_ACTIVE}" if job.get("claimed_by") else ""       # a job run_one claimed: only its owner records the failure
+    row = conn.execute(
         "UPDATE jobs SET status=%s, last_error=%s, last_error_class=%s, updated_at=now(), lease_expires_at=NULL, "
-        "run_after = CASE WHEN %s::float8 IS NULL THEN run_after ELSE clock_timestamp() + make_interval(secs => %s::float8) END WHERE id=%s",
-        (status, msg, ec, delay, delay, job["id"]))
+        "run_after = CASE WHEN %s::float8 IS NULL THEN run_after ELSE clock_timestamp() + make_interval(secs => %s::float8) END WHERE id=%s" + fence
+        + " RETURNING id", (status, msg, ec, delay, delay, job["id"], *([job["claimed_by"]] if fence else []))).fetchone()
+    if row is None:
+        return "lease_lost"
     if status == "permanent_failed":
         conn.execute("INSERT INTO dead_letters(job_id, kind, payload, error_class, error) VALUES (%s,%s,%s,%s,%s)",
                      (job["id"], job["kind"], jb(job["payload"]), ec, msg))
@@ -178,13 +197,16 @@ def run_one(conn: Conn, worker: str, handlers: dict[str, Any], kinds: list[str] 
     try:
         if getattr(handler, "own_transactions", False):     # long importers commit per unit of work (resumable); no wrapping transaction
             result = handler(conn, job)
-            complete(conn, str(job["id"]), result if isinstance(result, dict) else {})
+            complete(conn, str(job["id"]), result if isinstance(result, dict) else {}, claimed_by=job.get("claimed_by"))
         else:
             with conn.transaction():
                 result = handler(conn, job)
-                complete(conn, str(job["id"]), result if isinstance(result, dict) else {})
+                complete(conn, str(job["id"]), result if isinstance(result, dict) else {}, claimed_by=job.get("claimed_by"))
         conn.commit()
         return "completed"
+    except LeaseLost:
+        conn.rollback()            # the job row belongs to whoever took it over (or to the dead-letter queue): write nothing to it
+        return "lease_lost"
     except Exception as exc:  # noqa: BLE001
         conn.rollback()
         status = fail(conn, job, exc)

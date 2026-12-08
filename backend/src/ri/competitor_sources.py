@@ -27,7 +27,7 @@ import json
 import os
 import re
 import time
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from html import unescape
 from typing import Any, Callable
 from urllib.parse import quote, urljoin, urlparse
@@ -627,6 +627,7 @@ BZP = "https://ezamowienia.gov.pl/mo-board/api/v1/notice?NoticeType=TenderResult
 CF = "https://www.contractsfinder.service.gov.uk/Published/Notices/OCDS/Search?stages=award&publishedFrom={d0}&publishedTo={d1}&limit=100"
 FTS = "https://www.find-tender.service.gov.uk/api/1.0/ocdsReleasePackages?stages=award&updatedFrom={d0}T00:00:00&updatedTo={d1}T00:00:00&limit=100"
 IT_CPV = ("72", "48")
+TENDER_WINDOW_DAYS = 14             # the most days one run reads (it always ends today)
 
 
 def _store_award(conn: Conn, notice_id: str, *, buyer: str, country: str, title: str, cpv: list[str], winners: list[str], day: str, url: str) -> bool:
@@ -638,15 +639,24 @@ def _store_award(conn: Conn, notice_id: str, *, buyer: str, country: str, title:
 
 def tenders(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetime, sleep: Callable[[float], None] = time.sleep) -> dict[str, int]:
     """Award notices since the last run, kept only when a tracked firm won. The awards step then raises candidate client wins."""
+    # The window always ends today and spans at most TENDER_WINDOW_DAYS. It starts at the earliest day the last run could not read
+    # (``retry_from``), else a day before the last successful run (overlap; notices are stored once by notice id). A source that keeps
+    # failing therefore never freezes the window, and days older than the window are reported as not read rather than silently lost.
     prev = last_run(conn, "_all", "tenders")
-    # From the last COMPLETE read, with a day of overlap (notices are stored once by notice id): a day whose source failed is read again
-    # next run instead of being skipped because the run as a whole moved the clock.
-    since = prev and (prev.get("last_complete_success_at") or prev.get("last_success_at") or prev.get("last_run_at"))
-    start = (since.date() - timedelta(days=1)) if since else (now - timedelta(days=3)).date()
-    days = [(start + timedelta(days=i)) for i in range(max(1, min(14, (now.date() - start).days + 1)))]
+    today = now.date()
+    pv = (prev or {}).get("last_value") if isinstance((prev or {}).get("last_value"), dict) else {}
+    ok = prev and (prev.get("last_success_at") or prev.get("last_run_at"))
+    anchor = date.fromisoformat(pv["retry_from"]) if pv.get("retry_from") else (ok.date() - timedelta(days=1)) if ok else today - timedelta(days=3)
+    earliest = today - timedelta(days=TENDER_WINDOW_DAYS - 1)
+    start = min(max(anchor, earliest), today)
+    days = [(start + timedelta(days=i)) for i in range((today - start).days + 1)]
     match = ct._matcher(comps)
-    out = {"bzp_notices": 0, "uk_notices": 0, "awards_stored": 0}
-    errors = []
+    out: dict[str, Any] = {"bzp_notices": 0, "uk_notices": 0, "awards_stored": 0, "from": days[0].isoformat()}
+    errors, unread = [], []
+    answered = 0                                         # requests that came back (an empty answer is a complete read of nothing)
+    if anchor < earliest:
+        out["days_not_read"] = (earliest - anchor).days
+        errors.append(f"window capped at {TENDER_WINDOW_DAYS} days: {out['days_not_read']} earlier days not read")
     for d in days:
         d0, d1 = d.isoformat(), (d + timedelta(days=1)).isoformat()
         for cpv in IT_CPV:
@@ -654,7 +664,9 @@ def tenders(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetime
                 items = json.loads(fetch(BZP.format(d0=d0, d1=d1, cpv=cpv)))
             except Exception as exc:  # noqa: BLE001
                 errors.append(f"bzp {d0}: {type(exc).__name__}")
+                unread.append(d)
                 continue
+            answered += 1
             for n in items if isinstance(items, list) else []:
                 out["bzp_notices"] += 1
                 names = [x.get("contractorName") or "" for x in n.get("contractors") or []]
@@ -673,7 +685,9 @@ def tenders(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetime
                 d = json.loads(fetch(url))
             except Exception as exc:  # noqa: BLE001
                 errors.append(f"{label}: {type(exc).__name__}")
+                unread.append(days[0])                   # one query covers the whole window: read it all again next run
                 break
+            answered += 1
             for r in d.get("releases") or [x for p in d.get("releasePackages") or [] for x in p.get("releases") or []]:
                 out["uk_notices"] += 1
                 cpv = str(((r.get("tender") or {}).get("classification") or {}).get("id") or "")
@@ -690,8 +704,11 @@ def tenders(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetime
             url = (d.get("links") or {}).get("next")
             if url and label == "fts":
                 sleep(2.0)                                   # Find a Tender rate-limits hard
-    read = out["bzp_notices"] + out["uk_notices"]
-    outcome = "complete" if not errors else ("partial" if read else "failed")
+        if url:
+            errors.append(f"{label}: stopped after {pages} pages")     # more notices than one run reads: incomplete, said so (not re-read in a loop)
+    if unread:
+        out["retry_from"] = min(unread).isoformat()
+    outcome = "complete" if not errors else ("partial" if answered or not unread else "failed")   # failed: no request came back at all
     remember(conn, "_all", "tenders", out, now, error="; ".join(errors)[:300] or None, outcome=outcome)
     return out
 

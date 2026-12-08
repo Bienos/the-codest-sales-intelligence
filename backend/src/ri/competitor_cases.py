@@ -374,7 +374,7 @@ def run(conn: Conn, *, fetch: Fetch, ask: Ask, now: datetime | None = None, only
     from .competitor_sources import sitemap_urls
     from .sources.base import BudgetExceeded
     now = now or datetime.now(timezone.utc)
-    comps = [c for c in tracked(conn) if (c.get("url") or "").startswith("https://") and (only is None or c["key"] == only)]
+    comps = [c for c in tracked(conn, lean=True) if (c.get("url") or "").startswith("https://") and (only is None or c["key"] == only)]
     out: dict[str, Any] = {"firms": 0, "pages_found": 0, "read": 0, "not_cases": 0, "failed": 0, "moves": 0, "linked": 0}
     done = lambda: out["read"] + out["not_cases"] + out["failed"]       # noqa: E731  (pages handled in this run)
     token = FORCE.set(frozenset([only])) if only else None
@@ -651,7 +651,7 @@ def schedule(conn: Conn, now: datetime) -> int:
     from .jobs.queue import enqueue
     if budget_short(conn):
         return 0
-    if not any(_due(conn, c, now) for c in tracked(conn) if (c.get("url") or "").startswith("https://")):
+    if not any(_due(conn, c, now) for c in tracked(conn, lean=True) if (c.get("url") or "").startswith("https://")):
         return 0
     _, created = enqueue(conn, KIND, {"day": now.date().isoformat()}, idempotency_key=f"{KIND}:{now.date().isoformat()}", max_attempts=2,
                          correlation_id="sched-competitor-cases")

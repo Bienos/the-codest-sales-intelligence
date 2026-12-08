@@ -50,6 +50,17 @@ every firm and could raise false "cuts job ads" moves.
 Exit gate: existing tests pass; new tests for failure clocks, fairness, no-network-in-transaction, idempotent check jobs, lease fencing,
 partial sources, read model and API scope; overview ≤ 30 KB for 84 firms. Results in the progress journal.
 
+Review of M1 (independent, read-only): tenders window freeze, ineffective lease fence, watermark gaps, error class, failure-count race,
+provider stops charged to firms — all fixed with tests; daily lanes read a lean profile copy (27% of the bytes) to respect the egress guard.
+
+## Phase 2 — evidence and identity (in progress)
+
+| Step | Change | Status |
+|---|---|---|
+| 2.1 | Migration 0124 + `ri/competitor_identity.py`: link each firm to its company via the shared resolver (registry numbers; exact name + own website); review queue with candidates; link / reject / reset audited; `identity.manage` API; daily `identity` check | done |
+| 2.2 | Append-only `competitor_observations` written where collectors set facts; profile facts become a projection; honest backfill | next |
+| 2.3 | Source plan per firm × check (status, manual override) feeding coverage | planned |
+
 ## Next phases (each a reviewable slice, owner approval before production rollout)
 
 - **Phase 1 remainder** — wire the overview/list endpoints into the Competitors page (Rivals list paginated, overview card), so the 450 KB

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 from typing import Any
+from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from pydantic import BaseModel, Field
@@ -51,6 +52,11 @@ class CertCheckIn(BaseModel):
     cert_body: str | None = Field(None, max_length=120)
     expires_on: str | None = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     note: str | None = Field(None, max_length=300)
+
+
+class IdentityIn(BaseModel):
+    action: str = Field(pattern="^(link|reject|reset)$")
+    organization_id: UUID | None = None
 
 
 class CompetitorIn(BaseModel):
@@ -158,6 +164,34 @@ def register(app: FastAPI) -> None:
                 raise HTTPException(404, "no such competitor")
             pres = ct.presence(conn, [{"key": row["key"], "name": row["name"], **row["profile"]}], scope, args, key=key)
             return pres[key]
+
+    @app.get("/api/competitors/identity")
+    def identity(request: Request, status: str | None = Query(None, pattern="^(unlinked|linked|review|rejected)$"),
+                 p: Principal = Depends(require("identity.manage"))):
+        """Each tracked firm's link to its company in the company graph (ri/competitor_identity.py): status, reason, linked company and
+        candidates waiting for review. Companies are named only when the person may see them; others are counted (hiddenCandidates)."""
+        from .. import competitor_identity as ci
+        scope, args = org_scope_sql(p, "o.id")
+        with tx(request) as conn:
+            return ci.queue(conn, scope, args, status=status)
+
+    @app.post("/api/competitors/{key}/identity")
+    def decide_identity(key: str, body: IdentityIn, request: Request, p: Principal = Depends(require("identity.manage"))):
+        """A person's identity decision: link (this company is the firm), reject (the link or candidates are not this firm; never proposed
+        again) or reset (undo: forget the decisions and let the daily pass look again). Audited with before and after."""
+        from .. import competitor_identity as ci
+        scope, args = org_scope_sql(p, "o.id")
+        with tx(request) as conn:
+            try:
+                diff = ci.decide(conn, key, action=body.action, actor=p.email, organization_id=str(body.organization_id) if body.organization_id else None,
+                                 scope=scope, args=args)
+            except KeyError as exc:
+                raise HTTPException(404, "no such competitor" if str(exc).strip("'") == key else "no such company") from exc
+            except ci.IdentityError as exc:
+                raise HTTPException(409 if "already linked" in str(exc) else 422, str(exc)) from exc
+            audit(conn, actor=p.email, operation=f"competitor_identity_{body.action}", record_type="competitor", record_id=key,
+                  before=diff["before"], after=diff["after"], detail={"organization_id": diff["after"]["organization_id"], "status": diff["after"]["status"]})
+        return diff["after"]
 
     @app.post("/api/competitors")
     def add(body: CompetitorIn, request: Request, p: Principal = Depends(require("competitors.manage"))):

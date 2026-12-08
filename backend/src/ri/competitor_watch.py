@@ -71,15 +71,14 @@ def remember(conn: Conn, key: str, check: str, value: Any, now: datetime, error:
     outcome = outcome or ("failed" if error else "complete")
     if outcome not in OUTCOMES:
         raise ValueError(f"unknown outcome {outcome!r}")
-    if outcome == "failed":
-        prev = conn.execute("SELECT consecutive_failures FROM competitor_watch WHERE competitor_key=%s AND check_name=%s", (key, check)).fetchone()
-        n = int((prev or {}).get("consecutive_failures") or 0) + 1
-        conn.execute(
-            "INSERT INTO competitor_watch(competitor_key, check_name, last_run_at, last_attempt_at, last_value, last_error, completeness, consecutive_failures, next_retry_at) "
-            "VALUES (%s,%s,%s,%s,%s,%s,'failed',%s,%s) ON CONFLICT (competitor_key, check_name) DO UPDATE SET last_run_at=EXCLUDED.last_run_at, "
+    if outcome == "failed":                 # the count is incremented in the row itself: two jobs failing the same firm both count
+        n = conn.execute(
+            "INSERT INTO competitor_watch(competitor_key, check_name, last_run_at, last_attempt_at, last_value, last_error, completeness, consecutive_failures) "
+            "VALUES (%s,%s,%s,%s,%s,%s,'failed',1) ON CONFLICT (competitor_key, check_name) DO UPDATE SET last_run_at=EXCLUDED.last_run_at, "
             "last_attempt_at=EXCLUDED.last_attempt_at, last_value=coalesce(EXCLUDED.last_value, competitor_watch.last_value), last_error=EXCLUDED.last_error, "
-            "completeness='failed', consecutive_failures=EXCLUDED.consecutive_failures, next_retry_at=EXCLUDED.next_retry_at",
-            (key, check, now, now, jb(value) if value is not None else None, error or "failed", n, now + retry_delay(key, check, n)))
+            "completeness='failed', consecutive_failures=competitor_watch.consecutive_failures + 1 RETURNING consecutive_failures",
+            (key, check, now, now, jb(value) if value is not None else None, error or "failed")).fetchone()["consecutive_failures"]
+        conn.execute("UPDATE competitor_watch SET next_retry_at=%s WHERE competitor_key=%s AND check_name=%s", (now + retry_delay(key, check, n), key, check))
         return
     complete = now if outcome == "complete" else None
     conn.execute(
@@ -159,9 +158,19 @@ def candidate(conn: Conn, key: str, *, day: str, kind: str, headline: str, sourc
     return bool(r)
 
 
-def tracked(conn: Conn) -> list[dict[str, Any]]:
-    """Live firms with their tier, worked out the same way as the page."""
-    rows = qa(conn, "SELECT key, name, is_us, reference, origin, profile FROM competitors WHERE retired_at IS NULL")
+# Battlecard text no check reads. ``tracked(lean=True)`` leaves it in the database (Supabase bills every byte a query sends back): a daily
+# check job reads about a quarter of the profile bytes. Tiering keeps what it needs (fs.score, pos.y, markets, headcount, reference).
+# Collectors write facts with jsonb_set in the database, never the whole profile, so a lean copy can never overwrite the full one.
+LEAN_DROP = ("oneLiner", "strengths", "weaknesses", "howWeWin", "questions", "quickDismiss", "relevance", "fitNote", "services", "offices", "clients",
+             "archetype", "ownership", "revenue", "ai", "founded", "hq", "certs", "offers", "entryOffer", "models", "plDelivery")
+_LEAN_PROFILE = ("jsonb_set(jsonb_set(profile - %s::text[], '{fs}', jsonb_strip_nulls(jsonb_build_object('score', profile->'fs'->'score'))), "
+                 "'{pos}', jsonb_strip_nulls(jsonb_build_object('y', profile->'pos'->'y'))) AS profile")
+
+
+def tracked(conn: Conn, *, lean: bool = False) -> list[dict[str, Any]]:
+    """Live firms with their tier, worked out the same way as the page. ``lean``: without the battlecard text (for the checks)."""
+    rows = qa(conn, "SELECT key, name, is_us, reference, origin, " + (_LEAN_PROFILE if lean else "profile") + " FROM competitors WHERE retired_at IS NULL",
+              (list(LEAN_DROP),) if lean else ())
     us = next((r["profile"] for r in rows if r["is_us"]), {"pos": {"y": 5}})
     comps = [{**r["profile"], "key": r["key"], "name": r["name"], "reference": r["reference"], "origin": r["origin"]} for r in rows if not r["is_us"]]
     tiers = ct.assign_tiers(comps, us)
@@ -360,6 +369,7 @@ def news(conn: Conn, comps: list[dict[str, Any]], search: Callable[[str, dict[st
         return {"news_searches": 0}
     from .research.exa_search import since, text_contents
     done = made = failed = 0
+    stopped = None
     for c in most_overdue(conn, comps, "news", now, lambda c: NEWS_DAYS.get(c["tier"])):
         days = NEWS_DAYS.get(c["tier"])
         if not days or done >= SEARCHES_PER_RUN or not due(conn, c["key"], "news", days, now):
@@ -369,11 +379,12 @@ def news(conn: Conn, comps: list[dict[str, Any]], search: Callable[[str, dict[st
                 "contents": text_contents(1500)}
         try:
             pages = search(f"competitor_news:{c['key']}", body)
-        except Exception as exc:  # noqa: BLE001  (budget used up or Exa refused: stop searching; anything else: record it and go on)
-            remember(conn, c["key"], "news", None, now, error=type(exc).__name__)
-            failed += 1
-            if stops_search(exc):
+        except Exception as exc:  # noqa: BLE001
+            if stops_search(exc):         # budget used up, billing, key or rate limit: the provider's problem, not this firm's; stop searching
+                stopped = type(exc).__name__
                 break
+            remember(conn, c["key"], "news", None, now, error=type(exc).__name__)       # anything else: this firm's search failed; go on
+            failed += 1
             continue
         variants = sorted(ct.name_keys(c)) + [c["name"]]
         own = urlparse(c.get("url") or "").hostname or ""
@@ -394,7 +405,7 @@ def news(conn: Conn, comps: list[dict[str, Any]], search: Callable[[str, dict[st
             made += got
             kept += got
         remember(conn, c["key"], "news", {"pages": len(pages)}, now)
-    return {"news_searches": done, "news_candidates": made, "news_failed": failed}
+    return {"news_searches": done, "news_candidates": made, "news_failed": failed, **({"news_stopped": stopped} if stopped else {})}
 
 
 # ------------------------------------------------------------------ the job
@@ -404,7 +415,7 @@ def run(conn: Conn, *, fetch: Fetch, search: Callable[[str, dict[str, Any]], lis
     """Every check for every due firm in one job: the single weekly job used before the split (RI_COMPETITOR_WATCH_MODE=legacy)."""
     now = now or datetime.now(timezone.utc)
     fetch, post, search = _guard_all(conn, fetch, post, search, renew)
-    comps = tracked(conn)
+    comps = tracked(conn, lean=True)
     if not comps:
         return {"firms": 0}
     out: dict[str, Any] = {"firms": len(comps)}
@@ -436,7 +447,7 @@ def refresh_firm(conn: Conn, key: str, *, fetch: Fetch, search: Callable[[str, d
     from . import competitor_sources as cs
     now = now or datetime.now(timezone.utc)
     fetch, post, search = _guard_all(conn, fetch, post, search, renew)
-    comps = [c for c in tracked(conn) if c["key"] == key]
+    comps = [c for c in tracked(conn, lean=True) if c["key"] == key]
     if not comps:
         return {"firms": 0}
     out: dict[str, Any] = {"firm": key}
@@ -505,7 +516,12 @@ def _steps() -> dict[str, Callable[..., dict[str, Any]]]:
         roles = open_roles(conn, comps, fetch, now)
         return {"firms_with_roles": sum(1 for v in roles.values() if v)}
 
+    def identity(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, post: Any, search: Any, now: datetime, sleep: Any) -> dict[str, Any]:
+        from . import competitor_identity as ci
+        return {"links": ci.link_all(conn, now=now)}           # database only: no fetch
+
     return {
+        "identity": identity,
         "tenders": tenders,
         "sitemap": lambda conn, comps, fetch, post, search, now, sleep: cs.sitemaps(conn, comps, fetch, now),
         "feed": lambda conn, comps, fetch, post, search, now, sleep: cs.feeds(conn, comps, fetch, now),
@@ -521,7 +537,8 @@ def _steps() -> dict[str, Callable[..., dict[str, Any]]]:
     }
 
 
-CHECK_ORDER = ("tenders", "jobs", "homepage", "sitemap", "feed", "careers", "clutch", "registers", "aws", "partners", "news", "gdelt")
+CHECK_ORDER = ("identity", "tenders", "jobs", "homepage", "sitemap", "feed", "careers", "clutch", "registers", "aws", "partners", "news", "gdelt")
+NO_FIRM_LIST = {"identity"}         # checks that read what they need themselves
 CHECK_SPACING_MINUTES = 20          # the day's check jobs start this far apart, so other background work runs in between
 
 
@@ -533,8 +550,8 @@ def run_check(conn: Conn, check: str, *, fetch: Fetch, post: Any = None, search:
         raise ValueError(f"unknown competitor check {check!r}")
     now = now or datetime.now(timezone.utc)
     fetch, post, search = _guard_all(conn, fetch, post, search, renew)
-    comps = tracked(conn)
-    if not comps:
+    comps = [] if check in NO_FIRM_LIST else tracked(conn, lean=True)
+    if not comps and check not in NO_FIRM_LIST:
         return {"check": check, "firms": 0}
     t0 = time.monotonic()
     out = {"check": check, "firms": len(comps), **steps[check](conn, comps, fetch, post, search, now, sleep or time.sleep)}

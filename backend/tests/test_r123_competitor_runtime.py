@@ -172,6 +172,94 @@ def test_a_long_job_renews_its_lease_and_stops_when_it_lost_it(conn):
         queue.renew_lease(conn, job, every_s=0)
 
 
+def test_a_lost_lease_stops_the_collector_without_blaming_the_firms_left(conn):
+    ct.load_seed(conn)
+    calls = []
+
+    def renew():
+        if calls:
+            raise queue.LeaseLost()
+    fetch = cw.guarded(conn, lambda u: calls.append(u) or "<h1>Hi</h1>", renew=renew)
+    with pytest.raises(queue.LeaseLost):                                         # not swallowed by the per-firm `except Exception`
+        cw.homepages(conn, cw.tracked(conn), fetch, NOW)
+    assert len(calls) == 1
+    assert not conn.execute("select 1 from competitor_watch where check_name='homepage' and completeness='failed'").fetchone()
+
+
+def test_a_worker_that_lost_its_job_writes_nothing_to_it(conn, db_url):
+    import psycopg
+
+    def take_over(job):                                                          # the lease ran out and w2 took the job (another session)
+        with psycopg.connect(db_url, autocommit=True) as other:
+            other.execute("update jobs set claimed_by='w2' where id=%s", (job["id"],))
+
+    def wrapped(c, job):
+        c.execute("insert into audit_events(actor, operation, record_type) values ('t','handler_wrote','x')")
+        take_over(job)
+        return {"ok": True}
+
+    def failing(c, job):
+        take_over(job)
+        raise RuntimeError("boom")
+    failing.own_transactions = True
+
+    def own(c, job):
+        take_over(job)
+        return {"ok": True}
+    own.own_transactions = True
+    for kind, handler in (("t_wrapped", wrapped), ("t_failed", failing), ("t_own", own)):
+        jid, _ = queue.enqueue(conn, kind, {}, max_attempts=1)
+        conn.commit()
+        assert queue.run_one(conn, "w1", {kind: handler}, [kind]) == "lease_lost"
+        j = conn.execute("select status, claimed_by, result from jobs where id=%s", (jid,)).fetchone()
+        assert j["status"] == "claimed" and j["claimed_by"] == "w2" and not j["result"]          # the new owner's row is untouched
+    assert not conn.execute("select 1 from audit_events where operation='handler_wrote'").fetchone()   # the wrapped handler's writes rolled back
+    assert not conn.execute("select 1 from dead_letters").fetchone()
+
+
+def test_an_error_inside_a_check_retries_and_only_a_bad_check_name_is_permanent(conn, monkeypatch):
+    from ri.jobs.handlers import build_handlers
+    ct.load_seed(conn)
+
+    def bad_json(conn, comps, fetch, post, search, now, sleep):
+        raise ValueError("Expecting value: line 1 column 1")
+    monkeypatch.setattr(cw, "_steps", lambda: {"homepage": bad_json})
+    handlers = build_handlers(connector_factory=lambda sid: None, extractor_factory=lambda c: None)
+    queue.enqueue(conn, "competitor_check", {"check": "homepage", "day": "d"})
+    conn.commit()
+    assert queue.run_one(conn, "w1", handlers, ["competitor_check"]) == "retryable_failed"
+
+
+def test_the_read_model_notices_an_outcome_change_inside_the_same_job(conn):
+    from ri import competitor_readmodel as rm
+    ct.load_seed(conn)
+    cw.remember(conn, "acme", "homepage", "x", NOW)
+    conn.commit()
+    before = rm.watermark(conn)
+    cw.remember(conn, "acme", "homepage", None, NOW, error="ConnectError")      # same job, same timestamp: only the outcome changed
+    conn.commit()
+    assert rm.watermark(conn) != before
+
+
+def test_a_check_job_reads_the_lean_profile_copy(conn):
+    import json
+    ct.load_seed(conn)
+    full, lean = cw.tracked(conn), cw.tracked(conn, lean=True)
+    assert {c["key"]: c["tier"] for c in lean} == {c["key"]: c["tier"] for c in full}            # tiering is unchanged
+    size = lambda x: len(json.dumps(x, ensure_ascii=False).encode())                            # noqa: E731
+    assert size(lean) < 0.35 * size(full)                                                       # 69 KB instead of 255 KB on the seed
+    assert all("howWeWin" not in c and "url" in c and "track" in c for c in lean if c["key"] == "stx-next")
+    seen = []
+    real = cw.tracked
+    try:
+        cw.tracked = lambda conn, lean=False: seen.append(lean) or real(conn, lean=lean)       # every check path asks for the lean copy
+        cw.run_check(conn, "homepage", fetch=lambda u: "<h1>Hi</h1>", now=NOW)
+        cw.run_check(conn, "identity", fetch=lambda u: "", now=NOW)                             # identity reads no firm list at all
+    finally:
+        cw.tracked = real
+    assert seen == [True]
+
+
 # ------------------------------------------------------------------ incomplete sources never look like change
 def test_a_partly_loaded_job_board_keeps_the_last_counts_and_raises_no_hiring_move(conn):
     ct.load_seed(conn)
@@ -215,19 +303,60 @@ def test_news_goes_on_after_one_failed_query_and_stops_when_the_budget_is_used_u
         raise BudgetExceeded("exa monthly cap")
     others = [c for c in cw.tracked(conn) if c["tier"] == 1][3:6]
     out = cw.news(conn, others, broke, NOW)
-    assert len(asked) == 1 and out["news_failed"] == 1                           # no budget: stop at once
+    assert len(asked) == 1 and out["news_stopped"] == "BudgetExceeded"          # no budget: stop at once
+    assert out["news_failed"] == 0 and not row(conn, others[0]["key"], "news")    # ... and the firm is not blamed (no failure, no back-off)
 
 
-def test_tender_window_restarts_from_the_last_complete_read(conn):
-    ct.load_seed(conn)
-    cw.remember(conn, "_all", "tenders", {}, NOW - timedelta(days=5))            # complete five days ago
-    cw.remember(conn, "_all", "tenders", {}, NOW - timedelta(days=1), error="bzp: ReadTimeout", outcome="partial")
-    asked: list[str] = []
-
+def _tender_fetch(asked, fail_day=None):
     def fetch(url):
         asked.append(url)
+        if fail_day and "ezamowienia" in url and f"PublicationDateFrom={fail_day}&" in url:
+            raise HttpError(503)
         return "[]" if "ezamowienia" in url else '{"releases": []}'
+    return fetch
+
+
+def _first_bzp_day(asked):
+    return min(u.split("PublicationDateFrom=")[1][:10] for u in asked if "ezamowienia" in u)
+
+
+def test_tender_window_reads_a_failed_day_again_and_always_reaches_today(conn):
+    ct.load_seed(conn)
+    comps, asked = cw.tracked(conn), []
+    cw.remember(conn, "_all", "tenders", {}, NOW - timedelta(days=5))            # read fully five days ago
+    bad = (NOW - timedelta(days=4)).date().isoformat()
+    cs.tenders(conn, comps, _tender_fetch(asked, fail_day=bad), NOW, sleep=lambda s: None)
+    assert _first_bzp_day(asked) == (NOW - timedelta(days=6)).date().isoformat()          # from the last success, one day of overlap
+    r = row(conn, "_all", "tenders")
+    assert r["completeness"] == "partial" and r["last_value"]["retry_from"] == bad
+    asked.clear()
+    later = NOW + timedelta(days=1)
+    cs.tenders(conn, comps, _tender_fetch(asked), later, sleep=lambda s: None)
+    days = {u.split("PublicationDateFrom=")[1][:10] for u in asked if "ezamowienia" in u}
+    assert min(days) == bad and later.date().isoformat() in days                 # the failed day again, up to today
+    assert row(conn, "_all", "tenders")["completeness"] == "complete" and "retry_from" not in row(conn, "_all", "tenders")["last_value"]
+
+
+def test_a_source_failing_for_weeks_never_freezes_the_tender_window(conn):
+    ct.load_seed(conn)
+    comps, asked = cw.tracked(conn), []
+    cw.remember(conn, "_all", "tenders", {"retry_from": (NOW - timedelta(days=30)).date().isoformat()}, NOW - timedelta(days=1),
+                error="bzp: ReadTimeout", outcome="partial")
+    out = cs.tenders(conn, comps, _tender_fetch(asked), NOW, sleep=lambda s: None)
+    days = sorted({u.split("PublicationDateFrom=")[1][:10] for u in asked if "ezamowienia" in u})
+    assert len(days) == cs.TENDER_WINDOW_DAYS and days[-1] == NOW.date().isoformat()      # the newest days are always read
+    assert out["days_not_read"] == 30 - cs.TENDER_WINDOW_DAYS + 1                         # ... and the gap is said, not hidden
+    r = row(conn, "_all", "tenders")
+    assert r["completeness"] == "partial" and "not read" in r["last_error"]
+
+
+def test_too_many_uk_notices_for_one_run_is_marked_incomplete(conn):
+    ct.load_seed(conn)
+
+    def fetch(url):
+        if "ezamowienia" in url:
+            return "[]"
+        return '{"releases": [], "links": {"next": "https://www.contractsfinder.service.gov.uk/next"}}' if "contractsfinder" in url else '{"releases": []}'
     cs.tenders(conn, cw.tracked(conn), fetch, NOW, sleep=lambda s: None)
-    first_bzp = min(u for u in asked if "ezamowienia" in u)
-    assert (NOW - timedelta(days=6)).date().isoformat() in first_bzp            # the failed days are read again (one day of overlap)
-    assert row(conn, "_all", "tenders")["completeness"] == "complete"
+    r = row(conn, "_all", "tenders")
+    assert r["completeness"] == "partial" and "cf: stopped after 30 pages" in r["last_error"] and "retry_from" not in r["last_value"]

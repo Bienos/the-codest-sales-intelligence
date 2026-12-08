@@ -17,7 +17,8 @@ Costs are not hardcoded anywhere: paid lanes reserve against `provider_budgets` 
 | ch | Companies House officers | public page/API | per firm | 30 | free | single record | live |
 | aws | AWS Partner Finder | public JSON | per firm | 30 | free | single record | live |
 | gdelt | GDELT doc API | public | per firm | 7 / 7 / — | free | n/a | off (`RI_GDELT_ENABLED`; refuses cloud servers) |
-| tenders (`_all`) | BZP, Contracts Finder, Find a Tender award notices | public JSON/OCDS | shared | daily | free | `partial` when any day/source fails; window restarts from last complete read (1-day overlap, dedup by notice id) | live |
+| tenders (`_all`) | BZP, Contracts Finder, Find a Tender award notices | public JSON/OCDS | shared | daily | free | `partial` when a day/source fails, a UK search hits 30 pages, or days fell out of the 14-day window; next run starts at the first unread day (`retry_from`), window always ends today; dedup by notice id | live |
+| identity | `organizations` via the identity resolver | database only | per firm | daily (unlinked/review only) | free | n/a | live — links on registry number or exact name + own website; else review |
 | awards (`_all`) | stored contract awards (TED etc.) | database only | shared | daily | free | n/a | live |
 | jobs (`_all`) | justjoin.it active-offers sitemap | public XML | shared | weekly | free | only a 404 ends the list; any other failed part = failed, counts kept | live |
 | partners (`_all`) | core-banking vendor partner pages | public fetch | shared | 30 | free | `partial` when some pages fail | live |

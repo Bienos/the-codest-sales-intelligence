@@ -357,14 +357,13 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
 
     def competitor_check(conn: Conn, job: dict[str, Any]) -> dict[str, Any]:
         """One competitor check for the firms due for it (ri/competitor_watch.run_check); short, idempotent, renews its lease while it works."""
-        from ..competitor_watch import http_fetch, http_post, run_check
+        from ..competitor_watch import CHECK_ORDER, http_fetch, http_post, run_check
         p = job["payload"]
         check = str(p.get("check") or "")
+        if check not in CHECK_ORDER:           # only a bad payload is permanent; an error inside a check (bad JSON from a source) retries as usual
+            raise JobError(f"unknown competitor check {check!r}", "invalid_payload")
         search = _competitor_search(conn, "competitor_check", f"{p.get('day')}:{check}") if check == "news" else None
-        try:
-            return run_check(conn, check, fetch=http_fetch, post=http_post, search=search, renew=_renewer(conn, job))
-        except ValueError as exc:
-            raise JobError(str(exc), "invalid_payload") from exc
+        return run_check(conn, check, fetch=http_fetch, post=http_post, search=search, renew=_renewer(conn, job))
 
     competitor_check.own_transactions = True  # type: ignore[attr-defined]
 
