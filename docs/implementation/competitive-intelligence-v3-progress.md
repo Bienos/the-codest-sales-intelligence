@@ -19,9 +19,10 @@ branch, and run the **next smallest task** below. Keep entries short; record onl
 1. Financials in use (needs people, not code): upload the latest e-sprawozdanie of the 41 firms with a KRS company of their own (the
    review queue lists what the register shows as filed and not yet uploaded); set `COMPANIES_HOUSE_API_KEY` for UK accounts; the owner
    enters the internal benchmark through `PUT /api/internal/benchmark` once the figures are confirmed (never in the repository).
-2. Read paths for Phase 2–4 data in the UI (identity review, source plan, observation history, a firm's adverts, financials with the
-   upload and review queue) — with Phase 7 consolidation unless a person needs them sooner. The APIs exist: `/api/competitors/identity`,
-   `/sources`, `/{key}/observations`, `/{key}/jobs`, `/{key}/financials`, `/financials/peers`, `/financials/queue`.
+2. Read paths for Phase 2–3 data in the UI (identity review, source plan, observation history, a firm's adverts), the cross-firm
+   financials queue and peer distribution — with Phase 7 consolidation unless a person needs them sooner. The APIs exist:
+   `/api/competitors/identity`, `/sources`, `/{key}/observations`, `/{key}/jobs`, `/financials/peers`, `/financials/queue`.
+   (A firm's own filed accounts, upload and review are on its Facts tab since 2026-12-08.)
 3. Phase 1 UI remainder: Competitors page on `/overview` + `/list`.
 4. Hiring follow-ups (not blocking): No Fluff Jobs as advert-by-advert history (each posting carries `reference` and `posted`); shared
    readers for Traffit, BambooHR and Breezy (6 firms on counts only).
@@ -214,7 +215,7 @@ Commands and results:
   company dropped from the profile is retired, never deleted. Seed: 71 companies — 41 firms with their own KRS company, 3 with a UK company
   as their own, 14 further Polish group companies (6 firms), 13 UK group companies; 44 of 84 firms have a company of their own.
 - `ri/financials_pl.py`: e-sprawozdanie XML (plain, XAdES with the statement inline or base64, ZIP up to 20 files / 60 MB) parsed with
-  defusedxml (DTDs refused); PDFs refused with a clear message. Layout from the section name (annex 1 full, 4 small, 5 micro, consolidated;
+  defusedxml (DTDs refused); PDFs refused with a clear message. Layout from the section name (annex 1 full, 4 micro, 5 small, consolidated;
   comparative and by-function P&L), columns KwotaA / KwotaB / KwotaB1, złoty or thousands, period, KRS and NIP from the header. Net sales =
   A_I + A_IV (computed as A − A_II − A_III when the sub-lines are printed; marked derived), operating and net profit, assets, equity,
   liabilities, cash. Micro statements have no net sales line: revenue stays unknown. Sum checks per column (balance, liability parts,
@@ -275,3 +276,25 @@ Commands and results:
 - `pytest` security hardening, outbound, connections API, competitor sources and financials → **102 passed**.
 - `ruff check backend/src backend/tests --select F,E9,B --ignore B008,B904,B007` → All checks passed.
 - Full backend suite with Phase 4 and the review fixes (`pytest -q .`, 18 min) → **2948 passed**, 0 failed.
+
+### 2026-12-08 — Filed accounts on the rival page
+
+- `frontend/src/pages/CompetitorFinancials.tsx`, on a firm's Facts tab (`/competitors/rival/{key}?tab=facts`), reads only
+  `GET /api/competitors/{key}/financials`: the firm's companies, one table per company/scope/currency (net sales, operating and net profit
+  with margins, average staff; change on the year with its basis on hover, or a dash with the reason; restated comparatives next to the
+  figure as filed; growth a year only over two years or more), periods the register lists as filed but not read (with the register's
+  document search), and every filing read with its sums, warnings, source and review. A line the statement does not have reads "not in the
+  statement", never 0.
+- People with `competitors.manage` upload a Polish statement there (XML, signed XML or ZIP) and accept or reject filings.
+- Polish text for every new string (`frontend/src/locales/pl.json`), including the server's reasons and bases.
+- Correction to the Phase 4 entry: annex 4 is the micro layout and annex 5 the small one (the code was right; the entry had them swapped).
+
+Commands and results:
+- `npx tsc --noEmit` → no errors; `npm run build` → built.
+- Throwaway database (migrate, seed, `frontend/visual/seed_sample.py`, synthetic filings for one firm with made-up KRS numbers), then
+  `npm run check:ui` → **UI check passed: 100 screens** (desktop and iPhone: no page errors, nothing wider than the screen, readable
+  controls).
+- Browser run on that database: upload of a synthetic FY2023 statement → "Read: 8 figures, every sum adds up", FY2023 row added; accepting
+  the filing waiting for review → it counts and the earlier FY2025 filing shows "Replaced by a later filing"; no page errors.
+- Phone screenshot first showed the table widening the card past the screen (a grid item without `min-width: 0`); fixed, the table now
+  scrolls inside the card.
