@@ -24,9 +24,10 @@ branch, and run the **next smallest task** below. Keep entries short; record onl
    filtered by fact, and the internal benchmark entry form (`PUT /api/internal/benchmark` stays API-only until the owner wants a form).
 3. Phase 1 remainder: ~~Competitors home on `/overview` + `/list`~~ done 2026-12-08. Left: (a) the rival page and the other tabs still
    load the whole tracker — a per-firm endpoint would remove it from the rival page; (b) `/api/competitors/freshness` is 104 KB and is
-   polled every 2 minutes on Rivals and Market map — a summary for the strip; (c) API responses are not compressed (a 453 KB JSON goes
-   as 453 KB) — gzip for JSON, keeping streamed responses as they are; (d) Operations view of check coverage, cost reporting from
-   `budget_ledger`, per-check job telemetry in Administration.
+   polled every 2 minutes on Rivals and Market map — a summary for the strip (small gain: production compresses it, see below);
+   (c) ~~compression~~ not needed: production answers through Render's Cloudflare edge, which already sends HTML, bundles and API JSON
+   with Brotli (checked 2026-12-08 on the public page, a bundle and `/api/config`: `content-encoding: br`); only the local server is
+   uncompressed; (d) Operations view of check coverage, cost reporting from `budget_ledger`, per-check job telemetry in Administration.
 4. Hiring follow-ups (not blocking): No Fluff Jobs as advert-by-advert history (each posting carries `reference` and `posted`); shared
    readers for Traffit, BambooHR and Breezy (6 firms on counts only).
 5. Phase 5 — discovery and continuous monitoring (directory/query matrix, staged rollout 84 → 250 → 500).
