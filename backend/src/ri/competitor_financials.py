@@ -566,6 +566,13 @@ def queue(conn: Conn, *, limit: int = 100) -> dict[str, Any]:
                 items.append({"key": r["competitor_key"], "name": r["name"], "krs": e["registry_id"], "periodStart": g.get("from"), "periodEnd": g["to"],
                               "filedOn": g.get("filed"), "auditReportFiled": bool(g.get("audit"))})
     items.sort(key=lambda i: (i["periodEnd"] or "", i["filedOn"] or ""), reverse=True)
+    review = [{"filingId": r["id"], "key": r["competitor_key"], "name": r["name"], "jurisdiction": r["jurisdiction"], "registryId": r["registry_id"],
+               "periodStart": _iso(r["period_start"]), "periodEnd": _iso(r["period_end"]), "scope": r["scope"], "failedChecks": r["failed"],
+               "warnings": r["warnings"], "addedBy": r["added_by"], "addedAt": _iso(r["created_at"])}
+              for r in qa(conn, "SELECT f.id, f.period_start, f.period_end, f.scope, f.warnings, f.added_by, f.created_at, e.competitor_key, e.jurisdiction, "
+                                "e.registry_id, c.name, (SELECT count(*) FROM jsonb_array_elements(f.checks) x WHERE x->>'ok' = 'false') AS failed "
+                                "FROM competitor_filings f JOIN competitor_legal_entities e ON e.id=f.entity_id JOIN competitors c ON c.key=e.competitor_key "
+                                "WHERE f.status='review' ORDER BY f.created_at LIMIT %s", (max(1, min(limit, 500)),))]
     uk = conn.execute("SELECT count(*) AS n FROM competitor_legal_entities WHERE jurisdiction='GB' AND retired_at IS NULL").fetchone()["n"]
-    return {"awaitingUpload": items[:max(1, min(limit, 500))], "total": len(items),
+    return {"awaitingUpload": items[:max(1, min(limit, 500))], "total": len(items), "inReview": review,
             "uk": {"companies": uk, "apiKey": bool(uk_key()), "note": None if uk_key() else "UK accounts are read only with COMPANIES_HOUSE_API_KEY set"}}

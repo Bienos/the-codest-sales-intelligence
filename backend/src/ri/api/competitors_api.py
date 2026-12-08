@@ -218,8 +218,8 @@ def register(app: FastAPI) -> None:
 
     @app.get("/api/competitors/financials/queue")
     def financial_queue(request: Request, limit: int = Query(100, ge=1, le=500), p: Principal = Depends(require("competitors.read"))):
-        """Annual statements the Polish register lists as filed for a firm's own company that nobody has uploaded yet, newest first; and
-        whether UK accounts can be read (they need COMPANIES_HOUSE_API_KEY)."""
+        """Annual statements the Polish register lists as filed for a firm's own company that nobody has uploaded yet, newest first; filings
+        read but waiting for a person's review (oldest first); and whether UK accounts can be read (they need COMPANIES_HOUSE_API_KEY)."""
         from .. import competitor_financials as fin
         with tx(request) as conn:
             return fin.queue(conn, limit=limit)

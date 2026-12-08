@@ -11,6 +11,7 @@ import { Discovery, Verification } from "./Pipeline";
 import "../styles/admin.css";
 
 const CompetitorExtra = lazy(() => import("./CompetitorExtras"));
+const CompetitorOps = lazy(() => import("./CompetitorOps"));
 
 type AdminUser = { email: string; permissions: string[] };
 
@@ -45,9 +46,11 @@ function sectionsFor(p: (x: string) => boolean, waiting: number): Section[] {
       tabs: [{ path: "/admin", label: "Overview", show: true }] },
     { key: "review", label: "To review", Icon: IcoReview, badge: approvals ? waiting : 0, blurb: "Decisions only a person can make: requests to approve, the few company names the matcher could not decide, and pages we could not check by ourselves.",
       tabs: [{ path: "/admin/approvals", label: "Approvals", show: approvals, badge: waiting }, { path: "/admin/identity", label: "Company matches", show: p("identity.manage") }, { path: "/admin/verification", label: "Pages being checked", show: p("sources.read") },
-        { path: "/admin/competitor-moves", label: "Competitor moves", show: p("competitors.manage") }] },
+        { path: "/admin/competitor-moves", label: "Competitor moves", show: p("competitors.manage") },
+        { path: "/admin/competitor-filings", label: "Competitor filings", show: p("competitors.manage") },
+        { path: "/admin/competitor-companies", label: "Competitor companies", show: p("identity.manage") }] },
     { key: "data", label: "Sources & data", Icon: IcoData, blurb: "Where our information comes from: the sources we read, your workbooks, saved web searches and internal documents.",
-      tabs: [{ path: "/admin/sources", label: "Sources", show: p("sources.read") }, { path: "/admin/data-health", label: "Data health", show: p("sources.read") }, { path: "/admin/source-checks", label: "Source checks", show: p("sources.read") }, { path: "/admin/imports", label: "Workbooks", show: p("admin.sources") }, { path: "/admin/discovery", label: "Web search", show: p("admin.costs") }, { path: "/admin/knowledge", label: "Knowledge base", show: p("admin.sources") }, { path: "/admin/competitor-method", label: "Competitor method", show: p("competitors.read") && (p("sources.read") || p("competitors.manage")) }] },
+      tabs: [{ path: "/admin/sources", label: "Sources", show: p("sources.read") }, { path: "/admin/data-health", label: "Data health", show: p("sources.read") }, { path: "/admin/source-checks", label: "Source checks", show: p("sources.read") }, { path: "/admin/imports", label: "Workbooks", show: p("admin.sources") }, { path: "/admin/discovery", label: "Web search", show: p("admin.costs") }, { path: "/admin/knowledge", label: "Knowledge base", show: p("admin.sources") }, { path: "/admin/competitor-method", label: "Competitor method", show: p("competitors.read") && (p("sources.read") || p("competitors.manage")) }, { path: "/admin/competitor-sources", label: "Competitor sources", show: p("competitors.manage") }] },
     { key: "usage", label: "Usage & cost", Icon: IcoUsage, blurb: "What AI reading, web search and Apollo contact credits cost, measured against the monthly limits, down to every single paid call.",
       tabs: [{ path: "/admin/usage", label: "This month", show: p("admin.costs") }, { path: "/admin/usage/calls", label: "Every paid call", show: p("admin.costs") }, { path: "/admin/usage/limits", label: "Limits and totals", show: p("admin.costs") }, { path: "/admin/usage/pages", label: "Page use", show: p("admin.costs") }] },
     { key: "health", label: "System health", Icon: IcoHealth, blurb: "Whether the background work is running and finding things, and a record of every job it ran.",
@@ -1011,6 +1014,9 @@ export default function Admin({ me, waiting, refreshApprovals }: { me: AdminUser
         <Route path="discovery" element={<Sec s={data}><Gate ok={p("admin.costs")}><Discovery /></Gate></Sec>} />
         <Route path="knowledge" element={<Sec s={data}><Gate ok={p("admin.sources")}><KnowledgeAdmin /></Gate></Sec>} />
         <Route path="competitor-moves" element={<Sec s={review}><Gate ok={p("competitors.manage")}><Suspense fallback={<Skeleton rows={4} />}><CompetitorExtra part="review" /></Suspense></Gate></Sec>} />
+        <Route path="competitor-filings" element={<Sec s={review}><Gate ok={p("competitors.manage")}><Suspense fallback={<Skeleton rows={4} />}><CompetitorOps part="filings" /></Suspense></Gate></Sec>} />
+        <Route path="competitor-companies" element={<Sec s={review}><Gate ok={p("identity.manage")}><Suspense fallback={<Skeleton rows={4} />}><CompetitorOps part="identity" /></Suspense></Gate></Sec>} />
+        <Route path="competitor-sources" element={<Sec s={data}><Gate ok={p("competitors.manage")}><Suspense fallback={<Skeleton rows={4} />}><CompetitorOps part="sources" canManage /></Suspense></Gate></Sec>} />
         <Route path="competitor-method" element={<Sec s={data}><Gate ok={p("competitors.read")}><Suspense fallback={<Skeleton rows={4} />}><CompetitorExtra part="method" /></Suspense></Gate></Sec>} />
         <Route path="usage" element={<Sec s={usage}><Usage /></Sec>} />
         <Route path="usage/calls" element={<Sec s={usage}><PaidCalls /></Sec>} />

@@ -8,6 +8,7 @@ import "../styles/competitors.css";
 import "../styles/competitors-v2.css";
 import CompetitorClients from "./CompetitorClients";
 import CompetitorFinancials from "./CompetitorFinancials";
+import { Adverts, FactHistory } from "./CompetitorHistory";
 import CompetitorPressure from "./CompetitorPressure";
 import { CertKey, CertTick, DealGaps, Duel, Momentum, ScoreGrid, StandGap, StandRanges, standTally, standVerdicts, ThreatMatrix, WinLossUnits } from "./CompetitorVisuals";
 
@@ -454,6 +455,8 @@ function RivalFacts({ c, d, asOf, reload, fresh, refreshFresh }: { c: Comp; d: a
       <span><i className="ct-gr reported" />{tr("Reported: press, rankings, review sites")}</span><span><i className="ct-gr estimate" />{tr("Estimate: our judgement")}</span>
       <span className="ct-age stale">{tr("older than 18 months")}</span></p>
     {c.tier !== 0 && <CompetitorFinancials firm={c.key} canManage={!!d.can?.manage} />}
+    {c.tier !== 0 && <FactHistory firm={c.key} />}
+    {c.tier !== 0 && <Adverts firm={c.key} />}
     {c.overlap && <div className="card"><div className="ct-row spread"><h3 className="ct-h">{tr("Overlap with us")}</h3>{c.history && <Spark h={c.history} />}</div>
       <Overlap o={c.overlap} big />{c.relevance && <p className="small muted">{c.relevance}</p>}
       {c.tierWhy && <details className="ct-det"><summary>{tr("Why this tier")}</summary><p className="small">{c.tierWhy}</p></details>}<MoverChip c={c} /></div>}

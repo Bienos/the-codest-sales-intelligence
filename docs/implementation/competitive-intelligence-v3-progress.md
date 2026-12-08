@@ -8,6 +8,7 @@ branch, and run the **next smallest task** below. Keep entries short; record onl
 - Branch: `claude/optimistic-hamilton-kcxkc3` (base `main` @ `dbffa45`).
 - Phase: **4 — financials: slice 4.1–4.6 done** (legal entities, Polish statements by upload, UK accounts from Companies House, exact
   figures with history and restatements, peer distributions, restricted internal benchmark). Phases 2 and 3 done and reviewed.
+  Phase 2–4 data is readable in the UI (Admin queues, identity, source plan; fact history and adverts on a rival).
   Local only; not deployed; production migration needs owner approval.
 - Migrations added: `0122_competitor_watch_success.sql`, `0123_competitor_read_model.sql`, `0124_competitor_identity.sql`,
   `0125_competitor_observations.sql`, `0126_competitor_source_overrides.sql`, `0127_competitor_jobs.sql`,
@@ -19,10 +20,8 @@ branch, and run the **next smallest task** below. Keep entries short; record onl
 1. Financials in use (needs people, not code): upload the latest e-sprawozdanie of the 41 firms with a KRS company of their own (the
    review queue lists what the register shows as filed and not yet uploaded); set `COMPANIES_HOUSE_API_KEY` for UK accounts; the owner
    enters the internal benchmark through `PUT /api/internal/benchmark` once the figures are confirmed (never in the repository).
-2. Read paths for Phase 2–3 data in the UI (identity review, source plan, observation history, a firm's adverts), the cross-firm
-   financials queue and peer distribution — with Phase 7 consolidation unless a person needs them sooner. The APIs exist:
-   `/api/competitors/identity`, `/sources`, `/{key}/observations`, `/{key}/jobs`, `/financials/peers`, `/financials/queue`.
-   (A firm's own filed accounts, upload and review are on its Facts tab since 2026-12-08.)
+2. ~~Read paths for Phase 2–3 data in the UI~~ done 2026-12-08 (see the log). Left for Phase 7 consolidation: the observation history
+   filtered by fact, and the internal benchmark entry form (`PUT /api/internal/benchmark` stays API-only until the owner wants a form).
 3. Phase 1 UI remainder: Competitors page on `/overview` + `/list`.
 4. Hiring follow-ups (not blocking): No Fluff Jobs as advert-by-advert history (each posting carries `reference` and `posted`); shared
    readers for Traffit, BambooHR and Breezy (6 firms on counts only).
@@ -298,3 +297,37 @@ Commands and results:
   the filing waiting for review → it counts and the earlier FY2025 filing shows "Replaced by a later filing"; no page errors.
 - Phone screenshot first showed the table widening the card past the screen (a grid item without `min-width: 0`); fixed, the table now
   scrolls inside the card.
+
+### 2026-12-08 — Phase 2–4 data in the UI (queue, peers, identity, source plan, history, adverts)
+
+- `frontend/src/pages/CompetitorOps.tsx`, three Admin pages, each read from the database only:
+  - **Review → Competitor filings** (`/admin/competitor-filings`, `competitors.manage`): filings waiting for review across firms, periods
+    the court register lists as filed but not uploaded, the UK key note, and the peer distribution (metric, year, scope, currency;
+    quartiles, the firms in it, firms left out with the reason). The internal benchmark shows only when the server returns it (admin).
+  - **Review → Competitor companies** (`/admin/competitor-companies`, `identity.manage`): each firm's match to a CRM organisation by status,
+    with the candidates and the reason; "This is the firm", "Not this firm" and "Undo" post to `/api/competitors/{key}/identity`.
+  - **Data → Competitor sources** (`/admin/competitor-sources`, `competitors.manage`): per-source counts and a firm × source matrix
+    (active, missing, does not apply, blocked, unsupported; filter defaults to missing). A cell opens a panel to switch a source off with a
+    reason (PUT) or back on (DELETE) on `/api/competitors/{key}/sources/{source}`.
+- `frontend/src/pages/CompetitorHistory.tsx`, on a rival's Facts tab, each loaded only when opened: **How these facts changed** (the
+  dated observations, 50 at a time, with date as given by the source, source, grade and partial reads marked) and **Their job adverts**
+  (open/closed from the firm's own board, with the "missing from the last listing" note).
+- Backend: `competitor_financials.queue()` also returns `inReview` (filings with status `review`, failed-check count, warnings; oldest
+  first, bounded), so the cross-firm queue needs no per-firm call.
+- Polish text for the new strings (126), including the server's reasons, exclusion reasons and labels.
+
+Commands and results:
+- `npx tsc --noEmit` → no errors; `npm run build` → built.
+- `ruff check backend/src backend/tests --select F,E9,B --ignore B008,B904,B007` (the CI rule set) → all checks passed. With the full
+  project config the three changed Python files show 82 findings, all present before the change (84 at `HEAD`).
+- `pytest tests/test_r130_competitor_financials.py` → 17 passed (review test asserts the filing is listed in `inReview` and leaves it
+  after acceptance); `pytest -k competitor` → 142 passed.
+- Throwaway database (migrate, seed, `seed_sample.py`, synthetic filings, adverts and one firm set to identity review with a made-up
+  candidate), `frontend/visual/check.mjs` extended with the three Admin routes, then `npm run check:ui` → **UI check passed: 106
+  screens**.
+- Browser run on that database: link the candidate, then Undo → back to "No match"; switch a source off with a reason → the cell shows
+  "does not apply", switch it on → active; change the peer metric → distribution reloads; open both Facts-tab sections → rows load;
+  no page errors.
+- Fixed on the way: the cross-firm queue crashed against a server started before the backend change (guarded with an empty list); the
+  matrix squeezed the firm column and wrapped dates (min width, no wrap); two labels collided with existing translations (renamed); the
+  floating source panel was see-through because `.main .card` sets a translucent background (more specific rule, solid white).

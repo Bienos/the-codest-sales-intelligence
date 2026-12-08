@@ -325,6 +325,8 @@ def test_a_statement_that_does_not_add_up_waits_for_review_and_counts_once_accep
     bad = upload(conn, "brainhub", statement(balance(10_000_000, 6_000_000, 4_000_001, 1_500_000) + por({**Y25, "A_I": 43_000_000}), krs="0000990003"))
     upload(conn, "monterail", statement(balance(10_000_000, 6_000_000, 4_000_000, 1_500_000) + por(Y25), krs="0000990004", start="2024-07-01"))
     assert bad["status"] == "review"
+    waiting = fin.queue(conn)["inReview"]
+    assert [(w["key"], w["filingId"], w["periodEnd"]) for w in waiting] == [("brainhub", bad["id"], "2025-12-31")] and waiting[0]["failedChecks"] >= 1
     p = fin.peers(conn, metric="revenue", year=2025)
     assert [i["key"] for i in p["items"]] == ["netguru", "neontri"]
     assert p["excluded"] == {"waiting for review": 1, "not a twelve-month period": 1}
@@ -332,6 +334,7 @@ def test_a_statement_that_does_not_add_up_waits_for_review_and_counts_once_accep
     p = fin.peers(conn, metric="revenue", year=2025)
     assert p["distribution"] == {"n": 3, "min": "11500000.00", "q1": "16500000.00", "median": "21500000.00", "q3": "33000000.00", "max": "44500000.00"}
     assert p["coverage"]["withFigure"] == 3 and p["coverage"]["firmsWithCompanyInRegister"] >= 4
+    assert fin.queue(conn)["inReview"] == []
     with pytest.raises(fin.FinancialsError, match="only a filing waiting for review"):
         fin.review(conn, bad["id"], action="accept", actor="ra@x", note=None, now=NOW)
     assert fin.peers(conn, metric="revenue", year=2025, scope="consolidated")["distribution"] is None
