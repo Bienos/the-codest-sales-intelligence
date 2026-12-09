@@ -527,3 +527,4 @@ Commands and results:
   queries from one family; the count now reads the lane's ledger and a run spreads across families.
 - `ruff check backend/src backend/tests --select F,E9,B --ignore B008,B904,B007` → all checks passed; `npm run build` → built;
   `npm run check:ui` → **UI check passed: 110 screens**.
+- Full backend suite (`pytest tests`, after migration 0130 widened the shared budget-kind check) → **2973 passed (22 min)**.
