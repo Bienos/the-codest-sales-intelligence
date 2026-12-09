@@ -27,7 +27,8 @@ branch, and run the **next smallest task** below. Keep entries short; record onl
    polled every 2 minutes on Rivals and Market map — a summary for the strip (small gain: production compresses it, see below);
    (c) ~~compression~~ not needed: production answers through Render's Cloudflare edge, which already sends HTML, bundles and API JSON
    with Brotli (checked 2026-12-08 on the public page, a bundle and `/api/config`: `content-encoding: br`); only the local server is
-   uncompressed; (d) Operations view of check coverage, cost reporting from `budget_ledger`, per-check job telemetry in Administration.
+   uncompressed; (d) ~~Operations view of check coverage, cost reporting from `budget_ledger`, per-check job telemetry~~ done 2026-12-08
+   (Administration › Sources & data › Competitor checks).
 4. Hiring follow-ups (not blocking): No Fluff Jobs as advert-by-advert history (each posting carries `reference` and `posted`); shared
    readers for Traffit, BambooHR and Breezy (6 firms on counts only).
 5. Phase 5 — discovery and continuous monitoring (directory/query matrix, staged rollout 84 → 250 → 500).
@@ -370,3 +371,42 @@ Commands and results:
   453 KB, and it stays that size as firms are added. A full 50-row page (Next closest) is 67 KB in 22 ms. The freshness strip's 104 KB is
   unchanged (next task 3b).
 - `npm run check:ui` → **UI check passed: 106 screens**. Full backend suite → **2953 passed** (17 min).
+
+### 2026-12-08 — Competitor checks in Administration (Phase 1 remainder 3d)
+
+- New `ri/competitor_ops.py` and `GET /api/competitors/operations?days=30|7` (needs `competitors.manage`; spend only with `admin.costs`,
+  otherwise `null`). Database only, no network. Shown at Administration › Sources & data › **Competitor checks** (`/admin/competitor-checks`).
+- Coverage per source and the firms that need a look (a check late, failing or read in part; at most 200 listed, with the total): read
+  from the read model, so the page says when that was built and costs nothing on the busy tables.
+- How the checks ran over the last 7 or 30 days, per daily check (one `competitor_check` job a day) and per other competitor job: finished,
+  failed, needed a retry, waiting or running, typical (median) and slowest time, last finished, the last problem, and the numbers the last
+  finished run reported. Time is what the job measured itself (`seconds`, or `build_ms` for rebuilds), else last claim to last update.
+  `jobs` keeps only a job's last attempt, so a retried job counts once. A check with no finished run in the window shows no time (unknown,
+  not zero).
+- What competitor work cost, this month and last, from `budget_ledger`: per budget the limit, what the gauge shows, the full charge (sum of
+  settle entries), what the limit hid and how far over it went; per use (case-study reading, news search) calls, refusals, reserved,
+  charged, above the reservation and still open. Plan finding 9: `budget.settle` keeps `provider_budgets.spent` at the cap, so the gauge
+  alone under-reports; this is the first place that shows the difference. Amounts stay in the budget's unit (tokens, US dollars).
+- Usage pages: `competitor_cases` and `competitor_news` now have labels in the per-purpose table, and case studies read count as its
+  useful result (`ri/api/admin_ops.py`).
+- Fixed on the way: `.ct-data td.ct-nw` never applied inside `.ct` (outranked by `.ct table td:nth-child(n)`), so dates wrapped in every
+  competitor admin table; the rule is now `.ct .ct-data td.ct-nw`.
+- Cost of the queries: `jobs` has no index on kind or `updated_at` and `budget_ledger` none on period, so both are scanned; the settle and
+  release rows are joined through the unique `idempotency_key`. The page is admin-only, read on demand and bounded (a window, a kind list,
+  two months, 200 firms). If `jobs` grows enough for this to be slow, add an index on `(kind, updated_at)` then, not now.
+
+Commands and results:
+- `pytest tests/test_r131_competitor_ops.py` → 4 passed (coverage lists the failing and partial firms and honours the limit; per-check
+  counts, median and slowest time inside the window only, the latest run's numbers, a permanent failure after the last success marked
+  failing with its error on one line, a check that never ran has no time; spend leaves out non-competitor calls, counts a refusal, shows
+  the 1000 tokens the cap hid, an open and a released Exa call; the API is 403 for sellers, `spend: null` for marketing, 422 for 14 days).
+- `pytest tests/test_r30_admin_ops.py` → 11 passed (usage pages with the new purposes).
+- `ruff check backend/src backend/tests --select F,E9,B --ignore B008,B904,B007` → all checks passed.
+- `npx tsc --noEmit` → no errors; `npm run build` → built.
+- Throwaway database with sample runs, a Clutch failure, a partial careers read, a late homepage and case-study and news charges: the page
+  shows them in English and Polish on desktop and phone with no page errors and nothing wider than the screen; the 7/30-day switch fetches
+  again. Endpoint 9 KB in 10–12 ms (median of 5; tiny tables there, so this says little about production).
+- Full backend suite → **2957 passed** (18 min).
+- `npm run check:ui` → **UI check passed: 108 screens** (after shortening two Polish headers and keeping the first column readable on a
+  phone; the first runs flagged squeezed text).
+

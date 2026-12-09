@@ -161,6 +161,20 @@ def register(app: FastAPI) -> None:
             except ValueError as exc:
                 raise HTTPException(400, str(exc)) from exc
 
+    @app.get("/api/competitors/operations")
+    def operations(request: Request, days: int = Query(30), p: Principal = Depends(require("competitors.manage"))):
+        """For the people who keep competitor intelligence running (ri/competitor_ops.py): coverage per source and the firms with late,
+        failing or partial checks (read model); per-check runs over the last ``days`` (7 or 30): finished, failed, retried, typical and
+        slowest time, last problem; and, for people who see costs (admin.costs), this and last month's competitor spend from the budget
+        ledger next to the capped gauge. Database only."""
+        from datetime import datetime, timezone
+
+        from .. import competitor_ops as co
+        if days not in co.WINDOW_DAYS:
+            raise HTTPException(422, f"days must be one of {co.WINDOW_DAYS}")
+        with tx(request) as conn:
+            return co.operations(conn, now=datetime.now(timezone.utc), days=days, with_spend=p.can("admin.costs"))
+
     @app.get("/api/competitors/record")
     def our_record(request: Request, p: Principal = Depends(require("competitors.read"))):
         """Our record against each rival, for the Competitors home: deals met, won and lost and the win rate (shown only after enough decided

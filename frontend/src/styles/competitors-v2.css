@@ -194,4 +194,10 @@
 .ct-plan-edit { position: sticky; bottom: 12px; margin-top: 12px; display: grid; gap: 6px; z-index: 2; }
 .main .card.ct-plan-edit { background: #fff; box-shadow: 0 8px 30px rgba(20, 24, 70, .18); }   /* solid over the table it floats on */
 .ct-plan-edit input { min-width: 240px; flex: 1; }
-.ct-data td.ct-nw { white-space: nowrap; }
+.ct .ct-data td.ct-nw { white-space: nowrap; }   /* outranks .ct table td:nth-child(n) in competitors.css */
+
+/* Administration › Competitor checks (CompetitorOps part "operations") */
+.ct-err { overflow-wrap: anywhere; min-width: 26ch; max-width: 42ch; }
+.ct-data tr.ct-run-failing td:first-child { box-shadow: inset 3px 0 0 #c0392b; }
+@media (min-width: 900px) { .ct .ct-ops th { white-space: normal; min-width: 7ch; } }   /* on a wide screen long (Polish) headers wrap instead of pushing the last columns out of view; a phone scrolls the table */
+.ct .ct-ops td:first-child { min-width: 170px; }   /* the check's name stays readable when a phone scrolls the table */

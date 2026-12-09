@@ -10,7 +10,8 @@ import "../styles/competitors-v2.css";
    - filings:  annual statements filed with the court register but not uploaded, filings waiting for review, and one figure across firms
                (ri/competitor_financials.py);
    - identity: each rival's link to its company in the company graph (ri/competitor_identity.py);
-   - sources:  which source each check has for each firm, and switching one off with a reason (ri/competitor_sourceplan.py). */
+   - sources:  which source each check has for each firm, and switching one off with a reason (ri/competitor_sourceplan.py);
+   - operations: coverage per source and the firms behind it, how each check ran, and what competitor work cost (ri/competitor_ops.py). */
 
 const rival = (key: string, tab = "facts") => `/competitors/rival/${key}?tab=${tab}`;
 const day = (s?: string | null) => (s ? s.slice(0, 10) : "–");
@@ -25,11 +26,12 @@ function useLoad<T>(path: string): { d: T | null; err: unknown; reload: () => vo
   return { d, err, reload: () => setN((x) => x + 1) };
 }
 
-export default function CompetitorOps({ part, canManage = false }: { part: "filings" | "identity" | "sources"; canManage?: boolean }) {
+export default function CompetitorOps({ part, canManage = false }: { part: "filings" | "identity" | "sources" | "operations"; canManage?: boolean }) {
   return <div className="ct">
     {part === "filings" && <Filings />}
     {part === "identity" && <Identity />}
     {part === "sources" && <Sources canManage={canManage} />}
+    {part === "operations" && <Operations />}
   </div>;
 }
 
@@ -221,4 +223,109 @@ function Sources({ canManage }: { canManage: boolean }) {
       </div>}
     </div>
   </>;
+}
+
+/* ------------------------------------------------------------------ operations */
+type CovCheck = { key: string; label: string; firms: number; covered: number; late: number; failing: number; partial: number; errors: number;
+  newest: string | null; oldest: string | null; switchedOff: number };
+type Attn = { key: string; name: string; tier: number; late: string[]; failing: string[]; partial: string[]; checkedAt: string | null };
+type Run = { kind: string; check: string | null; label: string; done: number; failed: number; retrying: number; waiting: number; retried: number;
+  typicalSeconds: number | null; slowestSeconds: number | null; lastDone: string | null; lastFailed: string | null; failing: boolean;
+  error: string | null; errorClass: string | null; lastResult: Record<string, number> };
+type Budget = { period: string; provider: string; unit: string | null; cap: number | null; gauge: number | null; reservedNow: number | null;
+  charged: number; hiddenByCap: number | null; overCap: number | null; competitor: number };
+type Use = { period: string; provider: string; operation: string; label: string; unit: string | null; calls: number; denied: number; settled: number;
+  released: number; open: number; reserved: number; charged: number; aboveReserved: number };
+type Ops = {
+  coverage: { dataAsOf: string | null; checks: CovCheck[]; shared: { key: string; label: string; at: string | null; late: boolean; completeness: string | null }[];
+    summary: { checked: number | null; neverChecked: number | null; withLateChecks: number | null; withFailingChecks: number | null };
+    attention: Attn[]; attentionTotal: number };
+  runs: { days: number; checks: Run[]; other: Run[] };
+  spend: { months: string[]; budgets: Budget[]; uses: Use[] } | null;
+};
+const SERVICE: Record<string, string> = { anthropic: "AI reading", exa: "Web search" };
+const secs = (s: number | null) => s == null ? "–" : s < 90 ? tr("{} s", Math.round(s)) : s < 5400 ? tr("{} min", Math.round(s / 60)) : tr("{} h", (s / 3600).toFixed(1));
+const money = (v: number | null | undefined, unit: string | null) => v == null ? "–"
+  : unit === "usd" ? `$${v.toFixed(2)}` : unit === "tokens" ? tr("{} tokens", number(Math.round(v))) : `${number(v)}${unit ? ` ${tr(unit)}` : ""}`;
+const zero = (n: number) => n ? number(n) : <span className="muted">0</span>;
+
+function Operations() {
+  const [days, setDays] = useState<7 | 30>(30);
+  const { d, err, reload } = useLoad<Ops>(`/api/competitors/operations?days=${days}`);
+  if (err) return <Err e={err} onRetry={reload} />;
+  if (!d) return <Skeleton rows={6} />;
+  const { coverage: cov, runs } = d;
+  const label = Object.fromEntries(cov.checks.map((c) => [c.key, c.label]));
+  const chips = (keys: string[], what: string) => keys.length ? <div className="xs"><span className="muted">{tr(what)}:</span> {keys.map((k) => tr(label[k] ?? k)).join(", ")}</div> : null;
+  return <>
+    <div className="card"><h3 className="ct-h">{tr("Coverage per source")}</h3>
+      <p className="xs muted">{cov.dataAsOf ? tr("From the competitor overview, built {}. A firm is late when a check has not read it within the check's interval; a source switched off by a person is not counted.", day(cov.dataAsOf))
+        : tr("The competitor overview has not been built yet: nothing to show until the scheduler builds it.")}</p>
+      {cov.summary.checked != null && <p className="small">{tr("{} firms read at least once, {} never read, {} with a late check, {} with a failing check.",
+        cov.summary.checked, cov.summary.neverChecked ?? 0, cov.summary.withLateChecks ?? 0, cov.summary.withFailingChecks ?? 0)}</p>}
+      {cov.checks.length > 0 && <div className="ct-scroll"><table className="ct-data ct-ops"><thead><tr><th>{tr("Which check")}</th><th>{tr("Firms it applies to")}</th><th>{tr("Read at least once")}</th>
+        <th>{tr("Late")}</th><th>{tr("Failing")}</th><th>{tr("Read in part")}</th><th>{tr("Switched off")}</th><th>{tr("Oldest reading")}</th></tr></thead>
+        <tbody>{cov.checks.map((c) => <tr key={c.key}><td className="small">{tr(c.label)}</td><td className="small">{number(c.firms)}</td>
+          <td className="small">{number(c.covered)}</td><td className="small">{zero(c.late)}</td><td className="small">{zero(c.failing)}</td><td className="small">{zero(c.partial)}</td>
+          <td className="small">{zero(c.switchedOff)}</td><td className="small ct-nw">{day(c.oldest)}</td></tr>)}
+          {cov.shared.map((s) => <tr key={s.key}><td className="small">{tr(s.label)} <span className="xs muted">{tr("one reading for all firms")}</span></td>
+            <td className="small" colSpan={2}>{s.at ? tr("read {}", day(s.at)) : <span className="muted">{tr("never read")}</span>}</td>
+            <td className="small">{s.late ? tr("late") : <span className="muted">–</span>}</td><td className="small">{s.completeness === "failed" ? tr("failing") : <span className="muted">–</span>}</td>
+            <td className="small">{s.completeness === "partial" ? tr("in part") : <span className="muted">–</span>}</td><td /><td /></tr>)}</tbody></table></div>}
+    </div>
+
+    <div className="card"><h3 className="ct-h">{tr("Firms that need a look ({})", cov.attentionTotal)}</h3>
+      <p className="xs muted">{tr("Firms with a check that is late, failing or read only in part. Open the firm to see each check's last reading and error, or to check it now.")}</p>
+      {cov.attention.length === 0 ? <p className="small muted">{tr("None.")}</p> : <div className="ct-scroll"><table className="ct-data ct-ops"><thead><tr><th>{tr("Rival")}</th><th>{tr("Which checks")}</th><th>{tr("Last read")}</th></tr></thead>
+        <tbody>{cov.attention.map((f) => <tr key={f.key}><td className="small"><Link to={rival(f.key)}>{f.name}</Link> <span className="xs muted">T{f.tier}</span></td>
+          <td>{chips(f.failing, "Failing")}{chips(f.late, "Late")}{chips(f.partial, "Read in part")}</td><td className="small ct-nw">{day(f.checkedAt)}</td></tr>)}</tbody></table></div>}
+      {cov.attentionTotal > cov.attention.length && <p className="xs muted">{tr("Showing {} of {}.", cov.attention.length, cov.attentionTotal)}</p>}
+    </div>
+
+    <div className="card"><h3 className="ct-h">{tr("How the checks ran")}</h3>
+      <div className="rh-tabs" role="group" aria-label={tr("Which days")}>{([7, 30] as const).map((n) =>
+        <button key={n} type="button" aria-pressed={days === n} onClick={() => setDays(n)}>{tr("Last {} days", n)}</button>)}</div>
+      <p className="xs muted">{tr("Each daily check is one job a day. A job that needed a retry counts once, with the time of its last attempt. A check that never ran shows no time: unknown, not zero.")}</p>
+      <RunTable rows={runs.checks} />
+      <h4 className="small">{tr("Other competitor work")}</h4>
+      <RunTable rows={runs.other} />
+    </div>
+
+    {d.spend && <Spend s={d.spend} />}
+  </>;
+}
+
+function RunTable({ rows }: { rows: Run[] }) {
+  return <div className="ct-scroll"><table className="ct-data ct-ops"><thead><tr><th>{tr("What")}</th><th>{tr("Finished")}</th><th>{tr("Failed")}</th><th>{tr("Needed a retry")}</th>
+    <th>{tr("Typical time")}</th><th>{tr("Slowest")}</th><th>{tr("Last finished")}</th><th>{tr("Problem")}</th></tr></thead>
+    <tbody>{rows.map((r) => <tr key={`${r.kind}-${r.check ?? ""}`} className={r.failing ? "ct-run-failing" : undefined}>
+      <td className="small">{tr(r.label)}{(r.waiting > 0 || r.retrying > 0) && <div className="xs muted">{[r.waiting ? tr("{} waiting or running", r.waiting) : "", r.retrying ? tr("{} to retry", r.retrying) : ""].filter(Boolean).join(" · ")}</div>}
+        {Object.keys(r.lastResult).length > 0 && <div className="xs muted">{tr("Last run: {}", Object.entries(r.lastResult).map(([k, v]) => `${k.replace(/_/g, " ")} ${number(v)}`).join(" · "))}</div>}</td>
+      <td className="small">{zero(r.done)}</td><td className="small">{zero(r.failed)}</td><td className="small">{zero(r.retried)}</td>
+      <td className="small ct-nw">{secs(r.typicalSeconds)}</td><td className="small ct-nw">{secs(r.slowestSeconds)}</td>
+      <td className="small ct-nw">{r.lastDone ? day(r.lastDone) : <span className="muted">{tr("not in this window")}</span>}</td>
+      <td className="small">{r.failing ? <b>{tr("failing since {}", day(r.lastFailed))}</b> : r.failed ? tr("last failed {}", day(r.lastFailed)) : ""}
+        {r.error && <div className="xs muted ct-err">{r.error}</div>}</td></tr>)}</tbody></table></div>;
+}
+
+function Spend({ s }: { s: NonNullable<Ops["spend"]> }) {
+  return <div className="card"><h3 className="ct-h">{tr("What competitor work cost")}</h3>
+    <p className="xs muted">{tr("From the budget ledger, this month and last. The gauge on the usage page stops at the limit; the full charge is the sum of what each call settled at, so both are shown and the difference is what the limit hid.")}</p>
+    {s.budgets.length === 0 ? <p className="small muted">{tr("No limit set and nothing charged in these months.")}</p>
+      : <div className="ct-scroll"><table className="ct-data ct-ops"><thead><tr><th>{tr("Month")}</th><th>{tr("Service")}</th><th>{tr("Limit")}</th><th>{tr("Gauge shows")}</th>
+        <th>{tr("Charged in full")}</th><th>{tr("Hidden by the limit")}</th><th>{tr("Over the limit")}</th><th>{tr("Of which competitor work")}</th></tr></thead>
+        <tbody>{s.budgets.map((b) => <tr key={`${b.period}-${b.provider}`}><td className="small ct-nw">{b.period}</td><td className="small">{tr(SERVICE[b.provider] ?? b.provider)}</td>
+          <td className="small">{money(b.cap, b.unit)}</td><td className="small">{money(b.gauge, b.unit)}</td><td className="small">{money(b.charged, b.unit)}</td>
+          <td className="small">{b.hiddenByCap ? <b>{money(b.hiddenByCap, b.unit)}</b> : money(b.hiddenByCap, b.unit)}</td>
+          <td className="small">{b.overCap ? <b>{money(b.overCap, b.unit)}</b> : money(b.overCap, b.unit)}</td><td className="small">{money(b.competitor, b.unit)}</td></tr>)}</tbody></table></div>}
+    <h4 className="small">{tr("Per use")}</h4>
+    {s.uses.length === 0 ? <p className="small muted">{tr("No competitor call in these months.")}</p>
+      : <div className="ct-scroll"><table className="ct-data ct-ops"><thead><tr><th>{tr("Month")}</th><th>{tr("What")}</th><th>{tr("Calls")}</th><th>{tr("Refused by the limit")}</th>
+        <th>{tr("Reserved")}</th><th>{tr("Charged")}</th><th>{tr("Above the reservation")}</th><th>{tr("Not settled yet")}</th></tr></thead>
+        <tbody>{s.uses.map((u) => <tr key={`${u.period}-${u.provider}-${u.operation}`}><td className="small ct-nw">{u.period}</td>
+          <td className="small">{tr(u.label)} <span className="xs muted">{tr(SERVICE[u.provider] ?? u.provider)}</span></td>
+          <td className="small">{number(u.calls)}{u.released > 0 && <div className="xs muted">{tr("{} released unused", u.released)}</div>}</td><td className="small">{zero(u.denied)}</td>
+          <td className="small">{money(u.reserved, u.unit)}</td><td className="small">{money(u.charged, u.unit)}</td><td className="small">{money(u.aboveReserved, u.unit)}</td>
+          <td className="small">{zero(u.open)}</td></tr>)}</tbody></table></div>}
+  </div>;
 }
