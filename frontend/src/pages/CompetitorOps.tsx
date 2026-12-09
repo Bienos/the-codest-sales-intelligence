@@ -338,10 +338,15 @@ type Cand = { id: number; name: string; domain: string | null; country: string |
   competitorKey: string | null; seen: number; sources: string[]; sightings: { source: string; url: string | null; excerpt: string | null; seenAt: string }[];
   check: { url?: string; error?: string; service?: Hit[]; other?: Hit[] } | null; checkedAt: string | null; revisitAt: string | null; decidedBy: string | null };
 type CandOut = { counts: Record<string, number>; total: number; items: Cand[]; universe: { tracked: number; max: number }; enabled: boolean;
-  yield: { source: string; firms: number; first_found: number; qualified: number; review: number; rejected: number; promoted: number; known: number; no_website: number }[] };
+  yield: { source: string; firms: number; first_found: number; qualified: number; review: number; rejected: number; promoted: number; known: number; no_website: number }[];
+  search: { period: string; cap: number; spent: number; reserved: number; on: boolean; searchesThisMonth: number; perRun: number;
+    families: { family: string; queries: number; asked: number; runs: number; firms: number; useful: number; known: number; lastRunAt: string | null }[] } };
 const CAND_STATUS: [string, string][] = [["qualified", "Sells engineering services"], ["review", "To decide"], ["new", "Not checked yet"], ["rejected", "Rejected"],
   ["promoted", "Added to the tracker"], ["known", "Already tracked"]];
-const CAND_SOURCE: Record<string, string> = { supplier_edges: "Supplier in our findings", vendor_intel: "Account vendor research", awards: "Public IT contracts", manual: "Added by a person" };
+const CAND_SOURCE: Record<string, string> = { supplier_edges: "Supplier in our findings", vendor_intel: "Account vendor research", awards: "Public IT contracts", manual: "Added by a person", search: "Web search" };
+const SEARCH_FAMILY: Record<string, string> = { custom_software: "Custom software, by country", dedicated_teams: "Dedicated teams, by country",
+  banking_payments: "Banking and payments consultancies, by country", data_ai: "Data and AI services, by country",
+  local_pl: "In Polish", local_de: "In German" };
 const CAND_REASON: Record<string, string> = { no_website: "no website known yet", not_answering: "the site did not answer; tried again later", unreachable: "the site never answered",
   no_services_evidence: "the homepage says nothing about engineering services", other_business: "the homepage points to another business" };
 
@@ -411,6 +416,17 @@ function Candidates() {
         <th>{tr("Found first")}</th><th>{tr("Sells engineering services")}</th><th>{tr("To decide")}</th><th>{tr("Rejected")}</th><th>{tr("Added to the tracker")}</th><th>{tr("Already tracked")}</th><th>{tr("No website")}</th></tr></thead>
         <tbody>{d.yield.map((y) => <tr key={y.source}><td className="small">{tr(CAND_SOURCE[y.source] ?? y.source)}</td>{([y.firms, y.first_found, y.qualified, y.review, y.rejected, y.promoted, y.known, y.no_website]).map((n, i) =>
           <td key={i} className="small">{zero(n)}</td>)}</tr>)}</tbody></table></div>}
+    </div>
+    <div className="card"><h3 className="ct-h">{tr("Web search for new firms")}</h3>
+      <p className="xs muted">{tr("Fixed searches for engineering service firms by service and country, in English, Polish and German, a few a day through Exa's low-cost search. Each company site found is checked on its homepage like the firms above. A search that finds nothing new is asked half as often. Where we searched is not taken as where a firm is.")}</p>
+      <p className="small">{d.search.on
+        ? tr("On: up to {} searches a day, within ${} a month for this search alone; {} searches and ${} this month.", d.search.perRun, d.search.cap.toFixed(2), d.search.searchesThisMonth, d.search.spent.toFixed(2))
+        : tr("Off. It starts when RI_COMPETITOR_DISCOVERY_SEARCH_USD gives it a monthly budget of its own (it never uses the sales research budget).")}</p>
+      {d.search.families.length > 0 && <div className="ct-scroll"><table className="ct-data ct-ops"><thead><tr><th>{tr("Searches")}</th><th>{tr("Queries")}</th>
+        <th>{tr("Asked")}</th><th>{tr("Firms")}</th><th>{tr("Sells engineering services")}</th><th>{tr("Already tracked")}</th><th>{tr("Last asked")}</th></tr></thead>
+        <tbody>{d.search.families.map((f) => <tr key={f.family}><td className="small">{tr(SEARCH_FAMILY[f.family] ?? f.family)}</td>
+          {[f.queries, f.asked, f.firms, f.useful, f.known].map((n, i) => <td key={i} className="small">{zero(n)}</td>)}
+          <td className="small">{day(f.lastRunAt)}</td></tr>)}</tbody></table></div>}
     </div>
   </>;
 }

@@ -20,6 +20,15 @@ found in what we already hold, checked for free, and promoted into the tracker b
    universe is below ``RI_COMPETITOR_UNIVERSE_MAX`` (default 250, the plan's first stage after the 84 seeded firms). Nothing is promoted
    automatically in this slice.
 
+4. Search (paid, off until the owner gives it a budget; Phase 5.2). A fixed matrix of query families (service x delivery country in English,
+   plus Polish and German local-language queries) is asked through Exa in its low-cost ``lite`` mode with ``category: company``, a few
+   queries a day, never-asked and least-covered countries first. Each query is a row in ``competitor_discovery_queries`` keyed by a
+   fingerprint of what is sent, with its runs, result count, new firms and cost; a query that found nothing new is asked half as often
+   (30 days doubling to 180). Every company site found becomes a candidate (source ``search``) and goes through the same free homepage
+   check; directories, social networks and job boards are excluded. The lane has its own monthly cap (``exa`` / ``competitor_discovery``,
+   set from ``RI_COMPETITOR_DISCOVERY_SEARCH_USD``, default 0 = off) inside the shared Exa cap, so it can never use the sales research
+   budget. The query's country is where we looked, not where the firm is: a candidate's country stays unknown until its website says.
+
 Evidence and inference stay apart: a candidate says where it was seen and what its homepage says, nothing more. Unknown country or size stays
 unknown. Switch: ``RI_COMPETITOR_DISCOVERY=off`` stops harvest and qualification (the check then reports ``skipped``).
 """
@@ -43,7 +52,7 @@ EXCERPT = 200
 SUPPLIER_ROLES = ("si", "prime", "partner")
 ROLE_WORDS = {"si": "systems integrator", "prime": "prime contractor", "partner": "partner"}   # how an excerpt names the role
 INTEL_CATEGORIES = ("engineering_partner", "system_integrator", "staffing_msp")
-SOURCES = ("supplier_edges", "vendor_intel", "awards", "manual")
+SOURCES = ("supplier_edges", "vendor_intel", "awards", "manual", "search")
 ORIGINS = {"pl": "PL", "ua": "UA", "us": "US"}           # the tracker's origin codes; any other European host is EU (see origin_of)
 EU_TLDS = {"de", "uk", "ie", "nl", "be", "fr", "es", "pt", "it", "at", "ch", "se", "no", "dk", "fi", "ee", "lv", "lt", "cz", "sk", "hu", "ro",
            "bg", "hr", "si", "rs", "gr", "lu", "eu"}
@@ -263,14 +272,223 @@ def qualify(conn: Conn, fetch: Callable[[str], str], now: datetime, limit: int =
     return out
 
 
-def run(conn: Conn, fetch: Callable[[str], str], now: datetime) -> dict[str, Any]:
-    """The daily ``discovery`` check: harvest (database), then qualify a bounded batch (network, outside transactions)."""
+def run(conn: Conn, fetch: Callable[[str], str], now: datetime, search: Search | None = None) -> dict[str, Any]:
+    """The daily ``discovery`` check: harvest (database), search (paid lane, when it has a budget), then qualify a bounded batch.
+    Every network call happens outside a transaction (``fetch`` and ``search`` are the guarded callers)."""
     if not enabled():
         return {"skipped": "off"}
     h = harvest(conn, now)
     conn.commit()
+    w = search_new(conn, search, now)
+    conn.commit()
     q = qualify(conn, fetch, now)
-    return {"sightings": h["sightings"], "new_candidates": h["new"], **{f"pages_{k}": v for k, v in q.items()}}
+    return {"sightings": h["sightings"], "new_candidates": h["new"], **w, **{f"pages_{k}": v for k, v in q.items()}}
+
+
+# ------------------------------------------------------------------ search (paid lane)
+Search = Callable[[str, dict[str, Any]], list[dict[str, Any]]]
+LANE = ("exa", "competitor_discovery")             # provider_budgets (provider, kind); the period is the month
+SEARCH_EST = 0.02                                  # reservation per query; Exa's lite search with short text bills $0.007-0.015, settled to what it reports
+TTL_DAYS, TTL_MAX = 30, 180
+COUNTRIES = (("PL", "Poland", "pl"), ("UA", "Ukraine", "ua"), ("RO", "Romania", "ro"), ("CZ", "Czechia", "cz"), ("PT", "Portugal", "pt"),
+             ("ES", "Spain", "es"), ("LT", "Lithuania", "lt"), ("BG", "Bulgaria", "bg"), ("HR", "Croatia", "hr"), ("RS", "Serbia", "rs"),
+             ("HU", "Hungary", "hu"), ("DE", "Germany", "de"))
+FAMILIES = {   # templates, not claims; {country} is where we look
+    "custom_software": "software house in {country} building custom software for foreign clients",
+    "dedicated_teams": "{country} software development company providing dedicated development teams and team augmentation",
+    "banking_payments": "independent software engineering consultancy in {country} delivering projects for banks and payments companies",
+    "data_ai": "data engineering and AI implementation services company in {country}",
+}
+LOCAL = (   # local-language synonyms (family, country code, query)
+    ("local_pl", "PL", "software house tworzenie oprogramowania na zamówienie dla klientów zagranicznych"),
+    ("local_pl", "PL", "firma programistyczna outsourcing zespołów IT bankowość płatności"),
+    ("local_de", "DE", "IT Dienstleister Individualsoftware Entwicklung Nearshore für Banken"),
+    ("local_de", "DE", "Softwareentwicklung Dienstleister Nearshoring Teams Osteuropa"),
+)
+NOT_FIRMS = ("clutch.co", "goodfirms.co", "themanifest.com", "designrush.com", "sortlist.com", "techbehemoths.com", "upwork.com", "toptal.com",
+             "linkedin.com", "facebook.com", "instagram.com", "x.com", "twitter.com", "youtube.com", "wikipedia.org", "crunchbase.com",
+             "glassdoor.com", "indeed.com", "justjoin.it", "nofluffjobs.com", "pracuj.pl", "medium.com", "github.com", "g2.com", "gartner.com",
+             "f6s.com", "zoominfo.com", "dnb.com", "owler.com", "rocketreach.co", "builtin.com", "ensun.io", "softwareworld.co")   # directories, networks, job boards
+
+
+def search_cap_usd() -> float:
+    try:
+        return max(0.0, float(os.environ.get("RI_COMPETITOR_DISCOVERY_SEARCH_USD", "0") or 0))
+    except ValueError:
+        return 0.0
+
+
+def searches_per_run() -> int:
+    try:
+        return max(0, min(20, int(os.environ.get("RI_COMPETITOR_DISCOVERY_SEARCHES", "3"))))
+    except ValueError:
+        return 3
+
+
+def body_for(query: str) -> dict[str, Any]:
+    """What is sent to Exa (checked against its search reference, Dec 2026): ``lite`` is its low-cost mode; ``category: company`` returns
+    company sites and allows no date filters; ``excludeDomains`` keeps directories out; a short text is enough to name the firm."""
+    return {"query": query, "type": "lite", "category": "company", "numResults": 10, "excludeDomains": list(NOT_FIRMS),
+            "contents": {"text": {"maxCharacters": 300}}}
+
+
+def fingerprint(body: dict[str, Any]) -> str:
+    import hashlib
+    import json
+    return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+
+
+def matrix() -> list[dict[str, Any]]:
+    out = [{"family": fam, "cell": {"country": code}, "query": t.format(country=name)} for fam, t in FAMILIES.items() for code, name, _ in COUNTRIES]
+    out += [{"family": fam, "cell": {"country": code, "language": fam[-2:]}, "query": q} for fam, code, q in LOCAL]
+    for m in out:
+        m["body"] = body_for(m["query"])
+        m["fingerprint"] = fingerprint(m["body"])
+    return out
+
+
+def sync_queries(conn: Conn) -> None:
+    """The matrix in code is the source of truth: new queries are added, ones no longer in it retired (their history kept)."""
+    m = matrix()
+    for q in m:
+        conn.execute("INSERT INTO competitor_discovery_queries(fingerprint, family, cell, query, params) VALUES (%s,%s,%s,%s,%s) "
+                     "ON CONFLICT (fingerprint) DO UPDATE SET retired_at = NULL WHERE competitor_discovery_queries.retired_at IS NOT NULL",
+                     (q["fingerprint"], q["family"], jb(q["cell"]), q["query"], jb({k: v for k, v in q["body"].items() if k != "query"})))
+    conn.execute("UPDATE competitor_discovery_queries SET retired_at = now() WHERE retired_at IS NULL AND NOT (fingerprint = ANY(%s))",
+                 ([q["fingerprint"] for q in m],))
+
+
+def lane(conn: Conn, now: datetime, *, apply: bool = False) -> dict[str, Any]:
+    """This month's discovery search budget: the cap the owner set (``RI_COMPETITOR_DISCOVERY_SEARCH_USD``) and what is spent or held.
+    Only the daily check writes the cap (``apply``); the review page only reads."""
+    from . import budget
+    period = now.strftime("%Y-%m")
+    cap = search_cap_usd()
+    if apply and cap > 0:
+        budget.set_cap(conn, LANE[0], LANE[1], period, cap, "usd")
+    r = q1(conn, "SELECT reserved, spent FROM provider_budgets WHERE provider=%s AND kind=%s AND period=%s", (*LANE, period))
+    return {"period": period, "cap": cap, "spent": float(r["spent"]) if r else 0.0, "reserved": float(r["reserved"]) if r else 0.0, "on": cap > 0}
+
+
+def _coverage(conn: Conn) -> dict[str, int]:
+    """Firms we already know per country ending (tracked or candidates): the least covered countries are searched first."""
+    hosts = [h for h in _tracked(conn)[0]] + [r["domain"] for r in qa(conn, "SELECT domain FROM competitor_candidates WHERE domain IS NOT NULL")]
+    out = {code: 0 for code, _, _ in COUNTRIES}
+    for code, _, tld in COUNTRIES:
+        out[code] = sum(1 for h in hosts if h.endswith("." + tld))
+    return out
+
+
+def _due(conn: Conn, now: datetime, n: int) -> list[dict[str, Any]]:
+    rows = qa(conn, "SELECT * FROM competitor_discovery_queries WHERE retired_at IS NULL AND (next_due_at IS NULL OR next_due_at <= %s)", (now,))
+    cov = _coverage(conn)
+    rows.sort(key=lambda r: (r["last_run_at"] is not None, cov.get((r["cell"] or {}).get("country"), 0), r["last_run_at"] or now, r["family"], r["fingerprint"]))
+    picked: list[dict[str, Any]] = []
+    for r in rows:                                   # one query per family first, so a run is not spent on one family
+        if len(picked) < n and r["family"] not in {p["family"] for p in picked}:
+            picked.append(r)
+    picked += [r for r in rows if r not in picked][: n - len(picked)]
+    return picked
+
+
+def _firm_name(title: str | None, host: str) -> str:
+    """The firm's name from the page title ("Acme | Custom software" -> "Acme"), else from its website."""
+    first = re.split(r"\s+[|–—·:-]\s+|\s*\|\s*", title or "")[0].strip()
+    if 2 <= len(first) <= 80 and first.lower() not in ("home", "homepage", "strona główna", "startseite", "welcome"):
+        return first
+    label = host.split(".")[0]
+    return label[:1].upper() + label[1:]
+
+
+def search_new(conn: Conn, search: Search | None, now: datetime) -> dict[str, Any]:
+    """Ask the due queries (a few a run) and record each company site found as a candidate sighting. Off without a search client or a budget."""
+    from . import budget
+    from .competitor_watch import stops_search
+    if search is None:
+        return {"search": "no_client"}
+    sync_queries(conn)
+    ln = lane(conn, now, apply=True)
+    conn.commit()
+    if not ln["on"]:
+        return {"search": "off"}
+    hosts, names, us = _tracked(conn)
+    out: dict[str, Any] = {"searches": 0, "search_results": 0, "search_new": 0}
+    for q in _due(conn, now, searches_per_run()):
+        key = f"cdq:{q['fingerprint']}:{now.date().isoformat()}"
+        try:
+            if not budget.reserve(conn, *LANE, ln["period"], SEARCH_EST, key=key, ref_type="discovery_query", ref_id=q["fingerprint"],
+                                  purpose="competitor discovery search"):
+                continue                                                # this query already ran today (a retried job)
+        except Exception as exc:  # noqa: BLE001  (BudgetExceeded: the lane's month is used up)
+            conn.commit()
+            out["search_stopped"] = type(exc).__name__
+            break
+        conn.commit()
+        body = {"query": q["query"], **(q["params"] or {})}
+        try:
+            pages = search(f"competitor_discovery:{q['fingerprint']}", body)
+        except Exception as exc:  # noqa: BLE001
+            budget.release(conn, *LANE, ln["period"], SEARCH_EST, key=key)
+            if stops_search(exc):                                   # shared Exa cap, billing, key or rate limit: stop for today
+                conn.commit()
+                out["search_stopped"] = type(exc).__name__
+                break
+            conn.execute("UPDATE competitor_discovery_queries SET last_error=%s, next_due_at=%s WHERE fingerprint=%s",
+                         (type(exc).__name__[:120], now + timedelta(days=RETRY_DAYS), q["fingerprint"]))
+            conn.commit()
+            continue
+        cost = _last_cost(conn, q["fingerprint"])
+        budget.settle(conn, *LANE, ln["period"], SEARCH_EST, cost if cost is not None else SEARCH_EST, key=key)
+        new = kept = 0
+        seen: set[str] = set()
+        for p in pages:
+            h = host_of(p.get("url"))
+            if not h or h in seen or any(h == d or h.endswith("." + d) for d in NOT_FIRMS):
+                continue
+            seen.add(h)
+            kept += 1
+            name = _firm_name(p.get("title"), h)
+            tracked_already = _known(hosts, names, name, h) is not None
+            got = _upsert(conn, {"source": "search", "ref": q["fingerprint"], "name": name, "domain": h, "country": None,
+                                 "url": p["url"], "excerpt": _clip(f"search “{q['query']}”: {p.get('title') or h}")}, now, hosts, names, us)
+            new += got == "new" and not tracked_already        # a firm we already track is not a new find
+        ttl = TTL_DAYS if new else min(TTL_MAX, int(q["ttl_days"]) * 2 if q["runs"] else TTL_DAYS * 2)
+        conn.execute("UPDATE competitor_discovery_queries SET runs = runs + 1, last_run_at=%s, ttl_days=%s, next_due_at=%s, last_results=%s, last_new=%s, "
+                     "last_cost_usd=%s, last_error=NULL WHERE fingerprint=%s",
+                     (now, ttl, now + timedelta(days=ttl), kept, new, cost, q["fingerprint"]))
+        conn.commit()
+        out["searches"] += 1
+        out["search_results"] += kept
+        out["search_new"] += new
+    return out
+
+
+def _last_cost(conn: Conn, fp: str) -> float | None:
+    """What Exa reported for this query's latest search (provider_usage, written by the searcher); None when it reported nothing."""
+    r = q1(conn, "SELECT cost_usd FROM provider_usage WHERE provider='exa' AND operation='competitor_discovery' AND detail->>'purpose' = %s "
+                 "AND status='ok' ORDER BY id DESC LIMIT 1", (f"competitor_discovery:{fp}",))
+    return float(r["cost_usd"]) if r and r["cost_usd"] is not None else None
+
+
+def query_yield(conn: Conn) -> list[dict[str, Any]]:
+    """Per query family: queries, runs, results, firms it found first, and what became of them; with the spend."""
+    rows = qa(conn, "SELECT q.family, count(*) FILTER (WHERE q.retired_at IS NULL) AS queries, sum(q.runs) AS runs, count(*) FILTER (WHERE q.runs > 0) AS asked, "
+                    "max(q.last_run_at) AS last_run_at, sum(coalesce(q.last_cost_usd, 0)) AS last_cost, "
+                    "(SELECT count(DISTINCT s.candidate_id) FROM competitor_candidate_sightings s JOIN competitor_discovery_queries x ON x.fingerprint = s.source_ref "
+                    " WHERE s.source='search' AND x.family = q.family) AS firms, "
+                    "(SELECT count(DISTINCT c.id) FROM competitor_candidate_sightings s JOIN competitor_discovery_queries x ON x.fingerprint = s.source_ref "
+                    " JOIN competitor_candidates c ON c.id = s.candidate_id WHERE s.source='search' AND x.family = q.family AND c.status IN ('qualified','promoted')) AS useful, "
+                    "(SELECT count(DISTINCT c.id) FROM competitor_candidate_sightings s JOIN competitor_discovery_queries x ON x.fingerprint = s.source_ref "
+                    " JOIN competitor_candidates c ON c.id = s.candidate_id WHERE s.source='search' AND x.family = q.family AND c.status = 'known') AS known "
+                    "FROM competitor_discovery_queries q GROUP BY q.family ORDER BY q.family")
+    return [{"family": r["family"], "queries": int(r["queries"]), "asked": int(r["asked"]), "runs": int(r["runs"] or 0), "firms": int(r["firms"]),
+             "useful": int(r["useful"]), "known": int(r["known"]), "lastRunAt": r["last_run_at"].isoformat() if r["last_run_at"] else None} for r in rows]
+
+
+def search_summary(conn: Conn, now: datetime) -> dict[str, Any]:
+    ln = lane(conn, now)
+    spent = q1(conn, "SELECT count(*) AS n FROM budget_ledger WHERE provider=%s AND kind=%s AND period=%s AND entry='settle'", (*LANE, ln["period"])) or {}
+    return {**ln, "searchesThisMonth": int(spent.get("n") or 0), "perRun": searches_per_run(), "families": query_yield(conn)}
 
 
 # ------------------------------------------------------------------ people decide

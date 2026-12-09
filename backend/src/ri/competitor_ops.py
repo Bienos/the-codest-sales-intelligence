@@ -31,7 +31,7 @@ OTHER_KINDS: dict[str, str] = {
     "competitor_refresh": "Check now (one firm, asked for by a person)", "competitor_cases": "Case studies read",
     "competitor_readmodel": "Overview and list rebuilt", "competitor_watch": "Weekly check of every source (legacy mode)",
 }
-SPEND: dict[str, str] = {"competitor_cases": "Reading case studies", "competitor_news": "News search"}
+SPEND: dict[str, str] = {"competitor_cases": "Reading case studies", "competitor_news": "News search", "competitor_discovery": "Search for new firms"}
 BUDGETS = (("anthropic", "monthly"), ("exa", "monthly"))      # the budgets competitor work draws on
 _RUNNING = ("scheduled", "claimed", "fetching", "parsing", "verifying", "committing")
 _FAILED = ("permanent_failed", "quarantined")

@@ -10,11 +10,13 @@ branch, and run the **next smallest task** below. Keep entries short; record onl
   figures with history and restatements, peer distributions, restricted internal benchmark). Phases 2 and 3 done and reviewed.
   Phase 2–4 data is readable in the UI (Admin queues, identity, source plan; fact history and adverts on a rival).
   Phase 5.1 done: discovery of firms we do not track from data we already hold, promoted only by a person below the universe limit.
+  Phase 5.2 done: web search query families for discovery, on a budget lane of their own, off until the owner sets it.
   Local only; not deployed; production migration needs owner approval.
 - Migrations added: `0122_competitor_watch_success.sql`, `0123_competitor_read_model.sql`, `0124_competitor_identity.sql`,
   `0125_competitor_observations.sql`, `0126_competitor_source_overrides.sql`, `0127_competitor_jobs.sql`,
-  `0128_competitor_financials.sql`, `0129_competitor_discovery.sql` (additive; each re-runs on a migrated database without error; 0127's constraints validated).
-- Feature switches: `RI_COMPETITOR_DISCOVERY=0` turns the daily discovery check off; `RI_COMPETITOR_UNIVERSE_MAX` (default 250) caps
+  `0128_competitor_financials.sql`, `0129_competitor_discovery.sql`, `0130_competitor_discovery_search.sql` (additive; each re-runs on a migrated database without error; 0127's constraints validated).
+- Feature switches: `RI_COMPETITOR_DISCOVERY_SEARCH_USD` (default 0 = off) is the monthly budget of discovery web search, inside
+  the shared Exa cap; `RI_COMPETITOR_DISCOVERY_SEARCHES` (default 3, at most 20) its searches per day. `RI_COMPETITOR_DISCOVERY=0` turns the daily discovery check off; `RI_COMPETITOR_UNIVERSE_MAX` (default 250) caps
   the tracker for promotions. `RI_COMPETITOR_WATCH_MODE=legacy` → single weekly `competitor_watch` job (default: split daily `competitor_check` jobs).
 
 ## Next smallest task
@@ -32,9 +34,11 @@ branch, and run the **next smallest task** below. Keep entries short; record onl
    (Administration › Sources & data › Competitor checks).
 4. Hiring follow-ups (not blocking): No Fluff Jobs as advert-by-advert history (each posting carries `reference` and `posted`); shared
    readers for Traffit, BambooHR and Breezy (6 firms on counts only).
-5. Phase 5 — discovery and continuous monitoring: ~~5.1 candidates from data we hold~~ done 2026-12-09. Next: 5.2 search query
-   families (Exa) behind a budget and off by default; public directories (SoDA, Clutch, partner lists) once each source's terms are
-   checked; staged rollout 84 → 250 → 500 gated by the yield report, cost and the Operations view.
+5. Phase 5 — discovery and continuous monitoring: ~~5.1 candidates from data we hold~~ and ~~5.2 search query families~~ done
+   2026-12-09. Next: (a) the owner decides a discovery search budget (`RI_COMPETITOR_DISCOVERY_SEARCH_USD`; 52 queries at about $0.01
+   each make a first full pass of about $0.50–1) and later reads the per-family yield; (b) public directories (SoDA, Clutch, partner
+   lists) once each source's terms are checked; (c) a reference sample to measure discovery recall; (d) staged rollout 84 → 250 → 500
+   gated by the yield report, cost and the Operations view.
 
 ## Log
 
@@ -479,5 +483,47 @@ Commands and results:
   Add to the tracker created the firm (origin PL) and linked it, Reject stored the reason, Add its website set the host from a full URL.
   The phone first squeezed the four-column table; it now stacks each firm and wraps the status tabs. A Polish count sentence was reworded
   to avoid a wrong plural.
+- `ruff check backend/src backend/tests --select F,E9,B --ignore B008,B904,B007` → all checks passed; `npm run build` → built;
+  `npm run check:ui` → **UI check passed: 110 screens**.
+
+### 2026-12-09 — Discovery by web search (Phase 5.2, migration 0130)
+
+- Exa's current search reference and OpenAPI spec were read before choosing parameters. `type: "lite"` is its low-cost mode;
+  `category: "company"` is supported and refuses date filters; `excludeDomains` takes up to 1,200 entries; the response reports
+  `costDollars.total`; a search is priced at $0.007–0.015.
+- A fixed matrix in code (`competitor_discovery.matrix`): 4 English families (custom software, dedicated teams, banking and payments
+  consultancies, data and AI services) × 12 delivery countries, plus 2 Polish and 2 German local-language queries, 52 queries in all. Each
+  is a row in `competitor_discovery_queries`, keyed by a fingerprint of the exact request, with runs, last results, new firms, cost, error
+  and next due date. A query that found no new firm is asked again after 60, then 120, then 180 days; one that did, after 30. Queries dropped
+  from the code are retired with their history kept.
+- A run asks `RI_COMPETITOR_DISCOVERY_SEARCHES` queries (default 3): never-asked first, least-covered countries first, one per family
+  before any family gets a second. Every company site found (directories, networks and job boards excluded, one per host) becomes a
+  candidate with source `search` and the query's fingerprint as its reference, then goes through the same free homepage check. The
+  query's country is never stored as the firm's country.
+- Budget: a lane of its own (`provider_budgets` exa / `competitor_discovery` / month; the kind check is widened as 0103 did). It is set
+  only from `RI_COMPETITOR_DISCOVERY_SEARCH_USD` (default 0, so off), by the daily check, never on a page read. Each query reserves $0.02 in
+  the lane before the call (idempotent per query and day), then the searcher reserves in the shared Exa cap as usual. The lane settles at
+  the cost Exa reported, or is released when the call fails. The lane's cap, the shared cap, billing, key or rate-limit errors stop the run;
+  any other error marks that query and tries it again in 7 days.
+- The New competitors page gains "Web search for new firms": on/off with the cap, searches and spend this month, and per family the
+  queries, how many were asked, firms found, how many sell engineering services, and how many we already track. Search spend is labelled
+  in Usage & cost and the Operations view.
+
+Commands and results:
+- Migration 0130 on a scratch database: applied, re-run without error, file run again by psql, rolled back by hand as its header says,
+  re-applied.
+- `pytest tests/test_r134_competitor_discovery_search.py` (new, 6 tests) covers:
+  - the matrix and request shape;
+  - the lane off with no budget (no call, no ledger row);
+  - a budgeted run with nothing held open during calls, directories and duplicates skipped, a tracked firm marked known, TTL halving and
+    family spread;
+  - the lane cap, the shared cap and a single query's failure;
+  - the cost Exa reported settled to the lane;
+  - the daily check passing search, and the page read writing nothing.
+  
+  With r133 and r131 → 15 passed (after fixing two test expectations and a missing budget kind found by the first run).
+- Browser on a throwaway database (sample search results, lane at $2): English and Polish, 1400 px and 390 px, no page errors, no
+  overflow. The first look showed "0 searches" beside $0.06 spent (the count read usage rows the fake search had not written) and all three
+  queries from one family; the count now reads the lane's ledger and a run spreads across families.
 - `ruff check backend/src backend/tests --select F,E9,B --ignore B008,B904,B007` → all checks passed; `npm run build` → built;
   `npm run check:ui` → **UI check passed: 110 screens**.

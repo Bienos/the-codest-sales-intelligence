@@ -115,7 +115,9 @@ download from RDF, no internal figures in the repository.
 - **Phase 5 — discovery and continuous monitoring** — directory/query matrix, staged rollout 84 → 250 → 500 gated by quality, cost, performance.
   - 5.1 (done 2026-12-09): candidates from data we hold (supplier edges, account vendor research, repeated public IT awards), free homepage
     check with quoted phrases, person-only promotion under `RI_COMPETITOR_UNIVERSE_MAX`, yield per source.
-  - 5.2: search query families (Exa) behind a budget, off by default; then directories once their terms are checked.
+  - 5.2 (done 2026-12-09): 52 search query families (service × country, Polish and German synonyms) through Exa's low-cost mode, on a
+    budget lane of their own (off until `RI_COMPETITOR_DISCOVERY_SEARCH_USD`), fingerprints, TTL that lengthens with low yield, yield per family.
+  - 5.3: public directories once their terms are checked; a reference sample for recall; staged rollout 84 → 250 → 500.
 - **Phase 6 — market and strategy** — cases/relationships, demand vs supply, growth journeys, interpretable scoring axes, action journal.
 - **Phase 7 — UI consolidation** — five destinations, legacy redirects, Ask the Market over read models.
 - **Phase 8 — scale** — 1,000 → 5,000+ firms after repeated load tests.

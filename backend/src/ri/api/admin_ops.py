@@ -276,6 +276,7 @@ PURPOSES: dict[str, tuple[str, str]] = {
     "meeting_notes": ("meetings", "Meeting drafts"), "meeting_drafts": ("meetings", "Meeting drafts"),
     "identity_match": ("matching", "Company matching"),
     "competitor_cases": ("competitor_cases", "Competitor case studies"), "competitor_news": ("competitor_news", "Competitor news"),
+    "competitor_discovery": ("competitor_discovery", "Search for new competitors"),
 }
 USEFUL_LABEL = {"reading": "findings", "web_search": "pages found", "tenders": "summaries", "company": "profiles", "vendors": "supplier pictures", "person": "profiles", "find_people": "people found",
                 "fit": "findings explained", "emails": "drafts", "matching": "companies matched",

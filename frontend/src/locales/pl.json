@@ -9417,5 +9417,20 @@
   "the homepage says nothing about engineering services": "strona główna nie mówi nic o usługach inżynierskich",
   "the site did not answer; tried again later": "strona nie odpowiedziała; spróbujemy ponownie",
   "the site never answered": "strona nigdy nie odpowiedziała",
-  "{} more": "jeszcze {}"
+  "{} more": "jeszcze {}",
+  "In Polish": "Po polsku",
+  "In German": "Po niemiecku",
+  "Last asked": "Ostatnio zadane",
+  "Asked": "Zadane",
+  "Queries": "Zapytania",
+  "On: up to {} searches a day, within ${} a month for this search alone; {} searches and ${} this month.": "Włączone: do {} wyszukiwań dziennie, w budżecie ${} miesięcznie tylko na to wyszukiwanie; w tym miesiącu {} wyszukiwań za ${}.",
+  "Dedicated teams, by country": "Dedykowane zespoły, wg kraju",
+  "Fixed searches for engineering service firms by service and country, in English, Polish and German, a few a day through Exa's low-cost search. Each company site found is checked on its homepage like the firms above. A search that finds nothing new is asked half as often. Where we searched is not taken as where a firm is.": "Stałe wyszukiwania firm usług inżynierskich według usługi i kraju, po angielsku, polsku i niemiecku, kilka dziennie przez tanie wyszukiwanie Exa. Strona każdej znalezionej firmy jest sprawdzana tak jak firmy powyżej. Wyszukiwanie, które nie znajduje nic nowego, jest zadawane o połowę rzadziej. Kraj, w którym szukaliśmy, nie jest uznawany za kraj firmy.",
+  "Off. It starts when RI_COMPETITOR_DISCOVERY_SEARCH_USD gives it a monthly budget of its own (it never uses the sales research budget).": "Wyłączone. Ruszy, gdy RI_COMPETITOR_DISCOVERY_SEARCH_USD przyzna mu własny budżet miesięczny (nigdy nie korzysta z budżetu badań sprzedażowych).",
+  "Data and AI services, by country": "Usługi danych i AI, wg kraju",
+  "Banking and payments consultancies, by country": "Konsultingi dla bankowości i płatności, wg kraju",
+  "Web search for new firms": "Wyszukiwanie nowych firm w sieci",
+  "Custom software, by country": "Oprogramowanie na zamówienie, wg kraju",
+  "Search for new firms": "Wyszukiwanie nowych firm",
+  "Search for new competitors": "Wyszukiwanie nowych konkurentów"
 }

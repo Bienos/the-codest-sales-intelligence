@@ -35,6 +35,7 @@ Per-firm status of each source (active / missing / not_applicable / blocked / un
 | `supplier_edges` (our findings) | Suppliers named as SI, prime or partner at an account | free (already held) | website only from the supplier's own company record |
 | `account_vendor_intel` (latest finished per account) | Engineering partners, integrators, staffing vendors | free (already held) | website only from evidence the vendor wrote itself |
 | `awarded_contracts` (relevant) | Firms that won at least two relevant public IT contracts | free (already held) | country from the notice |
+| Exa search (`type: lite`, `category: company`) | Company sites for 52 fixed discovery queries | paid, own lane cap (default 0 = off), ≤ 3 queries a day, about $0.01 each | provider estimates (size, revenue) are not stored; the query's country is not the firm's |
 | Candidate's own homepage | Whether it sells engineering services, quoted | free, ≤ 20 pages a day | `ri/sources/safe.py` fetch through `guarded`; re-read after 180 days |
 
 ## Not yet implemented (explicitly blocked/unsupported until built and approved)

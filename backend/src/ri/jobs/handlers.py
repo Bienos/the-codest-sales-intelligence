@@ -332,14 +332,15 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
         return run_window(conn, job["payload"]["start"], job["payload"]["end"])      # official award notices only; commits per page
 
     ted_awards_window.own_transactions = True  # type: ignore[attr-defined]
-    def _competitor_search(conn: Conn, ref_type: str, ref_id: str) -> Any:
-        """Exa news search for competitor checks, inside the monthly Exa cap; None when Exa is not set up (the news check then does nothing)."""
+    def _competitor_search(conn: Conn, ref_type: str, ref_id: str, operation: str = "competitor_news") -> Any:
+        """Exa search for competitor checks (news; discovery, which also has its own lane cap), inside the monthly Exa cap; None when Exa is
+        not set up (the check then searches nothing)."""
         from ..config import Settings
         st = Settings.from_env(require_auth=False)
         if not (st.exa_api_key and float(st.exa_monthly_cap_usd or 0) > 0):
             return None
         from ..research.exa_search import ExaSearcher, exa_post
-        searcher = ExaSearcher(conn, post=exa_post(st.exa_api_key), operation="competitor_news", ref_type=ref_type, ref_id=ref_id)
+        searcher = ExaSearcher(conn, post=exa_post(st.exa_api_key), operation=operation, ref_type=ref_type, ref_id=ref_id)
         return lambda purpose, body: searcher.search(purpose, body, text_cap=1500)
 
     def _renewer(conn: Conn, job: dict[str, Any]) -> Any:
@@ -362,7 +363,8 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
         check = str(p.get("check") or "")
         if check not in CHECK_ORDER:           # only a bad payload is permanent; an error inside a check (bad JSON from a source) retries as usual
             raise JobError(f"unknown competitor check {check!r}", "invalid_payload")
-        search = _competitor_search(conn, "competitor_check", f"{p.get('day')}:{check}") if check == "news" else None
+        search = (_competitor_search(conn, "competitor_check", f"{p.get('day')}:{check}") if check == "news"
+                  else _competitor_search(conn, "competitor_check", f"{p.get('day')}:{check}", "competitor_discovery") if check == "discovery" else None)
         return run_check(conn, check, fetch=http_fetch, post=http_post, search=search, renew=_renewer(conn, job))
 
     competitor_check.own_transactions = True  # type: ignore[attr-defined]

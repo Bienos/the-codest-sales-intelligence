@@ -4,7 +4,7 @@ Where-we-meet-them lists only accounts inside the person's row scope; head-to-he
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Any
 from uuid import UUID
 
@@ -151,7 +151,8 @@ def register(app: FastAPI) -> None:
         how many firms it found and what became of them. Database only."""
         from .. import competitor_discovery as cd
         with tx(request) as conn:
-            return {**cd.listing(conn, status=status, limit=limit, offset=offset), "yield": cd.yield_by_source(conn)}
+            return {**cd.listing(conn, status=status, limit=limit, offset=offset), "yield": cd.yield_by_source(conn),
+                    "search": cd.search_summary(conn, datetime.now(timezone.utc))}
 
     @app.post("/api/competitors/candidates/{cid:int}/promote")
     def promote_candidate(cid: int, body: CandidatePromoteIn, request: Request, p: Principal = Depends(require("competitors.manage"))):

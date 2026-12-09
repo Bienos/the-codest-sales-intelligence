@@ -536,7 +536,7 @@ def _steps() -> dict[str, Callable[..., dict[str, Any]]]:
 
     def discovery(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, post: Any, search: Any, now: datetime, sleep: Any) -> dict[str, Any]:
         from . import competitor_discovery as cd
-        return cd.run(conn, fetch, now)                          # reads the tracked firms itself; homepages through the guarded fetcher
+        return cd.run(conn, fetch, now, search)                  # reads the tracked firms itself; homepages and searches through the guarded callers
 
     return {
         "identity": identity,
