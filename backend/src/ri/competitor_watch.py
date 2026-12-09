@@ -534,8 +534,13 @@ def _steps() -> dict[str, Callable[..., dict[str, Any]]]:
         from . import competitor_identity as ci
         return {"links": ci.link_all(conn, now=now)}           # database only: no fetch
 
+    def discovery(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, post: Any, search: Any, now: datetime, sleep: Any) -> dict[str, Any]:
+        from . import competitor_discovery as cd
+        return cd.run(conn, fetch, now)                          # reads the tracked firms itself; homepages through the guarded fetcher
+
     return {
         "identity": identity,
+        "discovery": discovery,
         "tenders": tenders,
         "sitemap": lambda conn, comps, fetch, post, search, now, sleep: cs.sitemaps(conn, comps, fetch, now),
         "feed": lambda conn, comps, fetch, post, search, now, sleep: cs.feeds(conn, comps, fetch, now),
@@ -551,8 +556,8 @@ def _steps() -> dict[str, Callable[..., dict[str, Any]]]:
     }
 
 
-CHECK_ORDER = ("identity", "tenders", "jobs", "homepage", "sitemap", "feed", "careers", "clutch", "registers", "aws", "partners", "news", "gdelt")
-NO_FIRM_LIST = {"identity"}         # checks that read what they need themselves
+CHECK_ORDER = ("identity", "tenders", "jobs", "homepage", "sitemap", "feed", "careers", "clutch", "registers", "aws", "partners", "news", "gdelt", "discovery")
+NO_FIRM_LIST = {"identity", "discovery"}         # checks that read what they need themselves
 CHECK_SPACING_MINUTES = 20          # the day's check jobs start this far apart, so other background work runs in between
 
 

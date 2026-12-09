@@ -11,7 +11,8 @@ import "../styles/competitors-v2.css";
                (ri/competitor_financials.py);
    - identity: each rival's link to its company in the company graph (ri/competitor_identity.py);
    - sources:  which source each check has for each firm, and switching one off with a reason (ri/competitor_sourceplan.py);
-   - operations: coverage per source and the firms behind it, how each check ran, and what competitor work cost (ri/competitor_ops.py). */
+   - operations: coverage per source and the firms behind it, how each check ran, and what competitor work cost (ri/competitor_ops.py);
+   - candidates: firms we do not track yet, found in what we already hold, to promote or reject (ri/competitor_discovery.py). */
 
 const rival = (key: string, tab = "facts") => `/competitors/rival/${key}?tab=${tab}`;
 const day = (s?: string | null) => (s ? s.slice(0, 10) : "–");
@@ -26,12 +27,13 @@ function useLoad<T>(path: string): { d: T | null; err: unknown; reload: () => vo
   return { d, err, reload: () => setN((x) => x + 1) };
 }
 
-export default function CompetitorOps({ part, canManage = false }: { part: "filings" | "identity" | "sources" | "operations"; canManage?: boolean }) {
+export default function CompetitorOps({ part, canManage = false }: { part: "filings" | "identity" | "sources" | "operations" | "candidates"; canManage?: boolean }) {
   return <div className="ct">
     {part === "filings" && <Filings />}
     {part === "identity" && <Identity />}
     {part === "sources" && <Sources canManage={canManage} />}
     {part === "operations" && <Operations />}
+    {part === "candidates" && <Candidates />}
   </div>;
 }
 
@@ -328,4 +330,87 @@ function Spend({ s }: { s: NonNullable<Ops["spend"]> }) {
           <td className="small">{money(u.reserved, u.unit)}</td><td className="small">{money(u.charged, u.unit)}</td><td className="small">{money(u.aboveReserved, u.unit)}</td>
           <td className="small">{zero(u.open)}</td></tr>)}</tbody></table></div>}
   </div>;
+}
+
+/* ------------------------------------------------------------------ candidates (discovery) */
+type Hit = { label: string; quote: string };
+type Cand = { id: number; name: string; domain: string | null; country: string | null; status: string; reason: string | null; origin: string | null;
+  competitorKey: string | null; seen: number; sources: string[]; sightings: { source: string; url: string | null; excerpt: string | null; seenAt: string }[];
+  check: { url?: string; error?: string; service?: Hit[]; other?: Hit[] } | null; checkedAt: string | null; revisitAt: string | null; decidedBy: string | null };
+type CandOut = { counts: Record<string, number>; total: number; items: Cand[]; universe: { tracked: number; max: number }; enabled: boolean;
+  yield: { source: string; firms: number; first_found: number; qualified: number; review: number; rejected: number; promoted: number; known: number; no_website: number }[] };
+const CAND_STATUS: [string, string][] = [["qualified", "Sells engineering services"], ["review", "To decide"], ["new", "Not checked yet"], ["rejected", "Rejected"],
+  ["promoted", "Added to the tracker"], ["known", "Already tracked"]];
+const CAND_SOURCE: Record<string, string> = { supplier_edges: "Supplier in our findings", vendor_intel: "Account vendor research", awards: "Public IT contracts", manual: "Added by a person" };
+const CAND_REASON: Record<string, string> = { no_website: "no website known yet", not_answering: "the site did not answer; tried again later", unreachable: "the site never answered",
+  no_services_evidence: "the homepage says nothing about engineering services", other_business: "the homepage points to another business" };
+
+function Candidates() {
+  const [status, setStatus] = useState<string | null>(null);
+  const { d, err, reload } = useLoad<CandOut>(`/api/competitors/candidates?limit=200${status ? `&status=${status}` : ""}`);
+  const [busy, setBusy] = useState<number | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [form, setForm] = useState<{ id: number; kind: "reject" | "website" | "promote"; text: string; origin: string } | null>(null);
+  if (err) return <Err e={err} onRetry={reload} />;
+  if (!d) return <Skeleton rows={6} />;
+  const full = d.universe.tracked >= d.universe.max;
+  const act = async (c: Cand, path: string, body: object) => {
+    setBusy(c.id); setMsg(null);
+    try { await post(path, body); setForm(null); reload(); }
+    catch (e: any) { setMsg(`${c.name}: ${e?.message || tr("could not save")}`); }
+    setBusy(null);
+  };
+  const submit = (c: Cand) => {
+    if (!form) return;
+    if (form.kind === "promote") void act(c, `/api/competitors/candidates/${c.id}/promote`, { origin: form.origin || null });
+    else void act(c, `/api/competitors/candidates/${c.id}`, form.kind === "reject" ? { action: "reject", reason: form.text } : { action: "website", website: form.text });
+  };
+  const quotes = (hits: Hit[] | undefined, what: string) => hits?.length ? <div className="xs"><span className="muted">{tr(what)}:</span>
+    {hits.map((h) => <div key={h.label}><b>{tr(h.label)}</b> <q>{h.quote}</q></div>)}</div> : null;
+  return <>
+    <div className="card"><h3 className="ct-h">{tr("Firms we do not track yet")}</h3>
+      <p className="xs muted">{tr("Found in what we already hold: suppliers named in our findings, suppliers in account vendor research, and firms that won relevant public IT contracts more than once. Each firm's own homepage is read for free to see whether it sells engineering services; the phrases found are quoted. Nothing is added to the tracker without a person.")}</p>
+      <p className="small">{tr("The tracker holds {} firms; its current limit is {}.", d.universe.tracked, d.universe.max)}{full ? ` ${tr("Raise RI_COMPETITOR_UNIVERSE_MAX to add more.")}` : ""}
+        {!d.enabled && <span className="muted"> {tr("Discovery is switched off (RI_COMPETITOR_DISCOVERY).")}</span>}</p>
+      <div className="rh-tabs ct-wrap" role="group" aria-label={tr("Which firms")}>
+        <button type="button" aria-pressed={status === null} onClick={() => setStatus(null)}>{tr("All")} {Object.values(d.counts).reduce((a, b) => a + b, 0)}</button>
+        {CAND_STATUS.map(([k, l]) => <button key={k} type="button" aria-pressed={status === k} onClick={() => setStatus(k)}>{tr(l)} {d.counts[k] ?? 0}</button>)}</div>
+      {msg && <p className="small err" role="status">{msg}</p>}
+      {d.items.length === 0 ? <p className="small muted">{tr("None.")}</p> : <div className="ct-scroll"><table className="ct-data ct-ops ct-cands"><thead><tr><th>{tr("Firm")}</th><th>{tr("Where we saw it")}</th>
+        <th>{tr("What its homepage says")}</th><th /></tr></thead>
+        <tbody>{d.items.map((c) => <tr key={c.id}>
+          <td className="small"><b>{c.name}</b>{c.domain ? <div className="xs"><a href={`https://${c.domain}/`} target="_blank" rel="noopener noreferrer nofollow">{c.domain}</a></div> : null}
+            <div className="xs muted">{[tr(CAND_STATUS.find(([k]) => k === c.status)?.[1] ?? c.status), c.country, c.reason ? tr(CAND_REASON[c.reason] ?? c.reason) : ""].filter(Boolean).join(" · ")}</div>
+            {c.competitorKey && <div className="xs"><Link to={rival(c.competitorKey)}>{tr("Open in the tracker")}</Link></div>}</td>
+          <td className="small">{c.sightings.map((s, i) => <div key={i} className="xs"><span className="muted">{tr(CAND_SOURCE[s.source] ?? s.source)}:</span> {s.excerpt}
+            {s.url && <> · <a href={s.url} target="_blank" rel="noopener noreferrer nofollow">{tr("source")}</a></>}</div>)}
+            {c.seen > c.sightings.length && <div className="xs muted">{tr("{} more", c.seen - c.sightings.length)}</div>}</td>
+          <td className="small">{c.check?.error ? <span className="xs muted">{tr("did not answer ({})", c.check.error)}</span>
+            : c.check ? <>{quotes(c.check.service, "Services")}{quotes(c.check.other, "Points elsewhere")}{!c.check.service?.length && !c.check.other?.length && <span className="xs muted">{tr("Nothing about engineering services.")}</span>}
+              <div className="xs muted">{tr("read {}", day(c.checkedAt))}</div></> : <span className="xs muted">–</span>}</td>
+          <td>{c.status !== "promoted" && c.status !== "known" && (form?.id === c.id
+            ? <div className="ct-row">
+                {form.kind === "promote" ? <select aria-label={tr("Where the firm is from")} value={form.origin} onChange={(e) => setForm({ ...form, origin: e.target.value })}>
+                    <option value="">{tr("from its website")}{c.origin ? ` (${c.origin})` : ""}</option>{["PL", "UA", "EU", "US"].map((o) => <option key={o} value={o}>{o}</option>)}</select>
+                  : <input aria-label={form.kind === "reject" ? tr("Why") : tr("Website")} placeholder={form.kind === "reject" ? tr("Why, e.g. a product company") : "https://"}
+                      value={form.text} maxLength={300} onChange={(e) => setForm({ ...form, text: e.target.value })} />}
+                <button type="button" disabled={busy === c.id || (form.kind === "reject" && form.text.trim().length < 3) || (form.kind === "website" && !form.text.trim())
+                  || (form.kind === "promote" && !form.origin && !c.origin)} onClick={() => submit(c)}>{tr("Save")}</button>
+                <button type="button" onClick={() => setForm(null)}>{tr("Cancel")}</button></div>
+            : <div className="ct-row">
+                {c.domain && <button type="button" className="ct-addbtn" disabled={full || busy === c.id} title={full ? tr("The tracker is at its limit") : undefined}
+                  onClick={() => setForm({ id: c.id, kind: "promote", text: "", origin: "" })}>{tr("Add to the tracker")}</button>}
+                {!c.domain && <button type="button" className="ct-addbtn" onClick={() => setForm({ id: c.id, kind: "website", text: "", origin: "" })}>{tr("Add its website")}</button>}
+                {c.status !== "rejected" && <button type="button" className="ct-addbtn" onClick={() => setForm({ id: c.id, kind: "reject", text: "", origin: "" })}>{tr("Reject")}</button>}
+              </div>)}</td></tr>)}</tbody></table></div>}
+      {d.total > d.items.length && <p className="xs muted">{tr("Showing {} of {}.", d.items.length, d.total)}</p>}
+    </div>
+    <div className="card"><h3 className="ct-h">{tr("What each source found")}</h3>
+      <p className="xs muted">{tr("Firms seen in each source, how many it found first, and what became of them. A source that keeps finding firms already tracked or rejected is worth less than one that finds new ones.")}</p>
+      {d.yield.length === 0 ? <p className="small muted">{tr("Nothing found yet.")}</p> : <div className="ct-scroll"><table className="ct-data ct-ops"><thead><tr><th>{tr("Source")}</th><th>{tr("Firms")}</th>
+        <th>{tr("Found first")}</th><th>{tr("Sells engineering services")}</th><th>{tr("To decide")}</th><th>{tr("Rejected")}</th><th>{tr("Added to the tracker")}</th><th>{tr("Already tracked")}</th><th>{tr("No website")}</th></tr></thead>
+        <tbody>{d.yield.map((y) => <tr key={y.source}><td className="small">{tr(CAND_SOURCE[y.source] ?? y.source)}</td>{([y.firms, y.first_found, y.qualified, y.review, y.rejected, y.promoted, y.known, y.no_website]).map((n, i) =>
+          <td key={i} className="small">{zero(n)}</td>)}</tr>)}</tbody></table></div>}
+    </div>
+  </>;
 }

@@ -28,6 +28,15 @@ Per-firm status of each source (active / missing / not_applicable / blocked / un
 `GET /api/competitors/sources` (`ri/competitor_sourceplan.py`). Every fact a source produces is kept as a dated observation
 (`competitor_observations`, `GET /api/competitors/{key}/observations`).
 
+## Discovery sources (live since Phase 5.1)
+
+| Source | What it gives | Cost | Notes |
+|---|---|---|---|
+| `supplier_edges` (our findings) | Suppliers named as SI, prime or partner at an account | free (already held) | website only from the supplier's own company record |
+| `account_vendor_intel` (latest finished per account) | Engineering partners, integrators, staffing vendors | free (already held) | website only from evidence the vendor wrote itself |
+| `awarded_contracts` (relevant) | Firms that won at least two relevant public IT contracts | free (already held) | country from the notice |
+| Candidate's own homepage | Whether it sells engineering services, quoted | free, ≤ 20 pages a day | `ri/sources/safe.py` fetch through `guarded`; re-read after 180 days |
+
 ## Not yet implemented (explicitly blocked/unsupported until built and approved)
 
 - Financial filings: eKRS/RDF financial statements, Companies House accounts (iXBRL), Unternehmensregister — Phase 4; access terms to verify.

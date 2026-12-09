@@ -201,3 +201,12 @@
 .ct-data tr.ct-run-failing td:first-child { box-shadow: inset 3px 0 0 #c0392b; }
 @media (min-width: 900px) { .ct .ct-ops th { white-space: normal; min-width: 7ch; } }   /* on a wide screen long (Polish) headers wrap instead of pushing the last columns out of view; a phone scrolls the table */
 .ct .ct-ops td:first-child { min-width: 170px; }   /* the check's name stays readable when a phone scrolls the table */
+/* new competitors (CompetitorOps part="candidates"): on a phone each firm is one stacked block instead of a squeezed four-column row */
+@media (max-width: 700px) {
+  .rh-tabs.ct-wrap { display: flex; border-radius: 14px; }
+  .ct .ct-cands thead { display: none; }
+  .ct .ct-cands, .ct .ct-cands tbody, .ct .ct-cands tr, .ct .ct-cands td { display: block; width: auto; min-width: 0; }
+  .ct .ct-cands tr { padding: 10px 0; border-bottom: 1px solid var(--line, #e6e7f0); }
+  .ct .ct-cands td { border: 0; padding: 3px 0; white-space: normal; overflow-wrap: anywhere; }
+  .ct .ct-cands td:empty { display: none; }
+}

@@ -113,6 +113,9 @@ download from RDF, no internal figures in the repository.
 - **Phase 4 — financial vertical slice** — KRS/eKRS and Companies House filings for mapped legal entities; exact units, currency, period,
   scope; restricted internal benchmark stored outside the public repo.
 - **Phase 5 — discovery and continuous monitoring** — directory/query matrix, staged rollout 84 → 250 → 500 gated by quality, cost, performance.
+  - 5.1 (done 2026-12-09): candidates from data we hold (supplier edges, account vendor research, repeated public IT awards), free homepage
+    check with quoted phrases, person-only promotion under `RI_COMPETITOR_UNIVERSE_MAX`, yield per source.
+  - 5.2: search query families (Exa) behind a budget, off by default; then directories once their terms are checked.
 - **Phase 6 — market and strategy** — cases/relationships, demand vs supply, growth journeys, interpretable scoring axes, action journal.
 - **Phase 7 — UI consolidation** — five destinations, legacy redirects, Ask the Market over read models.
 - **Phase 8 — scale** — 1,000 → 5,000+ firms after repeated load tests.

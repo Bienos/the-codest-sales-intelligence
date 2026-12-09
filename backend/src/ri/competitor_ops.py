@@ -25,7 +25,7 @@ RUNS: dict[str, str] = {           # the daily checks (competitor_watch.CHECK_OR
     "identity": "Matching rivals to CRM companies", "tenders": "Tenders won and contract awards", "jobs": "justjoin.it offers",
     "homepage": "Homepage headline", "sitemap": "New pages on their site", "feed": "Their blog and news feed", "careers": "Open roles",
     "clutch": "Clutch", "registers": "Company registers (KRS, Companies House)", "aws": "AWS partner listing", "partners": "Vendor partner pages",
-    "news": "News", "gdelt": "GDELT news index",
+    "news": "News", "gdelt": "GDELT news index", "discovery": "New firms from what we hold",
 }
 OTHER_KINDS: dict[str, str] = {
     "competitor_refresh": "Check now (one firm, asked for by a person)", "competitor_cases": "Case studies read",

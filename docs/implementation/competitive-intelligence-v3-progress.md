@@ -9,11 +9,13 @@ branch, and run the **next smallest task** below. Keep entries short; record onl
 - Phase: **4 — financials: slice 4.1–4.6 done** (legal entities, Polish statements by upload, UK accounts from Companies House, exact
   figures with history and restatements, peer distributions, restricted internal benchmark). Phases 2 and 3 done and reviewed.
   Phase 2–4 data is readable in the UI (Admin queues, identity, source plan; fact history and adverts on a rival).
+  Phase 5.1 done: discovery of firms we do not track from data we already hold, promoted only by a person below the universe limit.
   Local only; not deployed; production migration needs owner approval.
 - Migrations added: `0122_competitor_watch_success.sql`, `0123_competitor_read_model.sql`, `0124_competitor_identity.sql`,
   `0125_competitor_observations.sql`, `0126_competitor_source_overrides.sql`, `0127_competitor_jobs.sql`,
-  `0128_competitor_financials.sql` (additive; each re-runs on a migrated database without error; 0127's constraints validated).
-- Feature switch: `RI_COMPETITOR_WATCH_MODE=legacy` → single weekly `competitor_watch` job (default: split daily `competitor_check` jobs).
+  `0128_competitor_financials.sql`, `0129_competitor_discovery.sql` (additive; each re-runs on a migrated database without error; 0127's constraints validated).
+- Feature switches: `RI_COMPETITOR_DISCOVERY=0` turns the daily discovery check off; `RI_COMPETITOR_UNIVERSE_MAX` (default 250) caps
+  the tracker for promotions. `RI_COMPETITOR_WATCH_MODE=legacy` → single weekly `competitor_watch` job (default: split daily `competitor_check` jobs).
 
 ## Next smallest task
 
@@ -30,7 +32,9 @@ branch, and run the **next smallest task** below. Keep entries short; record onl
    (Administration › Sources & data › Competitor checks).
 4. Hiring follow-ups (not blocking): No Fluff Jobs as advert-by-advert history (each posting carries `reference` and `posted`); shared
    readers for Traffit, BambooHR and Breezy (6 firms on counts only).
-5. Phase 5 — discovery and continuous monitoring (directory/query matrix, staged rollout 84 → 250 → 500).
+5. Phase 5 — discovery and continuous monitoring: ~~5.1 candidates from data we hold~~ done 2026-12-09. Next: 5.2 search query
+   families (Exa) behind a budget and off by default; public directories (SoDA, Clutch, partner lists) once each source's terms are
+   checked; staged rollout 84 → 250 → 500 gated by the yield report, cost and the Operations view.
 
 ## Log
 
@@ -444,3 +448,36 @@ Commands and results:
 - `ruff check backend/src backend/tests --select F,E9,B --ignore B008,B904,B007` → all checks passed; `npx tsc --noEmit` → no errors;
   `npm run check:ui` → **UI check passed: 108 screens**.
 
+### 2026-12-09 — New competitors from what we hold (Phase 5.1, migration 0129)
+
+- `competitor_candidates` + `competitor_candidate_sightings` (RLS on, no anon/authenticated access; rollback: drop both tables). A firm is
+  keyed by its website host, or by its normalised name while no website is known; each sighting keeps source, reference, link and a short
+  excerpt, recorded once.
+- `ri/competitor_discovery.py`, run as the daily `discovery` competitor check (no firm list; `guarded` fetch, so no transaction is open
+  during a request). Free sources only: suppliers in `supplier_edges` with role si/prime/partner (website from the supplier's own company
+  record), engineering/integrator/staffing vendors in the latest finished account vendor research (website only from evidence the vendor
+  wrote itself, never a press page), and winners of at least two relevant public IT awards. Product vendors and one-off winners are skipped;
+  firms already tracked are marked `known`; our own firm is never a candidate.
+- Qualification reads up to 20 homepages a run for free: visible text only (scripts and styles dropped), English/Polish/German service
+  phrases and other-business phrases, each quoted. Two or more service phrases and nothing else → "sells engineering services"; any
+  service phrase → a person decides; none → rejected with the reason, re-read after 180 days. A site that does not answer is tried again
+  after 7 days and set aside after 3 tries. A person's decision is never overwritten by a later run.
+- Nothing is promoted automatically. Administration › To review › New competitors (`competitors.manage`): status tabs, where each firm was
+  seen, the homepage quotes, Add to the tracker (origin from the website's country domain or chosen), Add its website, Reject with a reason;
+  a yield table per source (found first, qualified, to decide, rejected, added, already tracked, no website). Promotion goes through the
+  existing `add_competitor`, is audited, and is refused at `RI_COMPETITOR_UNIVERSE_MAX`.
+- API: `GET /api/competitors/candidates?status=`, `POST /api/competitors/candidates/{id}/promote`, `POST /api/competitors/candidates/{id}`
+  (reject | website).
+
+Commands and results:
+- Migration 0129 on a scratch database: applied, re-run without error, file run again by psql, tables dropped and the migration
+  re-applied.
+- `pytest tests/test_r133_competitor_discovery.py tests/test_r131_competitor_ops.py` → 10 passed. All competitor test files
+  (`test_*compet*`, `test_r12*`, `test_r13*`, `test_r66*`) → 287 passed, 1 failed in 330 s; the failure was the new test still expecting
+  the raw role code "si" in an excerpt after the excerpt was changed to "systems integrator"; expectation updated, then 10 passed.
+- Browser on a throwaway database with made-up firms (English and Polish, 1400 px and 390 px): no page errors, no horizontal overflow;
+  Add to the tracker created the firm (origin PL) and linked it, Reject stored the reason, Add its website set the host from a full URL.
+  The phone first squeezed the four-column table; it now stacks each firm and wraps the status tabs. A Polish count sentence was reworded
+  to avoid a wrong plural.
+- `ruff check backend/src backend/tests --select F,E9,B --ignore B008,B904,B007` → all checks passed; `npm run build` → built;
+  `npm run check:ui` → **UI check passed: 110 screens**.

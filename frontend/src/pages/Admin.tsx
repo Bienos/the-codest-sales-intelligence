@@ -48,7 +48,8 @@ function sectionsFor(p: (x: string) => boolean, waiting: number): Section[] {
       tabs: [{ path: "/admin/approvals", label: "Approvals", show: approvals, badge: waiting }, { path: "/admin/identity", label: "Company matches", show: p("identity.manage") }, { path: "/admin/verification", label: "Pages being checked", show: p("sources.read") },
         { path: "/admin/competitor-moves", label: "Competitor moves", show: p("competitors.manage") },
         { path: "/admin/competitor-filings", label: "Competitor filings", show: p("competitors.manage") },
-        { path: "/admin/competitor-companies", label: "Competitor companies", show: p("identity.manage") }] },
+        { path: "/admin/competitor-companies", label: "Competitor companies", show: p("identity.manage") },
+        { path: "/admin/competitor-candidates", label: "New competitors", show: p("competitors.manage") }] },
     { key: "data", label: "Sources & data", Icon: IcoData, blurb: "Where our information comes from: the sources we read, your workbooks, saved web searches and internal documents.",
       tabs: [{ path: "/admin/sources", label: "Sources", show: p("sources.read") }, { path: "/admin/data-health", label: "Data health", show: p("sources.read") }, { path: "/admin/source-checks", label: "Source checks", show: p("sources.read") }, { path: "/admin/imports", label: "Workbooks", show: p("admin.sources") }, { path: "/admin/discovery", label: "Web search", show: p("admin.costs") }, { path: "/admin/knowledge", label: "Knowledge base", show: p("admin.sources") }, { path: "/admin/competitor-method", label: "Competitor method", show: p("competitors.read") && (p("sources.read") || p("competitors.manage")) }, { path: "/admin/competitor-sources", label: "Competitor sources", show: p("competitors.manage") }, { path: "/admin/competitor-checks", label: "Competitor checks", show: p("competitors.manage") }] },
     { key: "usage", label: "Usage & cost", Icon: IcoUsage, blurb: "What AI reading, web search and Apollo contact credits cost, measured against the monthly limits, down to every single paid call.",
@@ -1017,6 +1018,7 @@ export default function Admin({ me, waiting, refreshApprovals }: { me: AdminUser
         <Route path="competitor-filings" element={<Sec s={review}><Gate ok={p("competitors.manage")}><Suspense fallback={<Skeleton rows={4} />}><CompetitorOps part="filings" /></Suspense></Gate></Sec>} />
         <Route path="competitor-companies" element={<Sec s={review}><Gate ok={p("identity.manage")}><Suspense fallback={<Skeleton rows={4} />}><CompetitorOps part="identity" /></Suspense></Gate></Sec>} />
         <Route path="competitor-sources" element={<Sec s={data}><Gate ok={p("competitors.manage")}><Suspense fallback={<Skeleton rows={4} />}><CompetitorOps part="sources" canManage /></Suspense></Gate></Sec>} />
+        <Route path="competitor-candidates" element={<Sec s={review}><Gate ok={p("competitors.manage")}><Suspense fallback={<Skeleton rows={4} />}><CompetitorOps part="candidates" /></Suspense></Gate></Sec>} />
         <Route path="competitor-checks" element={<Sec s={data}><Gate ok={p("competitors.manage")}><Suspense fallback={<Skeleton rows={4} />}><CompetitorOps part="operations" /></Suspense></Gate></Sec>} />
         <Route path="competitor-method" element={<Sec s={data}><Gate ok={p("competitors.read")}><Suspense fallback={<Skeleton rows={4} />}><CompetitorExtra part="method" /></Suspense></Gate></Sec>} />
         <Route path="usage" element={<Sec s={usage}><Usage /></Sec>} />

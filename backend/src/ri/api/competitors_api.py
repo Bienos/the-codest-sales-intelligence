@@ -91,6 +91,17 @@ class IdentityIn(BaseModel):
     organization_id: UUID | None = None
 
 
+class CandidatePromoteIn(BaseModel):
+    origin: str | None = Field(default=None, pattern="^(PL|UA|EU|US)$")
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+
+
+class CandidateDecisionIn(BaseModel):
+    action: str = Field(pattern="^(reject|website)$")
+    reason: str | None = Field(default=None, max_length=300)
+    website: str | None = Field(default=None, max_length=300)
+
+
 class CompetitorIn(BaseModel):
     name: str = Field(min_length=2, max_length=120)
     origin: str = Field(pattern="^(PL|UA|EU|US)$")
@@ -131,6 +142,43 @@ def register(app: FastAPI) -> None:
                 "moveTypes": data["moveTypes"], "headToHead": {"min_decided": data["headToHead"].get("min_decided")},
                 "certRegisters": data["certRegisters"], "regulatoryLabels": data["regulatoryLabels"],
                 "can": {"manage": p.can("competitors.manage"), "record": p.can("competitors.record")}}
+
+    # ------------------------------------------------------------------ discovery (ri/competitor_discovery.py, Phase 5.1)
+    @app.get("/api/competitors/candidates")
+    def candidates(request: Request, status: str | None = Query(None, pattern="^(new|qualified|review|rejected|promoted|known)$"),
+                   limit: int = Query(100, ge=1, le=200), offset: int = Query(0, ge=0, le=100_000), p: Principal = Depends(require("competitors.manage"))):
+        """Firms we do not track yet, found in what we already hold, with where they were seen and what their homepage says; and per source,
+        how many firms it found and what became of them. Database only."""
+        from .. import competitor_discovery as cd
+        with tx(request) as conn:
+            return {**cd.listing(conn, status=status, limit=limit, offset=offset), "yield": cd.yield_by_source(conn)}
+
+    @app.post("/api/competitors/candidates/{cid:int}/promote")
+    def promote_candidate(cid: int, body: CandidatePromoteIn, request: Request, p: Principal = Depends(require("competitors.manage"))):
+        from fastapi.responses import JSONResponse
+
+        from .. import competitor_discovery as cd
+        try:
+            with tx(request) as conn:
+                out = cd.promote(conn, cid, actor=p.email, origin=body.origin, name=body.name)
+                audit(conn, actor=p.email, operation="competitor_added", record_type="competitor", record_id=out["key"], after={**out, "candidate": cid})
+                return out
+        except cd.Refused as exc:
+            return JSONResponse({"detail": exc.message}, status_code=exc.status)
+
+    @app.post("/api/competitors/candidates/{cid:int}")       # digits only: a firm keyed "candidates" keeps its own routes
+    def decide_candidate(cid: int, body: CandidateDecisionIn, request: Request, p: Principal = Depends(require("competitors.manage"))):
+        from fastapi.responses import JSONResponse
+
+        from .. import competitor_discovery as cd
+        try:
+            with tx(request) as conn:
+                out = cd.decide(conn, cid, action=body.action, actor=p.email, reason=body.reason, website=body.website)
+                audit(conn, actor=p.email, operation=f"competitor_candidate_{body.action}", record_type="competitor_candidate", record_id=str(cid),
+                      after=body.model_dump())
+                return out
+        except cd.Refused as exc:
+            return JSONResponse({"detail": exc.message}, status_code=exc.status)
 
     @app.get("/api/competitors/freshness")
     def freshness(request: Request, firms: str = Query("all", max_length=80), p: Principal = Depends(require("competitors.read"))):
