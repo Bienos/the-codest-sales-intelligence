@@ -80,7 +80,9 @@ def _last_press(conn: Conn, key: str) -> datetime | None:
     return r["at"] if r else None
 
 
-def freshness(conn: Conn, can_refresh: bool) -> dict[str, Any]:
+def freshness(conn: Conn, can_refresh: bool, firms_of: str = "all") -> dict[str, Any]:
+    """``firms_of``: "all" (every firm's detail, as before), "none" (only the totals the strip shows) or one firm's key. ``refreshing``
+    always lists the firms a "Check now" is running for, so a page that asked for no firm still sees one end."""
     from .competitor_watch import tracked
     now = q1(conn, "SELECT now() AS t")["t"]  # type: ignore[index]
     comps = tracked(conn, lean=True)                 # key and tier only: no battlecard text
@@ -116,6 +118,8 @@ def freshness(conn: Conn, can_refresh: bool) -> dict[str, Any]:
                                                          "AND at > now() - make_interval(mins => %s) GROUP BY record_id", (AUDIT_OP, COOLDOWN_MINUTES))}
     firms: dict[str, Any] = {}
     for c in comps:
+        if firms_of != "all" and c["key"] != firms_of:
+            continue
         mine = per.get(c["key"], {})
         mine_off = sorted(k for k in CHECKS if (c["key"], k) in off)
         ats = [r["last_success_at"] for r in mine.values() if r["last_success_at"]]
@@ -132,7 +136,7 @@ def freshness(conn: Conn, can_refresh: bool) -> dict[str, Any]:
     confirmed = q1(conn, "SELECT max(reviewed_at) AS t FROM competitor_moves WHERE status='confirmed' AND added_by <> 'seed'")
     worker = _beat_minutes(conn, "worker")
     from .competitor_cases import status as cases_status
-    return {"now": _iso(now), "checks": checks, "shared": shared, "firms": firms,
+    return {"now": _iso(now), "checks": checks, "shared": shared, "firms": firms, "refreshing": sorted(k for k in running if k in tiers),
             "review": {"waiting": int(waiting.get("n") or 0), "oldest": _iso(waiting.get("oldest")),
                        "lastConfirmed": _iso((confirmed or {}).get("t"))},
             "cases": cases_status(conn), "worker": worker is not None and worker < WORKER_SILENT_MINUTES,

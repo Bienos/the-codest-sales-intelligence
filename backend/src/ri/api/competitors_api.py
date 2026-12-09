@@ -133,12 +133,12 @@ def register(app: FastAPI) -> None:
                 "can": {"manage": p.can("competitors.manage"), "record": p.can("competitors.record")}}
 
     @app.get("/api/competitors/freshness")
-    def freshness(request: Request, p: Principal = Depends(require("competitors.read"))):
+    def freshness(request: Request, firms: str = Query("all", max_length=80), p: Principal = Depends(require("competitors.read"))):
         """When each collector last looked at each firm, what is late or failing, what waits for review, and whether this person may
         press "Check now" (ri/competitor_freshness.py)."""
         from .. import competitor_freshness as cf
         with tx(request) as conn:
-            return cf.freshness(conn, p.can("research.request"))
+            return cf.freshness(conn, p.can("research.request"), firms)          # firms: all (default), none, or one firm's key
 
     @app.post("/api/competitors/{key}/refresh")
     def refresh(key: str, request: Request, p: Principal = Depends(require("competitors.read"))):

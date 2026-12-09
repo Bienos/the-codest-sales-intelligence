@@ -69,25 +69,25 @@ function since(iso?: string | null): string {
   if (isNaN(s)) return "";
   return s < 3600 ? tr("{} min ago", Math.max(1, Math.round(s / 60))) : s < 172800 ? tr("{} h ago", Math.round(s / 3600)) : tr("{} days ago", Math.round(s / 86400));
 }
-type Fresh = { now: string; checks: any[]; shared: any[]; firms: Record<string, any>; review: { waiting: number; oldest: string | null; lastConfirmed: string | null };
+type Fresh = { now: string; checks: any[]; shared: any[]; firms: Record<string, any>; refreshing: string[]; review: { waiting: number; oldest: string | null; lastConfirmed: string | null };
   cases: { read: number; named: number; linked: number; lastRead: string | null; paused: string | null }; worker: boolean; canRefresh: boolean; cooldownMinutes: number };
 
-/** Reads the freshness of every check; polls every 8 s while a "Check now" runs (and reloads the tracker when it ends), else every 2 min. */
-function useFresh(onFinished: () => void): [Fresh | null, () => void] {
+/** Reads the freshness of every check; polls every 8 s while a "Check now" runs (and reloads the tracker when it ends), else every 2 min.
+ *  `firm`: the one firm whose detail the page shows (a rival page), or none (the strip needs only the totals, a few KB instead of 100). */
+function useFresh(onFinished: () => void, firm?: string): [Fresh | null, () => void] {
   const [f, setF] = useState<Fresh | null>(null);
   const [n, setN] = useState(0);
-  const running = f ? Object.values(f.firms).some((x: any) => x.refreshing) : false;
+  const running = !!f?.refreshing?.length;
   useEffect(() => {
     let live = true;
-    const load = () => api<Fresh>("/api/competitors/freshness").then((x) => {
+    const load = () => api<Fresh>(`/api/competitors/freshness?firms=${encodeURIComponent(firm || "none")}`).then((x) => {
       if (!live) return;
-      setF((prev) => { const was = prev && Object.values(prev.firms).some((y: any) => y.refreshing); const now = Object.values(x.firms).some((y: any) => y.refreshing);
-        if (was && !now) onFinished(); return x; });
+      setF((prev) => { if (prev?.refreshing?.length && !x.refreshing.length) onFinished(); return x; });
     }).catch(() => undefined);
     load();
     const t = setInterval(load, running ? 8000 : 120000);
     return () => { live = false; clearInterval(t); };
-  }, [n, running]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [n, running, firm]);   // eslint-disable-line react-hooks/exhaustive-deps
   return [f, () => setN((x) => x + 1)];
 }
 
@@ -212,7 +212,7 @@ export default function Competitors({ canCampaign = false }: { canCampaign?: boo
   const { d, err, reload } = useCompetitors(needFull);
   // After a change, everything reloads: a tracker already fetched is fetched again the next time a view needs it.
   const reloadAll = () => { ov.reload(); reload(); rv.reload(); };
-  const [fresh, refreshFresh] = useFresh(reloadAll);
+  const [fresh, refreshFresh] = useFresh(reloadAll, isRival ? key : undefined);
   useEffect(() => { centreOpenTabs(); }, [view, d, ov.o]);
   if (view === "profile") return <Navigate to={key ? `/competitors/rival/${key}?tab=facts` : "/competitors/rivals?tab=all"} replace />;
   if (view === "deal") return <Navigate to={key ? `/competitors/deals/${key}` : "/competitors/deals"} replace />;

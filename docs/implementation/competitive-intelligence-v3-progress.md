@@ -23,8 +23,7 @@ branch, and run the **next smallest task** below. Keep entries short; record onl
 2. ~~Read paths for Phase 2–3 data in the UI~~ done 2026-12-08 (see the log). Left for Phase 7 consolidation: the observation history
    filtered by fact, and the internal benchmark entry form (`PUT /api/internal/benchmark` stays API-only until the owner wants a form).
 3. Phase 1 remainder: ~~Competitors home on `/overview` + `/list`~~ done 2026-12-08. Left: (a) ~~per-firm endpoint for the rival page~~
-   done 2026-12-09; What changed, In our deals and Market map still load the whole tracker; (b) `/api/competitors/freshness` is 104 KB and is
-   polled every 2 minutes on Rivals and Market map — a summary for the strip (small gain: production compresses it, see below);
+   done 2026-12-09; What changed, In our deals and Market map still load the whole tracker; (b) ~~freshness strip~~ done 2026-12-09;
    (c) ~~compression~~ not needed: production answers through Render's Cloudflare edge, which already sends HTML, bundles and API JSON
    with Brotli (checked 2026-12-08 on the public page, a bundle and `/api/config`: `content-encoding: br`); only the local server is
    uncompressed; (d) ~~Operations view of check coverage, cost reporting from `budget_ledger`, per-check job telemetry~~ done 2026-12-08
@@ -427,4 +426,21 @@ Commands and results:
   previous build fetched the tracker 12 times per language, this one never (also from the home to a rival and back); no page errors.
 - `ruff check backend/src backend/tests --select F,E9,B --ignore B008,B904,B007` → all checks passed; `npx tsc --noEmit` → no errors;
   `npm run build` → built; `npm run check:ui` → **UI check passed: 108 screens**.
+
+### 2026-12-09 — Freshness strip without every firm's detail (Phase 1 remainder 3b)
+
+- `GET /api/competitors/freshness?firms=all|none|<key>`: `all` (default) is unchanged; `none` leaves out the 84 per-firm entries, which
+  only the rival page's badge reads; a key sends that firm's entry alone. A new top-level `refreshing` lists the firms a "Check now" runs
+  for, so a page that asked for no firm still polls fast and reloads when the check ends.
+- Rivals and Market map now poll `?firms=none`, a rival page `?firms=<its key>`.
+- Throwaway database: `all` 106 KB in 27 ms, `none` 4.5 KB in 12 ms, one firm 5.7 KB in 11 ms; polled every 2 minutes while open.
+
+Commands and results:
+- `pytest tests/test_r123_competitor_runtime.py` (new test: one firm or none gives the same totals, review, cases and running list as the
+  full answer, and that firm's entry unchanged) with the cases, review-fixes, rival-page, tracker and watch tests → 59 passed.
+- Browser: the strip on Rivals and Market map reads the same totals and opens to its 15 rows; the rival badge shows "Checked 8 h ago" and
+  Check now; with a refresh job queued by hand it shows "Checking now…", and when the job is marked completed the badge returns and the
+  page reloads itself (8-second poll). Requests seen: `?firms=none` twice, `?firms=stx-next` once; no page errors.
+- `ruff check backend/src backend/tests --select F,E9,B --ignore B008,B904,B007` → all checks passed; `npx tsc --noEmit` → no errors;
+  `npm run check:ui` → **UI check passed: 108 screens**.
 

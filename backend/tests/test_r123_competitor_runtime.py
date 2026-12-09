@@ -82,6 +82,22 @@ def test_freshness_counts_a_check_that_keeps_failing_as_late(conn):
     assert check["failing"] == 1 and check["late"] >= 1
 
 
+
+def test_freshness_for_one_firm_or_none_keeps_the_totals_and_the_running_list(conn):
+    ct.load_seed(conn)
+    key = next(c["key"] for c in cw.tracked(conn) if c["tier"] == 1)
+    cw.remember(conn, key, "homepage", None, NOW - timedelta(hours=1), error="ConnectError")
+    conn.execute("INSERT INTO jobs(kind, payload, payload_hash, idempotency_key, status) VALUES ('competitor_refresh', %s, 'x', 'r1', 'scheduled')",
+                 (f'{{"key": "{key}"}}',))
+    full = fr.freshness(conn, can_refresh=False)
+    one = fr.freshness(conn, can_refresh=False, firms_of=key)
+    none = fr.freshness(conn, can_refresh=False, firms_of="none")
+    assert one["firms"] == {key: full["firms"][key]} and none["firms"] == {}
+    for x in (one, none):                                                         # the strip's totals and the running list are unchanged
+        assert {k: v for k, v in x.items() if k not in ("firms", "now")} == {k: v for k, v in full.items() if k not in ("firms", "now")}
+    assert full["refreshing"] == [key] and full["firms"][key]["refreshing"]
+
+
 # ------------------------------------------------------------------ fair rotation
 def test_a_capped_batch_rotates_through_every_firm(conn):
     ct.load_seed(conn)
