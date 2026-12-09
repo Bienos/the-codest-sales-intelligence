@@ -115,6 +115,23 @@ def register(app: FastAPI) -> None:
                 data["waiting"] = conn.execute("SELECT count(*) AS n FROM competitor_moves WHERE status='candidate'").fetchone()["n"]
             return data
 
+    @app.get("/api/competitors/{key}/page")
+    def rival_page(key: str, request: Request, lang: str = Query("en", pattern="^(en|pl)$"), p: Principal = Depends(require("competitors.read"))):
+        """One rival's page: the tracker's entry for the firm (or for us), our own entry and the few lists the page reads. The same build as
+        GET /api/competitors, sent for one firm: about 13 KB instead of the whole tracker."""
+        scope, args = org_scope_sql(p, "o.id")
+        with tx(request) as conn:
+            data = ct.tracker(conn, scope, args, lang=lang)
+        if data.get("empty"):
+            raise HTTPException(404, "no competitors loaded")
+        firm = next((c for c in data["competitors"] if c["key"] == key), None)
+        if firm is None and data["us"]["key"] != key:
+            raise HTTPException(404, "no such firm")
+        return {"asOf": data["asOf"], "seedAsOf": data["seedAsOf"], "us": data["us"], "competitors": [firm] if firm else [],
+                "moveTypes": data["moveTypes"], "headToHead": {"min_decided": data["headToHead"].get("min_decided")},
+                "certRegisters": data["certRegisters"], "regulatoryLabels": data["regulatoryLabels"],
+                "can": {"manage": p.can("competitors.manage"), "record": p.can("competitors.record")}}
+
     @app.get("/api/competitors/freshness")
     def freshness(request: Request, p: Principal = Depends(require("competitors.read"))):
         """When each collector last looked at each firm, what is late or failing, what waits for review, and whether this person may

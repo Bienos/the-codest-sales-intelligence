@@ -182,17 +182,36 @@ function useOverview(enabled: boolean): { o: any; err: unknown; reload: () => vo
   return { o, err, reload: () => setN((x) => x + 1) };
 }
 
-/** Views that read only the precomputed overview and list; the others still need the whole tracker. */
+/** One rival's page (GET /api/competitors/{key}/page, about 13 KB): the tracker's entry for the firm, ours, and the few lists the page reads,
+ *  from the same build as the whole tracker. Data for another firm or language counts as not loaded, so a page never shows the last firm. */
+function useRival(key: string | undefined, enabled: boolean): { d: any; err: unknown; reload: () => void } {
+  const [got, setGot] = useState<{ want: string; d: any } | null>(null);
+  const [err, setErr] = useState<{ want: string; e: unknown } | null>(null);
+  const [n, setN] = useState(0);
+  const lang = useLanguage();
+  const want = `${key}:${lang}`;
+  useEffect(() => {
+    if (!enabled || !key) return;
+    setErr(null);
+    api(`/api/competitors/${encodeURIComponent(key)}/page?lang=${lang}`).then((d) => setGot({ want, d })).catch((e) => setErr({ want, e }));
+  }, [key, lang, n, enabled]);   // eslint-disable-line react-hooks/exhaustive-deps
+  return { d: got?.want === want ? got.d : null, err: err?.want === want ? err.e : null, reload: () => setN((x) => x + 1) };
+}
+
+/** Views that read only the precomputed overview and list (and a rival's page, its own endpoint); the others still need the whole tracker. */
 const LITE = new Set(["rivals", "clients"]);
 
 export default function Competitors({ canCampaign = false }: { canCampaign?: boolean }) {
   const { view = "rivals", key } = useParams();
-  const ov = useOverview(view !== "rival");
+  const isRival = view === "rival";
+  const ov = useOverview(!isRival);
+  const rv = useRival(key, isRival);
   const built = ov.o?.status === "ready" && ov.o.overview;
   // The whole tracker only where a view needs it, or while the overview is not built yet (the first minutes after a deploy) or failed.
-  const needFull = !LITE.has(view) || !!ov.err || (ov.o != null && !built);
+  const needFull = !isRival && (!LITE.has(view) || !!ov.err || (ov.o != null && !built));
   const { d, err, reload } = useCompetitors(needFull);
-  const reloadAll = () => { ov.reload(); reload(); };
+  // After a change, everything reloads: a tracker already fetched is fetched again the next time a view needs it.
+  const reloadAll = () => { ov.reload(); reload(); rv.reload(); };
   const [fresh, refreshFresh] = useFresh(reloadAll);
   useEffect(() => { centreOpenTabs(); }, [view, d, ov.o]);
   if (view === "profile") return <Navigate to={key ? `/competitors/rival/${key}?tab=facts` : "/competitors/rivals?tab=all"} replace />;
@@ -202,6 +221,16 @@ export default function Competitors({ canCampaign = false }: { canCampaign?: boo
   let head: { firms: number; moves: number; matter: number; seedAsOf?: string; manage: boolean };
   let home: Home;
   let ctx: Ctx | null = null;
+  if (isRival) {
+    const none = <div className="ct ct-seller"><div className="empty"><b>{tr("No such firm")}</b><Link to="/competitors/rivals">{tr("All rivals")}</Link></div></div>;
+    if (rv.err) return (rv.err as { status?: number }).status === 404 ? none : <Err e={rv.err} onRetry={rv.reload} />;
+    if (!rv.d) return <Skeleton rows={6} />;
+    const all: Comp[] = [rv.d.us, ...rv.d.competitors];
+    const c = all.find((x) => x.key === key);
+    if (!c) return none;
+    return <div className="ct ct-seller"><RivalPage c={c} d={rv.d} all={all} byKey={Object.fromEntries(all.map((x) => [x.key, x]))} reload={reloadAll}
+      asOf={rv.d.asOf as string} fresh={fresh} refreshFresh={refreshFresh} /></div>;
+  }
   if (needFull) {
     if (err) return <Err e={err} onRetry={reload} />;
     if (!d) return <Skeleton rows={6} />;
@@ -209,11 +238,6 @@ export default function Competitors({ canCampaign = false }: { canCampaign?: boo
     const all: Comp[] = [d.us, ...d.competitors];
     const byKey: Record<string, Comp> = Object.fromEntries(all.map((c) => [c.key, c]));
     ctx = { d, all, byKey, reload, asOf: d.asOf as string, fresh, refreshFresh };
-    if (view === "rival") {
-      const c = key ? byKey[key] : null;
-      return <div className="ct ct-seller">{c ? <RivalPage c={c} {...ctx} />
-        : <div className="empty"><b>{tr("No such firm")}</b><Link to="/competitors/rivals">{tr("All rivals")}</Link></div>}</div>;
-    }
     home = homeFromTracker(d);
     head = { firms: home.firms, moves: d.competitors.reduce((n: number, c: Comp) => n + c.moves.length, 0), matter: home.matter, seedAsOf: d.seedAsOf, manage: home.canManage };
   } else {

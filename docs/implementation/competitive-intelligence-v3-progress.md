@@ -22,8 +22,8 @@ branch, and run the **next smallest task** below. Keep entries short; record onl
    enters the internal benchmark through `PUT /api/internal/benchmark` once the figures are confirmed (never in the repository).
 2. ~~Read paths for Phase 2–3 data in the UI~~ done 2026-12-08 (see the log). Left for Phase 7 consolidation: the observation history
    filtered by fact, and the internal benchmark entry form (`PUT /api/internal/benchmark` stays API-only until the owner wants a form).
-3. Phase 1 remainder: ~~Competitors home on `/overview` + `/list`~~ done 2026-12-08. Left: (a) the rival page and the other tabs still
-   load the whole tracker — a per-firm endpoint would remove it from the rival page; (b) `/api/competitors/freshness` is 104 KB and is
+3. Phase 1 remainder: ~~Competitors home on `/overview` + `/list`~~ done 2026-12-08. Left: (a) ~~per-firm endpoint for the rival page~~
+   done 2026-12-09; What changed, In our deals and Market map still load the whole tracker; (b) `/api/competitors/freshness` is 104 KB and is
    polled every 2 minutes on Rivals and Market map — a summary for the strip (small gain: production compresses it, see below);
    (c) ~~compression~~ not needed: production answers through Render's Cloudflare edge, which already sends HTML, bundles and API JSON
    with Brotli (checked 2026-12-08 on the public page, a bundle and `/api/config`: `content-encoding: br`); only the local server is
@@ -409,4 +409,22 @@ Commands and results:
 - Full backend suite → **2957 passed** (18 min).
 - `npm run check:ui` → **UI check passed: 108 screens** (after shortening two Polish headers and keeping the first column readable on a
   phone; the first runs flagged squeezed text).
+
+### 2026-12-09 — Rival page without the whole tracker (Phase 1 remainder 3a)
+
+- `GET /api/competitors/{key}/page?lang=` (`competitors.read`): the tracker's entry for the firm (or for us), our entry, move types, the
+  head-to-head threshold, certificate registers, regulatory labels and what this person may do. It is the same `ct.tracker` build with the
+  firm's entry cut out, not a second way to compute a firm, so it cannot drift from the tracker. Unknown firm → 404.
+- The rival page reads it instead of `GET /api/competitors`; data for another firm or language counts as not loaded, so the page never
+  shows the last firm. After an edit everything reloads; a tracker already fetched is fetched again the next time a view needs it.
+- Server time is mostly sending the JSON: on the throwaway database (median of 5) the tracker is 463 KB in 58 ms, a rival page 13 KB in
+  21 ms (Polish 13.5 KB in 28 ms); the build itself is about 20 ms and is unchanged.
+
+Commands and results:
+- `pytest tests/test_r132_competitor_rival_page.py` → 3 passed (English and Polish page equals the tracker's entry and lists, under a
+  tenth of its size; our own page; 404, 422 for another language, 401 signed out). With the read-model, tracker, Polish and ops tests: 34 passed.
+- Browser, English and Polish, two firms × five tabs and an unknown firm: text identical to the previous build on all 26 views; the
+  previous build fetched the tracker 12 times per language, this one never (also from the home to a rival and back); no page errors.
+- `ruff check backend/src backend/tests --select F,E9,B --ignore B008,B904,B007` → all checks passed; `npx tsc --noEmit` → no errors;
+  `npm run build` → built; `npm run check:ui` → **UI check passed: 108 screens**.
 
