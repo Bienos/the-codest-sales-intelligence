@@ -504,6 +504,36 @@ def _move_out(m: dict[str, Any]) -> dict[str, Any]:
             "source": m["source_url"], "grade": m["grade"], "impact": m["impact"], "status": m["status"], "added_by": m["added_by"]}
 
 
+# What each view of the tracker reads (frontend/src/pages/Competitors.tsx, CompetitorVisuals.tsx, CompetitorExtras.tsx), so a view is sent only
+# that: the same build as GET /api/competitors, with the top-level lists it uses and every firm cut to its fields (ours is sent whole).
+# SELLER is what the Competitors page header reads for every view (homeFromTracker); the parts shown elsewhere (Market trends' patterns,
+# the method and the review queue in Administration) do not build that header. Checked by rendering each view from the slice and from the
+# whole tracker and comparing the page (docs/implementation/competitive-intelligence-v3-progress.md, 2026-12-09).
+SELLER_FIRM = ("key", "id", "name", "tier", "origin", "overlap", "hq", "oneLiner", "headcount", "revenue", "clutch", "moves", "markets", "cases", "checkedAt")
+SELLER_TOP = ("moveTypes", "us", "headToHead", "waiting")
+ALWAYS_TOP = ("empty", "asOf", "seedAsOf", "can")
+VIEWS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "changed": (SELLER_FIRM, SELLER_TOP),
+    "map": ((*SELLER_FIRM, "ai", "archetype", "certs", "clients", "founded", "fs", "hero", "jobs", "models", "offers", "ownership", "pos", "presence",
+             "quickDismiss", "score", "track", "url"),
+            (*SELLER_TOP, "alternatives", "briefing", "defaultCompare", "landscapeNotes", "measures", "proofLabels")),
+    "deals": ((*SELLER_FIRM, "howWeWin", "presence", "questions", "quickDismiss", "score", "weaknesses"), (*SELLER_TOP, "measures", "regulatoryLabels")),
+    "patterns": (("key", "id", "name", "tier", "clutch", "watch"), ("us", "bellwethers", "buyers", "deals", "patterns", "rates")),
+    "method": (("key", "id", "name", "tier", "ai", "fs", "overlap", "questions"), ("us", "method")),
+    "review": (("key", "id", "name", "tier", "markets", "watch"), ("us", "moveTypes", "watch")),
+}
+
+
+def view_of(data: dict[str, Any], view: str) -> dict[str, Any]:
+    """The tracker as one seller view reads it: the top-level lists it uses and every firm cut to its fields (ours is sent whole)."""
+    firm, top = VIEWS[view]
+    keep = set(firm)
+    out = {k: data[k] for k in (*ALWAYS_TOP, *top) if k in data}
+    out["competitors"] = [{k: v for k, v in c.items() if k in keep} for c in data.get("competitors") or []]
+    out["view"] = view
+    return out
+
+
 def tracker(conn: Conn, scope_sql: str = "TRUE", scope_args: list[Any] | None = None, lang: str = "en") -> dict[str, Any]:
     docs = {r["name"]: r["content"] for r in qa(conn, "SELECT name, content FROM competitor_market")}
     rows = qa(conn, "SELECT key, name, is_us, reference, origin, profile, updated_by, updated_at FROM competitors WHERE retired_at IS NULL ORDER BY name")

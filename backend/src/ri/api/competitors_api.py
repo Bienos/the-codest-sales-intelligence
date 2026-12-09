@@ -117,14 +117,16 @@ def register(app: FastAPI) -> None:
         return request.app.state.db.tx()
 
     @app.get("/api/competitors")
-    def tracker(request: Request, lang: str = Query("en", pattern="^(en|pl)$"), p: Principal = Depends(require("competitors.read"))):
+    def tracker(request: Request, lang: str = Query("en", pattern="^(en|pl)$"), view: str | None = Query(None, pattern="^(changed|map|deals|patterns|method|review)$"),
+                p: Principal = Depends(require("competitors.read"))):
+        """The whole tracker; with ``view``, only what that seller view reads (ct.VIEWS): the same build, every firm cut to its fields."""
         scope, args = org_scope_sql(p, "o.id")
         with tx(request) as conn:
             data = ct.tracker(conn, scope, args, lang=lang)
             data["can"] = {"manage": p.can("competitors.manage"), "record": p.can("competitors.record")}
             if p.can("competitors.manage") and not data.get("empty"):
                 data["waiting"] = conn.execute("SELECT count(*) AS n FROM competitor_moves WHERE status='candidate'").fetchone()["n"]
-            return data
+        return ct.view_of(data, view) if view and not data.get("empty") else data
 
     @app.get("/api/competitors/{key}/page")
     def rival_page(key: str, request: Request, lang: str = Query("en", pattern="^(en|pl)$"), p: Principal = Depends(require("competitors.read"))):

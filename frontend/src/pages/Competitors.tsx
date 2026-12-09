@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, patch, post, put } from "../api";
 import { tr, useLanguage } from "../locale";
@@ -153,21 +153,28 @@ const MOVED: Record<string, string> = {
   patterns: "/market#patterns", "ai-search": "/market#ai-search", method: "/admin/competitor-method", review: "/admin/competitor-moves",
 };
 
-/** Loads the whole tracker (GET /api/competitors, about 450 KB for 84 firms). Shared by this page, Market trends and the admin pages.
+/** Loads the tracker (GET /api/competitors, about 500 KB for 84 firms). Shared by this page, Market trends and the admin pages.
+ *  `view` asks for what one view reads (?view=changed|map|deals|patterns|method|review: the same build, each firm cut to the fields that
+ *  view uses; 50 to 340 KB); data loaded for another view counts as not loaded, so a view never renders with fields it lacks.
  *  `enabled` false: nothing is fetched until it turns true (a reload asked for meanwhile is done then); data already loaded is kept. */
-export function useCompetitors(enabled = true): { d: any; err: unknown; reload: () => void } {
+export function useCompetitors(enabled = true, view?: string): { d: any; err: unknown; reload: () => void } {
   const [d, setD] = useState<any>(null);
   const [err, setErr] = useState<unknown>(null);
   const [n, setN] = useState(0);
   const [got, setGot] = useState("");
+  const asked = useRef("");            // the latest request: an older answer arriving after it is dropped
   const lang = useLanguage();          // the text is translated on the server; switching language fetches it again
   useEffect(() => {
-    const want = `${lang}:${n}`;
+    const want = `${lang}:${n}:${view ?? ""}`;
     if (!enabled || got === want) return;
     setErr(null);
-    api(`/api/competitors?lang=${lang}`).then((x) => { setD(x); setGot(want); }).catch(setErr);
-  }, [n, lang, enabled]);   // eslint-disable-line react-hooks/exhaustive-deps
-  return { d, err, reload: () => setN((x) => x + 1) };
+    asked.current = want;
+    api(`/api/competitors?lang=${lang}${view ? `&view=${view}` : ""}`)
+      .then((x) => { if (asked.current === want) { setD(x); setGot(want); } })
+      .catch((e) => { if (asked.current === want) setErr(e); });
+  }, [n, lang, enabled, view]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const fits = d != null && (d.empty || (d.view ?? undefined) === view);
+  return { d: fits ? d : null, err, reload: () => setN((x) => x + 1) };
 }
 
 /** The precomputed overview (GET /api/competitors/overview, a few KB, never built on a read): counts, the moves that change something for
@@ -198,8 +205,10 @@ function useRival(key: string | undefined, enabled: boolean): { d: any; err: unk
   return { d: got?.want === want ? got.d : null, err: err?.want === want ? err.e : null, reload: () => setN((x) => x + 1) };
 }
 
-/** Views that read only the precomputed overview and list (and a rival's page, its own endpoint); the others still need the whole tracker. */
+/** Views that read only the precomputed overview and list (and a rival's page, its own endpoint). The others read the tracker cut to what
+ *  they use (SLICED); a lite view falls back to the whole tracker only while the overview is not built. */
 const LITE = new Set(["rivals", "clients"]);
+const SLICED = new Set(["changed", "map", "deals"]);
 
 export default function Competitors({ canCampaign = false }: { canCampaign?: boolean }) {
   const { view = "rivals", key } = useParams();
@@ -209,7 +218,7 @@ export default function Competitors({ canCampaign = false }: { canCampaign?: boo
   const built = ov.o?.status === "ready" && ov.o.overview;
   // The whole tracker only where a view needs it, or while the overview is not built yet (the first minutes after a deploy) or failed.
   const needFull = !isRival && (!LITE.has(view) || !!ov.err || (ov.o != null && !built));
-  const { d, err, reload } = useCompetitors(needFull);
+  const { d, err, reload } = useCompetitors(needFull, SLICED.has(view) ? view : undefined);
   // After a change, everything reloads: a tracker already fetched is fetched again the next time a view needs it.
   const reloadAll = () => { ov.reload(); reload(); rv.reload(); };
   const [fresh, refreshFresh] = useFresh(reloadAll, isRival ? key : undefined);

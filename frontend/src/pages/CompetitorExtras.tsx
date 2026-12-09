@@ -4,9 +4,9 @@ import "../styles/competitors.css";
 import { Method, Patterns, Review, useCompetitors, type Ctx } from "./Competitors";
 
 /** Parts of the competitor tracker shown outside the Competitors page: the review queue and the method (in Administration) and the
- *  patterns across the market (on Market trends). Each loads the tracker itself. */
+ *  patterns across the market (on Market trends). Each loads the tracker cut to what it reads (?view=review|method|patterns, 50 to 80 KB). */
 export default function CompetitorExtra({ part }: { part: "review" | "method" | "patterns" }) {
-  const { d, err, reload } = useCompetitors();
+  const { d, err, reload } = useCompetitors(true, part);
   if (err) return <Err e={err} onRetry={reload} />;
   if (!d) return <Skeleton rows={4} />;
   if (d.empty) return <p className="muted">{tr("No competitors loaded yet")}</p>;

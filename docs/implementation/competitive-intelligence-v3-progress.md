@@ -27,7 +27,8 @@ branch, and run the **next smallest task** below. Keep entries short; record onl
 2. ~~Read paths for Phase 2–3 data in the UI~~ done 2026-12-08 (see the log). Left for Phase 7 consolidation: the observation history
    filtered by fact, and the internal benchmark entry form (`PUT /api/internal/benchmark` stays API-only until the owner wants a form).
 3. Phase 1 remainder: ~~Competitors home on `/overview` + `/list`~~ done 2026-12-08. Left: (a) ~~per-firm endpoint for the rival page~~
-   done 2026-12-09; What changed, In our deals and Market map still load the whole tracker; (b) ~~freshness strip~~ done 2026-12-09;
+   done 2026-12-09; ~~What changed, In our deals and Market map still load the whole tracker~~ done 2026-12-09 (each view, and Market
+   trends' patterns and the admin method and review pages, reads the tracker cut to its fields); (b) ~~freshness strip~~ done 2026-12-09;
    (c) ~~compression~~ not needed: production answers through Render's Cloudflare edge, which already sends HTML, bundles and API JSON
    with Brotli (checked 2026-12-08 on the public page, a bundle and `/api/config`: `content-encoding: br`); only the local server is
    uncompressed; (d) ~~Operations view of check coverage, cost reporting from `budget_ledger`, per-check job telemetry~~ done 2026-12-08
@@ -528,3 +529,34 @@ Commands and results:
 - `ruff check backend/src backend/tests --select F,E9,B --ignore B008,B904,B007` → all checks passed; `npm run build` → built;
   `npm run check:ui` → **UI check passed: 110 screens**.
 - Full backend suite (`pytest tests`, after migration 0130 widened the shared budget-kind check) → **2973 passed (22 min)**.
+
+### 2026-12-09 — Every tracker view reads only its fields (Phase 1 remainder 3a, finished)
+
+- `GET /api/competitors?view=changed|map|deals|patterns|method|review`: the same build as the whole tracker, with the top-level lists that
+  view uses and every firm cut to the fields it reads (`competitors.VIEWS`); our own entry is sent whole. Without `view` the answer is
+  unchanged. The field lists come from scanning each view's components and helpers, keeping a field whenever in doubt. The seller views
+  also carry what the page header reads (moves, Clutch, head-to-head, permissions).
+- Frontend: `useCompetitors(enabled, view)`. A view counts its data as loaded only when the answer is for that view, and an older answer
+  that arrives after a newer request is dropped. What changed, Market map and In our deals ask for their view; Market trends' patterns,
+  the method and the review queue ask for theirs. The whole tracker is now read only by the Rivals home in the first minutes after a deploy,
+  before the overview is built.
+- Sizes on the throwaway database (84 firms):
+
+  | Request | Size | Time |
+  |---|---|---|
+  | Whole tracker | 463 KB | 82 ms |
+  | `changed` | 122 KB | 36 ms |
+  | `map` | 317 KB | 42 ms |
+  | `deals` | 226 KB | 39 ms |
+
+  By projection: patterns 80 KB, method 68 KB, review 50 KB. The map still needs most of each firm (scores, positions, facts).
+
+Commands and results:
+- Browser, English and Polish, 1400 px: 10 seller pages first, then Market trends, the two admin pages and 3 seller pages again. The
+  seller pages were What changed (both periods), the 4 map modes, In our deals (one deal, the record, 2 named deals); "show small moves"
+  was opened where offered. Each page was rendered from its slice and again with the whole tracker put in the slice's place; the page
+  HTML, charts included, was identical on every page. Only `?view=` requests were made, and there were no page errors.
+- `pytest tests/test_r132_competitor_rival_page.py` (new: every view is the same build cut to its fields, every firm present, values
+  unchanged, smaller; no view gives the whole tracker; an unknown view is refused) → 10 passed. All competitor test files → 301 passed.
+- `ruff check backend/src backend/tests --select F,E9,B --ignore B008,B904,B007` → all checks passed (after adding `strict=True` to one
+  zip in the new test); `npm run build` → built; `npm run check:ui` → **UI check passed: 110 screens**.

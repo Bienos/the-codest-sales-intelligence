@@ -47,3 +47,27 @@ def test_our_own_page_unknown_firm_and_access(api):
     assert c.get("/api/competitors/no-such-firm/page", headers=h("adm")).status_code == 404
     assert c.get("/api/competitors/x/page?lang=de", headers=h("adm")).status_code == 422
     assert c.get("/api/competitors/x/page").status_code == 401
+
+
+@pytest.mark.parametrize("view", sorted(ct.VIEWS))
+def test_a_view_is_the_same_build_cut_to_its_fields(api, view):
+    c, h = api
+    full = c.get("/api/competitors?lang=pl", headers=h("adm")).json()
+    r = c.get(f"/api/competitors?lang=pl&view={view}", headers=h("adm"))
+    d = r.json()
+    firm, top = ct.VIEWS[view]
+    keep = set(firm)
+    assert d["view"] == view and d["us"] == full["us"] and d["can"] == full["can"]
+    assert {k for k in d if k not in ("competitors", "view")} == {k for k in (*ct.ALWAYS_TOP, *top) if k in full}
+    assert all(d[k] == full[k] for k in d if k not in ("competitors", "view"))                      # nothing recomputed: the same build
+    assert [x["key"] for x in d["competitors"]] == [x["key"] for x in full["competitors"]]           # every firm
+    for got, whole in zip(d["competitors"], full["competitors"], strict=True):
+        assert got == {k: v for k, v in whole.items() if k in keep}                                   # cut, never changed
+    assert len(r.content) < len(json.dumps(full))
+
+
+def test_no_view_is_the_whole_tracker_and_an_unknown_view_is_refused(api):
+    c, h = api
+    full = c.get("/api/competitors", headers=h("bdm")).json()
+    assert "view" not in full and "watch" in full["competitors"][0]
+    assert c.get("/api/competitors?view=everything", headers=h("bdm")).status_code == 422
