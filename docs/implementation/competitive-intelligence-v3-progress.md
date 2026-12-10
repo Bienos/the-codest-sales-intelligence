@@ -587,3 +587,7 @@ Commands and results:
   - with the switch empty: the AWS check fetches as before.
 - All competitor test files → 303 passed; `ruff check backend/src backend/tests --select F,E9,B --ignore B008,B904,B007` → all checks
   passed.
+- 2026-12-10, owner approved: `RI_COMPETITOR_SOURCES_OFF=aws,clutch` saved on the production Render services: the web service
+  (`the-codest-sales-os`, which serves the source plan) and the worker (`ri-worker-oust`, which runs the collectors). It was saved without a
+  deploy, and Render lists the key on both. The running code predates the switch and ignores it. It takes effect when this branch reaches
+  `main` and deploys; until then the `aws` and `clutch` collectors keep running as before.
