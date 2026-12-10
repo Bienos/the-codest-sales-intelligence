@@ -273,9 +273,11 @@ def overview(conn: Conn, *, can_manage: bool, lang: str = "en") -> dict[str, Any
 
 SORTS = ("name", "overlap")
 # The order of a page, and the row value it continues from: by tier then name, or by tier then overlap (highest first) then name. Names
-# compare in lower case, so "Itexus" comes before "ITMAGINATION" whatever the database's collation (as people and the page sort them).
-_ORDER = {"name": ("tier, lower(name), competitor_key", "(tier, lower(name), competitor_key)"),
-          "overlap": ("tier, coalesce(overlap, 0) DESC, lower(name), competitor_key", "(tier, -coalesce(overlap, 0), lower(name), competitor_key)")}
+# compare in lower case, so "Itexus" comes before "ITMAGINATION", and byte by byte (COLLATE "C"), so the database orders names exactly as the
+# cursor and the page compare them, whatever the database's own collation (en_US would skip spaces and punctuation).
+_N, _K = 'lower(name) COLLATE "C"', 'competitor_key COLLATE "C"'
+_ORDER = {"name": (f"tier, {_N}, {_K}", f"(tier, {_N}, {_K})"),
+          "overlap": (f"tier, coalesce(overlap, 0) DESC, {_N}, {_K}", f"(tier, -coalesce(overlap, 0), {_N}, {_K})")}
 
 
 def _cursor(sort: str, row: dict[str, Any]) -> str:
