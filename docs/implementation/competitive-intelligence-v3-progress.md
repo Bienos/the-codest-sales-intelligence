@@ -5,13 +5,14 @@ branch, and run the **next smallest task** below. Keep entries short; record onl
 
 ## State
 
-- Branch: `claude/optimistic-hamilton-kcxkc3` (base `main` @ `dbffa45`).
+- Branch: `claude/optimistic-hamilton-kcxkc3` (restarted from `main` @ `783160e` after the merge).
 - Phase: **4 — financials: slice 4.1–4.6 done** (legal entities, Polish statements by upload, UK accounts from Companies House, exact
   figures with history and restatements, peer distributions, restricted internal benchmark). Phases 2 and 3 done and reviewed.
   Phase 2–4 data is readable in the UI (Admin queues, identity, source plan; fact history and adverts on a rival).
   Phase 5.1 done: discovery of firms we do not track from data we already hold, promoted only by a person below the universe limit.
   Phase 5.2 done: web search query families for discovery, on a budget lane of their own, off until the owner sets it.
-  Local only; not deployed; production migration needs owner approval.
+  Released to production 2026-12-10 (PR #78, merge 783160e): migrations 0122–0130 applied, web service and worker live, read model
+  built and rebuilding, first daily split checks ran. `RI_COMPETITOR_SOURCES_OFF=aws,clutch` in effect; discovery search still off.
 - Migrations added: `0122_competitor_watch_success.sql`, `0123_competitor_read_model.sql`, `0124_competitor_identity.sql`,
   `0125_competitor_observations.sql`, `0126_competitor_source_overrides.sql`, `0127_competitor_jobs.sql`,
   `0128_competitor_financials.sql`, `0129_competitor_discovery.sql`, `0130_competitor_discovery_search.sql` (additive; each re-runs on a migrated database without error; 0127's constraints validated).
@@ -36,9 +37,8 @@ branch, and run the **next smallest task** below. Keep entries short; record onl
 4. Hiring follow-ups (not blocking): No Fluff Jobs as advert-by-advert history (each posting carries `reference` and `posted`); shared
    readers for Traffit, BambooHR and Breezy (6 firms on counts only).
 5. Phase 5 — discovery and continuous monitoring: ~~5.1 candidates from data we hold~~ and ~~5.2 search query families~~ done
-   2026-12-09. 5.3 directories: terms reviewed 2026-12-10, none usable now (see the log and the source registry). Next: (a) the owner
-   decides whether the existing `clutch` and `aws` collectors stay on (their terms appear to forbid automated collection; switch:
-   `RI_COMPETITOR_SOURCES_OFF=aws,clutch`); (b) the owner decides a discovery search budget (`RI_COMPETITOR_DISCOVERY_SEARCH_USD`; 52 queries at about $0.01
+   2026-12-09. 5.3 directories: terms reviewed 2026-12-10, none usable now (see the log and the source registry). Next: (a) ~~the owner
+   decides whether the existing `clutch` and `aws` collectors stay on~~ done 2026-12-10: both switched off in production; (b) the owner decides a discovery search budget (`RI_COMPETITOR_DISCOVERY_SEARCH_USD`; 52 queries at about $0.01
    each make a first full pass of about $0.50–1) and later reads the per-family yield; (c) SoDA's member list once its terms can be read;
    a Clutch API order or AWS consent if wanted; (d) a reference sample to measure discovery recall; (e) staged rollout 84 → 250 → 500
    gated by the yield report, cost and the Operations view.
