@@ -591,3 +591,30 @@ Commands and results:
   (`the-codest-sales-os`, which serves the source plan) and the worker (`ri-worker-oust`, which runs the collectors). It was saved without a
   deploy, and Render lists the key on both. The running code predates the switch and ignores it. It takes effect when this branch reaches
   `main` and deploys; until then the `aws` and `clutch` collectors keep running as before.
+
+### 2026-12-10 — Released to production (PR #78)
+
+The owner asked for a live merge. What happened:
+
+- **CI fixes, commit 8a27e97.** The first CI run on the PR failed two backend tests. Both are fixed:
+  - `test_r124` (read-model paging order). CI's database (postgres:16, glibc `en_US.utf8`) ignores hyphens when sorting, so it put
+    "netguru" before "n-ix", while the page cursor compares by code point. Pages could skip or repeat a firm. The read model now sorts
+    names and keys with `COLLATE "C"`. Reproduced on an ICU `en-US-u-ka-shifted` database: the test fails without the fix and passes with
+    it.
+  - `test_r114` (journey touches). This failure predates this work. Touches 3 and 3.1 days back fell on two calendar days for 2.4 hours
+    after midnight UTC. The test's clock is now the last midday already past; no product code changed.
+  - Checks: the affected files → 192 passed; competitor and r13x tests → 207 passed; ruff clean. CI on 8a27e97: backend, frontend and
+    ui all passed.
+- **Merge.** Merged into `main` at 01:28 UTC as 783160e.
+- **Web service (`the-codest-sales-os`).** It auto-deployed and was live at 01:30. Its start log reads `applied: ['0122_competitor_watch_success', …,
+  '0130_competitor_discovery_search']`: all nine migrations, with no errors. There were no error or warning logs and no 5xx
+  responses in the first four minutes.
+- **Worker (`ri-worker-oust`).** It was deployed by hand after the web service was live, as `render.yaml` prescribes. It was live at 01:34, and its
+  background lane lists `competitor_check` and `competitor_readmodel`.
+  - The log line "job waker: … notifications are not arriving; polling until it works again" was already there before the deploy, every
+    few minutes on the old instance. It is not from this release, and jobs still run by polling.
+- **Scheduler (`ri-scheduler-oust`).** It deploys automatically with `main`.
+- **Now in effect:**
+  - `RI_COMPETITOR_SOURCES_OFF=aws,clutch`: the `aws` and `clutch` collectors no longer fetch.
+  - Discovery web search stays off: `RI_COMPETITOR_DISCOVERY_SEARCH_USD` is unset, so its cap is 0.
+- **Still to verify:** the first daily `competitor_check` run in production, and the competitor read model, which fills from its first rebuild.
