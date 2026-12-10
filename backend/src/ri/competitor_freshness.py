@@ -55,6 +55,13 @@ def _iso(t: datetime | None) -> str | None:
     return t.isoformat() if t else None
 
 
+def globally_off() -> set[str]:
+    """Checks switched off for every firm: the owner's RI_COMPETITOR_SOURCES_OFF, and GDELT unless RI_GDELT_ENABLED is on."""
+    from .competitor_sources import GDELT_ON
+    from .competitor_watch import sources_off
+    return set(sources_off()) | (set() if GDELT_ON() else {"gdelt"})
+
+
 def _late(r: dict[str, Any] | None, days: int, now: datetime) -> bool:
     """Past twice its cadence since the last SUCCESS (migration 0122): a check that keeps failing is late, however recently it was tried.
     A check that was never attempted is not late yet (it is waiting for its first run)."""
@@ -94,6 +101,9 @@ def freshness(conn: Conn, can_refresh: bool, firms_of: str = "all") -> dict[str,
         per.setdefault(r["competitor_key"], {})[r["check_name"]] = r
     # a source a person switched off for a firm (ri/competitor_sourceplan.py) is not late or failing: it is not read any more
     off: set[tuple[str, str]] = {(r["competitor_key"], r["check_name"]) for r in qa(conn, "SELECT competitor_key, check_name FROM competitor_source_overrides")}
+    # ...and a source switched off for every firm: by the owner (RI_COMPETITOR_SOURCES_OFF), or GDELT while RI_GDELT_ENABLED is off. Its old
+    # errors and its age are not a failure or a delay: it is not read at all
+    off |= {(c["key"], name) for name in globally_off() for c in comps}
     checks = []
     for name, (label, what, days) in CHECKS.items():
         switched = sum(1 for c in comps if days[c["tier"] - 1] and (c["key"], name) in off)

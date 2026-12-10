@@ -649,3 +649,35 @@ Commands and results:
 - Throwaway database `ri_ui` (seed, sample, 8 tracked firms sighted): browser check of the card, English and Polish, 1400 px and 390 px.
   No page errors and no horizontal overflow. A first version put the lanes in a table that was cut off at 390 px; it is now a list.
 - `npm run check:ui` → 110 screens passed.
+
+### 2026-12-10 — Failing competitor checks in production: what they are, and two fixes
+
+Read-only look at production (`competitor_watch`, `provider_usage`, `provider_budgets`) after the release:
+
+| Check | Firms | Error | What it is |
+|---|---|---|---|
+| news | 10 | `ExaStopped` | Every news search of the first daily run (05:10 UTC) came back `error:schema_drift`: Exa answered with a status we do not accept, most likely a 400. No money was spent (reservations released). The other Exa users (`search`, `company_facts`) worked the same day, the request body and the Exa client did not change in the release, and the same body worked on 8 Dec. The cause cannot be read: only the class name was kept. Retried 12:00 UTC. |
+| gdelt | 6 | `HTTPStatusError` | Errors from 28 Nov. GDELT is off (`RI_GDELT_ENABLED`, it refuses cloud servers), yet the coverage view still counted them as failing. |
+| homepage, sitemap, feed, careers | 1–3 each | connect / protocol errors, a Greenhouse board gone | Single sites refusing or down; the back-off handles them. |
+
+The Exa budget is not the cause: $10.02 of $40 was used this month.
+
+Fixes:
+- **`competitor_watch.why(exc)`.**
+  - A failed check now keeps its reason: the class first (as before), then the message and the underlying error, folded and capped at
+    200 characters.
+  - Example: `ExaStopped (schema_drift): Exa did not accept the request. — SchemaDrift: unexpected status 400: {...}`.
+  - Used at all 9 places that kept only `type(exc).__name__` (watch, sources, cases). In `competitor_cases` it is imported as
+    `error_text`, because a local variable there is called `why`.
+- **Coverage view counts a source switched off for every firm as switched off.** This is `competitor_freshness.globally_off`: the owner's
+  `RI_COMPETITOR_SOURCES_OFF`, and GDELT unless `RI_GDELT_ENABLED`.
+  - Before, coverage read only the per-firm overrides. So after the release `aws` and `clutch`, switched off in production, would have
+    turned "late" for every firm once their last reads aged, and GDELT's old errors counted as failing.
+  - Old results and errors stay as history.
+
+Commands and results:
+- `pytest tests/test_r137_competitor_check_error_reason.py` (new) → 3 passed. It covers:
+  - the reason text;
+  - a refused news search recording the provider's answer;
+  - a source switched off for everyone being neither failing nor late, while a source still read keeps its real failure, and GDELT
+    counting again when switched on.

@@ -34,7 +34,7 @@ from typing import Any, Callable
 from urllib.parse import quote, urljoin, urlparse
 
 from . import competitors as ct
-from .competitor_watch import Fetch, candidate, due, last_run, most_overdue, remember, switched_off
+from .competitor_watch import Fetch, candidate, due, last_run, most_overdue, remember, switched_off, why
 from .db import Conn, jb
 
 Post = Callable[[str, dict[str, Any]], str]
@@ -157,7 +157,7 @@ def sitemaps(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetim
             urls = sitemap_urls(fetch, sm)
         except Exception as exc:  # noqa: BLE001
             failed += 1
-            remember(conn, c["key"], "sitemap", (last_run(conn, c["key"], "sitemap") or {}).get("last_value"), now, error=type(exc).__name__)
+            remember(conn, c["key"], "sitemap", (last_run(conn, c["key"], "sitemap") or {}).get("last_value"), now, error=why(exc))
             continue
         prev = (last_run(conn, c["key"], "sitemap") or {}).get("last_value") or {}
         known = set(prev.get("hashes") or [])
@@ -265,7 +265,7 @@ def feeds(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetime) 
             items = feed_items(fetch(url))
         except Exception as exc:  # noqa: BLE001
             failed += 1
-            remember(conn, c["key"], "feed", prev or None, now, error=type(exc).__name__)
+            remember(conn, c["key"], "feed", prev or None, now, error=why(exc))
             continue
         known = set(prev.get("seen") or [])
         if known:
@@ -310,7 +310,7 @@ def gdelt(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetime, 
         except Exception as exc:  # noqa: BLE001  (refused or rate-limited: stop for today, the rest wait for tomorrow)
             failed += 1
             for c in group:
-                remember(conn, c["key"], "gdelt", None, now, error=type(exc).__name__)
+                remember(conn, c["key"], "gdelt", None, now, error=why(exc))
             break
         for c in group:
             variants = sorted(ct.name_keys(c)) + [c["name"], news_name(c) or ""]
@@ -352,7 +352,7 @@ def clutch(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetime)
                 raise ValueError("widget had no rating")
         except Exception as exc:  # noqa: BLE001
             failed += 1
-            remember(conn, c["key"], "clutch", None, now, error=type(exc).__name__)
+            remember(conn, c["key"], "clutch", None, now, error=why(exc))
             continue
         old = c.get("clutch") or {}
         profile_url = old.get("source") if str(old.get("source") or "").startswith("https://clutch.co/") else f"https://clutch.co/profile/{c['key']}"
@@ -716,7 +716,7 @@ def companies_house(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: 
                 officers = parse_ch_officers(fetch(CH_PAGE.format(n=n)))
         except Exception as exc:  # noqa: BLE001
             failed += 1
-            remember(conn, c["key"], "ch", (last_run(conn, c["key"], "ch") or {}).get("last_value"), now, error=type(exc).__name__)
+            remember(conn, c["key"], "ch", (last_run(conn, c["key"], "ch") or {}).get("last_value"), now, error=why(exc))
             continue
         if prev.get("officers") is not None and officers != prev["officers"]:
             gone, new = sorted(set(prev["officers"]) - set(officers)), sorted(set(officers) - set(prev["officers"]))
@@ -849,7 +849,7 @@ def aws(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetime, sl
             res = json.loads(fetch(AWS.format(q=quote(c["name"]))))["message"].get("results") or []
         except Exception as exc:  # noqa: BLE001
             failed += 1
-            remember(conn, c["key"], "aws", None, now, error=type(exc).__name__)
+            remember(conn, c["key"], "aws", None, now, error=why(exc))
             continue
         hit = next((r["_source"] for r in res if _host(r.get("_source", {}).get("website") or "") in hosts), None)
         if not hit:

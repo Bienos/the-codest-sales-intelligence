@@ -66,6 +66,19 @@ def last_run(conn: Conn, key: str, check: str) -> dict[str, Any] | None:
                         "consecutive_failures, next_retry_at FROM competitor_watch WHERE competitor_key=%s AND check_name=%s", (key, check)).fetchone()
 
 
+def why(exc: BaseException, cap: int = 200) -> str:
+    """The error to keep for a failed check: its class first (as before), then the reason, so a failure can be understood later without
+    the logs. For a wrapped provider error (ExaStopped from a 400, say) the reason is the underlying answer, e.g. "unexpected status 400:
+    ...". Whitespace folded, capped; it never holds credentials (providers do not echo keys and we never put them in messages)."""
+    name = type(exc).__name__
+    inner = exc.__cause__ or exc.__context__
+    parts = [str(exc)] + ([f"{type(inner).__name__}: {inner}"] if inner is not None and str(inner) and str(inner) != str(exc) else [])
+    detail = " ".join(" — ".join(p for p in parts if p).split())
+    cls = getattr(exc, "error_class", None)
+    head = f"{name} ({cls})" if cls and cls.lower() not in name.lower() else name
+    return (f"{head}: {detail}" if detail and detail != name else head)[:cap]
+
+
 def remember(conn: Conn, key: str, check: str, value: Any, now: datetime, error: str | None = None, outcome: str | None = None) -> None:
     """Record one attempt. ``outcome``: complete (default without an error), partial (usable data, but part of the source failed: pass the
     error too) or failed (default with an error). A failure keeps the previous value when ``value`` is None."""
@@ -343,7 +356,7 @@ def homepages(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: dateti
             head = headline_of(fetch(url))
         except Exception as exc:  # noqa: BLE001  (one unreachable site never stops the others)
             failed += 1
-            remember(conn, c["key"], "homepage", None, now, error=type(exc).__name__)
+            remember(conn, c["key"], "homepage", None, now, error=why(exc))
             continue
         prev = (last_run(conn, c["key"], "homepage") or {}).get("last_value")
         on_record = (c.get("hero") or {}).get("value") or ""
@@ -406,7 +419,7 @@ def news(conn: Conn, comps: list[dict[str, Any]], search: Callable[[str, dict[st
             if stops_search(exc):         # budget used up, billing, key or rate limit: the provider's problem, not this firm's; stop searching
                 stopped = type(exc).__name__
                 break
-            remember(conn, c["key"], "news", None, now, error=type(exc).__name__)       # anything else: this firm's search failed; go on
+            remember(conn, c["key"], "news", None, now, error=why(exc))       # anything else: this firm's search failed; go on
             failed += 1
             continue
         variants = sorted(ct.name_keys(c)) + [c["name"]]
