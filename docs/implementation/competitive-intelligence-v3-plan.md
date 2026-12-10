@@ -118,8 +118,8 @@ download from RDF, no internal figures in the repository.
   - 5.2 (done 2026-12-09): 52 search query families (service × country, Polish and German synonyms) through Exa's low-cost mode, on a
     budget lane of their own (off until `RI_COMPETITOR_DISCOVERY_SEARCH_USD`), fingerprints, TTL that lengthens with low yield, yield per family.
   - 5.3: public directories — terms reviewed 2026-12-10: Clutch and the AWS Partner Finder forbid automated collection (not built;
-    `RI_COMPETITOR_SOURCES_OFF` lets the owner stop the existing per-firm collectors), SoDA unreachable from here. Left: a reference sample
-    for recall; staged rollout 84 → 250 → 500.
+    `RI_COMPETITOR_SOURCES_OFF` lets the owner stop the existing per-firm collectors), SoDA unreachable from here. Recall against a reference sample (the tracked firms) is measured and shown (2026-12-10).
+    Left: staged rollout 84 → 250 → 500.
 - **Phase 6 — market and strategy** — cases/relationships, demand vs supply, growth journeys, interpretable scoring axes, action journal.
 - **Phase 7 — UI consolidation** — five destinations, legacy redirects, Ask the Market over read models.
 - **Phase 8 — scale** — 1,000 → 5,000+ firms after repeated load tests.

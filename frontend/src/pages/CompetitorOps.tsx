@@ -339,8 +339,13 @@ type Cand = { id: number; name: string; domain: string | null; country: string |
   check: { url?: string; error?: string; service?: Hit[]; other?: Hit[] } | null; checkedAt: string | null; revisitAt: string | null; decidedBy: string | null };
 type CandOut = { counts: Record<string, number>; total: number; items: Cand[]; universe: { tracked: number; max: number }; enabled: boolean;
   yield: { source: string; firms: number; first_found: number; qualified: number; review: number; rejected: number; promoted: number; known: number; no_website: number }[];
+  recall: Recall;
   search: { period: string; cap: number; spent: number; reserved: number; on: boolean; searchesThisMonth: number; perRun: number;
     families: { family: string; queries: number; asked: number; runs: number; firms: number; useful: number; known: number; lastRunAt: string | null }[] } };
+type RecallGroup = { reference: number; found: number; tier?: number | null; origin?: string | null };
+type Recall = { reference: number; found: number; lanes: { source: string; measured: boolean; found: number | null }[]; byTier: RecallGroup[];
+  byOrigin: RecallGroup[]; missed: { key: string; name: string; tier: number | null; origin: string }[]; missedTotal: number };
+const pct = (n: number, of: number) => (of ? `${Math.round((100 * n) / of)}%` : "–");
 const CAND_STATUS: [string, string][] = [["qualified", "Sells engineering services"], ["review", "To decide"], ["new", "Not checked yet"], ["rejected", "Rejected"],
   ["promoted", "Added to the tracker"], ["known", "Already tracked"]];
 const CAND_SOURCE: Record<string, string> = { supplier_edges: "Supplier in our findings", vendor_intel: "Account vendor research", awards: "Public IT contracts", manual: "Added by a person", search: "Web search" };
@@ -349,6 +354,23 @@ const SEARCH_FAMILY: Record<string, string> = { custom_software: "Custom softwar
   local_pl: "In Polish", local_de: "In German" };
 const CAND_REASON: Record<string, string> = { no_website: "no website known yet", not_answering: "the site did not answer; tried again later", unreachable: "the site never answered",
   no_services_evidence: "the homepage says nothing about engineering services", other_business: "the homepage points to another business" };
+
+function RecallCard({ r }: { r: Recall }) {
+  const of = (g: RecallGroup) => tr("{} of {} ({})", g.found, g.reference, pct(g.found, g.reference));
+  return <div className="card"><h3 className="ct-h">{tr("How much of the known market discovery finds")}</h3>
+    <p className="xs muted">{tr("The firms people put in the tracker are the reference: a firm counts as found when a discovery source saw it by itself. Firms discovery added are left out. Well-known firms are easier to find, so this is an upper bound for smaller ones. A source that has not run yet is not measured.")}</p>
+    {r.reference === 0 ? <p className="small muted">{tr("No tracked firms to measure against yet.")}</p> : <>
+      <p className="small">{tr("Found {} of {} tracked firms ({}).", r.found, r.reference, pct(r.found, r.reference))}</p>
+      <ul className="small">{r.lanes.map((l) => <li key={l.source}>{tr(CAND_SOURCE[l.source] ?? l.source)}: {l.measured && l.found !== null
+        ? of({ found: l.found, reference: r.reference }) : <span className="muted">{tr("not measured: has not run yet")}</span>}</li>)}</ul>
+      <p className="xs">{tr("By tier")}: {r.byTier.map((g) => `${g.tier ? tr("tier {}", g.tier) : tr("tier unknown")} ${of(g)}`).join(" · ")}</p>
+      <p className="xs">{tr("By origin")}: {r.byOrigin.map((g) => `${g.origin ?? "–"} ${of(g)}`).join(" · ")}</p>
+      {r.missedTotal > 0 && <details><summary className="small">{tr("Tracked firms no source has found yet ({})", r.missedTotal)}</summary>
+        <p className="xs">{r.missed.map((m, i) => <span key={m.key}>{i > 0 && ", "}<Link to={rival(m.key)}>{m.name}</Link>{m.tier ? <span className="muted"> ({tr("tier {}", m.tier)})</span> : null}</span>)}
+          {r.missedTotal > r.missed.length && <span className="muted"> {tr("and {} more", r.missedTotal - r.missed.length)}</span>}</p></details>}
+    </>}
+  </div>;
+}
 
 function Candidates() {
   const [status, setStatus] = useState<string | null>(null);
@@ -417,6 +439,7 @@ function Candidates() {
         <tbody>{d.yield.map((y) => <tr key={y.source}><td className="small">{tr(CAND_SOURCE[y.source] ?? y.source)}</td>{([y.firms, y.first_found, y.qualified, y.review, y.rejected, y.promoted, y.known, y.no_website]).map((n, i) =>
           <td key={i} className="small">{zero(n)}</td>)}</tr>)}</tbody></table></div>}
     </div>
+    <RecallCard r={d.recall} />
     <div className="card"><h3 className="ct-h">{tr("Web search for new firms")}</h3>
       <p className="xs muted">{tr("Fixed searches for engineering service firms by service and country, in English, Polish and German, a few a day through Exa's low-cost search. Each company site found is checked on its homepage like the firms above. A search that finds nothing new is asked half as often. Where we searched is not taken as where a firm is.")}</p>
       <p className="small">{d.search.on

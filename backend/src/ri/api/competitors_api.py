@@ -153,7 +153,7 @@ def register(app: FastAPI) -> None:
         how many firms it found and what became of them. Database only."""
         from .. import competitor_discovery as cd
         with tx(request) as conn:
-            return {**cd.listing(conn, status=status, limit=limit, offset=offset), "yield": cd.yield_by_source(conn),
+            return {**cd.listing(conn, status=status, limit=limit, offset=offset), "yield": cd.yield_by_source(conn), "recall": cd.recall(conn),
                     "search": cd.search_summary(conn, datetime.now(timezone.utc))}
 
     @app.post("/api/competitors/candidates/{cid:int}/promote")

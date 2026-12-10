@@ -596,3 +596,42 @@ def yield_by_source(conn: Conn) -> list[dict[str, Any]]:
                     "count(DISTINCT c.id) FILTER (WHERE c.status='known') AS known, count(DISTINCT c.id) FILTER (WHERE c.domain IS NULL) AS no_website "
                     "FROM competitor_candidate_sightings s JOIN competitor_candidates c ON c.id = s.candidate_id GROUP BY s.source ORDER BY s.source")
     return [{k: (int(v) if isinstance(v, int) else v) for k, v in r.items()} for r in rows]
+
+
+# ------------------------------------------------------------------ recall
+RECALL_LANES = ("awards", "supplier_edges", "vendor_intel", "search")    # automatic lanes; a person's own additions do not count as found
+RECALL_MISSED = 25
+
+
+def recall(conn: Conn) -> dict[str, Any]:
+    """How much of a known market discovery finds by itself. The reference sample is the tracker as people built it: every firm we track,
+    except the ones discovery itself added (counting those would flatter it). A tracked firm counts as found by a lane when that lane saw
+    it. A lane that has never produced a sighting is "not measured", never 0%. The sample leans to well-known firms, so the share is an upper
+    bound for small ones."""
+    ref = qa(conn, "SELECT c.key, c.name, c.origin, rm.tier FROM competitors c LEFT JOIN competitor_read_model rm ON rm.competitor_key = c.key "
+                   "WHERE c.retired_at IS NULL AND NOT c.is_us AND NOT EXISTS (SELECT 1 FROM competitor_candidates p "
+                   "WHERE p.competitor_key = c.key AND p.status = 'promoted') ORDER BY rm.tier NULLS LAST, lower(c.name) COLLATE \"C\", c.key")
+    seen: dict[str, set[str]] = {}
+    for r in qa(conn, "SELECT DISTINCT c.competitor_key AS key, s.source FROM competitor_candidates c "
+                      "JOIN competitor_candidate_sightings s ON s.candidate_id = c.id WHERE c.competitor_key IS NOT NULL AND s.source = ANY(%s)",
+                (list(RECALL_LANES),)):
+        seen.setdefault(r["key"], set()).add(r["source"])
+    active = {r["source"] for r in qa(conn, "SELECT DISTINCT source FROM competitor_candidate_sightings WHERE source = ANY(%s)", (list(RECALL_LANES),))}
+    if q1(conn, "SELECT 1 AS x FROM competitor_discovery_queries WHERE runs > 0 LIMIT 1"):
+        active.add("search")                                  # asked at least once, even if every answer was already known
+    keys = {r["key"] for r in ref}
+    found = {k for k in keys if seen.get(k)}
+
+    def split(col: str) -> list[dict[str, Any]]:
+        out: dict[Any, dict[str, Any]] = {}
+        for r in ref:
+            g = out.setdefault(r[col], {col: r[col], "reference": 0, "found": 0})
+            g["reference"] += 1
+            g["found"] += r["key"] in found
+        return sorted(out.values(), key=lambda g: (g[col] is None, str(g[col])))
+
+    missed = [{"key": r["key"], "name": r["name"], "tier": r["tier"], "origin": r["origin"]} for r in ref if r["key"] not in found]
+    return {"reference": len(ref), "found": len(found),
+            "lanes": [{"source": s, "measured": s in active, "found": sum(1 for k in keys if s in seen.get(k, ())) if s in active else None}
+                      for s in RECALL_LANES],
+            "byTier": split("tier"), "byOrigin": split("origin"), "missed": missed[:RECALL_MISSED], "missedTotal": len(missed)}

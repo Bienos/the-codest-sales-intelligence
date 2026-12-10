@@ -40,7 +40,7 @@ branch, and run the **next smallest task** below. Keep entries short; record onl
    2026-12-09. 5.3 directories: terms reviewed 2026-12-10, none usable now (see the log and the source registry). Next: (a) ~~the owner
    decides whether the existing `clutch` and `aws` collectors stay on~~ done 2026-12-10: both switched off in production; (b) the owner decides a discovery search budget (`RI_COMPETITOR_DISCOVERY_SEARCH_USD`; 52 queries at about $0.01
    each make a first full pass of about $0.50–1) and later reads the per-family yield; (c) SoDA's member list once its terms can be read;
-   a Clutch API order or AWS consent if wanted; (d) a reference sample to measure discovery recall; (e) staged rollout 84 → 250 → 500
+   a Clutch API order or AWS consent if wanted; (d) ~~a reference sample to measure discovery recall~~ done 2026-12-10 (about 8% today, before web search runs); (e) staged rollout 84 → 250 → 500
    gated by the yield report, cost and the Operations view.
 
 ## Log
@@ -618,3 +618,34 @@ The owner asked for a live merge. What happened:
   - `RI_COMPETITOR_SOURCES_OFF=aws,clutch`: the `aws` and `clutch` collectors no longer fetch.
   - Discovery web search stays off: `RI_COMPETITOR_DISCOVERY_SEARCH_USD` is unset, so its cap is 0.
 - **Still to verify:** the first daily `competitor_check` run in production, and the competitor read model, which fills from its first rebuild.
+
+### 2026-12-10 — Discovery recall (Phase 5, reference sample)
+
+Goal: measure how much of the known market discovery finds by itself, before it is trusted to grow the tracker 84 → 250.
+
+- **Reference sample.** The tracker as people built it: every tracked firm (not ours, not retired), minus the firms discovery promoted
+  itself (counting those would flatter it). No new data; nothing internal is stored or committed. The sample leans to well-known firms,
+  so the share is an upper bound for small ones. The page says so.
+- **`competitor_discovery.recall(conn)`** (new):
+  - per lane (`awards`, `supplier_edges`, `vendor_intel`, `search`): the tracked firms that lane saw. Two spellings of one firm count once.
+  - A lane that never produced a sighting, or a search lane never asked, is `measured: false` with `found: null`: unknown, never 0%.
+  - Splits by tier (from the read model; unknown when it has no row) and by origin, and the tracked firms no lane has found
+    (the first 25, strongest tiers first, plus the total).
+- **API and UI.** `GET /api/competitors/candidates` adds `recall`. Administration › competitor candidates gets a card,
+  "How much of the known market discovery finds", in English and Polish.
+
+Production baseline (read-only query, 2026-12-10, before this change shipped): 7 of the 85 tracked firms are already seen by discovery;
+6 through public IT contract awards and 1 through supplier links. Account vendor research has seen only untracked firms; web search
+has not run (no budget). So recall today is low (about 8%). Discovery from the data we hold finds new firms, but not most of the market
+people know; the web search lane is the one meant to close that gap, and its recall will show here once it has a budget.
+
+Commands and results:
+- `pytest tests/test_r136_competitor_discovery_recall.py` (new) → 3 passed. It covers:
+  - lanes, the second spelling and promoted firms left out;
+  - a lane that ran and found none is a real 0, a lane never run is not measured;
+  - search counts as measured once a query ran;
+  - an empty tracker gives an empty result.
+- r133 + r134 + r136 + r124 → 27 passed; ruff (CI selection) → all checks passed.
+- Throwaway database `ri_ui` (seed, sample, 8 tracked firms sighted): browser check of the card, English and Polish, 1400 px and 390 px.
+  No page errors and no horizontal overflow. A first version put the lanes in a table that was cut off at 390 px; it is now a list.
+- `npm run check:ui` → 110 screens passed.

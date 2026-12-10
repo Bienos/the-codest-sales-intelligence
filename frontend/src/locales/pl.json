@@ -9432,5 +9432,15 @@
   "Web search for new firms": "Wyszukiwanie nowych firm w sieci",
   "Custom software, by country": "Oprogramowanie na zamówienie, wg kraju",
   "Search for new firms": "Wyszukiwanie nowych firm",
-  "Search for new competitors": "Wyszukiwanie nowych konkurentów"
+  "Search for new competitors": "Wyszukiwanie nowych konkurentów",
+  "How much of the known market discovery finds": "Jaką część znanego rynku znajduje wyszukiwanie",
+  "The firms people put in the tracker are the reference: a firm counts as found when a discovery source saw it by itself. Firms discovery added are left out. Well-known firms are easier to find, so this is an upper bound for smaller ones. A source that has not run yet is not measured.": "Punktem odniesienia są firmy dodane do trackera przez ludzi: firma liczy się jako znaleziona, gdy źródło wyszukiwania samo ją zobaczyło. Firmy dodane przez wyszukiwanie są pominięte. Znane firmy łatwiej znaleźć, więc dla mniejszych to górna granica. Źródło, które jeszcze nie działało, nie jest mierzone.",
+  "No tracked firms to measure against yet.": "Nie ma jeszcze śledzonych firm, z którymi można porównać.",
+  "Found {} of {} tracked firms ({}).": "Znaleziono {} z {} śledzonych firm ({}).",
+  "not measured: has not run yet": "nie mierzone: jeszcze nie działało",
+  "By tier": "Według poziomu",
+  "By origin": "Według pochodzenia",
+  "tier {}": "poziom {}",
+  "tier unknown": "poziom nieznany",
+  "Tracked firms no source has found yet ({})": "Śledzone firmy, których żadne źródło jeszcze nie znalazło ({})"
 }
