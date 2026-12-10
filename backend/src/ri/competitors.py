@@ -111,6 +111,8 @@ def load_seed(conn: Conn, path: Path = SEED_PATH) -> dict[str, int]:
         r = conn.execute("INSERT INTO competitor_market(name, content, updated_by) VALUES (%s,%s,'seed') ON CONFLICT (name) DO UPDATE SET content=EXCLUDED.content, "
                          "updated_at=now() WHERE competitor_market.updated_by='seed' RETURNING name", (name, jb(content))).fetchone()
         out["market"] += 1 if r else 0
+    from .competitor_financials import sync_entities          # the registered companies behind each firm (KRS, Companies House)
+    out["entities"] = sync_entities(conn)["added"]
     conn.commit()
     return out
 
@@ -502,6 +504,36 @@ def _move_out(m: dict[str, Any]) -> dict[str, Any]:
             "source": m["source_url"], "grade": m["grade"], "impact": m["impact"], "status": m["status"], "added_by": m["added_by"]}
 
 
+# What each view of the tracker reads (frontend/src/pages/Competitors.tsx, CompetitorVisuals.tsx, CompetitorExtras.tsx), so a view is sent only
+# that: the same build as GET /api/competitors, with the top-level lists it uses and every firm cut to its fields (ours is sent whole).
+# SELLER is what the Competitors page header reads for every view (homeFromTracker); the parts shown elsewhere (Market trends' patterns,
+# the method and the review queue in Administration) do not build that header. Checked by rendering each view from the slice and from the
+# whole tracker and comparing the page (docs/implementation/competitive-intelligence-v3-progress.md, 2026-12-09).
+SELLER_FIRM = ("key", "id", "name", "tier", "origin", "overlap", "hq", "oneLiner", "headcount", "revenue", "clutch", "moves", "markets", "cases", "checkedAt")
+SELLER_TOP = ("moveTypes", "us", "headToHead", "waiting")
+ALWAYS_TOP = ("empty", "asOf", "seedAsOf", "can")
+VIEWS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "changed": (SELLER_FIRM, SELLER_TOP),
+    "map": ((*SELLER_FIRM, "ai", "archetype", "certs", "clients", "founded", "fs", "hero", "jobs", "models", "offers", "ownership", "pos", "presence",
+             "quickDismiss", "score", "track", "url"),
+            (*SELLER_TOP, "alternatives", "briefing", "defaultCompare", "landscapeNotes", "measures", "proofLabels")),
+    "deals": ((*SELLER_FIRM, "howWeWin", "presence", "questions", "quickDismiss", "score", "weaknesses"), (*SELLER_TOP, "measures", "regulatoryLabels")),
+    "patterns": (("key", "id", "name", "tier", "clutch", "watch"), ("us", "bellwethers", "buyers", "deals", "patterns", "rates")),
+    "method": (("key", "id", "name", "tier", "ai", "fs", "overlap", "questions"), ("us", "method")),
+    "review": (("key", "id", "name", "tier", "markets", "watch"), ("us", "moveTypes", "watch")),
+}
+
+
+def view_of(data: dict[str, Any], view: str) -> dict[str, Any]:
+    """The tracker as one seller view reads it: the top-level lists it uses and every firm cut to its fields (ours is sent whole)."""
+    firm, top = VIEWS[view]
+    keep = set(firm)
+    out = {k: data[k] for k in (*ALWAYS_TOP, *top) if k in data}
+    out["competitors"] = [{k: v for k, v in c.items() if k in keep} for c in data.get("competitors") or []]
+    out["view"] = view
+    return out
+
+
 def tracker(conn: Conn, scope_sql: str = "TRUE", scope_args: list[Any] | None = None, lang: str = "en") -> dict[str, Any]:
     docs = {r["name"]: r["content"] for r in qa(conn, "SELECT name, content FROM competitor_market")}
     rows = qa(conn, "SELECT key, name, is_us, reference, origin, profile, updated_by, updated_at FROM competitors WHERE retired_at IS NULL ORDER BY name")
@@ -675,6 +707,9 @@ def update_profile(conn: Conn, key: str, changes: dict[str, Any], actor: str) ->
     conn.execute("UPDATE competitors SET profile=%s, name=%s, reference=coalesce(%s::boolean, reference), retired_at=CASE WHEN %s::boolean IS NULL THEN retired_at WHEN %s::boolean THEN now() ELSE NULL END, "
                  "updated_by=%s, updated_at=now() WHERE key=%s",
                  (jb(profile), changes.get("name") or row["name"], changes.get("reference"), changes.get("retired"), changes.get("retired"), actor, key))
+    from .competitor_observations import record
+    for f in FACT_FIELDS & set(changes):                 # a fact a person entered, with its own source and date (who: in the audit trail)
+        record(conn, key, f, changes[f], extractor="manual", observed_at=None)
     return {"before": {k: before.get(k) for k in changes}, "after": changes}
 
 
@@ -711,6 +746,8 @@ def review_move(conn: Conn, move_id: str, *, status: str, actor: str, impact: in
     if status == "confirmed" and hero:          # a confirmed new homepage headline becomes the headline on record
         fact = {"value": hero, "source": (m["payload"].get("url") or m["source_url"]), "asOf": m["happened_on"], "grade": "official"}
         conn.execute("UPDATE competitors SET profile = jsonb_set(profile, '{hero}', %s) WHERE key=%s", (jb(fact), m["competitor_key"]))
+        from .competitor_observations import record
+        record(conn, m["competitor_key"], "hero", fact, extractor="collector:homepage+review", observed_at=m.get("created_at"))   # read then, confirmed now
     return {"before": {"status": m["status"], "impact": m["impact"]}, "after": {"status": status, "impact": imp}}
 
 

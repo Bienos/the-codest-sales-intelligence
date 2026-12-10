@@ -35,6 +35,7 @@ WEBHOOK_MAX_BYTES = 1_000_000
 JSON_MAX_BYTES = 2_000_000
 SLOW_REQUEST_MS = 1500           # answers slower than this are logged with their path (timing_and_page_cache)
 ASSISTANT_MAX_BYTES = 42_000_000     # the assistant's files (api/assistant_api.py CHAT_MAX_BYTES) plus the conversation
+FINANCIALS_UPLOAD_MAX_BYTES = 21_000_000     # one annual statement (ri/financials_pl.MAX_BYTES, 20 MB) plus the form around it
 
 
 class RedactSecretsInAccessLog:
@@ -130,7 +131,8 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
         cl = request.headers.get("content-length")
         path = request.url.path
         limit = (WEBHOOK_MAX_BYTES if path.startswith("/webhooks/") else None if path.startswith("/api/admin/kb/") or path == "/api/admin/import/upload"
-                 else ASSISTANT_MAX_BYTES if path in ("/api/assistant/chat", "/api/assistant/transcribe") else JSON_MAX_BYTES)      # a question can carry screenshots and PDFs
+                 else ASSISTANT_MAX_BYTES if path in ("/api/assistant/chat", "/api/assistant/transcribe")      # a question can carry screenshots and PDFs
+                 else FINANCIALS_UPLOAD_MAX_BYTES if path.startswith("/api/competitors/") and path.endswith("/financials/upload") else JSON_MAX_BYTES)
         if limit and cl and cl.isdigit() and int(cl) > limit:
             return JSONResponse({"detail": "request body too large"}, status_code=413)
         return await call_next(request)

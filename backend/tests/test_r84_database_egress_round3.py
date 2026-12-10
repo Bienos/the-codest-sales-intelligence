@@ -82,9 +82,13 @@ def test_a_lane_wakes_for_its_own_kinds_only_and_polls_when_notifications_do_not
 
 # ------------------------------------------------------------------------------------------------ weekly checks
 def test_the_slow_checks_run_weekly_and_the_ones_people_wait_for_do_not():
-    weekly = {"finance_pilot_scans", "source_check_queued", "competitor_watch", "competitor_cases", "tender_relevance"}
+    weekly = {"finance_pilot_scans", "source_check_queued", "tender_relevance"}
     for key in weekly:
         assert scheduler.LANE[key].every_s == WEEK, key
+    # The competitor lanes run daily since CI v3 milestone 1 (a weekly lane with per-run caps took ~7 weeks to cover 84 firms). Their egress is
+    # bounded instead: each check job reads the lean profile copy (test_r123: test_a_check_job_reads_the_lean_profile_copy).
+    for key in ("competitor_watch", "competitor_cases"):
+        assert scheduler.LANE[key].every_s == scheduler.DAY, key
     for key in ("connection_sync", "scan_rotation", "discovery_plans", "fit_queued", "tender_summaries_queued", "dead_letters_replayed"):
         assert scheduler.LANE[key].every_s < WEEK, key
 

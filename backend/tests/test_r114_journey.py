@@ -9,7 +9,8 @@ from test_r36_today import world  # noqa: F401 - fixture used by name
 
 from ri import journey as J
 
-NOW = datetime.now(timezone.utc)
+# the last midday (UTC) already past: touches are counted by calendar day, so 3 and 3.1 days back must not straddle a midnight whenever this runs
+NOW = (datetime.now(timezone.utc) - timedelta(hours=12)).replace(hour=12, minute=0, second=0, microsecond=0)
 _crm = iter(range(9500, 9600))
 
 

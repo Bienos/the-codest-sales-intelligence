@@ -275,10 +275,12 @@ PURPOSES: dict[str, tuple[str, str]] = {
     "people_search": ("find_people", "Finding people"), "assess_fit": ("fit", "Fit reasons"), "campaign_draft": ("emails", "Email drafts"),
     "meeting_notes": ("meetings", "Meeting drafts"), "meeting_drafts": ("meetings", "Meeting drafts"),
     "identity_match": ("matching", "Company matching"),
+    "competitor_cases": ("competitor_cases", "Competitor case studies"), "competitor_news": ("competitor_news", "Competitor news"),
+    "competitor_discovery": ("competitor_discovery", "Search for new competitors"),
 }
 USEFUL_LABEL = {"reading": "findings", "web_search": "pages found", "tenders": "summaries", "company": "profiles", "vendors": "supplier pictures", "person": "profiles", "find_people": "people found",
                 "fit": "findings explained", "emails": "drafts", "matching": "companies matched",
-                "meetings": "meeting drafts"}
+                "meetings": "meeting drafts", "competitor_cases": "case studies read"}
 
 
 def _useful(conn: Conn, start: datetime) -> dict[str, int | None]:
@@ -293,6 +295,7 @@ def _useful(conn: Conn, start: datetime) -> dict[str, int | None]:
         "emails": "SELECT count(*) AS n FROM campaign_drafts WHERE status <> 'failed' AND finished_at >= %(s)s",
         "matching": "SELECT count(*) AS n FROM identity_reviews WHERE resolved_by='auto' AND resolved_at >= %(s)s",
         "meetings": "SELECT count(*) AS n FROM meeting_kits WHERE drafts_status='ready' AND drafted_at >= %(s)s",
+        "competitor_cases": "SELECT count(*) AS n FROM competitor_cases WHERE read_at >= %(s)s",
     }
     out: dict[str, int | None] = {}
     for k, sql in queries.items():

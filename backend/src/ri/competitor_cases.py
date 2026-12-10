@@ -34,7 +34,7 @@ from html import unescape
 from typing import Any, Callable
 from urllib.parse import urlparse
 
-from .competitor_watch import FORCE, Fetch, candidate, last_run, remember, tracked
+from .competitor_watch import FORCE, Fetch, candidate, guarded, last_run, most_overdue, remember, switched_off, tracked
 from .db import Conn, q1, qa
 from .research.company_profile import STR, arr, obj, quote_ok
 from .research.vendor_intel import on_page
@@ -352,8 +352,13 @@ def _due(conn: Conn, c: dict[str, Any], now: datetime) -> bool:
         return False
     if r is None or r["last_run_at"] is None:
         return True
+    if r.get("next_retry_at") and now < r["next_retry_at"]:
+        return False                                  # the last read failed: wait out the back-off (migration 0122)
+    ok = r.get("last_success_at")
+    if ok is None:
+        return True
     left = int(((r.get("last_value") or {}).get("left")) or 0)
-    return left > 0 or (now - r["last_run_at"]).days >= days
+    return left > 0 or (now - ok).days >= days
 
 
 def _sitemap_of(conn: Conn, c: dict[str, Any], fetch: Fetch) -> str | None:
@@ -362,18 +367,21 @@ def _sitemap_of(conn: Conn, c: dict[str, Any], fetch: Fetch) -> str | None:
     return sm or find_sitemap(fetch, c["url"])
 
 
-def run(conn: Conn, *, fetch: Fetch, ask: Ask, now: datetime | None = None, only: str | None = None, limit: int = PAGES_PER_RUN) -> dict[str, Any]:
+def run(conn: Conn, *, fetch: Fetch, ask: Ask, now: datetime | None = None, only: str | None = None, limit: int = PAGES_PER_RUN,
+        renew: Callable[[], None] | None = None) -> dict[str, Any]:
     """Read new case-study pages of the firms that are due (or of ``only``, at once). Commits per page; stops cleanly when the budget is short
     or the AI service does not answer (the firm then stays due)."""
     from .competitor_sources import sitemap_urls
     from .sources.base import BudgetExceeded
     now = now or datetime.now(timezone.utc)
-    comps = [c for c in tracked(conn) if (c.get("url") or "").startswith("https://") and (only is None or c["key"] == only)]
+    off = switched_off(conn, "cases")
+    comps = [c for c in tracked(conn, lean=True) if (c.get("url") or "").startswith("https://") and (only is None or c["key"] == only) and c["key"] not in off]
     out: dict[str, Any] = {"firms": 0, "pages_found": 0, "read": 0, "not_cases": 0, "failed": 0, "moves": 0, "linked": 0}
     done = lambda: out["read"] + out["not_cases"] + out["failed"]       # noqa: E731  (pages handled in this run)
     token = FORCE.set(frozenset([only])) if only else None
     try:
-        for c in sorted(comps, key=lambda c: (c["tier"], c["key"])):
+        fetch = guarded(conn, fetch, renew=renew)                       # never hold a transaction open while a site answers
+        for c in most_overdue(conn, comps, "cases", now, lambda c: EVERY_DAYS.get(c["tier"])):    # most overdue for its cadence first: the page cap rotates fairly
             if done() >= limit:
                 out["stopped"] = "run_limit"
                 break
@@ -622,14 +630,17 @@ def make_ask(conn: Conn, job_row: dict[str, Any]) -> Ask | None:
     return ask
 
 
-def job(conn: Conn, job_row: dict[str, Any], *, ask: Ask | None = None, fetch: Fetch | None = None) -> dict[str, Any]:
+def job(conn: Conn, job_row: dict[str, Any], *, ask: Ask | None = None, fetch: Fetch | None = None, renew: Callable[[], None] | None = None) -> dict[str, Any]:
     """Worker job ``competitor_cases``. Fakes can be passed in tests; in production the worker's key and the public-address client are used."""
     from .competitor_watch import http_fetch
     payload = job_row.get("payload") or {}
     ask = ask or make_ask(conn, job_row)
     if ask is None:
         return {"status": "not_configured", "reason": "AI is not set up on the worker (ANTHROPIC_API_KEY, RI_ANTHROPIC_MONTHLY_TOKEN_CAP)."}
-    res = run(conn, fetch=fetch or http_fetch, ask=ask, only=payload.get("only"), limit=int(payload.get("limit") or PAGES_PER_RUN))
+    if renew is None and job_row.get("id") and job_row.get("claimed_by"):
+        from .jobs.queue import renew_lease
+        renew = lambda: renew_lease(conn, job_row)      # noqa: E731  (a long reading run keeps its lease, fenced on the claiming worker)
+    res = run(conn, fetch=fetch or http_fetch, ask=ask, only=payload.get("only"), limit=int(payload.get("limit") or PAGES_PER_RUN), renew=renew)
     return {"status": "done", **res}
 
 
@@ -641,7 +652,8 @@ def schedule(conn: Conn, now: datetime) -> int:
     from .jobs.queue import enqueue
     if budget_short(conn):
         return 0
-    if not any(_due(conn, c, now) for c in tracked(conn) if (c.get("url") or "").startswith("https://")):
+    off = switched_off(conn, "cases")
+    if not any(_due(conn, c, now) for c in tracked(conn, lean=True) if (c.get("url") or "").startswith("https://") and c["key"] not in off):
         return 0
     _, created = enqueue(conn, KIND, {"day": now.date().isoformat()}, idempotency_key=f"{KIND}:{now.date().isoformat()}", max_attempts=2,
                          correlation_id="sched-competitor-cases")

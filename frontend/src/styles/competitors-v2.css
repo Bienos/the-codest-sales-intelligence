@@ -169,3 +169,44 @@
 
 /* tables where a long last column would squeeze the firm name into a strip */
 .ct-data td.ct-firm { min-width: 150px; }
+
+/* Filed accounts (CompetitorFinancials.tsx) */
+.ct-fin .ct-scroll { margin-top: 12px; }
+.ct-fin { min-width: 0; }                      /* a grid item: the table scrolls inside the card instead of widening it */
+.ct-fin .num { white-space: nowrap; }
+.ct-fin-f { padding: 10px 0; border-top: 1px solid var(--line); }
+.ct-fin-f p { margin: 4px 0; }
+.ct-fin input[type=file] { max-width: 100%; }
+
+/* Competitor operations in Administration (CompetitorOps.tsx) */
+.ct-fin-dist { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 8px 0 12px; }
+.ct-fin-dist dt { font-size: var(--fs-xs); color: var(--muted); }
+.ct-fin-dist dd { margin: 0; font-weight: 600; color: var(--navy); }
+.ct-plan th { white-space: nowrap; }
+.ct-plan td:first-child { min-width: 170px; white-space: nowrap; }
+.ct-plan td[class^="ct-plan-"] { text-align: center; padding: 4px; }
+.ct-plan-cell { min-width: 32px; min-height: 32px; padding: 0; border: 0; background: transparent; font-size: var(--fs-sm); cursor: pointer; }
+.ct-plan-active { color: #1F7A4D; }
+.ct-plan-missing { color: #B3261E; font-weight: 700; }
+.ct-plan-not_applicable { color: var(--muted); }
+.ct-plan-blocked, .ct-plan-unsupported { color: #8A5A00; font-weight: 700; }
+.ct-plan td.set { background: var(--tint-1); }
+.ct-plan-edit { position: sticky; bottom: 12px; margin-top: 12px; display: grid; gap: 6px; z-index: 2; }
+.main .card.ct-plan-edit { background: #fff; box-shadow: 0 8px 30px rgba(20, 24, 70, .18); }   /* solid over the table it floats on */
+.ct-plan-edit input { min-width: 240px; flex: 1; }
+.ct .ct-data td.ct-nw { white-space: nowrap; }   /* outranks .ct table td:nth-child(n) in competitors.css */
+
+/* Administration › Competitor checks (CompetitorOps part "operations") */
+.ct-err { overflow-wrap: anywhere; min-width: 26ch; max-width: 42ch; }
+.ct-data tr.ct-run-failing td:first-child { box-shadow: inset 3px 0 0 #c0392b; }
+@media (min-width: 900px) { .ct .ct-ops th { white-space: normal; min-width: 7ch; } }   /* on a wide screen long (Polish) headers wrap instead of pushing the last columns out of view; a phone scrolls the table */
+.ct .ct-ops td:first-child { min-width: 170px; }   /* the check's name stays readable when a phone scrolls the table */
+/* new competitors (CompetitorOps part="candidates"): on a phone each firm is one stacked block instead of a squeezed four-column row */
+@media (max-width: 700px) {
+  .rh-tabs.ct-wrap { display: flex; border-radius: 14px; }
+  .ct .ct-cands thead { display: none; }
+  .ct .ct-cands, .ct .ct-cands tbody, .ct .ct-cands tr, .ct .ct-cands td { display: block; width: auto; min-width: 0; }
+  .ct .ct-cands tr { padding: 10px 0; border-bottom: 1px solid var(--line, #e6e7f0); }
+  .ct .ct-cands td { border: 0; padding: 3px 0; white-space: normal; overflow-wrap: anywhere; }
+  .ct .ct-cands td:empty { display: none; }
+}

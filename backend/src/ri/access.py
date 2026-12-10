@@ -16,7 +16,7 @@ PERMS: dict[str, set[str]] = {
     "research_analyst": {"geo.read", "geo.manage", "competitors.read", "competitors.manage", "accounts.read", "today.read", "hypothesis.review", "research.request", "explorer.read", "identity.manage", "claims.validate", "initiatives.review", "sources.read"},
     "marketing": {"geo.read", "geo.manage", "competitors.read", "competitors.manage", "proof.manage"},
     "delivery_expert": {"competitors.read", "accounts.read", "hypothesis.read", "delivery.validate", "explorer.read"},
-    "admin": {"geo.read", "geo.manage", "geo.approve", "competitors.read", "competitors.record", "competitors.manage", "accounts.read", "today.read", "explorer.read", "research.request", "draft.create", "contacts.read", "admin.sources", "admin.jobs", "admin.rules", "admin.costs", "admin.users", "admin.identity", "audit.read", "sources.read", "identity.manage", "crm.propose", "approvals.read_all", "approvals.decide", "forecast.read", "forecast.manage"},
+    "admin": {"geo.read", "geo.manage", "geo.approve", "competitors.read", "competitors.record", "competitors.manage", "accounts.read", "today.read", "explorer.read", "research.request", "draft.create", "contacts.read", "admin.sources", "admin.jobs", "admin.rules", "admin.costs", "admin.users", "admin.identity", "audit.read", "sources.read", "identity.manage", "crm.propose", "approvals.read_all", "approvals.decide", "forecast.read", "forecast.manage", "benchmark.internal"},
     "compliance": {"audit.read", "privacy.manage", "admin.costs"},
 }
 

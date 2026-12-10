@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, patch, post, put } from "../api";
 import { tr, useLanguage } from "../locale";
@@ -7,6 +7,8 @@ import { centreOpenTabs } from "../components/Sidebar";
 import "../styles/competitors.css";
 import "../styles/competitors-v2.css";
 import CompetitorClients from "./CompetitorClients";
+import CompetitorFinancials from "./CompetitorFinancials";
+import { Adverts, FactHistory } from "./CompetitorHistory";
 import CompetitorPressure from "./CompetitorPressure";
 import { CertKey, CertTick, DealGaps, Duel, Momentum, ScoreGrid, StandGap, StandRanges, standTally, standVerdicts, ThreatMatrix, WinLossUnits } from "./CompetitorVisuals";
 
@@ -67,25 +69,25 @@ function since(iso?: string | null): string {
   if (isNaN(s)) return "";
   return s < 3600 ? tr("{} min ago", Math.max(1, Math.round(s / 60))) : s < 172800 ? tr("{} h ago", Math.round(s / 3600)) : tr("{} days ago", Math.round(s / 86400));
 }
-type Fresh = { now: string; checks: any[]; shared: any[]; firms: Record<string, any>; review: { waiting: number; oldest: string | null; lastConfirmed: string | null };
+type Fresh = { now: string; checks: any[]; shared: any[]; firms: Record<string, any>; refreshing: string[]; review: { waiting: number; oldest: string | null; lastConfirmed: string | null };
   cases: { read: number; named: number; linked: number; lastRead: string | null; paused: string | null }; worker: boolean; canRefresh: boolean; cooldownMinutes: number };
 
-/** Reads the freshness of every check; polls every 8 s while a "Check now" runs (and reloads the tracker when it ends), else every 2 min. */
-function useFresh(onFinished: () => void): [Fresh | null, () => void] {
+/** Reads the freshness of every check; polls every 8 s while a "Check now" runs (and reloads the tracker when it ends), else every 2 min.
+ *  `firm`: the one firm whose detail the page shows (a rival page), or none (the strip needs only the totals, a few KB instead of 100). */
+function useFresh(onFinished: () => void, firm?: string): [Fresh | null, () => void] {
   const [f, setF] = useState<Fresh | null>(null);
   const [n, setN] = useState(0);
-  const running = f ? Object.values(f.firms).some((x: any) => x.refreshing) : false;
+  const running = !!f?.refreshing?.length;
   useEffect(() => {
     let live = true;
-    const load = () => api<Fresh>("/api/competitors/freshness").then((x) => {
+    const load = () => api<Fresh>(`/api/competitors/freshness?firms=${encodeURIComponent(firm || "none")}`).then((x) => {
       if (!live) return;
-      setF((prev) => { const was = prev && Object.values(prev.firms).some((y: any) => y.refreshing); const now = Object.values(x.firms).some((y: any) => y.refreshing);
-        if (was && !now) onFinished(); return x; });
+      setF((prev) => { if (prev?.refreshing?.length && !x.refreshing.length) onFinished(); return x; });
     }).catch(() => undefined);
     load();
     const t = setInterval(load, running ? 8000 : 120000);
     return () => { live = false; clearInterval(t); };
-  }, [n, running]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [n, running, firm]);   // eslint-disable-line react-hooks/exhaustive-deps
   return [f, () => setN((x) => x + 1)];
 }
 
@@ -108,10 +110,12 @@ function FreshStrip({ f, manage }: { f: Fresh | null; manage?: boolean }) {
       <span className="more">{tr("Details")}</span>
     </summary>
     <p className="xs muted">{tr("Facts with a date (headcount, revenue, homepage headline) show the date of their source. Collectors re-check every firm on the schedule below; what they find about moves waits for a reviewer before it shows here, so a long review queue means this page is behind what was collected.")}</p>
-    <table className="ct-data"><thead><tr><th>{tr("Check")}</th><th>{tr("How often")}</th><th>{tr("Last run")}</th><th>{tr("Oldest firm")}</th><th>{tr("Firms")}</th><th>{tr("Late or failed")}</th></tr></thead><tbody>
+    <p className="xs muted">{tr("Times are of the last successful read. A check that failed is retried after a pause and stays late until it works; an incomplete read (part of the source did not load) never counts as a job cut or a removal.")}</p>
+    <table className="ct-data"><thead><tr><th>{tr("Check")}</th><th>{tr("How often")}</th><th>{tr("Last success")}</th><th>{tr("Oldest firm")}</th><th>{tr("Firms")}</th><th>{tr("Late or failed")}</th></tr></thead><tbody>
       {f.checks.map((c) => <tr key={c.key}><td><b>{tr(c.label)}</b><br /><span className="xs muted">{tr(c.what)}</span></td><td className="small">{every(c.everyDays)}</td>
         <td className="small">{since(c.newest)}</td><td className="small">{c.oldest ? since(c.oldest) : "–"}</td><td className="small">{c.covered} / {c.firms}</td>
-        <td className="small">{c.late || c.errors ? <span className="ct-warn">{[c.late ? tr("{} late", c.late) : "", c.errors ? tr("{} failed", c.errors) : ""].filter(Boolean).join(", ")}</span> : "–"}</td></tr>)}
+        <td className="small">{c.late || c.errors || c.partial ? <span className="ct-warn">{[c.late ? tr("{} late", c.late) : "", c.failing ? tr("{} failed", c.failing) : "",
+          c.partial ? tr("{} incomplete", c.partial) : ""].filter(Boolean).join(", ") || tr("{} failed", c.errors)}</span> : "–"}</td></tr>)}
       {f.shared.map((c) => <tr key={c.key}><td><b>{tr(c.label)}</b><br /><span className="xs muted">{tr(c.what)}</span></td><td className="small">{every(c.everyDays)}</td>
         <td className="small">{since(c.at)}</td><td className="small">{tr("all firms at once")}</td><td className="small">–</td>
         <td className="small">{c.late || c.error ? <span className="ct-warn">{c.error || tr("late")}</span> : "–"}</td></tr>)}
@@ -149,55 +153,124 @@ const MOVED: Record<string, string> = {
   patterns: "/market#patterns", "ai-search": "/market#ai-search", method: "/admin/competitor-method", review: "/admin/competitor-moves",
 };
 
-/** Loads the tracker once (GET /api/competitors); `children` renders it. Shared by this page, Market trends and the admin pages. */
-export function useCompetitors(): { d: any; err: unknown; reload: () => void } {
+/** Loads the tracker (GET /api/competitors, about 500 KB for 84 firms). Shared by this page, Market trends and the admin pages.
+ *  `view` asks for what one view reads (?view=changed|map|deals|patterns|method|review: the same build, each firm cut to the fields that
+ *  view uses; 50 to 340 KB); data loaded for another view counts as not loaded, so a view never renders with fields it lacks.
+ *  `enabled` false: nothing is fetched until it turns true (a reload asked for meanwhile is done then); data already loaded is kept. */
+export function useCompetitors(enabled = true, view?: string): { d: any; err: unknown; reload: () => void } {
   const [d, setD] = useState<any>(null);
   const [err, setErr] = useState<unknown>(null);
   const [n, setN] = useState(0);
+  const [got, setGot] = useState("");
+  const asked = useRef("");            // the latest request: an older answer arriving after it is dropped
   const lang = useLanguage();          // the text is translated on the server; switching language fetches it again
-  useEffect(() => { setErr(null); api(`/api/competitors?lang=${lang}`).then(setD).catch(setErr); }, [n, lang]);
-  return { d, err, reload: () => setN((x) => x + 1) };
+  useEffect(() => {
+    const want = `${lang}:${n}:${view ?? ""}`;
+    if (!enabled || got === want) return;
+    setErr(null);
+    asked.current = want;
+    api(`/api/competitors?lang=${lang}${view ? `&view=${view}` : ""}`)
+      .then((x) => { if (asked.current === want) { setD(x); setGot(want); } })
+      .catch((e) => { if (asked.current === want) setErr(e); });
+  }, [n, lang, enabled, view]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const fits = d != null && (d.empty || (d.view ?? undefined) === view);
+  return { d: fits ? d : null, err, reload: () => setN((x) => x + 1) };
 }
+
+/** The precomputed overview (GET /api/competitors/overview, a few KB, never built on a read): counts, the moves that change something for
+ *  us, the closest firms' Clutch prices and what this person may do. `status` is "building" before the first build and "outdated" while a
+ *  copy from an earlier formula waits for its rebuild (a tick after a deploy); the page then reads the whole tracker instead. */
+function useOverview(enabled: boolean): { o: any; err: unknown; reload: () => void } {
+  const [o, setO] = useState<any>(null);
+  const [err, setErr] = useState<unknown>(null);
+  const [n, setN] = useState(0);
+  const lang = useLanguage();
+  useEffect(() => { if (!enabled) return; setErr(null); api(`/api/competitors/overview?lang=${lang}`).then(setO).catch(setErr); }, [n, lang, enabled]);
+  return { o, err, reload: () => setN((x) => x + 1) };
+}
+
+/** One rival's page (GET /api/competitors/{key}/page, about 13 KB): the tracker's entry for the firm, ours, and the few lists the page reads,
+ *  from the same build as the whole tracker. Data for another firm or language counts as not loaded, so a page never shows the last firm. */
+function useRival(key: string | undefined, enabled: boolean): { d: any; err: unknown; reload: () => void } {
+  const [got, setGot] = useState<{ want: string; d: any } | null>(null);
+  const [err, setErr] = useState<{ want: string; e: unknown } | null>(null);
+  const [n, setN] = useState(0);
+  const lang = useLanguage();
+  const want = `${key}:${lang}`;
+  useEffect(() => {
+    if (!enabled || !key) return;
+    setErr(null);
+    api(`/api/competitors/${encodeURIComponent(key)}/page?lang=${lang}`).then((d) => setGot({ want, d })).catch((e) => setErr({ want, e }));
+  }, [key, lang, n, enabled]);   // eslint-disable-line react-hooks/exhaustive-deps
+  return { d: got?.want === want ? got.d : null, err: err?.want === want ? err.e : null, reload: () => setN((x) => x + 1) };
+}
+
+/** Views that read only the precomputed overview and list (and a rival's page, its own endpoint). The others read the tracker cut to what
+ *  they use (SLICED); a lite view falls back to the whole tracker only while the overview is not built. */
+const LITE = new Set(["rivals", "clients"]);
+const SLICED = new Set(["changed", "map", "deals"]);
 
 export default function Competitors({ canCampaign = false }: { canCampaign?: boolean }) {
   const { view = "rivals", key } = useParams();
-  const { d, err, reload } = useCompetitors();
-  const [fresh, refreshFresh] = useFresh(reload);
-  useEffect(() => { centreOpenTabs(); }, [view, d]);
+  const isRival = view === "rival";
+  const ov = useOverview(!isRival);
+  const rv = useRival(key, isRival);
+  const built = ov.o?.status === "ready" && ov.o.overview;
+  // The whole tracker only where a view needs it, or while the overview is not built yet (the first minutes after a deploy) or failed.
+  const needFull = !isRival && (!LITE.has(view) || !!ov.err || (ov.o != null && !built));
+  const { d, err, reload } = useCompetitors(needFull, SLICED.has(view) ? view : undefined);
+  // After a change, everything reloads: a tracker already fetched is fetched again the next time a view needs it.
+  const reloadAll = () => { ov.reload(); reload(); rv.reload(); };
+  const [fresh, refreshFresh] = useFresh(reloadAll, isRival ? key : undefined);
+  useEffect(() => { centreOpenTabs(); }, [view, d, ov.o]);
   if (view === "profile") return <Navigate to={key ? `/competitors/rival/${key}?tab=facts` : "/competitors/rivals?tab=all"} replace />;
   if (view === "deal") return <Navigate to={key ? `/competitors/deals/${key}` : "/competitors/deals"} replace />;
   if (MOVED[view]) return <Navigate to={MOVED[view]} replace />;
   if (!["rivals", "rival", "changed", "clients", "deals", "map"].includes(view)) return <Navigate to="/competitors/rivals" replace />;
-  if (err) return <Err e={err} onRetry={reload} />;
-  if (!d) return <Skeleton rows={6} />;
-  if (d.empty) return <div className="empty"><b>{tr("No competitors loaded yet")}</b>{tr("The research seed loads when the server starts (ri seed). Ask an administrator to run it.")}</div>;
-  const all: Comp[] = [d.us, ...d.competitors];
-  const byKey: Record<string, Comp> = Object.fromEntries(all.map((c) => [c.key, c]));
-  const ctx = { d, all, byKey, reload, asOf: d.asOf as string, fresh, refreshFresh };
-  if (view === "rival") {
-    const c = key ? byKey[key] : null;
-    return <div className="ct ct-seller">{c ? <RivalPage c={c} {...ctx} />
-      : <div className="empty"><b>{tr("No such firm")}</b><Link to="/competitors/rivals">{tr("All rivals")}</Link></div>}</div>;
+  let head: { firms: number; moves: number; matter: number; seedAsOf?: string; manage: boolean };
+  let home: Home;
+  let ctx: Ctx | null = null;
+  if (isRival) {
+    const none = <div className="ct ct-seller"><div className="empty"><b>{tr("No such firm")}</b><Link to="/competitors/rivals">{tr("All rivals")}</Link></div></div>;
+    if (rv.err) return (rv.err as { status?: number }).status === 404 ? none : <Err e={rv.err} onRetry={rv.reload} />;
+    if (!rv.d) return <Skeleton rows={6} />;
+    const all: Comp[] = [rv.d.us, ...rv.d.competitors];
+    const c = all.find((x) => x.key === key);
+    if (!c) return none;
+    return <div className="ct ct-seller"><RivalPage c={c} d={rv.d} all={all} byKey={Object.fromEntries(all.map((x) => [x.key, x]))} reload={reloadAll}
+      asOf={rv.d.asOf as string} fresh={fresh} refreshFresh={refreshFresh} /></div>;
+  }
+  if (needFull) {
+    if (err) return <Err e={err} onRetry={reload} />;
+    if (!d) return <Skeleton rows={6} />;
+    if (d.empty) return <div className="empty"><b>{tr("No competitors loaded yet")}</b>{tr("The research seed loads when the server starts (ri seed). Ask an administrator to run it.")}</div>;
+    const all: Comp[] = [d.us, ...d.competitors];
+    const byKey: Record<string, Comp> = Object.fromEntries(all.map((c) => [c.key, c]));
+    ctx = { d, all, byKey, reload, asOf: d.asOf as string, fresh, refreshFresh };
+    home = homeFromTracker(d);
+    head = { firms: home.firms, moves: d.competitors.reduce((n: number, c: Comp) => n + c.moves.length, 0), matter: home.matter, seedAsOf: d.seedAsOf, manage: home.canManage };
+  } else {
+    if (!ov.o) return <Skeleton rows={6} />;
+    home = homeFromOverview(ov.o);
+    head = { firms: home.firms, moves: ov.o.overview.moves.total, matter: home.matter, seedAsOf: ov.o.overview.seedAsOf, manage: home.canManage };
   }
   const sellerTab = ([k, l]: [string, string]) => <Link key={k} to={`/competitors/${k}`} className={k === view ? "active" : undefined} aria-current={k === view ? "page" : undefined}>{tr(l)}</Link>;
-  const matter = d.competitors.reduce((n: number, c: Comp) => n + c.moves.filter((m: Move) => m.impact >= 2).length, 0);
-  const moves = d.competitors.reduce((n: number, c: Comp) => n + c.moves.length, 0);
   return (
     <div className="ct ct-seller">
       <div className="ct-shead">
         <div><h1>{tr("Competitors")}</h1>
-          <p className="ct-lede">{tr("We track {} rivals and have recorded {} of their moves.", d.competitors.length, moves)}{" "}
-            <b>{tr("Only the {} that change something for us are shown first;", matter)}</b>{" "}{tr("homepage edits and press mentions stay in the archive.")}</p></div>
+          <p className="ct-lede">{tr("We track {} rivals and have recorded {} of their moves.", head.firms, head.moves)}{" "}
+            <b>{tr("Only the {} that change something for us are shown first;", head.matter)}</b>{" "}{tr("homepage edits and press mentions stay in the archive.")}</p></div>
         <Link to="/market" className="ct-analysis">{tr("Market trends")} →</Link>
       </div>
       <nav className="ct-stabs" aria-label={tr("Views")}>{SELLER.map(sellerTab)}</nav>
-      {view === "rivals" && <RivalsHome {...ctx} />}
-      {view === "changed" && <WhatChanged {...ctx} />}
+      {view === "rivals" && <RivalsHome home={home} reload={reloadAll} />}
+      {view === "changed" && ctx && <WhatChanged {...ctx} />}
       {view === "clients" && <CompetitorClients canCampaign={canCampaign} />}
-      {view === "deals" && <InDeals {...ctx} picked={key} />}
-      {view === "map" && <MarketMap {...ctx} />}
-      {(view === "rivals" || view === "map") && <FreshStrip f={fresh} manage={d.can?.manage} />}
-      <p className="ct-foot small muted">{tr("Research seed from public sources ({}): company sites, registry filings, ITwiz BEST100, Clutch, press and buyer studies. Scores, tiers and map placements are judgements and are labelled as such.", fmtD(d.seedAsOf))}</p>
+      {view === "deals" && ctx && <InDeals {...ctx} picked={key} />}
+      {view === "map" && ctx && <MarketMap {...ctx} />}
+      {(view === "rivals" || view === "map") && <FreshStrip f={fresh} manage={head.manage} />}
+      <p className="ct-foot small muted">{tr("Research seed from public sources ({}): company sites, registry filings, ITwiz BEST100, Clutch, press and buyer studies. Scores, tiers and map placements are judgements and are labelled as such.", fmtD(head.seedAsOf))}</p>
     </div>
   );
 }
@@ -213,12 +286,12 @@ const SELLER: [string, string][] = [["rivals", "Rivals"], ["changed", "What chan
 const CHANGED_MONTHS = 3;
 const MATTERS = 2;                       // a move of medium or high impact changes something for us
 const newest = (a: Move, b: Move) => String(b.date).localeCompare(String(a.date));
-const byOverlap = (a: Comp, b: Comp) => (b.overlap?.total ?? 0) - (a.overlap?.total ?? 0) || a.name.localeCompare(b.name);
 /** The smallest project a firm takes, from Clutch ("$25,000+"), as a number; null when Clutch has no figure. */
-function minJob(c: Comp): number | null {
-  const m = String(c?.clutch?.min ?? "").match(/\$\s?([\d,]+)/);
+function minOf(s?: string | null): number | null {
+  const m = String(s ?? "").match(/\$\s?([\d,]+)/);
   return m ? Number(m[1].replace(/,/g, "")) : null;
 }
+const minJob = (c: Comp): number | null => minOf(c?.clutch?.min);
 const usd = (n: number | null) => (n == null ? "–" : n >= 1000 ? `$${Math.round(n / 1000)}k` : `$${n}`);
 const known = (f: any) => Boolean(f && f.value != null && f.value !== "" && !/^(not found|add from)/i.test(String(f.value)));
 /** Headcount in a few characters ("250+", "~200") for tables and figures; the sourced sentence stays in Facts. */
@@ -241,41 +314,90 @@ function trendLine(c: Comp): { text: string; dir: string } {
   return { text: tr("trend unknown"), dir: "none" };
 }
 /** What a seller can do about a move, by its kind: a rival in trouble means their clients; a price change means the price; the rest, the battlecard. */
-function moveAction(m: Move, c: Comp): { label: string; to: string } {
-  if (["leadership", "capital", "ma_sold", "hiring"].includes(m.type)) return { label: tr("See their clients we could reach"), to: `/competitors/rival/${c.key}?tab=clients` };
-  if (m.type === "pricing" || m.type === "results") return { label: tr("Compare their price and size with ours"), to: `/competitors/rival/${c.key}?tab=facts` };
-  return { label: tr("Open the battlecard"), to: `/competitors/rival/${c.key}` };
+function moveAction(m: { type: string }, key: string): { label: string; to: string } {
+  if (["leadership", "capital", "ma_sold", "hiring"].includes(m.type)) return { label: tr("See their clients we could reach"), to: `/competitors/rival/${key}?tab=clients` };
+  if (m.type === "pricing" || m.type === "results") return { label: tr("Compare their price and size with ours"), to: `/competitors/rival/${key}?tab=facts` };
+  return { label: tr("Open the battlecard"), to: `/competitors/rival/${key}` };
+}
+
+/* ------------------------------------------------------------------ the Competitors home
+   Read from the precomputed overview and the paginated list (GET /api/competitors/overview, /list, /record; ri/competitor_readmodel.py), so
+   the landing view does not fetch the whole tracker. Before the first build after a deploy it is filled from the tracker instead. */
+type Row = { key: string; name: string; tier: number; overlap?: number | null; hq?: string | null; oneLiner?: string | null; headcount?: any; revenue?: any;
+  clutch?: { rating?: number; reviews?: number; min?: string; rate?: string } | null; latestMatter?: { date: string; headline: string } | null };
+type ForUs = { id: string; competitor: string; competitorName: string; date: string; type: string; headline: string; sowhat: string; impact: number };
+type Price = { us: { min?: string; rate?: string }; firms: { key: string; name: string; tier: number; min?: string; rate?: string }[] };
+type OurRec = { byCompetitor: Record<string, { met: number; won: number; lost: number; win_rate: number | null }>; names: Record<string, string>; can?: { record?: boolean } };
+type Home = { firms: number; matter: number; forUs: ForUs[]; moveTypes: Record<string, { label: string }>; price: Price; canManage: boolean;
+  rows?: Row[]; record?: OurRec };                    // both only when filled from the tracker; else loaded page by page
+
+const rowOf = (c: Comp): Row => ({ key: c.key, name: c.name, tier: c.tier, overlap: c.overlap?.total, hq: c.hq, oneLiner: c.oneLiner, headcount: c.headcount,
+  revenue: c.revenue, clutch: c.clutch, latestMatter: c.moves.filter((m: Move) => m.impact >= MATTERS).sort(newest)[0] ?? null });
+
+/** A row of the precomputed list (ri/competitor_readmodel.py `_item`) in the same shape. */
+const rowOfItem = (i: any): Row => ({ key: i.key, name: i.name, tier: i.tier, overlap: i.overlap, hq: i.hq, oneLiner: i.oneLiner, headcount: i.headcount,
+  revenue: i.revenue, clutch: i.clutch, latestMatter: i.moves?.latestMatter ?? null });
+
+function homeFromTracker(d: any): Home {
+  const moves = d.competitors.flatMap((c: Comp) => c.moves.map((m: Move) => ({ ...m, competitor: c.key, competitorName: c.name })));
+  const close = d.competitors.filter((c: Comp) => c.tier === 1 || c.tier === 2);
+  return {
+    firms: d.competitors.length, matter: moves.filter((m: Move) => m.impact >= MATTERS).length,
+    forUs: moves.filter((m: Move) => m.impact >= MATTERS && m.sowhat).sort(newest).slice(0, 3), moveTypes: d.moveTypes || {},
+    price: { us: { min: d.us.clutch?.min, rate: d.us.clutch?.rate }, firms: close.map((c: Comp) => ({ key: c.key, name: c.name, tier: c.tier, min: c.clutch?.min, rate: c.clutch?.rate })) },
+    canManage: !!d.can?.manage, rows: d.competitors.map(rowOf),
+    record: { byCompetitor: d.headToHead?.by_competitor || {}, names: Object.fromEntries(d.competitors.map((c: Comp) => [c.key, c.name])), can: d.can },
+  };
+}
+function homeFromOverview(o: any): Home {
+  const x = o.overview;
+  return { firms: x.firms, matter: x.moves.matter, forUs: x.forUs || [], moveTypes: x.moveTypes || {}, price: x.price || { us: {}, firms: [] }, canManage: !!o.can?.manage };
+}
+
+const PAGE = 50;
+/** One tab of rivals, tier then closest overlap first: from the tracker when it is loaded, else from the list endpoint, PAGE at a time. */
+function useRows(tab: "closest" | "next" | "all", home: Home): { rows: Row[] | null; total: number; more: (() => void) | null; err: unknown } {
+  const lang = useLanguage();
+  const [st, setSt] = useState<{ rows: Row[] | null; total: number; next: string | null; err: unknown }>({ rows: null, total: 0, next: null, err: null });
+  const tier = tab === "closest" ? 1 : tab === "next" ? 2 : null;
+  const load = (cursor: string | null) => api<{ items: any[]; total: number; nextCursor: string | null }>(`/api/competitors/list?sort=overlap&limit=${PAGE}&lang=${lang}`
+    + `${tier ? `&tier=${tier}` : ""}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`)
+    .then((r) => setSt((x) => ({ rows: [...(cursor ? x.rows ?? [] : []), ...r.items.map(rowOfItem)], total: r.total, next: r.nextCursor, err: null })))
+    .catch((e) => setSt((x) => ({ ...x, err: e })));
+  useEffect(() => { if (home.rows) return; setSt({ rows: null, total: 0, next: null, err: null }); void load(null); }, [tab, lang, !home.rows]);   // eslint-disable-line react-hooks/exhaustive-deps
+  if (home.rows) {
+    const rows = home.rows.filter((c) => !tier || c.tier === tier)
+      .sort((a, b) => a.tier - b.tier || (b.overlap ?? 0) - (a.overlap ?? 0) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.key.localeCompare(b.key));
+    return { rows, total: rows.length, more: null, err: null };
+  }
+  return { rows: st.rows, total: st.total, more: st.next ? () => void load(st.next) : null, err: st.err };
 }
 
 /** The Competitors home: the moves that change something for us, who we meet most, the price check and our record against them. */
-function RivalsHome({ d, byKey, reload }: Ctx) {
+function RivalsHome({ home, reload }: { home: Home; reload: () => void }) {
   const [params, setParams] = useSearchParams();
   const tab = (params.get("tab") as "closest" | "next" | "all") || "closest";
-  const types = d.moveTypes || {};
-  const top: any[] = d.competitors.flatMap((c: Comp) => c.moves.filter((m: Move) => m.impact >= MATTERS && m.sowhat).map((m: Move) => ({ ...m, c })))
-    .sort(newest).slice(0, 3);
-  const matter = d.competitors.reduce((n: number, c: Comp) => n + c.moves.filter((m: Move) => m.impact >= MATTERS).length, 0);
-  const list = d.competitors.filter((c: Comp) => tab === "all" || c.tier === (tab === "closest" ? 1 : 2)).sort((a: Comp, b: Comp) => a.tier - b.tier || byOverlap(a, b));
-  const TABS: [string, string][] = [["closest", tr("Closest")], ["next", tr("Next closest")], ["all", tr("All {}", d.competitors.length)]];
-  const row = (c: Comp) => {
-    const m: Move | undefined = c.moves.filter((x: Move) => x.impact >= MATTERS).sort(newest)[0];
+  const { rows, total, more, err } = useRows(tab, home);
+  const TABS: [string, string][] = [["closest", tr("Closest")], ["next", tr("Next closest")], ["all", tr("All {}", home.firms)]];
+  const row = (c: Row) => {
+    const m = c.latestMatter;
     const t = trendLine(c);
     const cl = c.clutch || {};
     return <li key={c.key}><Link to={`/competitors/rival/${c.key}`} className="rh-row">
-      <span className="rh-c rh-name"><b>{c.name}</b><span>{city(c.hq)}{tab === "all" && c.tier ? ` · T${c.tier}` : ""}</span></span>
+      <span className="rh-c rh-name"><b>{c.name}</b><span>{city(c.hq ?? undefined)}{tab === "all" && c.tier ? ` · T${c.tier}` : ""}</span></span>
       <span className="rh-c rh-wins"><span className="rh-one">{c.oneLiner}</span>{m && <span className="rh-latest">{m.headline} · {fmtD(m.date)}</span>}</span>
       <span className="rh-c rh-size"><b title={known(c.headcount) ? String(c.headcount.value) : undefined}>{people(c)}</b><span className={`rh-trend ${t.dir}`}>{t.text}</span></span>
       <span className="rh-c rh-clutch"><b>{cl.rating ?? "–"}</b><span>{cl.reviews ? tr("{} reviews", cl.reviews) : tr("no reviews")}</span></span>
-      <span className="rh-c rh-min"><b>{usd(minJob(c))}</b><span className="rh-mlabel">{tr("smallest job")}</span></span>
+      <span className="rh-c rh-min"><b>{usd(minOf(cl.min))}</b><span className="rh-mlabel">{tr("smallest job")}</span></span>
     </Link></li>;
   };
   return <>
     <section className="rh-moves" aria-labelledby="rh-moves-h">
       <div className="rh-h"><h2 id="rh-moves-h">{tr("What changed, and what it means for us")}</h2>
-        <Link to="/competitors/changed?period=all">{tr("All {} moves that matter", matter)} →</Link></div>
-      {top.length === 0 ? <p className="muted">{tr("No move with an impact on us has been confirmed yet.")}</p>
-        : <div className="rh-cards">{top.map((m) => { const act = moveAction(m, m.c); return <article key={m.id} className={`rh-card imp${m.impact}`}>
-          <p className="rh-card-top"><span className="rh-type">{tr(types[m.type]?.label || m.type)}</span><Link to={`/competitors/rival/${m.c.key}`}><b>{m.c.name}</b></Link>
+        <Link to="/competitors/changed?period=all">{tr("All {} moves that matter", home.matter)} →</Link></div>
+      {home.forUs.length === 0 ? <p className="muted">{tr("No move with an impact on us has been confirmed yet.")}</p>
+        : <div className="rh-cards">{home.forUs.map((m) => { const act = moveAction(m, m.competitor); return <article key={m.id} className={`rh-card imp${m.impact}`}>
+          <p className="rh-card-top"><span className="rh-type">{tr(home.moveTypes[m.type]?.label || m.type)}</span><Link to={`/competitors/rival/${m.competitor}`}><b>{m.competitorName}</b></Link>
             <span className="rh-when">{fmtD(m.date)}</span></p>
           <h3>{m.headline}</h3>
           <div className="rh-forus"><span>{tr("For us")}</span><p>{m.sowhat}</p></div>
@@ -289,32 +411,34 @@ function RivalsHome({ d, byKey, reload }: Ctx) {
             onClick={() => setParams(k === "closest" ? {} : { tab: k }, { replace: true })}>{l}</button>)}</div></div>
         <div className="rh-table">
           <div className="rh-cols" aria-hidden="true"><span>{tr("Rival")}</span><span>{tr("Where they win")}</span><span>{tr("Size")}</span><span>{tr("Clutch")}</span><span>{tr("Smallest job")}</span></div>
-          <ul className="rh-list" aria-label={tr("Rivals")}>{list.map(row)}</ul>
+          {err && !rows ? <p className="small muted">{tr("Could not load the rivals.")}</p> : !rows ? <Skeleton rows={4} />
+            : <ul className="rh-list" aria-label={tr("Rivals")}>{rows.map(row)}</ul>}
+          {rows && more && <button type="button" className="ct-addbtn rh-more-btn" onClick={more}>{tr("Show more ({} of {})", rows.length, total)}</button>}
           <p className="rh-foot">{tr("Each row opens the rival page: battlecard, facts with sources, moves, their clients and our record.")}</p>
         </div>
-        {tab === "all" && d.can?.manage && <AddFirm reload={reload} />}
+        {tab === "all" && home.canManage && <AddFirm reload={reload} />}
       </section>
       <aside className="rh-side">
-        <PriceCheck d={d} />
-        <OurRecord d={d} byKey={byKey} />
+        <PriceCheck price={home.price} />
+        <OurRecord rec={home.record} />
       </aside>
     </div>
   </>;
 }
 
 /** Price check: the smallest project the closest rivals take on Clutch, as columns; our own column marked. */
-function PriceCheck({ d }: { d: any }) {
-  const close = d.competitors.filter((c: Comp) => c.tier === 1 || c.tier === 2);
-  const priced = close.map((c: Comp) => ({ c, v: minJob(c) })).filter((x: any) => x.v != null) as { c: Comp; v: number }[];
-  const ours = minJob(d.us);
+function PriceCheck({ price }: { price: Price }) {
+  const priced = price.firms.map((f) => ({ name: f.name, v: minOf(f.min) })).filter((x) => x.v != null) as { name: string; v: number }[];
+  const ours = minOf(price.us.min);
   if (priced.length < 3) return null;
   const cap = 100_000;
   const bins = [...new Set([...priced.map((x) => Math.min(x.v, cap)), ...(ours != null ? [Math.min(ours, cap)] : [])])].sort((a, b) => a - b);
-  const cols = bins.map((b) => ({ b, who: priced.filter((x) => Math.min(x.v, cap) === b).map((x) => x.c.name), us: ours != null && Math.min(ours, cap) === b }));
+  const cols = bins.map((b) => ({ b, who: priced.filter((x) => Math.min(x.v, cap) === b).map((x) => x.name), us: ours != null && Math.min(ours, cap) === b }));
   const top = Math.max(...cols.map((x) => x.who.length), 1);
   const above = ours == null ? 0 : priced.filter((x) => x.v > ours).length;
-  const ourRate = String(d.us.clutch?.rate ?? "").replace(/\/hr$/, "");
-  const sameRate = ourRate ? close.filter((c: Comp) => String(c.clutch?.rate ?? "").replace(/\/hr$/, "") === ourRate).length : 0;
+  const perHour = (r?: string) => String(r ?? "").replace(/\/hr?$/, "");          // "$50–99/hr" (or "/h" in Polish) -> "$50–99"
+  const ourRate = perHour(price.us.rate);
+  const sameRate = ourRate ? price.firms.filter((f) => perHour(f.rate) === ourRate).length : 0;
   const label = (b: number) => (b >= cap ? `${usd(cap)}+` : usd(b));
   return <section className="rh-box" aria-labelledby="rh-price-h">
     <h2 id="rh-price-h">{tr("Price check")}</h2>
@@ -331,17 +455,21 @@ function PriceCheck({ d }: { d: any }) {
   </section>;
 }
 
-/** Our record against them: wins and losses by rival once deals name them; until then, the one step that starts it. */
-function OurRecord({ d, byKey }: { d: any; byKey: Record<string, Comp> }) {
-  const h = d.headToHead || {};
-  const rows = Object.entries((h.by_competitor || {}) as Record<string, any>).filter(([k]) => byKey[k]).sort((a, b) => b[1].met - a[1].met).slice(0, 6);
+/** Our record against them: wins and losses by rival once deals name them; until then, the one step that starts it. `rec` absent: loaded here
+ *  (GET /api/competitors/record, counts only). */
+function OurRecord({ rec: given }: { rec?: OurRec }) {
+  const [got, setGot] = useState<OurRec | null>(null);
+  useEffect(() => { if (!given) api<OurRec>("/api/competitors/record").then(setGot).catch(() => setGot({ byCompetitor: {}, names: {} })); }, [given]);
+  const rec = given ?? got;
+  if (!rec) return <section className="rh-box"><h2>{tr("Our record against them")}</h2><Skeleton rows={2} /></section>;
+  const rows = Object.entries(rec.byCompetitor).filter(([k]) => rec.names[k]).sort((a, b) => b[1].met - a[1].met).slice(0, 6);
   return <section className="rh-box" aria-labelledby="rh-rec-h">
     <h2 id="rh-rec-h">{tr("Our record against them")}</h2>
     {rows.length === 0 ? <>
       <p className="rh-note">{tr("No deal names a rival yet, so we cannot say who we beat. One step per deal (“who else is in this?”) turns this into win rates by rival.")}</p>
-      {d.can?.record && <Link className="btn rh-cta" to="/competitors/deals?mode=record">{tr("Name rivals in open deals")}</Link>}
+      {rec.can?.record && <Link className="btn rh-cta" to="/competitors/deals?mode=record">{tr("Name rivals in open deals")}</Link>}
     </> : <>
-      <ul className="rh-rec">{rows.map(([k, x]) => <li key={k}><Link to={`/competitors/rival/${k}?tab=record`}>{byKey[k].name}</Link>
+      <ul className="rh-rec">{rows.map(([k, x]) => <li key={k}><Link to={`/competitors/rival/${k}?tab=record`}>{rec.names[k]}</Link>
         <span>{tr("{} won · {} lost", x.won, x.lost)}{x.win_rate != null ? ` · ${Math.round(x.win_rate * 100)}%` : ""}</span></li>)}</ul>
       <Link className="rh-more" to="/competitors/deals?mode=record">{tr("Record and results")} →</Link>
     </>}
@@ -450,6 +578,9 @@ function RivalFacts({ c, d, asOf, reload, fresh, refreshFresh }: { c: Comp; d: a
     <p className="xs muted rp-legend"><span><i className="ct-gr official" />{tr("Official: their own site or filing")}</span>
       <span><i className="ct-gr reported" />{tr("Reported: press, rankings, review sites")}</span><span><i className="ct-gr estimate" />{tr("Estimate: our judgement")}</span>
       <span className="ct-age stale">{tr("older than 18 months")}</span></p>
+    {c.tier !== 0 && <CompetitorFinancials firm={c.key} canManage={!!d.can?.manage} />}
+    {c.tier !== 0 && <FactHistory firm={c.key} />}
+    {c.tier !== 0 && <Adverts firm={c.key} />}
     {c.overlap && <div className="card"><div className="ct-row spread"><h3 className="ct-h">{tr("Overlap with us")}</h3>{c.history && <Spark h={c.history} />}</div>
       <Overlap o={c.overlap} big />{c.relevance && <p className="small muted">{c.relevance}</p>}
       {c.tierWhy && <details className="ct-det"><summary>{tr("Why this tier")}</summary><p className="small">{c.tierWhy}</p></details>}<MoverChip c={c} /></div>}

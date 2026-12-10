@@ -11,6 +11,14 @@ from ri.db import jb
 NOW = datetime(2026, 12, 1, 6, 0, tzinfo=timezone.utc)
 
 
+
+class NotFound404(RuntimeError):
+    """What the real fetcher raises for a missing page (httpx.HTTPStatusError carries the response and its status)."""
+
+    def __init__(self, url):
+        super().__init__("404")
+        self.response = type("R", (), {"status_code": 404})()
+
 def pages(d):
     calls = []
 
@@ -19,13 +27,18 @@ def pages(d):
         for k, v in d.items():
             if url == k or (k.endswith("*") and url.startswith(k[:-1])):
                 return v(url) if callable(v) else v
-        raise RuntimeError("404")
+        raise NotFound404(url)
     fetch.calls = calls
     return fetch
 
 
 def firm(conn, tier=1):
     return next(c for c in cw.tracked(conn) if c["tier"] == tier)
+
+
+def only(conn, f):
+    """The firm under test alone: these tests check one source's parsing and diffing, not which firms a capped batch takes first."""
+    return [c for c in cw.tracked(conn) if c["key"] == f["key"]]
 
 
 def track(conn, key, **ids):
@@ -54,7 +67,7 @@ def test_sitemap_baseline_then_new_pages_grouped_by_kind(conn):
     two = smap("/", "/services/web-development/", "/case-studies/acme-shop/", "/industries/banking/", "/services/dora-compliance/",
                "/case-studies/big-bank/", "/pricing/", "/blog/new-post/", host=site)
     fetch = pages({site + "/sitemap.xml": index, site + "/page-sitemap.xml": two})
-    out = cs.sitemaps(conn, cw.tracked(conn), fetch, NOW + timedelta(days=8))
+    out = cs.sitemaps(conn, only(conn, f), fetch, NOW + timedelta(days=8))
     assert site + "/blog-sitemap.xml" not in fetch.calls                  # blog sitemaps are skipped
     got = {m["move_type"]: m for m in cands(conn, f["key"], "collector:sitemap")}
     assert set(got) == {"vertical", "client", "pricing"} and out["sitemap_candidates"] == 3
@@ -77,10 +90,10 @@ def test_own_feed_finds_new_posts_after_the_baseline(conn):
     home = f["url"]
     feed = home.rstrip("/") + "/feed/"
     first = RSS.format(ITEM.format(t="Old post", l=feed + "old", d="x"))
-    cs.feeds(conn, cw.tracked(conn), pages({home: f'<link rel="alternate" type="application/rss+xml" href="{feed}">', feed: first}), NOW)
+    cs.feeds(conn, only(conn, f), pages({home: f'<link rel="alternate" type="application/rss+xml" href="{feed}">', feed: first}), NOW)
     assert not cands(conn, f["key"])
     second = RSS.format(ITEM.format(t=f"{f['name']} opens an office in Stockholm", l=feed + "stockholm", d="Nordic expansion") + ITEM.format(t="Old post", l=feed + "old", d="x"))
-    cs.feeds(conn, cw.tracked(conn), pages({feed: second}), NOW + timedelta(days=8))
+    cs.feeds(conn, only(conn, f), pages({feed: second}), NOW + timedelta(days=8))
     c = cands(conn, f["key"], "collector:feed")
     assert len(c) == 1 and c[0]["move_type"] == "market" and str(c[0]["happened_on"]) == "2026-11-24" and c[0]["grade"] == "official"
 
@@ -119,7 +132,7 @@ def test_clutch_widget_updates_the_profile_and_flags_new_reviews(conn):
     conn.execute("UPDATE competitors SET profile = jsonb_set(profile, '{clutch}', %s) WHERE key=%s",
                  (jb({"rating": 4.9, "reviews": 50, "rate": "$50–99/hr", "source": "https://clutch.co/profile/acme", "asOf": "2026-11", "grade": "reported"}), f["key"]))
     assert cs.parse_clutch(WIDGET) == {"rating": 4.7, "reviews": 61, "quotes": ["They delivered our banking app on time and on budget."]}
-    cs.clutch(conn, cw.tracked(conn), pages({"https://widget.clutch.co/*": WIDGET}), NOW)
+    cs.clutch(conn, only(conn, f), pages({"https://widget.clutch.co/*": WIDGET}), NOW)
     p = conn.execute("SELECT profile->'clutch' c FROM competitors WHERE key=%s", (f["key"],)).fetchone()["c"]
     assert p["reviews"] == 61 and p["rating"] == 4.7 and p["rate"] == "$50–99/hr" and p["asOf"] == "2026-12-01"
     heads = sorted(m["headline"] for m in cands(conn, f["key"], "collector:clutch"))
@@ -128,22 +141,33 @@ def test_clutch_widget_updates_the_profile_and_flags_new_reviews(conn):
     assert conn.execute("SELECT profile->'clutch'->>'reviews' r FROM competitors WHERE key=%s", (f["key"],)).fetchone()["r"] == "61"
 
 
+def workable(*jobs):
+    """Workable's public widget through the account scan's reader (robots.txt absent: allowed)."""
+    import httpx
+    body = {"name": "Acme", "jobs": [{"shortcode": f"J{i}", "title": t, "city": city, "country": country} for i, (t, city, country) in enumerate(jobs)]}
+
+    def handler(request):
+        if request.url.path == "/robots.txt":
+            return httpx.Response(404)
+        assert request.url.path == "/api/v1/widget/accounts/acme"
+        return httpx.Response(200, json=body)
+    return httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+
 def test_job_systems_give_the_role_mix_and_sales_hiring_in_our_markets(conn):
     ct.load_seed(conn)
     f = firm(conn)
     track(conn, f["key"], ats={"kind": "workable", "slug": "acme"}, nfj=f["name"])
-    wk1 = json.dumps({"jobs": [{"title": "Senior Python Developer", "city": "Krakow", "country": "Poland"}]})
-    wk2 = json.dumps({"jobs": [{"title": "Senior Python Developer", "city": "Krakow", "country": "Poland"},
-                               {"title": "Account Executive, Financial Services", "city": "London", "country": "United Kingdom"},
-                               {"title": "Machine Learning Engineer", "city": "", "country": "Poland"}]})
-    nfj = json.dumps({"postings": [{"name": f["name"], "title": "AI Engineer (LLM)", "location": {"places": [{"city": "Remote"}]}},
-                                   {"name": "Someone Else", "title": "Sales Manager", "location": {"places": [{"city": "London"}]}}]})
-    post = lambda url, body: nfj                                             # noqa: E731
-    cs.careers(conn, cw.tracked(conn), pages({"https://apply.workable.com/api/v1/widget/accounts/acme": wk1}), post, NOW)
+    asked = []
+    post = lambda url, body: asked.append(url) or "{}"                       # noqa: E731
+    cs.careers(conn, only(conn, f), pages({}), post, NOW, http=workable(("Senior Python Developer", "Krakow", "Poland")))
     assert not cands(conn, f["key"])                                         # baseline
+    assert asked == []                                                       # its own job system is the one basis: No Fluff Jobs is not added on top
     mix = conn.execute("SELECT profile->'roleMix' m FROM competitors WHERE key=%s", (f["key"],)).fetchone()["m"]
-    assert mix["total"] == 2 and mix["ai"] == 1 and mix["grade"] == "official"
-    cs.careers(conn, cw.tracked(conn), pages({"https://apply.workable.com/api/v1/widget/accounts/acme": wk2}), post, NOW + timedelta(days=8))
+    assert mix["total"] == 1 and mix["grade"] == "official" and mix["basis"] == "ats" and mix["complete"] and mix["lifecycle"]["firstScan"]
+    cs.careers(conn, only(conn, f), pages({}), post, NOW + timedelta(days=8),
+               http=workable(("Senior Python Developer", "Krakow", "Poland"), ("Account Executive, Financial Services", "London", "United Kingdom"),
+                             ("Machine Learning Engineer", "", "Poland")))
     c = cands(conn, f["key"], "collector:careers")
     assert [m["headline"] for m in c] == ["Hiring sales in UK: 1 open sales role"] and c[0]["impact"] == 2 and "Account Executive" in c[0]["detail"]
     assert cs.classify_roles([{"title": "Business Development Manager DACH", "location": "Berlin"}])["salesMarkets"] == {"DACH": 1}
@@ -174,11 +198,11 @@ def test_krs_board_change_and_companies_house_officers(conn):
         '<div class="appointment-3"><h2><span id="officer-name-3"><a href="#">OLD, Person</a></span></h2><dd>Resigned on 1 May 2020</dd></div>'
     krs_url = "https://api-krs.ms.gov.pl/api/krs/OdpisAktualny/0000435101?rejestr=P&format=json"
     ch_url = "https://find-and-update.company-information.service.gov.uk/company/05722669/officers"
-    cs.registers(conn, cw.tracked(conn), pages({krs_url: json.dumps(KRS), ch_url: ch1}), NOW)
+    cs.registers(conn, only(conn, f), pages({krs_url: json.dumps(KRS), ch_url: ch1}), NOW)
     assert not cands(conn, f["key"])
     k2 = json.loads(json.dumps(KRS))
     k2["odpis"]["dane"]["dzial2"]["reprezentacja"]["sklad"][0]["nazwisko"]["nazwiskoICzlon"] = "NOWAK"
-    out = cs.registers(conn, cw.tracked(conn), pages({krs_url: json.dumps(k2), ch_url: ch2}), NOW + timedelta(days=31))
+    out = cs.registers(conn, only(conn, f), pages({krs_url: json.dumps(k2), ch_url: ch2}), NOW + timedelta(days=31))
     heads = sorted(m["headline"] for m in cands(conn, f["key"]))
     assert out["krs_candidates"] == 1 and out["ch_candidates"] == 1
     assert heads == ["Board change in the Polish register: joins: Jan Nowak (prezes zarządu); leaves: Jan Kowalski (prezes zarządu)",
@@ -218,7 +242,7 @@ def test_aws_tier_and_vendor_partner_pages(conn):
     out = cs.aws(conn, cw.tracked(conn), pages({"https://api.finder.partners.aws.a2z.com/*": aws("Select", 0)}), NOW, sleep=lambda s: None)
     assert out["aws_checked"] == cs.PER_RUN["aws"]
     assert conn.execute("SELECT profile->'aws'->>'tier' t FROM competitors WHERE key=%s", (f["key"],)).fetchone()["t"] == "Select"
-    cs.aws(conn, cw.tracked(conn), pages({"https://api.finder.partners.aws.a2z.com/*": aws("Advanced", 1)}), NOW + timedelta(days=31), sleep=lambda s: None)
+    cs.aws(conn, only(conn, f), pages({"https://api.finder.partners.aws.a2z.com/*": aws("Advanced", 1)}), NOW + timedelta(days=31), sleep=lambda s: None)
     assert sorted(m["headline"] for m in cands(conn, f["key"], "collector:aws")) == ["AWS partner tier changes: Select to Advanced", "New AWS competency: 0 to 1"]
     page1 = "<html><li>Accenture</li></html>"
     page2 = f"<html><li>Accenture</li><li>{f['name']}</li></html>"

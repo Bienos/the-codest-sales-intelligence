@@ -13,8 +13,9 @@ Sources, all public:
 * careers     the firm's job system (Workable, Lever, Greenhouse, Recruitee, SmartRecruiters, Ashby, Teamtailor, Personio)
 * nfj         NoFluffJobs postings by company                                                    weekly
               -> together with justjoin.it: the mix of roles (AI and data, finance domain, sales in our markets, delivery leads)
-* krs         Polish court register: board members and the latest entry                         monthly
-* ch          UK Companies House: active officers (API when COMPANIES_HOUSE_API_KEY is set, else the public page)   monthly
+* krs         Polish court register: board members, the latest entry, filed annual statements   weekly tier 1, else monthly
+* ch          UK Companies House: active officers (API with COMPANIES_HOUSE_API_KEY, else the public page)   weekly tier 1, else monthly
+              -> with the key, also annual accounts in inline XBRL (competitor_financials)
 * tenders     Polish (BZP), UK Contracts Finder and Find a Tender award notices won by a tracked firm -> awarded_contracts,
               which the existing awards step turns into candidate client wins                     daily
 * aws         AWS Partner finder: partner tier, certifications, case studies                     monthly
@@ -27,19 +28,19 @@ import json
 import os
 import re
 import time
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from html import unescape
 from typing import Any, Callable
 from urllib.parse import quote, urljoin, urlparse
 
 from . import competitors as ct
-from .competitor_watch import Fetch, candidate, due, last_run, remember
+from .competitor_watch import Fetch, candidate, due, last_run, most_overdue, remember, switched_off
 from .db import Conn, jb
 
 Post = Callable[[str, dict[str, Any]], str]
 UA_NOTE = "Mozilla/5.0 (compatible; CodestResearch/1.0)"
 DAYS = {"sitemap": {1: 7, 2: 7, 3: 30}, "feed": {1: 7, 2: 7, 3: 30}, "gdelt": {1: 7, 2: 7}, "clutch": {1: 30, 2: 30, 3: 30},
-        "careers": {1: 7, 2: 7, 3: 30}, "nfj": {1: 7, 2: 7, 3: 30}, "krs": {1: 30, 2: 30, 3: 30}, "ch": {1: 30, 2: 30, 3: 30},
+        "careers": {1: 7, 2: 7, 3: 30}, "nfj": {1: 7, 2: 7, 3: 30}, "krs": {1: 7, 2: 30, 3: 30}, "ch": {1: 7, 2: 30, 3: 30},
         "aws": {1: 30, 2: 30, 3: 30}}
 PER_RUN = {"sitemap": 10, "feed": 15, "clutch": 15, "careers": 15, "nfj": 15, "krs": 10, "ch": 10, "aws": 15}
 GDELT_GAP_S = 5.5
@@ -69,15 +70,21 @@ def _track(c: dict[str, Any]) -> dict[str, Any]:
 
 def _due_firms(conn: Conn, comps: list[dict[str, Any]], check: str, now: datetime, need: Callable[[dict[str, Any]], Any]) -> list[dict[str, Any]]:
     out = []
-    for c in sorted(comps, key=lambda c: (c["tier"], c["key"])):
+    off = switched_off(conn, check)                                                          # a person switched this source off for these firms
+    comps = [c for c in comps if c["key"] not in off]
+    for c in most_overdue(conn, comps, check, now, lambda c: DAYS[check].get(c["tier"])):     # most overdue for its cadence first: a capped batch rotates fairly
         days = DAYS[check].get(c["tier"])
         if days and need(c) and due(conn, c["key"], check, days, now):
             out.append(c)
     return out[:PER_RUN.get(check, 10)]
 
 
-def set_fact(conn: Conn, key: str, field: str, fact: dict[str, Any]) -> None:
+def set_fact(conn: Conn, key: str, field: str, fact: dict[str, Any], *, now: datetime, completeness: str = "complete",
+             only: tuple[str, ...] | None = None) -> None:
+    """The fact on the profile (the current projection the pages read) and, appended, the observation behind it (ri/competitor_observations)."""
+    from .competitor_observations import record
     conn.execute("UPDATE competitors SET profile = jsonb_set(profile, %s, %s) WHERE key=%s", ("{" + field + "}", jb(fact), key))
+    record(conn, key, field, fact, extractor=f"collector:{field}", observed_at=now, completeness=completeness, only=only)
 
 
 # ------------------------------------------------------------------ sitemap: new pages on their site
@@ -287,7 +294,8 @@ def news_name(c: dict[str, Any]) -> str | None:
 def gdelt(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetime, sleep: Callable[[float], None] = time.sleep) -> dict[str, int]:
     from .competitor_watch import guess_type
     from .research.vendor_intel import on_page
-    firms = [c for c in sorted(comps, key=lambda c: (c["tier"], c["key"])) if DAYS["gdelt"].get(c["tier"]) and news_name(c)
+    off = switched_off(conn, "gdelt")
+    firms = [c for c in sorted(comps, key=lambda c: (c["tier"], c["key"])) if DAYS["gdelt"].get(c["tier"]) and news_name(c) and c["key"] not in off
              and due(conn, c["key"], "gdelt", DAYS["gdelt"][c["tier"]], now)][:GDELT_PER_QUERY * 4]
     done = made = failed = 0
     for i in range(0, len(firms), GDELT_PER_QUERY):
@@ -348,7 +356,10 @@ def clutch(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetime)
             continue
         old = c.get("clutch") or {}
         profile_url = old.get("source") if str(old.get("source") or "").startswith("https://clutch.co/") else f"https://clutch.co/profile/{c['key']}"
-        set_fact(conn, c["key"], "clutch", {**old, "rating": got["rating"], "reviews": got["reviews"], "source": profile_url, "asOf": _today(now), "grade": "reported"})
+        from .competitor_observations import research_as_of
+        # the widget gives rating and reviews; rate and minimum are not re-read, so they keep their own date (rateAsOf)
+        set_fact(conn, c["key"], "clutch", {**old, "rating": got["rating"], "reviews": got["reviews"], "source": profile_url, "asOf": _today(now), "grade": "reported",
+                                            "rateAsOf": research_as_of(old)}, now=now, only=("clutch.rating", "clutch.reviews"))
         before = old.get("reviews") if isinstance(old.get("reviews"), int) else None
         if before is not None and got["reviews"] - before >= 3:
             made += candidate(conn, c["key"], day=_today(now), kind="client", headline=f"{got['reviews'] - before} new Clutch reviews ({before} to {got['reviews']}, rating {got['rating']})",
@@ -453,11 +464,16 @@ def _get(fetch: Fetch, url: str, headers: dict[str, str]) -> str:
 NFJ = "https://nofluffjobs.com/api/search/posting?page=1&salaryCurrency=PLN&salaryPeriod=month&region=pl"
 
 
-def nfj_jobs(name: str, post: Post) -> list[dict[str, str]]:
+def nfj_jobs(name: str, post: Post) -> tuple[list[dict[str, str]], bool]:
+    """(jobs, complete): the first result page, complete when it holds every result the search counted (``totalCount``; one posting per
+    city). Without that count the page is treated as incomplete."""
     d = json.loads(post(NFJ, {"criteriaSearch": {"company": [name]}, "page": 1}))
     want = ct.name_keys({"name": name})
+    raw = d.get("postings") or []
+    total = d.get("totalCount")
+    complete = isinstance(total, int) and not isinstance(total, bool) and len(raw) >= total
     out, seen = [], set()
-    for p in d.get("postings") or []:
+    for p in raw:
         ref = p.get("reference") or p.get("id") or p.get("url") or p.get("title")
         if ref in seen:                                   # one posting per city: count each job once
             continue
@@ -467,54 +483,89 @@ def nfj_jobs(name: str, post: Post) -> list[dict[str, str]]:
             continue
         locs = " ".join(str(x.get("city") or "") for x in ((p.get("location") or {}).get("places") or []))
         out.append({"title": p.get("title", ""), "location": locs})
-    return out
+    return out, complete
 
 
-def careers(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, post: Post | None, now: datetime) -> dict[str, int]:
+BASIS = {"ats": "its own job system, advert by advert", "ats_counts": "its own job system (counts only)", "nfj": "No Fluff Jobs"}
+TRAFFIT_PAGE = 100          # Traffit answers at most this many adverts: a full page may have more behind it
+HIRING_SWING = (5, 0.5)     # a hiring up/down move needs at least this many roles and this share of the previous count
+
+
+def careers(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, post: Post | None, now: datetime, *, http: Any = None) -> dict[str, int]:
+    """One read per due firm, from one basis only, never summed: its own job system when the profile records one, otherwise No Fluff Jobs.
+
+    - A board a shared reader handles is kept advert by advert (ri/competitor_hiring.py: native ids, first and last seen, closed only after
+      two complete listings without it); the role mix counts its open adverts. Other job systems give counts only.
+    - Hiring moves compare a complete read with the previous complete read on the same basis. The first read on a basis, a partial read
+      and a change of basis are baselines: a different source or a cut-off page is not a change in hiring.
+    """
+    from . import competitor_hiring as ch
     done = made = failed = 0
+    checkpoint = getattr(fetch, "checkpoint", None)          # the guarded fetch: commit and renew the lease before a network read
+    client = None
     for c in _due_firms(conn, comps, "careers", now, lambda c: (_track(c).get("ats") or {}).get("kind") not in (None, "other") or _track(c).get("nfj")):
         done += 1
         t = _track(c)
-        jobs: list[dict[str, str]] = []
-        sources: list[str] = []
-        errors = []
         ats = t.get("ats") or {}
-        if ats.get("kind") not in (None, "other"):
-            try:
-                got, url = ats_jobs(ats["kind"], ats["slug"], fetch)
-                jobs += got
-                sources.append(url)
-            except Exception as exc:  # noqa: BLE001
-                errors.append(f"{ats['kind']}: {type(exc).__name__}")
-        if t.get("nfj") and post is not None:
-            try:
-                got = nfj_jobs(t["nfj"], post)
-                jobs += got
-                sources.append(f"https://nofluffjobs.com/pl/?criteria=company%3D{quote(t['nfj'])}")
-            except Exception as exc:  # noqa: BLE001
-                errors.append(f"nofluffjobs: {type(exc).__name__}")
-        if not sources:
+        own = ats.get("kind") not in (None, "other")
+        jobs: list[dict[str, str]] = []
+        source: str | None = None
+        basis, complete, error, life = None, False, None, None
+        try:
+            if own and ch.board(c):
+                if http is None and client is None:
+                    client = ch.client()
+                r = ch.scan(conn, c, http=http if http is not None else client, now=now, checkpoint=checkpoint)
+                jobs, source, complete, basis = r["jobs"], r["url"], r["complete"], "ats"
+                life = {k: r[k] for k in ("listed", "opened", "closed", "pending", "firstScan")}
+            elif own:
+                jobs, source = ats_jobs(ats["kind"], ats["slug"], fetch)
+                basis, complete = "ats_counts", not (ats["kind"] == "traffit" and len(jobs) >= TRAFFIT_PAGE)
+            elif t.get("nfj") and post is not None:
+                jobs, complete = nfj_jobs(t["nfj"], post)
+                source, basis = f"https://nofluffjobs.com/pl/?criteria=company%3D{quote(t['nfj'])}", "nfj"
+        except Exception as exc:  # noqa: BLE001 - one firm's board must not stop the others
+            error = f"{ats['kind'] if own else 'nofluffjobs'}: {type(exc).__name__}"
+        if source is None or basis is None:
             failed += 1
-            remember(conn, c["key"], "careers", None, now, error="; ".join(errors)[:200] or "no source")
+            remember(conn, c["key"], "careers", None, now, error=(error or "no source")[:200])
             continue
         mix = classify_roles(jobs)
         prev = (last_run(conn, c["key"], "careers") or {}).get("last_value") or {}
-        set_fact(conn, c["key"], "roleMix", {**mix, "value": f"{mix['total']} open roles: {mix['ai']} AI or data science, {mix['sales']} sales, {mix['fs']} finance domain",
-                                             "source": sources[0], "sources": sources, "asOf": _today(now), "grade": "official" if ats.get("kind") else "reported"})
-        if prev:                                         # the first run is the baseline
-            for m, n in mix["salesMarkets"].items():
-                if n > (prev.get("salesMarkets") or {}).get(m, 0) and m in ("UK", "DACH", "Nordics"):
-                    made += candidate(conn, c["key"], day=_today(now), kind="market", headline=f"Hiring sales in {m}: {n} open sales role{'s' if n > 1 else ''}",
-                                      source=_tag(sources[0], now) + f"-sales-{m}", grade="official", impact=2 if c["tier"] == 1 else 1, actor="collector:careers",
-                                      detail="; ".join(j["title"] for j in jobs if re.search(ROLE_KINDS[0][1], j["title"].lower()) and not re.search(NOT_SALES, j["title"].lower()))[:500])
-            if mix["ai"] - (prev.get("ai") or 0) >= 3:
-                made += candidate(conn, c["key"], day=_today(now), kind="hiring", headline=f"More AI and data science roles: {prev.get('ai') or 0} to {mix['ai']}",
-                                  source=_tag(sources[0], now) + "-ai", grade="official", impact=1, actor="collector:careers")
-            if mix["fs"] - (prev.get("fs") or 0) >= 3:
-                made += candidate(conn, c["key"], day=_today(now), kind="vertical", headline=f"More finance-domain roles (banking, payments, insurance): {prev.get('fs') or 0} to {mix['fs']}",
-                                  source=_tag(sources[0], now) + "-fs", grade="official", impact=2 if c["tier"] == 1 else 1, actor="collector:careers")
-        remember(conn, c["key"], "careers", mix, now, error="; ".join(errors)[:200] or None)
+        fact = {**mix, "value": f"{mix['total']} open roles: {mix['ai']} AI or data science, {mix['sales']} sales, {mix['fs']} finance domain",
+                "source": source, "sources": [source], "asOf": _today(now), "grade": "reported" if basis == "nfj" else "official",
+                "basis": basis, "basisLabel": BASIS[basis], "complete": complete}
+        if life:
+            fact["lifecycle"] = life
+        set_fact(conn, c["key"], "roleMix", fact, now=now, completeness="complete" if complete else "partial")
+        if complete and prev.get("basis") == basis and prev.get("complete"):
+            made += _hiring_moves(conn, c, mix, prev, jobs, source, now, grade=fact["grade"])
+        remember(conn, c["key"], "careers", {**mix, "basis": basis, "complete": complete}, now,
+                 error=None if complete else f"{BASIS[basis]}: the listing was not read in full", outcome="complete" if complete else "partial")
     return {"careers_checked": done, "careers_candidates": made, "careers_failed": failed}
+
+
+def _hiring_moves(conn: Conn, c: dict[str, Any], mix: dict[str, Any], prev: dict[str, Any], jobs: list[dict[str, str]], source: str, now: datetime, *,
+                  grade: str) -> int:
+    """Moves from two complete reads on the same basis."""
+    made = 0
+    for m, n in mix["salesMarkets"].items():
+        if n > (prev.get("salesMarkets") or {}).get(m, 0) and m in ("UK", "DACH", "Nordics"):
+            made += candidate(conn, c["key"], day=_today(now), kind="market", headline=f"Hiring sales in {m}: {n} open sales role{'s' if n > 1 else ''}",
+                              source=_tag(source, now) + f"-sales-{m}", grade=grade, impact=2 if c["tier"] == 1 else 1, actor="collector:careers",
+                              detail="; ".join(j["title"] for j in jobs if re.search(ROLE_KINDS[0][1], j["title"].lower()) and not re.search(NOT_SALES, j["title"].lower()))[:500])
+    if mix["ai"] - (prev.get("ai") or 0) >= 3:
+        made += candidate(conn, c["key"], day=_today(now), kind="hiring", headline=f"More AI and data science roles: {prev.get('ai') or 0} to {mix['ai']}",
+                          source=_tag(source, now) + "-ai", grade=grade, impact=1, actor="collector:careers")
+    if mix["fs"] - (prev.get("fs") or 0) >= 3:
+        made += candidate(conn, c["key"], day=_today(now), kind="vertical", headline=f"More finance-domain roles (banking, payments, insurance): {prev.get('fs') or 0} to {mix['fs']}",
+                          source=_tag(source, now) + "-fs", grade=grade, impact=2 if c["tier"] == 1 else 1, actor="collector:careers")
+    before = prev.get("total")
+    if isinstance(before, int) and abs(mix["total"] - before) >= max(HIRING_SWING[0], round(HIRING_SWING[1] * before)):
+        up = mix["total"] > before
+        made += candidate(conn, c["key"], day=_today(now), kind="hiring", headline=f"Hiring {'up' if up else 'down'}: {before} to {mix['total']} open roles",
+                          source=_tag(source, now) + ("-up" if up else "-down"), grade=grade, impact=1, actor="collector:careers")
+    return made
 
 
 # ------------------------------------------------------------------ registers: KRS (Poland) and Companies House (UK)
@@ -547,7 +598,41 @@ def parse_krs(d: dict[str, Any]) -> dict[str, Any]:
     last = str(head.get("dataOstatniegoWpisu") or "")
     m = re.match(r"(\d{2})\.(\d{2})\.(\d{4})", last)
     return {"name": name if isinstance(name, str) else "", "lastEntry": f"{m.group(3)}-{m.group(2)}-{m.group(1)}" if m else (last[:10] or None), "entryNo": head.get("numerOstatniegoWpisu"),
-            "board": sorted(set(board))}
+            "board": sorted(set(board)), "filings": krs_filings(d)}
+
+
+_KRS_DATE = re.compile(r"(\d{2})\.(\d{2})\.(\d{4})")
+_KRS_PERIOD = re.compile(r"OD\s+(\d{2}\.\d{2}\.\d{4})\s+DO\s+(\d{2}\.\d{2}\.\d{4})", re.I)
+
+
+def _krs_day(s: str | None) -> str | None:
+    m = _KRS_DATE.search(s or "")
+    return f"{m.group(3)}-{m.group(2)}-{m.group(1)}" if m else None
+
+
+def krs_filings(d: dict[str, Any]) -> list[dict[str, Any]]:
+    """The annual statements the register lists as filed (section 3 of the current extract), newest period first: the period, the filing
+    date, and whether an auditor's report and an approving resolution were filed for the same period. A period the register words
+    without dates ("ROK OBROTOWY 2012") is left out: its days are not stated."""
+    notes = (((d.get("odpis") or {}).get("dane") or {}).get("dzial3") or {}).get("wzmiankiOZlozonychDokumentach") or {}
+
+    def periods(name: str) -> set[tuple[str, str]]:
+        out = set()
+        for w in notes.get(name) or []:
+            m = _KRS_PERIOD.search(str((w or {}).get("zaOkresOdDo") or ""))
+            if m:
+                out.add((_krs_day(m.group(1)) or "", _krs_day(m.group(2)) or ""))
+        return out
+    audit = periods("wzmiankaOZlozeniuOpiniiBieglegoRewidentaSprawozdaniaZBadania")
+    approved = periods("wzmiankaOZlozeniuUchwalyPostanowieniaOZatwierdzeniuRocznegoSprawozdaniaFinansowego")
+    out = []
+    for w in notes.get("wzmiankaOZlozeniuRocznegoSprawozdaniaFinansowego") or []:
+        m = _KRS_PERIOD.search(str((w or {}).get("zaOkresOdDo") or ""))
+        if not m:
+            continue
+        f, t = _krs_day(m.group(1)), _krs_day(m.group(2))
+        out.append({"from": f, "to": t, "filed": _krs_day((w or {}).get("dataZlozenia")), "audit": (f, t) in audit, "approved": (f, t) in approved})
+    return sorted(out, key=lambda x: x["to"] or "", reverse=True)
 
 
 def registers(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetime) -> dict[str, int]:
@@ -593,32 +678,58 @@ def parse_ch_officers(html: str) -> list[str]:
     return sorted(set(out))
 
 
-def companies_house(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetime) -> tuple[int, int, int]:
+def companies_house(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetime, *, http: Any = None) -> tuple[int, int, int]:
+    """Officers of each due firm's UK company; with ``COMPANIES_HOUSE_API_KEY`` also its newest accounts filed in inline XBRL
+    (ri/competitor_financials.uk_sync). ``http``: a client for the API (tests pass a mock); one is opened when needed."""
+    from . import competitor_financials as fin
     done = made = failed = 0
-    key = os.environ.get("COMPANIES_HOUSE_API_KEY")
+    key = fin.uk_key()
+    checkpoint = getattr(fetch, "checkpoint", None)          # commit and renew the lease before each network read (the API calls bypass ``fetch``)
+    client = http
     for c in _due_firms(conn, comps, "ch", now, lambda c: _track(c).get("ukCompany")):
         done += 1
-        n = str(_track(c)["ukCompany"]).upper()
+        n = fin._uk(_track(c))
+        prev = (last_run(conn, c["key"], "ch") or {}).get("last_value") or {}
+        if not n:                                    # not a company number: nothing is requested with it (the API calls carry the key)
+            failed += 1
+            remember(conn, c["key"], "ch", None, now, error="InvalidCompanyNumber")
+            continue
+        accounts: dict[str, Any] | None = None
         try:
             if key:
                 import base64
-                import httpx
-                r = httpx.get(CH_API.format(n=n), headers={"Authorization": "Basic " + base64.b64encode(f"{key}:".encode()).decode()}, timeout=20)
+                if client is None:
+                    import httpx
+                    client = httpx.Client(timeout=20)
+                conn.commit()
+                if checkpoint:
+                    checkpoint()
+                r = client.get(CH_API.format(n=n), headers={"Authorization": "Basic " + base64.b64encode(f"{key}:".encode()).decode()})
                 r.raise_for_status()
                 officers = sorted({f"{o['name'].title()} ({o.get('officer_role', '').replace('-', ' ')})" for o in r.json().get("items") or [] if not o.get("resigned_on")})
+                try:
+                    accounts = fin.uk_sync(conn, n, http=client, api_key=key, now=now, checkpoint=checkpoint,
+                                           skip=set((prev.get("accounts") or {}).get("pdfOnly") or []))
+                except Exception as exc:  # noqa: BLE001 - the officers read stands; the accounts are tried again next time
+                    accounts = {"error": type(exc).__name__}
             else:
                 officers = parse_ch_officers(fetch(CH_PAGE.format(n=n)))
         except Exception as exc:  # noqa: BLE001
             failed += 1
             remember(conn, c["key"], "ch", (last_run(conn, c["key"], "ch") or {}).get("last_value"), now, error=type(exc).__name__)
             continue
-        prev = (last_run(conn, c["key"], "ch") or {}).get("last_value") or {}
         if prev.get("officers") is not None and officers != prev["officers"]:
             gone, new = sorted(set(prev["officers"]) - set(officers)), sorted(set(officers) - set(prev["officers"]))
             parts = ([f"appointed: {', '.join(new)}"] if new else []) + ([f"resigned: {', '.join(gone)}"] if gone else [])
             made += candidate(conn, c["key"], day=_today(now), kind="leadership", headline=f"UK company officers change: {'; '.join(parts)}"[:300],
                               source=_tag(CH_PAGE.format(n=n), now), grade="official", impact=2 if c["tier"] == 1 else 1, actor="collector:companies_house")
-        remember(conn, c["key"], "ch", {"officers": officers}, now)
+        value: dict[str, Any] = {"officers": officers}
+        if accounts is not None or prev.get("accounts") is not None:
+            value["accounts"] = accounts if accounts is not None else prev["accounts"]
+        remember(conn, c["key"], "ch", value, now, error=f"accounts: {accounts['error']}" if accounts and accounts.get("error") else None,
+                 outcome="partial" if accounts and accounts.get("error") else None)
+    if client is not None and http is None:
+        client.close()
     return done, made, failed
 
 
@@ -627,6 +738,7 @@ BZP = "https://ezamowienia.gov.pl/mo-board/api/v1/notice?NoticeType=TenderResult
 CF = "https://www.contractsfinder.service.gov.uk/Published/Notices/OCDS/Search?stages=award&publishedFrom={d0}&publishedTo={d1}&limit=100"
 FTS = "https://www.find-tender.service.gov.uk/api/1.0/ocdsReleasePackages?stages=award&updatedFrom={d0}T00:00:00&updatedTo={d1}T00:00:00&limit=100"
 IT_CPV = ("72", "48")
+TENDER_WINDOW_DAYS = 14             # the most days one run reads (it always ends today)
 
 
 def _store_award(conn: Conn, notice_id: str, *, buyer: str, country: str, title: str, cpv: list[str], winners: list[str], day: str, url: str) -> bool:
@@ -638,12 +750,24 @@ def _store_award(conn: Conn, notice_id: str, *, buyer: str, country: str, title:
 
 def tenders(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetime, sleep: Callable[[float], None] = time.sleep) -> dict[str, int]:
     """Award notices since the last run, kept only when a tracked firm won. The awards step then raises candidate client wins."""
+    # The window always ends today and spans at most TENDER_WINDOW_DAYS. It starts at the earliest day the last run could not read
+    # (``retry_from``), else a day before the last successful run (overlap; notices are stored once by notice id). A source that keeps
+    # failing therefore never freezes the window, and days older than the window are reported as not read rather than silently lost.
     prev = last_run(conn, "_all", "tenders")
-    start = (prev["last_run_at"].date() if prev and prev["last_run_at"] else (now - timedelta(days=3)).date())
-    days = [(start + timedelta(days=i)) for i in range(max(1, min(14, (now.date() - start).days + 1)))]
+    today = now.date()
+    pv = (prev or {}).get("last_value") if isinstance((prev or {}).get("last_value"), dict) else {}
+    ok = prev and (prev.get("last_success_at") or prev.get("last_run_at"))
+    anchor = date.fromisoformat(pv["retry_from"]) if pv.get("retry_from") else (ok.date() - timedelta(days=1)) if ok else today - timedelta(days=3)
+    earliest = today - timedelta(days=TENDER_WINDOW_DAYS - 1)
+    start = min(max(anchor, earliest), today)
+    days = [(start + timedelta(days=i)) for i in range((today - start).days + 1)]
     match = ct._matcher(comps)
-    out = {"bzp_notices": 0, "uk_notices": 0, "awards_stored": 0}
-    errors = []
+    out: dict[str, Any] = {"bzp_notices": 0, "uk_notices": 0, "awards_stored": 0, "from": days[0].isoformat()}
+    errors, unread = [], []
+    answered = 0                                         # requests that came back (an empty answer is a complete read of nothing)
+    if anchor < earliest:
+        out["days_not_read"] = (earliest - anchor).days
+        errors.append(f"window capped at {TENDER_WINDOW_DAYS} days: {out['days_not_read']} earlier days not read")
     for d in days:
         d0, d1 = d.isoformat(), (d + timedelta(days=1)).isoformat()
         for cpv in IT_CPV:
@@ -651,7 +775,9 @@ def tenders(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetime
                 items = json.loads(fetch(BZP.format(d0=d0, d1=d1, cpv=cpv)))
             except Exception as exc:  # noqa: BLE001
                 errors.append(f"bzp {d0}: {type(exc).__name__}")
+                unread.append(d)
                 continue
+            answered += 1
             for n in items if isinstance(items, list) else []:
                 out["bzp_notices"] += 1
                 names = [x.get("contractorName") or "" for x in n.get("contractors") or []]
@@ -670,7 +796,10 @@ def tenders(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetime
                 d = json.loads(fetch(url))
             except Exception as exc:  # noqa: BLE001
                 errors.append(f"{label}: {type(exc).__name__}")
+                unread.append(days[0])                   # one query covers the whole window: read it all again next run
+                url = None                               # failed, not cut off: no "stopped after N pages" on top
                 break
+            answered += 1
             for r in d.get("releases") or [x for p in d.get("releasePackages") or [] for x in p.get("releases") or []]:
                 out["uk_notices"] += 1
                 cpv = str(((r.get("tender") or {}).get("classification") or {}).get("id") or "")
@@ -687,7 +816,12 @@ def tenders(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetime
             url = (d.get("links") or {}).get("next")
             if url and label == "fts":
                 sleep(2.0)                                   # Find a Tender rate-limits hard
-    remember(conn, "_all", "tenders", out, now, error="; ".join(errors)[:300] or None)
+        if url:
+            errors.append(f"{label}: stopped after {pages} pages")     # more notices than one run reads: incomplete, said so (not re-read in a loop)
+    if unread:
+        out["retry_from"] = min(unread).isoformat()
+    outcome = "complete" if not errors else ("partial" if answered or not unread else "failed")   # failed: no request came back at all
+    remember(conn, "_all", "tenders", out, now, error="; ".join(errors)[:300] or None, outcome=outcome)
     return out
 
 
@@ -725,7 +859,7 @@ def aws(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetime, sl
                "competencies": hit.get("competencies_count"), "caseStudies": hit.get("references_casestudy_count")}
         src = f"https://partners.amazonaws.com/search/partners?keyword={quote(hit.get('name') or c['name'])}"
         set_fact(conn, c["key"], "aws", {**got, "value": f"AWS {got['tier']} partner, {got['certifications']} certifications, {got['competencies']} competencies",
-                                         "source": src, "asOf": _today(now), "grade": "official"})
+                                         "source": src, "asOf": _today(now), "grade": "official"}, now=now)
         prev = (last_run(conn, c["key"], "aws") or {}).get("last_value") or {}
         if prev.get("listed") and prev.get("tier") != got["tier"]:
             made += candidate(conn, c["key"], day=_today(now), kind="partner", headline=f"AWS partner tier changes: {prev.get('tier')} to {got['tier']}",
@@ -765,7 +899,8 @@ def partner_pages(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: da
             for k in sorted(set(seen[vendor]) - set(prev[vendor])):
                 made += candidate(conn, k, day=_today(now), kind="partner", headline=f"Listed as a {vendor} partner", source=_tag(url, now), grade="official",
                                   impact=2 if vendor in ("Thought Machine", "10x Banking", "Mambu") else 1, actor="collector:partners")
-    remember(conn, "_all", "partners", seen, now, error=f"{failed} pages failed" if failed else None)
+    outcome = "complete" if not failed else ("partial" if failed < len(pages) else "failed")
+    remember(conn, "_all", "partners", seen, now, error=f"{failed} pages failed" if failed else None, outcome=outcome)
     return {"partner_pages": len(pages), "partner_candidates": made}
 
 

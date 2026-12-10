@@ -143,7 +143,7 @@ def apply_decision(conn: Conn, rid: str, decision: str, *, actor: str, note: str
 
 # tables a user can attach to a company by hand: a company created by an automatic match is only removed on undo when none of them use it
 _USER_TABLES = ("watchlist", "account_profiles", "account_briefs", "campaign_drafts", "people_searches", "outbound_enrolments", "signal_campaign_members",
-                "contact_candidates", "account_endpoints", "account_context", "account_shares", "people_candidates")
+                "contact_candidates", "account_endpoints", "account_context", "account_shares", "people_candidates", "competitors")
 
 
 def undo_decision(conn: Conn, rid: str, *, actor: str, note: str | None = None) -> dict[str, Any]:

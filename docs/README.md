@@ -11,6 +11,7 @@ Every document about the Sales OS, grouped by what it is for. Dated files are sn
 | [`runbooks/`](#runbooks--operating-the-system) | Step-by-step operating instructions |
 | [`releases/`](#releases) | What was shipped, and what is still missing |
 | [`plans/`](#plans--proposals-for-approval) | Proposals and build plans |
+| [`implementation/`](implementation/competitive-intelligence-v3-progress.md) | Competitive intelligence v3: plan, progress journal, source registry |
 | [`research/`](#research) | Background research behind features |
 | [`reviews/`](#reviews--audits) | Security, design, performance, data and usability reviews |
 | [`prototypes/`](prototypes/) | Stand-alone HTML prototypes (open through a local web server) |
@@ -68,6 +69,7 @@ Every document about the Sales OS, grouped by what it is for. Dated files are sn
 | [signal-to-sequence-plan-2026-12-04.md](plans/signal-to-sequence-plan-2026-12-04.md) | From a buying signal to a ready outreach sequence (v1) |
 | [signal-to-sequence-plan-v2-2026-12-04.md](plans/signal-to-sequence-plan-v2-2026-12-04.md) | v2 of the same plan; where they differ, v2 applies |
 | [playbooks-into-the-platform-2026-12-05.md](plans/playbooks-into-the-platform-2026-12-05.md) | What we build from the four sales playbook decks (builds 1–16) |
+| [competitive-intelligence-v3-plan.md](implementation/competitive-intelligence-v3-plan.md) | Competitive & market intelligence v3: audit, milestones, rollout ([progress](implementation/competitive-intelligence-v3-progress.md), [sources](implementation/competitive-intelligence-v3-source-registry.md)) |
 
 ## Research
 

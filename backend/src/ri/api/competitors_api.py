@@ -4,9 +4,11 @@ Where-we-meet-them lists only accounts inside the person's row scope; head-to-he
 from __future__ import annotations
 
 import re
+from datetime import date, datetime, timezone
 from typing import Any
+from uuid import UUID
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
 from pydantic import BaseModel, Field
 
 from .. import competitors as ct
@@ -35,6 +37,32 @@ class ReviewIn(BaseModel):
     sowhat: str | None = Field(None, max_length=1000)
 
 
+class EntityIn(BaseModel):
+    jurisdiction: str = Field(pattern="^(PL|GB)$")
+    registry_id: str = Field(min_length=6, max_length=12, alias="registryId")
+    role: str = Field("main", pattern="^(main|group)$")
+    name: str | None = Field(None, max_length=300)
+    model_config = {"populate_by_name": True}
+
+
+class FilingReviewIn(BaseModel):
+    action: str = Field(pattern="^(accept|reject)$")
+    note: str | None = Field(None, max_length=500)
+
+
+class BenchmarkIn(BaseModel):
+    metric: str = Field(pattern="^(revenue|headcount)$")
+    value: float = Field(ge=0, le=1e15, allow_inf_nan=False)
+    currency: str | None = Field(None, pattern="^[A-Z]{3}$")
+    period_label: str = Field(min_length=2, max_length=60, alias="periodLabel")
+    period_end: date | None = Field(None, alias="periodEnd")
+    scope: str = Field("unconfirmed", pattern="^(unconfirmed|standalone|group)$")
+    basis: str | None = Field(None, max_length=300)
+    confirmation: str = Field("provisional", pattern="^(provisional|confirmed)$")
+    source: str = Field(min_length=2, max_length=300)
+    model_config = {"populate_by_name": True}
+
+
 class DismissIn(BaseModel):
     source: str = Field(min_length=3, max_length=200)
 
@@ -53,6 +81,27 @@ class CertCheckIn(BaseModel):
     note: str | None = Field(None, max_length=300)
 
 
+class SourceOffIn(BaseModel):
+    status: str = Field(pattern="^(not_applicable|blocked|unsupported)$")
+    reason: str = Field(min_length=3, max_length=300)
+
+
+class IdentityIn(BaseModel):
+    action: str = Field(pattern="^(link|reject|reset)$")
+    organization_id: UUID | None = None
+
+
+class CandidatePromoteIn(BaseModel):
+    origin: str | None = Field(default=None, pattern="^(PL|UA|EU|US)$")
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+
+
+class CandidateDecisionIn(BaseModel):
+    action: str = Field(pattern="^(reject|website)$")
+    reason: str | None = Field(default=None, max_length=300)
+    website: str | None = Field(default=None, max_length=300)
+
+
 class CompetitorIn(BaseModel):
     name: str = Field(min_length=2, max_length=120)
     origin: str = Field(pattern="^(PL|UA|EU|US)$")
@@ -68,22 +117,79 @@ def register(app: FastAPI) -> None:
         return request.app.state.db.tx()
 
     @app.get("/api/competitors")
-    def tracker(request: Request, lang: str = Query("en", pattern="^(en|pl)$"), p: Principal = Depends(require("competitors.read"))):
+    def tracker(request: Request, lang: str = Query("en", pattern="^(en|pl)$"), view: str | None = Query(None, pattern="^(changed|map|deals|patterns|method|review)$"),
+                p: Principal = Depends(require("competitors.read"))):
+        """The whole tracker; with ``view``, only what that seller view reads (ct.VIEWS): the same build, every firm cut to its fields."""
         scope, args = org_scope_sql(p, "o.id")
         with tx(request) as conn:
             data = ct.tracker(conn, scope, args, lang=lang)
             data["can"] = {"manage": p.can("competitors.manage"), "record": p.can("competitors.record")}
             if p.can("competitors.manage") and not data.get("empty"):
                 data["waiting"] = conn.execute("SELECT count(*) AS n FROM competitor_moves WHERE status='candidate'").fetchone()["n"]
-            return data
+        return ct.view_of(data, view) if view and not data.get("empty") else data
+
+    @app.get("/api/competitors/{key}/page")
+    def rival_page(key: str, request: Request, lang: str = Query("en", pattern="^(en|pl)$"), p: Principal = Depends(require("competitors.read"))):
+        """One rival's page: the tracker's entry for the firm (or for us), our own entry and the few lists the page reads. The same build as
+        GET /api/competitors, sent for one firm: about 13 KB instead of the whole tracker."""
+        scope, args = org_scope_sql(p, "o.id")
+        with tx(request) as conn:
+            data = ct.tracker(conn, scope, args, lang=lang)
+        if data.get("empty"):
+            raise HTTPException(404, "no competitors loaded")
+        firm = next((c for c in data["competitors"] if c["key"] == key), None)
+        if firm is None and data["us"]["key"] != key:
+            raise HTTPException(404, "no such firm")
+        return {"asOf": data["asOf"], "seedAsOf": data["seedAsOf"], "us": data["us"], "competitors": [firm] if firm else [],
+                "moveTypes": data["moveTypes"], "headToHead": {"min_decided": data["headToHead"].get("min_decided")},
+                "certRegisters": data["certRegisters"], "regulatoryLabels": data["regulatoryLabels"],
+                "can": {"manage": p.can("competitors.manage"), "record": p.can("competitors.record")}}
+
+    # ------------------------------------------------------------------ discovery (ri/competitor_discovery.py, Phase 5.1)
+    @app.get("/api/competitors/candidates")
+    def candidates(request: Request, status: str | None = Query(None, pattern="^(new|qualified|review|rejected|promoted|known)$"),
+                   limit: int = Query(100, ge=1, le=200), offset: int = Query(0, ge=0, le=100_000), p: Principal = Depends(require("competitors.manage"))):
+        """Firms we do not track yet, found in what we already hold, with where they were seen and what their homepage says; and per source,
+        how many firms it found and what became of them. Database only."""
+        from .. import competitor_discovery as cd
+        with tx(request) as conn:
+            return {**cd.listing(conn, status=status, limit=limit, offset=offset), "yield": cd.yield_by_source(conn),
+                    "search": cd.search_summary(conn, datetime.now(timezone.utc))}
+
+    @app.post("/api/competitors/candidates/{cid:int}/promote")
+    def promote_candidate(cid: int, body: CandidatePromoteIn, request: Request, p: Principal = Depends(require("competitors.manage"))):
+        from fastapi.responses import JSONResponse
+
+        from .. import competitor_discovery as cd
+        try:
+            with tx(request) as conn:
+                out = cd.promote(conn, cid, actor=p.email, origin=body.origin, name=body.name)
+                audit(conn, actor=p.email, operation="competitor_added", record_type="competitor", record_id=out["key"], after={**out, "candidate": cid})
+                return out
+        except cd.Refused as exc:
+            return JSONResponse({"detail": exc.message}, status_code=exc.status)
+
+    @app.post("/api/competitors/candidates/{cid:int}")       # digits only: a firm keyed "candidates" keeps its own routes
+    def decide_candidate(cid: int, body: CandidateDecisionIn, request: Request, p: Principal = Depends(require("competitors.manage"))):
+        from fastapi.responses import JSONResponse
+
+        from .. import competitor_discovery as cd
+        try:
+            with tx(request) as conn:
+                out = cd.decide(conn, cid, action=body.action, actor=p.email, reason=body.reason, website=body.website)
+                audit(conn, actor=p.email, operation=f"competitor_candidate_{body.action}", record_type="competitor_candidate", record_id=str(cid),
+                      after=body.model_dump())
+                return out
+        except cd.Refused as exc:
+            return JSONResponse({"detail": exc.message}, status_code=exc.status)
 
     @app.get("/api/competitors/freshness")
-    def freshness(request: Request, p: Principal = Depends(require("competitors.read"))):
+    def freshness(request: Request, firms: str = Query("all", max_length=80), p: Principal = Depends(require("competitors.read"))):
         """When each collector last looked at each firm, what is late or failing, what waits for review, and whether this person may
         press "Check now" (ri/competitor_freshness.py)."""
         from .. import competitor_freshness as cf
         with tx(request) as conn:
-            return cf.freshness(conn, p.can("research.request"))
+            return cf.freshness(conn, p.can("research.request"), firms)          # firms: all (default), none, or one firm's key
 
     @app.post("/api/competitors/{key}/refresh")
     def refresh(key: str, request: Request, p: Principal = Depends(require("competitors.read"))):
@@ -98,6 +204,56 @@ def register(app: FastAPI) -> None:
         except cf.Refused as exc:
             headers = {"Retry-After": str(exc.retry_after)} if exc.retry_after else None
             return JSONResponse({"detail": exc.message, "code": exc.code}, status_code=exc.status, headers=headers)
+
+    @app.get("/api/competitors/overview")
+    def overview(request: Request, lang: str = Query("en", pattern="^(en|pl)$"), p: Principal = Depends(require("competitors.read"))):
+        """The precomputed overview (firms by tier and origin, confirmed moves and the latest that change something for us, Clutch prices of
+        the closest firms, check coverage, movers). Never built on a read: answers the last copy with dataAsOf and stale (a rebuild is queued
+        by the scheduler when inputs change). Firm-level public facts only. ``can``: what this person may do on the Competitors page."""
+        from .. import competitor_readmodel as rm
+        with tx(request) as conn:
+            out = rm.overview(conn, can_manage=p.can("competitors.manage"), lang=lang)
+        return {**out, "can": {"manage": p.can("competitors.manage"), "record": p.can("competitors.record")}}
+
+    @app.get("/api/competitors/list")
+    def firm_list(request: Request, cursor: str | None = Query(None, max_length=600), limit: int = Query(50, ge=1, le=200),
+                  tier: int | None = Query(None, ge=1, le=3), origin: str | None = Query(None, pattern="^(PL|UA|EU|US)$"),
+                  q: str | None = Query(None, max_length=80), late: bool | None = None, sort: str = Query("name", pattern="^(name|overlap)$"),
+                  lang: str = Query("en", pattern="^(en|pl)$"), p: Principal = Depends(require("competitors.read"))):
+        """One page of tracked firms (stable order: tier, then name or overlap), keyset-paginated with ``nextCursor``; filters by tier, origin,
+        name and late checks."""
+        from .. import competitor_readmodel as rm
+        with tx(request) as conn:
+            try:
+                return rm.firms(conn, cursor=cursor, limit=limit, tier=tier, origin=origin, q=q, late=late, sort=sort, lang=lang)
+            except ValueError as exc:
+                raise HTTPException(400, str(exc)) from exc
+
+    @app.get("/api/competitors/operations")
+    def operations(request: Request, days: int = Query(30), p: Principal = Depends(require("competitors.manage"))):
+        """For the people who keep competitor intelligence running (ri/competitor_ops.py): coverage per source and the firms with late,
+        failing or partial checks (read model); per-check runs over the last ``days`` (7 or 30): finished, failed, retried, typical and
+        slowest time, last problem; and, for people who see costs (admin.costs), this and last month's competitor spend from the budget
+        ledger next to the capped gauge. Database only."""
+        from datetime import datetime, timezone
+
+        from .. import competitor_ops as co
+        if days not in co.WINDOW_DAYS:
+            raise HTTPException(422, f"days must be one of {co.WINDOW_DAYS}")
+        with tx(request) as conn:
+            return co.operations(conn, now=datetime.now(timezone.utc), days=days, with_spend=p.can("admin.costs"))
+
+    @app.get("/api/competitors/record")
+    def our_record(request: Request, p: Principal = Depends(require("competitors.read"))):
+        """Our record against each rival, for the Competitors home: deals met, won and lost and the win rate (shown only after enough decided
+        deals), with the firm's name. Counts only, no deal or account names, no reasons. Read live: three small counting queries."""
+        with tx(request) as conn:
+            h = ct.head_to_head(conn)
+            keys = list(h["by_competitor"])
+            names = {r["key"]: r["name"] for r in conn.execute("SELECT key, name FROM competitors WHERE key = ANY(%s) AND retired_at IS NULL AND NOT is_us",
+                                                                (keys,)).fetchall()}
+        return {"byCompetitor": {k: {f: v[f] for f in ("met", "won", "lost", "win_rate")} for k, v in h["by_competitor"].items() if k in names},
+                "names": names, "minDecided": h["min_decided"], "can": {"record": p.can("competitors.record")}}
 
     @app.get("/api/competitors/clients")
     def their_clients(request: Request, p: Principal = Depends(require("competitors.read"))):
@@ -129,6 +285,151 @@ def register(app: FastAPI) -> None:
                 raise HTTPException(404, "no such competitor")
             return cc.for_firm(conn, key, scope, args)
 
+    @app.get("/api/competitors/{key}/observations")
+    def observations(key: str, request: Request, predicate: str | None = Query(None, pattern=r"^[a-z][a-z0-9_.]{1,59}$"),
+                     limit: int = Query(100, ge=1, le=200), before: int | None = Query(None, ge=1), p: Principal = Depends(require("competitors.read"))):
+        """The dated history behind this firm's profile facts (ri/competitor_observations.py), newest first: value, unit, as-of date at the
+        source's precision, when it was read, source, grade, completeness and how it was recorded. Public firm facts only."""
+        from .. import competitor_observations as co
+        with tx(request) as conn:
+            if not conn.execute("SELECT 1 FROM competitors WHERE key=%s AND NOT is_us", (key,)).fetchone():
+                raise HTTPException(404, "no such competitor")
+            return co.history(conn, key, predicate=predicate, limit=limit, before=before)
+
+    # ------------------------------------------------------------------ financials (ri/competitor_financials.py, Phase 4)
+    @app.get("/api/competitors/financials/peers")
+    def financial_peers(request: Request, metric: str = Query("revenue"), year: int = Query(..., ge=2000, le=2100),
+                        scope: str = Query("standalone", pattern="^(standalone|consolidated)$"), currency: str = Query("PLN", pattern="^(PLN|GBP)$"),
+                        p: Principal = Depends(require("competitors.read"))):
+        """One figure across firms for one year, scope and currency, from accepted full-year filings of each firm's own company: the
+        distribution (quartiles), each firm's figure, what was left out and why, and coverage. With the restricted permission, where our own
+        confirmed figure would sit (never part of the distribution)."""
+        from .. import competitor_financials as fin
+        with tx(request) as conn:
+            try:
+                out = fin.peers(conn, metric=metric, year=year, scope=scope, currency=currency)
+            except fin.FinancialsError as exc:
+                raise HTTPException(422, str(exc)) from exc
+            if p.can("benchmark.internal"):
+                out["internal"] = fin.benchmark_position(conn, out)
+            return out
+
+    @app.get("/api/competitors/financials/queue")
+    def financial_queue(request: Request, limit: int = Query(100, ge=1, le=500), p: Principal = Depends(require("competitors.read"))):
+        """Annual statements the Polish register lists as filed for a firm's own company that nobody has uploaded yet, newest first; filings
+        read but waiting for a person's review (oldest first); and whether UK accounts can be read (they need COMPANIES_HOUSE_API_KEY)."""
+        from .. import competitor_financials as fin
+        with tx(request) as conn:
+            return fin.queue(conn, limit=limit)
+
+    @app.post("/api/competitors/financials/{filing_id}/review")
+    def financial_review(filing_id: int, body: FilingReviewIn, request: Request, p: Principal = Depends(require("competitors.manage"))):
+        """Accept a filing waiting for review (its figures then count in comparisons) or reject one (kept, never used). Audited."""
+        from datetime import datetime, timezone
+
+        from .. import competitor_financials as fin
+        with tx(request) as conn:
+            try:
+                out = fin.review(conn, filing_id, action=body.action, actor=p.email, note=body.note, now=datetime.now(timezone.utc))
+            except KeyError as exc:
+                raise HTTPException(404, "no such filing") from exc
+            except fin.FinancialsError as exc:
+                raise HTTPException(409, str(exc)) from exc
+            audit(conn, actor=p.email, operation=f"competitor_filing_{body.action}", record_type="competitor_filing", record_id=str(filing_id),
+                  detail={"note": body.note, "status": out["status"]})
+        return out
+
+    @app.get("/api/competitors/{key}/financials")
+    def financials(key: str, request: Request, p: Principal = Depends(require("competitors.read"))):
+        """A firm's registered companies, every filing read (with each figure's column, unit, line and checks), the accepted series with
+        year-on-year change, margins and growth where periods match, and what the register lists as filed but not read yet. Public filings only."""
+        from .. import competitor_financials as fin
+        with tx(request) as conn:
+            if not conn.execute("SELECT 1 FROM competitors WHERE key=%s AND NOT is_us", (key,)).fetchone():
+                raise HTTPException(404, "no such competitor")
+            return fin.history(conn, key)
+
+    @app.post("/api/competitors/{key}/financials/upload")
+    def financial_upload(key: str, request: Request, file: UploadFile = File(...), p: Principal = Depends(require("competitors.manage"))):
+        """Upload the structured annual statement (e-sprawozdanie XML, the signed .xades file, or a ZIP of either) a Polish company filed,
+        as downloaded from the register's document viewer. It is read on the spot, checked, and stored as figures; the file itself is not
+        kept, only its SHA-256. A statement whose sums do not add up waits for review. Audited."""
+        from datetime import datetime, timezone
+
+        from .. import competitor_financials as fin
+        from ..financials_pl import MAX_BYTES, StatementError
+        data = file.file.read(MAX_BYTES + 1)
+        with tx(request) as conn:
+            try:
+                out = fin.upload(conn, key, data, filename=file.filename, actor=p.email, now=datetime.now(timezone.utc))
+            except KeyError as exc:
+                raise HTTPException(404, "no such competitor") from exc
+            except (StatementError, fin.FinancialsError) as exc:
+                raise HTTPException(422, str(exc)) from exc
+            audit(conn, actor=p.email, operation="competitor_filing_upload", record_type="competitor", record_id=key,
+                  detail={"filing_id": out["id"], "krs": out["krs"], "period_end": out["periodEnd"], "status": out["status"], "duplicate": out["duplicate"]})
+        return out
+
+    @app.post("/api/competitors/{key}/entities")
+    def add_entity(key: str, body: EntityIn, request: Request, p: Principal = Depends(require("competitors.manage"))):
+        """Record a registered company behind a firm (its own, or another of its group). One company belongs to one firm. Audited."""
+        from .. import competitor_financials as fin
+        with tx(request) as conn:
+            try:
+                out = fin.add_entity(conn, key, body.jurisdiction, body.registry_id, role=body.role, actor=p.email, name=body.name)
+            except KeyError as exc:
+                raise HTTPException(404, "no such competitor") from exc
+            except fin.FinancialsError as exc:
+                raise HTTPException(409 if "already recorded" in str(exc) else 422, str(exc)) from exc
+            audit(conn, actor=p.email, operation="competitor_entity_added", record_type="competitor", record_id=key, detail=out)
+        return out
+
+    @app.delete("/api/competitors/{key}/entities/{entity_id}")
+    def retire_entity(key: str, entity_id: int, request: Request, p: Principal = Depends(require("competitors.manage"))):
+        """Retire a company from a firm (its filings stay). Audited."""
+        from .. import competitor_financials as fin
+        with tx(request) as conn:
+            if not fin.retire_entity(conn, key, entity_id):
+                raise HTTPException(404, "no such company for this firm")
+            audit(conn, actor=p.email, operation="competitor_entity_retired", record_type="competitor", record_id=key, detail={"entity_id": entity_id})
+        return {"key": key, "entityId": entity_id, "retired": True}
+
+    @app.get("/api/internal/benchmark")
+    def internal_benchmark(request: Request, p: Principal = Depends(require("benchmark.internal"))):
+        """Our own figures (restricted): never seeded, never in a peer distribution."""
+        from .. import competitor_financials as fin
+        with tx(request) as conn:
+            return {"items": fin.benchmark(conn)}
+
+    @app.put("/api/internal/benchmark")
+    def set_internal_benchmark(body: BenchmarkIn, request: Request, p: Principal = Depends(require("benchmark.internal"))):
+        """Record our own figure with its period, scope, basis, source and whether it is confirmed; the previous one for the metric is
+        retired. Audited without the value."""
+        from decimal import Decimal
+
+        from .. import competitor_financials as fin
+        with tx(request) as conn:
+            try:
+                bid = fin.set_benchmark(conn, metric=body.metric, value=Decimal(str(body.value)), currency=body.currency, period_label=body.period_label,
+                                        period_end=body.period_end, scope=body.scope, basis=body.basis,
+                                        confirmation=body.confirmation, source=body.source, actor=p.email)
+            except fin.FinancialsError as exc:
+                raise HTTPException(422, str(exc)) from exc
+            audit(conn, actor=p.email, operation="internal_benchmark_set", record_type="internal_benchmark", record_id=str(bid),
+                  detail={"metric": body.metric, "scope": body.scope, "confirmation": body.confirmation})
+        return {"id": bid}
+
+    @app.get("/api/competitors/{key}/jobs")
+    def jobs(key: str, request: Request, status: str | None = Query(None, pattern="^(open|closed)$"), limit: int = Query(100, ge=1, le=200),
+             p: Principal = Depends(require("competitors.read"))):
+        """This firm's adverts from its own job board (ri/competitor_hiring.py), newest first: posted, first and last seen, closed dates, and
+        whether an open advert was missing from the last listing (it closes after a second). Public adverts only."""
+        from .. import competitor_hiring as ch
+        with tx(request) as conn:
+            if not conn.execute("SELECT 1 FROM competitors WHERE key=%s AND NOT is_us", (key,)).fetchone():
+                raise HTTPException(404, "no such competitor")
+            return ch.history(conn, key, status=status, limit=limit)
+
     @app.get("/api/competitors/{key}/presence")
     def presence(key: str, request: Request, p: Principal = Depends(require("competitors.read"))):
         scope, args = org_scope_sql(p, "o.id")
@@ -138,6 +439,74 @@ def register(app: FastAPI) -> None:
                 raise HTTPException(404, "no such competitor")
             pres = ct.presence(conn, [{"key": row["key"], "name": row["name"], **row["profile"]}], scope, args, key=key)
             return pres[key]
+
+    @app.get("/api/competitors/sources")
+    def source_plan(request: Request, check: str | None = Query(None, pattern="^(homepage|news|sitemap|feed|careers|clutch|krs|ch|aws|cases|gdelt)$"),
+                    status: str | None = Query(None, pattern="^(active|missing|not_applicable|blocked|unsupported)$"),
+                    p: Principal = Depends(require("competitors.manage"))):
+        """The source plan (ri/competitor_sourceplan.py): for each firm and per-firm check, whether there is a source (active, missing,
+        not_applicable, blocked, unsupported), why, whether a person set it, and the check's last success, completeness and failures."""
+        from .. import competitor_sourceplan as sp
+        from ..competitor_sources import GDELT_ON
+        from ..competitor_watch import tracked
+        with tx(request) as conn:
+            return sp.matrix(conn, tracked(conn, lean=True), check=check, status=status, gdelt_on=GDELT_ON())
+
+    @app.put("/api/competitors/{key}/sources/{check}")
+    def source_off(key: str, check: str, body: SourceOffIn, request: Request, p: Principal = Depends(require("competitors.manage"))):
+        """Switch one source off for one firm, with a reason: the collectors skip it; coverage counts it as switched off. Audited."""
+        from .. import competitor_sourceplan as sp
+        with tx(request) as conn:
+            try:
+                diff = sp.switch_off(conn, key, check, status=body.status, reason=body.reason, actor=p.email)
+            except KeyError as exc:
+                raise HTTPException(404, "no such competitor") from exc
+            except sp.SourcePlanError as exc:
+                raise HTTPException(422, str(exc)) from exc
+            audit(conn, actor=p.email, operation="competitor_source_switched_off", record_type="competitor", record_id=key,
+                  before=diff["before"], after=diff["after"], detail={"check": check, **diff["after"]})
+        return {"key": key, "check": check, **diff["after"]}
+
+    @app.delete("/api/competitors/{key}/sources/{check}")
+    def source_on(key: str, check: str, request: Request, p: Principal = Depends(require("competitors.manage"))):
+        """Undo a switch-off: the source is worked out from the profile again. Audited."""
+        from .. import competitor_sourceplan as sp
+        with tx(request) as conn:
+            try:
+                diff = sp.switch_on(conn, key, check)
+            except KeyError as exc:
+                raise HTTPException(404, "this source is not switched off") from exc
+            audit(conn, actor=p.email, operation="competitor_source_switched_on", record_type="competitor", record_id=key,
+                  before=diff["before"], after=None, detail={"check": check})
+        return {"key": key, "check": check, "status": "derived"}
+
+    @app.get("/api/competitors/identity")
+    def identity(request: Request, status: str | None = Query(None, pattern="^(unlinked|linked|review|rejected)$"),
+                 p: Principal = Depends(require("identity.manage"))):
+        """Each tracked firm's link to its company in the company graph (ri/competitor_identity.py): status, reason, linked company and
+        candidates waiting for review. Companies are named only when the person may see them; others are counted (hiddenCandidates)."""
+        from .. import competitor_identity as ci
+        scope, args = org_scope_sql(p, "o.id")
+        with tx(request) as conn:
+            return ci.queue(conn, scope, args, status=status)
+
+    @app.post("/api/competitors/{key}/identity")
+    def decide_identity(key: str, body: IdentityIn, request: Request, p: Principal = Depends(require("identity.manage"))):
+        """A person's identity decision: link (this company is the firm), reject (the link or candidates are not this firm; never proposed
+        again) or reset (undo: forget the decisions and let the daily pass look again). Audited with before and after."""
+        from .. import competitor_identity as ci
+        scope, args = org_scope_sql(p, "o.id")
+        with tx(request) as conn:
+            try:
+                diff = ci.decide(conn, key, action=body.action, actor=p.email, organization_id=str(body.organization_id) if body.organization_id else None,
+                                 scope=scope, args=args)
+            except KeyError as exc:
+                raise HTTPException(404, "no such competitor" if str(exc).strip("'") == key else "no such company") from exc
+            except ci.IdentityError as exc:
+                raise HTTPException(409 if "already linked" in str(exc) else 422, str(exc)) from exc
+            audit(conn, actor=p.email, operation=f"competitor_identity_{body.action}", record_type="competitor", record_id=key,
+                  before=diff["before"], after=diff["after"], detail={"organization_id": diff["after"]["organization_id"], "status": diff["after"]["status"]})
+        return diff["after"]
 
     @app.post("/api/competitors")
     def add(body: CompetitorIn, request: Request, p: Principal = Depends(require("competitors.manage"))):

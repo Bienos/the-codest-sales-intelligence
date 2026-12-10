@@ -16,7 +16,10 @@ client (sources/safe.py). Each check remembers when it last ran per firm in ``co
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import os
 import re
+import time
 from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 from html import unescape
@@ -25,6 +28,7 @@ from typing import Any, Callable
 from urllib.parse import urlparse
 
 from . import competitors as ct
+from .competitor_observations import record as record_observation
 from .db import Conn, jb, qa
 from .research.vendor_intel import on_page
 
@@ -41,21 +45,123 @@ FORCE: ContextVar[frozenset[str]] = ContextVar("competitor_force", default=froze
 
 
 # ------------------------------------------------------------------ bookkeeping
+# An attempt is not a success (migration 0122). A failure records the attempt and the error, keeps the last good value, and is retried after a
+# back-off; it never moves the success clock, so a broken source shows as late instead of fresh. A partial run (some pages or sub-sources
+# failed) is a success for freshness but not a complete one.
+RETRY_FIRST_HOURS = 6            # first retry after a failure; doubles each failure in a row
+RETRY_MAX_HOURS = 7 * 24         # never wait longer than a week between retries
+OUTCOMES = ("complete", "partial", "failed")
+
+
+def retry_delay(key: str, check: str, failures: int) -> timedelta:
+    """Back-off after the n-th failure in a row: 6 h, 12 h, 24 h ... up to a week, with up to +/-15% jitter fixed per firm and check, so
+    firms that failed together (a provider outage) do not all come back in the same minute. Deterministic: tests and replays agree."""
+    hours = min(RETRY_FIRST_HOURS * 2 ** max(failures - 1, 0), RETRY_MAX_HOURS)
+    spread = (int(hashlib.sha1(f"{key}:{check}".encode()).hexdigest()[:4], 16) / 0xFFFF - 0.5) * 0.3
+    return timedelta(hours=hours * (1 + spread))
+
+
 def last_run(conn: Conn, key: str, check: str) -> dict[str, Any] | None:
-    return conn.execute("SELECT last_run_at, last_value FROM competitor_watch WHERE competitor_key=%s AND check_name=%s", (key, check)).fetchone()
+    return conn.execute("SELECT last_run_at, last_value, last_error, last_attempt_at, last_success_at, last_complete_success_at, completeness, "
+                        "consecutive_failures, next_retry_at FROM competitor_watch WHERE competitor_key=%s AND check_name=%s", (key, check)).fetchone()
 
 
-def remember(conn: Conn, key: str, check: str, value: Any, now: datetime, error: str | None = None) -> None:
-    conn.execute("INSERT INTO competitor_watch(competitor_key, check_name, last_run_at, last_value, last_error) VALUES (%s,%s,%s,%s,%s) "
-                 "ON CONFLICT (competitor_key, check_name) DO UPDATE SET last_run_at=EXCLUDED.last_run_at, last_value=EXCLUDED.last_value, last_error=EXCLUDED.last_error",
-                 (key, check, now, jb(value), error))
+def remember(conn: Conn, key: str, check: str, value: Any, now: datetime, error: str | None = None, outcome: str | None = None) -> None:
+    """Record one attempt. ``outcome``: complete (default without an error), partial (usable data, but part of the source failed: pass the
+    error too) or failed (default with an error). A failure keeps the previous value when ``value`` is None."""
+    outcome = outcome or ("failed" if error else "complete")
+    if outcome not in OUTCOMES:
+        raise ValueError(f"unknown outcome {outcome!r}")
+    if outcome == "failed":                 # the count is incremented in the row itself: two jobs failing the same firm both count
+        n = conn.execute(
+            "INSERT INTO competitor_watch(competitor_key, check_name, last_run_at, last_attempt_at, last_value, last_error, completeness, consecutive_failures) "
+            "VALUES (%s,%s,%s,%s,%s,%s,'failed',1) ON CONFLICT (competitor_key, check_name) DO UPDATE SET last_run_at=EXCLUDED.last_run_at, "
+            "last_attempt_at=EXCLUDED.last_attempt_at, last_value=coalesce(EXCLUDED.last_value, competitor_watch.last_value), last_error=EXCLUDED.last_error, "
+            "completeness='failed', consecutive_failures=competitor_watch.consecutive_failures + 1 RETURNING consecutive_failures",
+            (key, check, now, now, jb(value) if value is not None else None, error or "failed")).fetchone()["consecutive_failures"]
+        conn.execute("UPDATE competitor_watch SET next_retry_at=%s WHERE competitor_key=%s AND check_name=%s", (now + retry_delay(key, check, n), key, check))
+        return
+    complete = now if outcome == "complete" else None
+    conn.execute(
+        "INSERT INTO competitor_watch(competitor_key, check_name, last_run_at, last_attempt_at, last_success_at, last_complete_success_at, last_value, last_error, "
+        "completeness, consecutive_failures, next_retry_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,0,NULL) ON CONFLICT (competitor_key, check_name) DO UPDATE SET "
+        "last_run_at=EXCLUDED.last_run_at, last_attempt_at=EXCLUDED.last_attempt_at, last_success_at=EXCLUDED.last_success_at, "
+        "last_complete_success_at=coalesce(EXCLUDED.last_complete_success_at, competitor_watch.last_complete_success_at), last_value=EXCLUDED.last_value, "
+        "last_error=EXCLUDED.last_error, completeness=EXCLUDED.completeness, consecutive_failures=0, next_retry_at=NULL",
+        (key, check, now, now, now, complete, jb(value), error if outcome == "partial" else None, outcome))
+
+
+def sources_off() -> set[str]:
+    """Sources the owner switched off for every firm (``RI_COMPETITOR_SOURCES_OFF``, comma separated check names, e.g. ``aws,clutch``):
+    for a source whose terms do not allow automated collection until permission is given. Empty by default."""
+    return {x.strip().lower() for x in os.environ.get("RI_COMPETITOR_SOURCES_OFF", "").split(",") if x.strip()}
+
+
+def switched_off(conn: Conn, check: str) -> set[str]:
+    """Firms a person switched this source off for (ri/competitor_sourceplan.py), or every firm when the owner switched the source off
+    (``sources_off``): every collector skips them, a forced check included."""
+    if check in sources_off():
+        return {r["key"] for r in qa(conn, "SELECT key FROM competitors")}
+    return {r["competitor_key"] for r in qa(conn, "SELECT competitor_key FROM competitor_source_overrides WHERE check_name=%s", (check,))}
+
+
+def _due_row(r: dict[str, Any] | None, days: int, now: datetime) -> bool:
+    if r is None:
+        return True
+    if r.get("next_retry_at") and now < r["next_retry_at"]:
+        return False                                       # failed recently: wait out the back-off
+    ok = r.get("last_success_at")
+    if ok is None:
+        return True                                        # never succeeded (and any back-off has passed)
+    return now - ok >= timedelta(days=days) - timedelta(hours=2)
 
 
 def due(conn: Conn, key: str, check: str, days: int, now: datetime) -> bool:
+    """Due when forced, never run, past its cadence since the last SUCCESS, or failing and past its retry back-off."""
     if key in FORCE.get():
         return True
-    r = last_run(conn, key, check)
-    return r is None or r["last_run_at"] is None or now - r["last_run_at"] >= timedelta(days=days) - timedelta(hours=2)
+    return _due_row(last_run(conn, key, check), days, now)
+
+
+NEVER_CHECKED_OVERDUE = 2.0      # a firm never checked ranks as if two cadences overdue: ahead of a slightly late re-check, never for ever
+
+
+def most_overdue(conn: Conn, comps: list[dict[str, Any]], check: str, now: datetime,
+                 cadence: Callable[[dict[str, Any]], int | None] | None = None) -> list[dict[str, Any]]:
+    """Firms in the order a capped batch should take them: the most overdue relative to their own cadence first (time since the last success
+    divided by the days between checks). A firm never checked counts as NEVER_CHECKED_OVERDUE cadences late, so adding many new firms cannot
+    starve the re-checks of known ones for more than about twice their cadence (aging). Tier sets the cadence, and only breaks ties; the old
+    order (tier, then name) kept skipping the same firms whenever a run hit its cap."""
+    rows = {r["competitor_key"]: r for r in qa(conn, "SELECT competitor_key, last_success_at, last_attempt_at FROM competitor_watch WHERE check_name=%s", (check,))}
+
+    def order(c: dict[str, Any]) -> tuple[float, int, str]:
+        r = rows.get(c["key"])
+        tier = int(c.get("tier") or 3)
+        days = (cadence(c) if cadence else None) or 7
+        if r is None or r["last_attempt_at"] is None:
+            late = NEVER_CHECKED_OVERDUE
+        elif r["last_success_at"] is None:
+            late = NEVER_CHECKED_OVERDUE + (now - r["last_attempt_at"]).total_seconds() / 86400 / days      # failing from the start
+        else:
+            late = (now - r["last_success_at"]).total_seconds() / 86400 / days
+        return (-late, tier, c["key"])
+    return sorted(comps, key=order)
+
+
+def guarded(conn: Conn, fn: Callable[..., Any], *, renew: Callable[[], None] | None = None) -> Callable[..., Any]:
+    """Wrap a network call (fetch, post) so it never runs inside an open transaction: whatever the step wrote so far is committed first, so no
+    row lock, snapshot or idle-in-transaction connection is held while a remote site answers. ``renew`` extends the job's lease on the way, BEFORE
+    the commit: when the lease was lost (another worker owns the job), the unit of work is rolled back instead of committed (LeaseLost)."""
+    def checkpoint() -> None:
+        if renew is not None:
+            renew()
+        conn.commit()
+
+    def call(*args: Any, **kwargs: Any) -> Any:
+        checkpoint()
+        return fn(*args, **kwargs)
+    call.checkpoint = checkpoint          # type: ignore[attr-defined]  # readers with their own client (competitor_hiring.scan) call it before reading
+    return call
 
 
 def candidate(conn: Conn, key: str, *, day: str, kind: str, headline: str, source: str, grade: str, impact: int, actor: str,
@@ -72,9 +178,19 @@ def candidate(conn: Conn, key: str, *, day: str, kind: str, headline: str, sourc
     return bool(r)
 
 
-def tracked(conn: Conn) -> list[dict[str, Any]]:
-    """Live firms with their tier, worked out the same way as the page."""
-    rows = qa(conn, "SELECT key, name, is_us, reference, origin, profile FROM competitors WHERE retired_at IS NULL")
+# Battlecard text no check reads. ``tracked(lean=True)`` leaves it in the database (Supabase bills every byte a query sends back): a daily
+# check job reads about a quarter of the profile bytes. Tiering keeps what it needs (fs.score, pos.y, markets, headcount, reference).
+# Collectors write facts with jsonb_set in the database, never the whole profile, so a lean copy can never overwrite the full one.
+LEAN_DROP = ("oneLiner", "strengths", "weaknesses", "howWeWin", "questions", "quickDismiss", "relevance", "fitNote", "services", "offices", "clients",
+             "archetype", "ownership", "revenue", "ai", "founded", "hq", "certs", "offers", "entryOffer", "models", "plDelivery")
+_LEAN_PROFILE = ("jsonb_set(jsonb_set(profile - %s::text[], '{fs}', jsonb_strip_nulls(jsonb_build_object('score', profile->'fs'->'score'))), "
+                 "'{pos}', jsonb_strip_nulls(jsonb_build_object('y', profile->'pos'->'y'))) AS profile")
+
+
+def tracked(conn: Conn, *, lean: bool = False) -> list[dict[str, Any]]:
+    """Live firms with their tier, worked out the same way as the page. ``lean``: without the battlecard text (for the checks)."""
+    rows = qa(conn, "SELECT key, name, is_us, reference, origin, " + (_LEAN_PROFILE if lean else "profile") + " FROM competitors WHERE retired_at IS NULL",
+              (list(LEAN_DROP),) if lean else ())
     us = next((r["profile"] for r in rows if r["is_us"]), {"pos": {"y": 5}})
     comps = [{**r["profile"], "key": r["key"], "name": r["name"], "reference": r["reference"], "origin": r["origin"]} for r in rows if not r["is_us"]]
     tiers = ct.assign_tiers(comps, us)
@@ -124,6 +240,12 @@ def count_offers(urls: list[str], slugs: dict[str, str]) -> dict[str, int]:
     return out
 
 
+def _status(exc: Exception) -> int | None:
+    """The HTTP status behind a fetch error, when there is one (httpx.HTTPStatusError carries the response)."""
+    resp = getattr(exc, "response", None)
+    return getattr(resp, "status_code", None)
+
+
 def open_roles(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetime) -> dict[str, int]:
     if not due(conn, "_all", "jobs", 7, now):
         return {}
@@ -131,9 +253,10 @@ def open_roles(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datet
     for i in range(MAX_SITEMAP_PARTS):
         try:
             xml = fetch(JOBS_SITEMAP.format(i))
-        except Exception:  # noqa: BLE001  (a missing part ends the list; the first part failing is reported below)
-            if i == 0:
-                remember(conn, "_all", "jobs", {}, now, error="justjoin.it sitemap did not load")
+        except Exception as exc:  # noqa: BLE001  (a part that does not exist (404) ends the list; any other failure leaves the read incomplete)
+            if i == 0 or _status(exc) != 404:
+                # An incomplete list would under-count every firm and look like job cuts: keep the last complete counts and try again later.
+                remember(conn, "_all", "jobs", None, now, error=f"justjoin.it sitemap part {i} did not load ({type(exc).__name__})")
                 return {}
             break
         found = re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", xml)
@@ -149,6 +272,7 @@ def open_roles(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datet
             continue            # never seen on justjoin.it: leave the profile as it is
         fact = {"value": f"{n} open offers", "n": n, "source": source, "asOf": now.date().isoformat(), "grade": "reported"}
         conn.execute("UPDATE competitors SET profile = jsonb_set(profile, '{jobs}', %s) WHERE key=%s", (jb(fact), c["key"]))
+        record_observation(conn, c["key"], "jobs", fact, extractor="collector:jobs", observed_at=now)     # only a complete read gets here
         if isinstance(before, int) and c["tier"] in (1, 2) and abs(n - before) >= 10 and abs(n - before) >= max(before, 1) * 0.5:
             verb = "Opens" if n > before else "Cuts"
             candidate(conn, c["key"], day=now.date().isoformat(), kind="hiring", headline=f"{verb} job ads on justjoin.it: {before} to {n} open offers in a week",
@@ -207,7 +331,8 @@ def _same(a: str, b: str) -> bool:
 
 def homepages(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetime) -> dict[str, int]:
     done = changed = failed = 0
-    for c in sorted(comps, key=lambda c: c["tier"]):
+    off = switched_off(conn, "homepage")
+    for c in most_overdue(conn, [c for c in comps if c["key"] not in off], "homepage", now, lambda c: EVERY_DAYS.get(c["tier"])):
         if done >= HOMEPAGES_PER_RUN:
             break
         url = c.get("url") or ""
@@ -244,6 +369,15 @@ TYPE_WORDS: list[tuple[str, str]] = [
 ]
 
 
+STOP_CLASSES = {"budget_exceeded", "provider_billing", "auth", "access_denied", "rate_limited"}
+
+
+def stops_search(exc: Exception) -> bool:
+    """Errors that would hit every next search the same way (no budget, no credit, refused key, rate limit). Others belong to one query."""
+    from .sources.base import BudgetExceeded
+    return isinstance(exc, BudgetExceeded) or getattr(exc, "error_class", None) in STOP_CLASSES
+
+
 def guess_type(text: str) -> str:
     t = (text or "").lower()
     for pat, kind in TYPE_WORDS:
@@ -256,8 +390,10 @@ def news(conn: Conn, comps: list[dict[str, Any]], search: Callable[[str, dict[st
     if search is None:
         return {"news_searches": 0}
     from .research.exa_search import since, text_contents
-    done = made = 0
-    for c in sorted(comps, key=lambda c: c["tier"]):
+    done = made = failed = 0
+    stopped = None
+    off = switched_off(conn, "news")
+    for c in most_overdue(conn, [c for c in comps if c["key"] not in off], "news", now, lambda c: NEWS_DAYS.get(c["tier"])):
         days = NEWS_DAYS.get(c["tier"])
         if not days or done >= SEARCHES_PER_RUN or not due(conn, c["key"], "news", days, now):
             continue
@@ -266,9 +402,13 @@ def news(conn: Conn, comps: list[dict[str, Any]], search: Callable[[str, dict[st
                 "contents": text_contents(1500)}
         try:
             pages = search(f"competitor_news:{c['key']}", body)
-        except Exception as exc:  # noqa: BLE001  (budget used up or Exa refused: stop searching, keep what we have)
-            remember(conn, c["key"], "news", None, now, error=type(exc).__name__)
-            break
+        except Exception as exc:  # noqa: BLE001
+            if stops_search(exc):         # budget used up, billing, key or rate limit: the provider's problem, not this firm's; stop searching
+                stopped = type(exc).__name__
+                break
+            remember(conn, c["key"], "news", None, now, error=type(exc).__name__)       # anything else: this firm's search failed; go on
+            failed += 1
+            continue
         variants = sorted(ct.name_keys(c)) + [c["name"]]
         own = urlparse(c.get("url") or "").hostname or ""
         own = own.removeprefix("www.")
@@ -288,14 +428,17 @@ def news(conn: Conn, comps: list[dict[str, Any]], search: Callable[[str, dict[st
             made += got
             kept += got
         remember(conn, c["key"], "news", {"pages": len(pages)}, now)
-    return {"news_searches": done, "news_candidates": made}
+    return {"news_searches": done, "news_candidates": made, "news_failed": failed, **({"news_stopped": stopped} if stopped else {})}
 
 
 # ------------------------------------------------------------------ the job
 def run(conn: Conn, *, fetch: Fetch, search: Callable[[str, dict[str, Any]], list[dict[str, Any]]] | None = None, now: datetime | None = None,
-        post: Callable[[str, dict[str, Any]], str] | None = None, sleep: Callable[[float], None] | None = None) -> dict[str, Any]:
+        post: Callable[[str, dict[str, Any]], str] | None = None, sleep: Callable[[float], None] | None = None,
+        renew: Callable[[], None] | None = None) -> dict[str, Any]:
+    """Every check for every due firm in one job: the single weekly job used before the split (RI_COMPETITOR_WATCH_MODE=legacy)."""
     now = now or datetime.now(timezone.utc)
-    comps = tracked(conn)
+    fetch, post, search = _guard_all(conn, fetch, post, search, renew)
+    comps = tracked(conn, lean=True)
     if not comps:
         return {"firms": 0}
     out: dict[str, Any] = {"firms": len(comps)}
@@ -320,12 +463,14 @@ PER_FIRM_CHECKS = ("homepage", "news", "sitemap", "feed", "clutch", "careers", "
 
 
 def refresh_firm(conn: Conn, key: str, *, fetch: Fetch, search: Callable[[str, dict[str, Any]], list[dict[str, Any]]] | None = None,
-                 post: Callable[[str, dict[str, Any]], str] | None = None, ask: Any = None, now: datetime | None = None) -> dict[str, Any]:
+                 post: Callable[[str, dict[str, Any]], str] | None = None, ask: Any = None, now: datetime | None = None,
+                 renew: Callable[[], None] | None = None) -> dict[str, Any]:
     """Every per-firm check for one firm, now, whatever its cadence: what a person's "Check now" queues (job ``competitor_refresh``).
     The first run of a check is still a baseline, and what it finds still waits on Review. Case studies are read when the model is set up."""
     from . import competitor_sources as cs
     now = now or datetime.now(timezone.utc)
-    comps = [c for c in tracked(conn) if c["key"] == key]
+    fetch, post, search = _guard_all(conn, fetch, post, search, renew)
+    comps = [c for c in tracked(conn, lean=True) if c["key"] == key]
     if not comps:
         return {"firms": 0}
     out: dict[str, Any] = {"firm": key}
@@ -373,13 +518,99 @@ def http_post(url: str, body: dict[str, Any]) -> str:
     return asyncio.run(go())
 
 
+def _guard_all(conn: Conn, fetch: Fetch, post: Any, search: Any, renew: Callable[[], None] | None) -> tuple[Any, Any, Any]:
+    return (guarded(conn, fetch, renew=renew), guarded(conn, post, renew=renew) if post else None,
+            guarded(conn, search, renew=renew) if search else None)
+
+
+# ------------------------------------------------------------------ one small job per check (the split lane)
+# Each check is its own short, idempotent job ("competitor_check", payload {check, day}), queued once a day and spread over the day, so the
+# background lane takes CRM and Lemlist syncs in between instead of waiting behind one long run of every source for every firm. Each job
+# works through the firms that are due for its check, most overdue first, up to the check's own per-run cap.
+def _steps() -> dict[str, Callable[..., dict[str, Any]]]:
+    from . import competitor_sources as cs
+
+    def tenders(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, post: Any, search: Any, now: datetime, sleep: Any) -> dict[str, Any]:
+        out = dict(cs.tenders(conn, comps, fetch, now, sleep))
+        out["award_candidates"] = awards_since(conn, comps, now)          # awards read what the tenders step just stored
+        return out
+
+    def jobs(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, post: Any, search: Any, now: datetime, sleep: Any) -> dict[str, Any]:
+        roles = open_roles(conn, comps, fetch, now)
+        return {"firms_with_roles": sum(1 for v in roles.values() if v)}
+
+    def identity(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, post: Any, search: Any, now: datetime, sleep: Any) -> dict[str, Any]:
+        from . import competitor_identity as ci
+        return {"links": ci.link_all(conn, now=now)}           # database only: no fetch
+
+    def discovery(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, post: Any, search: Any, now: datetime, sleep: Any) -> dict[str, Any]:
+        from . import competitor_discovery as cd
+        return cd.run(conn, fetch, now, search)                  # reads the tracked firms itself; homepages and searches through the guarded callers
+
+    return {
+        "identity": identity,
+        "discovery": discovery,
+        "tenders": tenders,
+        "sitemap": lambda conn, comps, fetch, post, search, now, sleep: cs.sitemaps(conn, comps, fetch, now),
+        "feed": lambda conn, comps, fetch, post, search, now, sleep: cs.feeds(conn, comps, fetch, now),
+        "gdelt": lambda conn, comps, fetch, post, search, now, sleep: cs.gdelt(conn, comps, fetch, now, sleep) if cs.GDELT_ON() else {"skipped": "off"},
+        "clutch": lambda conn, comps, fetch, post, search, now, sleep: cs.clutch(conn, comps, fetch, now),
+        "careers": lambda conn, comps, fetch, post, search, now, sleep: cs.careers(conn, comps, fetch, post, now),
+        "registers": lambda conn, comps, fetch, post, search, now, sleep: cs.registers(conn, comps, fetch, now),
+        "aws": lambda conn, comps, fetch, post, search, now, sleep: cs.aws(conn, comps, fetch, now, sleep),
+        "partners": lambda conn, comps, fetch, post, search, now, sleep: cs.partner_pages(conn, comps, fetch, now),
+        "jobs": jobs,
+        "homepage": lambda conn, comps, fetch, post, search, now, sleep: homepages(conn, comps, fetch, now),
+        "news": lambda conn, comps, fetch, post, search, now, sleep: news(conn, comps, search, now),
+    }
+
+
+CHECK_ORDER = ("identity", "tenders", "jobs", "homepage", "sitemap", "feed", "careers", "clutch", "registers", "aws", "partners", "news", "gdelt", "discovery")
+NO_FIRM_LIST = {"identity", "discovery"}         # checks that read what they need themselves
+CHECK_SPACING_MINUTES = 20          # the day's check jobs start this far apart, so other background work runs in between
+
+
+def run_check(conn: Conn, check: str, *, fetch: Fetch, post: Any = None, search: Any = None, now: datetime | None = None,
+              sleep: Callable[[float], None] | None = None, renew: Callable[[], None] | None = None) -> dict[str, Any]:
+    """One check for the firms that are due for it (job ``competitor_check``). Re-running the same day is harmless: what ran is not due."""
+    steps = _steps()
+    if check not in steps:
+        raise ValueError(f"unknown competitor check {check!r}")
+    if check in sources_off():
+        return {"check": check, "skipped": "off (RI_COMPETITOR_SOURCES_OFF)"}
+    now = now or datetime.now(timezone.utc)
+    fetch, post, search = _guard_all(conn, fetch, post, search, renew)
+    comps = [] if check in NO_FIRM_LIST else tracked(conn, lean=True)
+    if not comps and check not in NO_FIRM_LIST:
+        return {"check": check, "firms": 0}
+    t0 = time.monotonic()
+    out = {"check": check, "firms": len(comps), **steps[check](conn, comps, fetch, post, search, now, sleep or time.sleep)}
+    conn.commit()
+    out["seconds"] = round(time.monotonic() - t0, 2)
+    return out
+
+
+def mode() -> str:
+    """split (default): one small job per check each day. legacy: the single job of every check, once a week, as before migration 0122."""
+    return "legacy" if os.environ.get("RI_COMPETITOR_WATCH_MODE", "").strip().lower() == "legacy" else "split"
+
+
 def schedule(conn: Conn, now: datetime) -> int:
-    """The lane: one job a day (the job itself decides which firms are due)."""
+    """The lane (daily). Split mode queues the day's check jobs, spaced out; each job decides which firms are due for its check."""
     from .jobs.queue import enqueue
     if not conn.execute("SELECT 1 FROM competitors LIMIT 1").fetchone():
         return 0
-    _, created = enqueue(conn, "competitor_watch", {"day": now.date().isoformat()}, idempotency_key=f"competitor_watch:{now.date().isoformat()}", max_attempts=2)
-    return int(created)
+    if mode() == "legacy":
+        year, week, _ = now.isocalendar()
+        _, created = enqueue(conn, "competitor_watch", {"week": f"{year}-W{week:02d}"}, idempotency_key=f"competitor_watch:{year}-W{week:02d}", max_attempts=2)
+        return int(created)
+    day = now.date().isoformat()
+    made = 0
+    for i, check in enumerate(CHECK_ORDER):
+        _, created = enqueue(conn, "competitor_check", {"check": check, "day": day}, idempotency_key=f"competitor_check:{check}:{day}", max_attempts=2,
+                             run_after=now + timedelta(minutes=CHECK_SPACING_MINUTES * i), correlation_id=f"competitor-check:{day}")
+        made += int(created)
+    return made
 
 
 def watch_status(conn: Conn) -> dict[str, Any]:
