@@ -681,3 +681,7 @@ Commands and results:
   - a refused news search recording the provider's answer;
   - a source switched off for everyone being neither failing nor late, while a source still read keeps its real failure, and GDELT
     counting again when switched on.
+- Per firm, the "switched off" list shows a person's or the owner's switch, not GDELT's platform default (else every rival page would
+  list it); GDELT is still left out of that firm's late and failing checks.
+- Competitor test set (`-k "competitor or freshness or r123 or r131 or r137"`) → 205 passed. A first run had 1 failure:
+  `test_r129` expected the per-firm list without GDELT, which led to the rule above. Ruff clean.

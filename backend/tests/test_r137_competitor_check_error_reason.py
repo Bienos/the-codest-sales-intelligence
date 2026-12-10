@@ -56,7 +56,8 @@ def test_a_source_switched_off_for_everyone_is_neither_failing_nor_late(conn, mo
         assert by[name]["failing"] == 0 and by[name]["late"] == 0 and by[name]["firms"] == 0 and by[name]["switchedOff"] > 0
     assert by["homepage"]["failing"] == 1                                  # a source still read keeps its real failure
     f = out["firms"][key]
-    assert {"clutch", "gdelt", "aws"} <= set(f["switchedOff"]) and "clutch" not in f["errors"] and "gdelt" not in f["late"]
+    assert {"clutch", "aws"} <= set(f["switchedOff"]) and "gdelt" not in f["switchedOff"]       # GDELT off is a platform default: not listed
+    assert "clutch" not in f["errors"] and "gdelt" not in f["errors"] and "gdelt" not in f["late"]
     assert "homepage" in f["errors"]
     monkeypatch.setenv("RI_GDELT_ENABLED", "true")                         # switched back on: its failure counts again
     assert {c["key"]: c for c in fr.freshness(conn, can_refresh=False)["checks"]}["gdelt"]["failing"] == 1
