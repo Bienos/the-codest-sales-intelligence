@@ -55,6 +55,18 @@ def _iso(t: datetime | None) -> str | None:
     return t.isoformat() if t else None
 
 
+def sources_off_now() -> set[str]:
+    from .competitor_watch import sources_off
+    return set(sources_off())
+
+
+def globally_off() -> set[str]:
+    """Checks switched off for every firm: the owner's RI_COMPETITOR_SOURCES_OFF, and GDELT unless RI_GDELT_ENABLED is on."""
+    from .competitor_sources import GDELT_ON
+    from .competitor_watch import sources_off
+    return set(sources_off()) | (set() if GDELT_ON() else {"gdelt"})
+
+
 def _late(r: dict[str, Any] | None, days: int, now: datetime) -> bool:
     """Past twice its cadence since the last SUCCESS (migration 0122): a check that keeps failing is late, however recently it was tried.
     A check that was never attempted is not late yet (it is waiting for its first run)."""
@@ -94,6 +106,10 @@ def freshness(conn: Conn, can_refresh: bool, firms_of: str = "all") -> dict[str,
         per.setdefault(r["competitor_key"], {})[r["check_name"]] = r
     # a source a person switched off for a firm (ri/competitor_sourceplan.py) is not late or failing: it is not read any more
     off: set[tuple[str, str]] = {(r["competitor_key"], r["check_name"]) for r in qa(conn, "SELECT competitor_key, check_name FROM competitor_source_overrides")}
+    # ...and a source switched off for every firm: by the owner (RI_COMPETITOR_SOURCES_OFF), or GDELT while RI_GDELT_ENABLED is off. Its old
+    # errors and its age are not a failure or a delay: it is not read at all
+    listed = set(off) | {(c["key"], name) for name in sources_off_now() for c in comps}    # shown per firm: a person's or the owner's choice
+    off |= {(c["key"], name) for name in globally_off() for c in comps}                   # GDELT disabled is a platform default: not listed
     checks = []
     for name, (label, what, days) in CHECKS.items():
         switched = sum(1 for c in comps if days[c["tier"] - 1] and (c["key"], name) in off)
@@ -121,16 +137,17 @@ def freshness(conn: Conn, can_refresh: bool, firms_of: str = "all") -> dict[str,
         if firms_of != "all" and c["key"] != firms_of:
             continue
         mine = per.get(c["key"], {})
-        mine_off = sorted(k for k in CHECKS if (c["key"], k) in off)
+        mine_off = sorted(k for k in CHECKS if (c["key"], k) in listed)
+        skip = {k for k in CHECKS if (c["key"], k) in off}
         ats = [r["last_success_at"] for r in mine.values() if r["last_success_at"]]
-        late = [k for k, (_, _, days) in CHECKS.items() if (d := days[c["tier"] - 1]) and k not in mine_off and _late(mine.get(k), d, now)]
+        late = [k for k, (_, _, days) in CHECKS.items() if (d := days[c["tier"] - 1]) and k not in skip and _late(mine.get(k), d, now)]
         last_press = presses.get(c["key"])
         cool = last_press + timedelta(minutes=COOLDOWN_MINUTES) if last_press and last_press + timedelta(minutes=COOLDOWN_MINUTES) > now else None
         firms[c["key"]] = {"checkedAt": _iso(max(ats, default=None)), "oldestCheck": _iso(min(ats, default=None)),
                            "checks": {k: {"at": _iso(r["last_success_at"]), "attemptedAt": _iso(r["last_run_at"]), "completeness": r["completeness"],
                                           "failures": r["consecutive_failures"], "retryAt": _iso(r["next_retry_at"]), "error": r["last_error"]}
                                       for k, r in mine.items()},
-                           "late": late, "errors": sorted(k for k, r in mine.items() if r["last_error"] and k not in mine_off), "switchedOff": mine_off,
+                           "late": late, "errors": sorted(k for k, r in mine.items() if r["last_error"] and k not in skip), "switchedOff": mine_off,
                            "refreshing": running.get(c["key"]), "cooldownUntil": _iso(cool), "tier": tiers[c["key"]]}
     waiting = q1(conn, "SELECT count(*) AS n, min(created_at) AS oldest FROM competitor_moves WHERE status='candidate'") or {}
     confirmed = q1(conn, "SELECT max(reviewed_at) AS t FROM competitor_moves WHERE status='confirmed' AND added_by <> 'seed'")

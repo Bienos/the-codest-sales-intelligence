@@ -5,13 +5,14 @@ branch, and run the **next smallest task** below. Keep entries short; record onl
 
 ## State
 
-- Branch: `claude/optimistic-hamilton-kcxkc3` (base `main` @ `dbffa45`).
+- Branch: `claude/optimistic-hamilton-kcxkc3` (restarted from `main` @ `783160e` after the merge).
 - Phase: **4 — financials: slice 4.1–4.6 done** (legal entities, Polish statements by upload, UK accounts from Companies House, exact
   figures with history and restatements, peer distributions, restricted internal benchmark). Phases 2 and 3 done and reviewed.
   Phase 2–4 data is readable in the UI (Admin queues, identity, source plan; fact history and adverts on a rival).
   Phase 5.1 done: discovery of firms we do not track from data we already hold, promoted only by a person below the universe limit.
   Phase 5.2 done: web search query families for discovery, on a budget lane of their own, off until the owner sets it.
-  Local only; not deployed; production migration needs owner approval.
+  Released to production 2026-12-10 (PR #78, merge 783160e): migrations 0122–0130 applied, web service and worker live, read model
+  built and rebuilding, first daily split checks ran. `RI_COMPETITOR_SOURCES_OFF=aws,clutch` in effect; discovery search still off.
 - Migrations added: `0122_competitor_watch_success.sql`, `0123_competitor_read_model.sql`, `0124_competitor_identity.sql`,
   `0125_competitor_observations.sql`, `0126_competitor_source_overrides.sql`, `0127_competitor_jobs.sql`,
   `0128_competitor_financials.sql`, `0129_competitor_discovery.sql`, `0130_competitor_discovery_search.sql` (additive; each re-runs on a migrated database without error; 0127's constraints validated).
@@ -36,11 +37,10 @@ branch, and run the **next smallest task** below. Keep entries short; record onl
 4. Hiring follow-ups (not blocking): No Fluff Jobs as advert-by-advert history (each posting carries `reference` and `posted`); shared
    readers for Traffit, BambooHR and Breezy (6 firms on counts only).
 5. Phase 5 — discovery and continuous monitoring: ~~5.1 candidates from data we hold~~ and ~~5.2 search query families~~ done
-   2026-12-09. 5.3 directories: terms reviewed 2026-12-10, none usable now (see the log and the source registry). Next: (a) the owner
-   decides whether the existing `clutch` and `aws` collectors stay on (their terms appear to forbid automated collection; switch:
-   `RI_COMPETITOR_SOURCES_OFF=aws,clutch`); (b) the owner decides a discovery search budget (`RI_COMPETITOR_DISCOVERY_SEARCH_USD`; 52 queries at about $0.01
+   2026-12-09. 5.3 directories: terms reviewed 2026-12-10, none usable now (see the log and the source registry). Next: (a) ~~the owner
+   decides whether the existing `clutch` and `aws` collectors stay on~~ done 2026-12-10: both switched off in production; (b) the owner decides a discovery search budget (`RI_COMPETITOR_DISCOVERY_SEARCH_USD`; 52 queries at about $0.01
    each make a first full pass of about $0.50–1) and later reads the per-family yield; (c) SoDA's member list once its terms can be read;
-   a Clutch API order or AWS consent if wanted; (d) a reference sample to measure discovery recall; (e) staged rollout 84 → 250 → 500
+   a Clutch API order or AWS consent if wanted; (d) ~~a reference sample to measure discovery recall~~ done 2026-12-10 (about 8% today, before web search runs); (e) staged rollout 84 → 250 → 500
    gated by the yield report, cost and the Operations view.
 
 ## Log
@@ -591,3 +591,97 @@ Commands and results:
   (`the-codest-sales-os`, which serves the source plan) and the worker (`ri-worker-oust`, which runs the collectors). It was saved without a
   deploy, and Render lists the key on both. The running code predates the switch and ignores it. It takes effect when this branch reaches
   `main` and deploys; until then the `aws` and `clutch` collectors keep running as before.
+
+### 2026-12-10 — Released to production (PR #78)
+
+The owner asked for a live merge. What happened:
+
+- **CI fixes, commit 8a27e97.** The first CI run on the PR failed two backend tests. Both are fixed:
+  - `test_r124` (read-model paging order). CI's database (postgres:16, glibc `en_US.utf8`) ignores hyphens when sorting, so it put
+    "netguru" before "n-ix", while the page cursor compares by code point. Pages could skip or repeat a firm. The read model now sorts
+    names and keys with `COLLATE "C"`. Reproduced on an ICU `en-US-u-ka-shifted` database: the test fails without the fix and passes with
+    it.
+  - `test_r114` (journey touches). This failure predates this work. Touches 3 and 3.1 days back fell on two calendar days for 2.4 hours
+    after midnight UTC. The test's clock is now the last midday already past; no product code changed.
+  - Checks: the affected files → 192 passed; competitor and r13x tests → 207 passed; ruff clean. CI on 8a27e97: backend, frontend and
+    ui all passed.
+- **Merge.** Merged into `main` at 01:28 UTC as 783160e.
+- **Web service (`the-codest-sales-os`).** It auto-deployed and was live at 01:30. Its start log reads `applied: ['0122_competitor_watch_success', …,
+  '0130_competitor_discovery_search']`: all nine migrations, with no errors. There were no error or warning logs and no 5xx
+  responses in the first four minutes.
+- **Worker (`ri-worker-oust`).** It was deployed by hand after the web service was live, as `render.yaml` prescribes. It was live at 01:34, and its
+  background lane lists `competitor_check` and `competitor_readmodel`.
+  - The log line "job waker: … notifications are not arriving; polling until it works again" was already there before the deploy, every
+    few minutes on the old instance. It is not from this release, and jobs still run by polling.
+- **Scheduler (`ri-scheduler-oust`).** It deploys automatically with `main`.
+- **Now in effect:**
+  - `RI_COMPETITOR_SOURCES_OFF=aws,clutch`: the `aws` and `clutch` collectors no longer fetch.
+  - Discovery web search stays off: `RI_COMPETITOR_DISCOVERY_SEARCH_USD` is unset, so its cap is 0.
+- **Still to verify:** the first daily `competitor_check` run in production, and the competitor read model, which fills from its first rebuild.
+
+### 2026-12-10 — Discovery recall (Phase 5, reference sample)
+
+Goal: measure how much of the known market discovery finds by itself, before it is trusted to grow the tracker 84 → 250.
+
+- **Reference sample.** The tracker as people built it: every tracked firm (not ours, not retired), minus the firms discovery promoted
+  itself (counting those would flatter it). No new data; nothing internal is stored or committed. The sample leans to well-known firms,
+  so the share is an upper bound for small ones. The page says so.
+- **`competitor_discovery.recall(conn)`** (new):
+  - per lane (`awards`, `supplier_edges`, `vendor_intel`, `search`): the tracked firms that lane saw. Two spellings of one firm count once.
+  - A lane that never produced a sighting, or a search lane never asked, is `measured: false` with `found: null`: unknown, never 0%.
+  - Splits by tier (from the read model; unknown when it has no row) and by origin, and the tracked firms no lane has found
+    (the first 25, strongest tiers first, plus the total).
+- **API and UI.** `GET /api/competitors/candidates` adds `recall`. Administration › competitor candidates gets a card,
+  "How much of the known market discovery finds", in English and Polish.
+
+Production baseline (read-only query, 2026-12-10, before this change shipped): 7 of the 85 tracked firms are already seen by discovery;
+6 through public IT contract awards and 1 through supplier links. Account vendor research has seen only untracked firms; web search
+has not run (no budget). So recall today is low (about 8%). Discovery from the data we hold finds new firms, but not most of the market
+people know; the web search lane is the one meant to close that gap, and its recall will show here once it has a budget.
+
+Commands and results:
+- `pytest tests/test_r136_competitor_discovery_recall.py` (new) → 3 passed. It covers:
+  - lanes, the second spelling and promoted firms left out;
+  - a lane that ran and found none is a real 0, a lane never run is not measured;
+  - search counts as measured once a query ran;
+  - an empty tracker gives an empty result.
+- r133 + r134 + r136 + r124 → 27 passed; ruff (CI selection) → all checks passed.
+- Throwaway database `ri_ui` (seed, sample, 8 tracked firms sighted): browser check of the card, English and Polish, 1400 px and 390 px.
+  No page errors and no horizontal overflow. A first version put the lanes in a table that was cut off at 390 px; it is now a list.
+- `npm run check:ui` → 110 screens passed.
+
+### 2026-12-10 — Failing competitor checks in production: what they are, and two fixes
+
+Read-only look at production (`competitor_watch`, `provider_usage`, `provider_budgets`) after the release:
+
+| Check | Firms | Error | What it is |
+|---|---|---|---|
+| news | 10 | `ExaStopped` | Every news search of the first daily run (05:10 UTC) came back `error:schema_drift`: Exa answered with a status we do not accept, most likely a 400. No money was spent (reservations released). The other Exa users (`search`, `company_facts`) worked the same day, the request body and the Exa client did not change in the release, and the same body worked on 8 Dec. The cause cannot be read: only the class name was kept. Retried 12:00 UTC. |
+| gdelt | 6 | `HTTPStatusError` | Errors from 28 Nov. GDELT is off (`RI_GDELT_ENABLED`, it refuses cloud servers), yet the coverage view still counted them as failing. |
+| homepage, sitemap, feed, careers | 1–3 each | connect / protocol errors, a Greenhouse board gone | Single sites refusing or down; the back-off handles them. |
+
+The Exa budget is not the cause: $10.02 of $40 was used this month.
+
+Fixes:
+- **`competitor_watch.why(exc)`.**
+  - A failed check now keeps its reason: the class first (as before), then the message and the underlying error, folded and capped at
+    200 characters.
+  - Example: `ExaStopped (schema_drift): Exa did not accept the request. — SchemaDrift: unexpected status 400: {...}`.
+  - Used at all 9 places that kept only `type(exc).__name__` (watch, sources, cases). In `competitor_cases` it is imported as
+    `error_text`, because a local variable there is called `why`.
+- **Coverage view counts a source switched off for every firm as switched off.** This is `competitor_freshness.globally_off`: the owner's
+  `RI_COMPETITOR_SOURCES_OFF`, and GDELT unless `RI_GDELT_ENABLED`.
+  - Before, coverage read only the per-firm overrides. So after the release `aws` and `clutch`, switched off in production, would have
+    turned "late" for every firm once their last reads aged, and GDELT's old errors counted as failing.
+  - Old results and errors stay as history.
+
+Commands and results:
+- `pytest tests/test_r137_competitor_check_error_reason.py` (new) → 3 passed. It covers:
+  - the reason text;
+  - a refused news search recording the provider's answer;
+  - a source switched off for everyone being neither failing nor late, while a source still read keeps its real failure, and GDELT
+    counting again when switched on.
+- Per firm, the "switched off" list shows a person's or the owner's switch, not GDELT's platform default (else every rival page would
+  list it); GDELT is still left out of that firm's late and failing checks.
+- Competitor test set (`-k "competitor or freshness or r123 or r131 or r137"`) → 205 passed. A first run had 1 failure:
+  `test_r129` expected the per-firm list without GDELT, which led to the rule above. Ruff clean.

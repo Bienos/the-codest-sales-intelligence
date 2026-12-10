@@ -35,6 +35,7 @@ from typing import Any, Callable
 from urllib.parse import urlparse
 
 from .competitor_watch import FORCE, Fetch, candidate, guarded, last_run, most_overdue, remember, switched_off, tracked
+from .competitor_watch import why as error_text
 from .db import Conn, q1, qa
 from .research.company_profile import STR, arr, obj, quote_ok
 from .research.vendor_intel import on_page
@@ -399,7 +400,7 @@ def run(conn: Conn, *, fetch: Fetch, ask: Ask, now: datetime | None = None, only
                     raise LookupError("no sitemap")
                 pages = case_urls(sitemap_urls(fetch, sm))
             except Exception as exc:  # noqa: BLE001
-                remember(conn, c["key"], "cases", (prev or {}).get("last_value"), now, error=type(exc).__name__)
+                remember(conn, c["key"], "cases", (prev or {}).get("last_value"), now, error=error_text(exc))
                 conn.commit()
                 continue
             out["pages_found"] += len(pages)
