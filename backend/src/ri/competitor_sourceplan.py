@@ -31,6 +31,9 @@ class SourcePlanError(ValueError):
 
 def derived(c: dict[str, Any], check: str, *, watch: dict[str, Any] | None = None, gdelt_on: bool = False) -> tuple[str, str | None]:
     """(status, reason) from the profile alone. ``watch``: the firm's last check rows (only the feed uses one: a site found to have none)."""
+    from .competitor_watch import sources_off
+    if check in sources_off():
+        return ("blocked", "switched off for every firm by the owner (RI_COMPETITOR_SOURCES_OFF)")
     url_ok = str(c.get("url") or "").startswith("https://")
     t = c.get("track") or {}
     tier = c.get("tier")

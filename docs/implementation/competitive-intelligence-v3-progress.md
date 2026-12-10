@@ -36,9 +36,11 @@ branch, and run the **next smallest task** below. Keep entries short; record onl
 4. Hiring follow-ups (not blocking): No Fluff Jobs as advert-by-advert history (each posting carries `reference` and `posted`); shared
    readers for Traffit, BambooHR and Breezy (6 firms on counts only).
 5. Phase 5 — discovery and continuous monitoring: ~~5.1 candidates from data we hold~~ and ~~5.2 search query families~~ done
-   2026-12-09. Next: (a) the owner decides a discovery search budget (`RI_COMPETITOR_DISCOVERY_SEARCH_USD`; 52 queries at about $0.01
-   each make a first full pass of about $0.50–1) and later reads the per-family yield; (b) public directories (SoDA, Clutch, partner
-   lists) once each source's terms are checked; (c) a reference sample to measure discovery recall; (d) staged rollout 84 → 250 → 500
+   2026-12-09. 5.3 directories: terms reviewed 2026-12-10, none usable now (see the log and the source registry). Next: (a) the owner
+   decides whether the existing `clutch` and `aws` collectors stay on (their terms appear to forbid automated collection; switch:
+   `RI_COMPETITOR_SOURCES_OFF=aws,clutch`); (b) the owner decides a discovery search budget (`RI_COMPETITOR_DISCOVERY_SEARCH_USD`; 52 queries at about $0.01
+   each make a first full pass of about $0.50–1) and later reads the per-family yield; (c) SoDA's member list once its terms can be read;
+   a Clutch API order or AWS consent if wanted; (d) a reference sample to measure discovery recall; (e) staged rollout 84 → 250 → 500
    gated by the yield report, cost and the Operations view.
 
 ## Log
@@ -560,3 +562,28 @@ Commands and results:
   unchanged, smaller; no view gives the whole tracker; an unknown view is refused) → 10 passed. All competitor test files → 301 passed.
 - `ruff check backend/src backend/tests --select F,E9,B --ignore B008,B904,B007` → all checks passed (after adding `strict=True` to one
   zip in the new test); `npm run build` → built; `npm run check:ui` → **UI check passed: 110 screens**.
+
+### 2026-12-10 — Directory sources: terms review, and a switch for sources the terms forbid (Phase 5.3)
+
+- Before building directory discovery, the robots.txt and terms of each candidate were read (quotes in the source registry). Not legal advice.
+  - Clutch: its terms forbid automated access, scraping and crawling of any part of the service, and building a database from it. The
+    API is by signed order only.
+  - AWS Partner Solutions Finder: robots.txt blocks bots from search, and the AWS Site Terms exclude data mining and robots. There is no
+    documented public API.
+  - SoDA: soda.software could not be reached from this environment.
+  
+  No directory source was built.
+- The same terms bear on two collectors that were live before Phase 5: `clutch` (Clutch's widget endpoint, per firm) and `aws` (the
+  Finder's search API, per firm). They were left unchanged: switching them off changes what the tracker shows, which is the owner's call.
+- New switch `RI_COMPETITOR_SOURCES_OFF` (comma separated check names, empty by default), for the owner to stop a source for every firm.
+  With it set:
+  - `competitor_watch.switched_off` returns every firm, so every collector skips it, including the old weekly job and "Check now";
+  - `run_check` returns `skipped` without fetching;
+  - the source plan shows the source as blocked, with the reason.
+
+Commands and results:
+- `pytest tests/test_r135_competitor_sources_off.py` (new) → 2 passed. It covers:
+  - with `aws, Clutch` set: no request in the daily check, the weekly path or either collector, and the source plan shows both blocked;
+  - with the switch empty: the AWS check fetches as before.
+- All competitor test files → 303 passed; `ruff check backend/src backend/tests --select F,E9,B --ignore B008,B904,B007` → all checks
+  passed.

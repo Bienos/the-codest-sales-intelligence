@@ -91,8 +91,17 @@ def remember(conn: Conn, key: str, check: str, value: Any, now: datetime, error:
         (key, check, now, now, now, complete, jb(value), error if outcome == "partial" else None, outcome))
 
 
+def sources_off() -> set[str]:
+    """Sources the owner switched off for every firm (``RI_COMPETITOR_SOURCES_OFF``, comma separated check names, e.g. ``aws,clutch``):
+    for a source whose terms do not allow automated collection until permission is given. Empty by default."""
+    return {x.strip().lower() for x in os.environ.get("RI_COMPETITOR_SOURCES_OFF", "").split(",") if x.strip()}
+
+
 def switched_off(conn: Conn, check: str) -> set[str]:
-    """Firms a person switched this source off for (ri/competitor_sourceplan.py): every collector skips them, a forced check included."""
+    """Firms a person switched this source off for (ri/competitor_sourceplan.py), or every firm when the owner switched the source off
+    (``sources_off``): every collector skips them, a forced check included."""
+    if check in sources_off():
+        return {r["key"] for r in qa(conn, "SELECT key FROM competitors")}
     return {r["competitor_key"] for r in qa(conn, "SELECT competitor_key FROM competitor_source_overrides WHERE check_name=%s", (check,))}
 
 
@@ -567,6 +576,8 @@ def run_check(conn: Conn, check: str, *, fetch: Fetch, post: Any = None, search:
     steps = _steps()
     if check not in steps:
         raise ValueError(f"unknown competitor check {check!r}")
+    if check in sources_off():
+        return {"check": check, "skipped": "off (RI_COMPETITOR_SOURCES_OFF)"}
     now = now or datetime.now(timezone.utc)
     fetch, post, search = _guard_all(conn, fetch, post, search, renew)
     comps = [] if check in NO_FIRM_LIST else tracked(conn, lean=True)

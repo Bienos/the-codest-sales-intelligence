@@ -42,5 +42,20 @@ Per-firm status of each source (active / missing / not_applicable / blocked / un
 
 - Financial filings: eKRS/RDF financial statements, Companies House accounts (iXBRL), Unternehmensregister — Phase 4; access terms to verify.
 - Job boards beyond justjoin.it / NFJ page 1; LinkedIn (no unauthorized scraping — approved integration only).
-- Public directories for discovery (SoDA members, Clutch directory, partner directories) — Phase 5; licence and terms per source.
+- Public directories for discovery — terms reviewed 2026-12-10 (read from the sites; not legal advice):
+  - **Clutch directory: not allowed.** clutch.co/terms (updated 13 Jul 2026), Prohibited Activities: "Use manual or automated software,
+    devices, scripts, robots, or other means or processes to access, "scrape," "crawl," "spider," or index any web pages or any other portion
+    of the Services", and no copying of information found on Clutch to "create a searchable database". The API terms
+    (clutch.co/terms/api-terms-use) allow access only under a signed order, forbid using it "to update or create your own database of business
+    listing information" and caching beyond 24 hours. robots.txt does not disallow /developers, but robots.txt does not grant permission.
+  - **AWS Partner Solutions Finder: not allowed without AWS's consent.** partners.amazonaws.com/robots.txt: "Block all bots from crawling the
+    "search" URLs" (Disallow: /search). AWS Site Terms (aws.amazon.com/terms, updated 4 Jun 2025): the licence excludes "any use of data mining,
+    robots, or similar data gathering and extraction tools". No documented public partner-search API was found.
+  - **SoDA member list: not checked.** soda.software could not be reached from this environment (the proxy refused the connection), so its
+    member list, robots.txt and terms are unknown. Check from a normal network before any use.
+  - Consequence for the existing collectors (live before Phase 5): `clutch` reads Clutch's widget endpoint for each firm and `aws` calls the
+    Finder's search API (api.finder.partners.aws.a2z.com/search) for each firm. Both are automated collection that the terms above appear to
+    forbid. They are unchanged; the owner can switch them off for every firm with `RI_COMPETITOR_SOURCES_OFF=aws,clutch` (the collectors then
+    fetch nothing and the source plan shows them blocked with the reason), and either ask Clutch for an API order and AWS for written consent,
+    or retire them.
 - Exa Contents / Deep Search / Monitors — gated lanes, off until budgeted; verify current API docs and pricing before use.
