@@ -810,3 +810,15 @@ Commands and results:
   - Headcount paths: there is one dated headcount per firm, and filings' `employees_avg` is not read into paths yet.
   - Lessons with evidence, alternatives, transferability and an experiment: they need a person to write them, and a review flow.
   - Paths stay empty in production until filings are uploaded (41 Polish firms) or a Companies House key is set.
+- Deployed: PR #84 merged (8822bb9); the web service was live at 21:19.
+
+### 2026-12-11 — Fix to 6.4: "our proof" per sector used the wrong vocabulary
+- Found by checking production. Proof assets are tagged with ICP segment keys (`fs`, `banks`, `software`, `commerce`, `specialist`), not free text. The keyword matcher put `fs` and `specialist` under "other". So the matrix understated our proof in every financial sector and could list "no proof of ours" as counter-evidence where we have some.
+- `market_segments.PROOF_SECTORS` now maps the keys explicitly:
+  - `fs` counts toward insurance, payments, banking, wealth and other financial services. It is a broad tag, and this is stated in the code.
+  - `banks` counts toward banking, `software` toward software, and `commerce` toward retail and e-commerce.
+  - `specialist` names no sector and is not counted.
+  - Each asset counts once per sector.
+- Account segments (demand) were checked against every label in production: the 30 most common map as expected ("Internet" goes to other).
+- Checks: `test_r142` 4 passed (new: key mapping, withdrawn left out); r143, r65 and r116 passed; ruff clean.
+- Card links to deals and proof were not built this session. Production has no rival recorded on any deal (`deal_competitors` is empty) and no card naming an account, so the links would show nothing yet. They wait until sellers record rivals on deals.

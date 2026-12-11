@@ -139,11 +139,24 @@ def _supply(conn: Conn, now: datetime) -> tuple[dict[tuple[str, str], dict[str, 
     return out, services, coverage
 
 
+# Proof assets are tagged with ICP segment keys (ri/icp.py), not free text. "fs" (Financial Services) is broad: an asset tagged with it counts
+# toward every financial sector. "specialist" (Specialist Technology) names no sector, so it is not counted in any.
+PROOF_SECTORS: dict[str, tuple[str, ...]] = {
+    "fs": ("insurance", "payments", "banking", "wealth", "fintech"),
+    "banks": ("banking",),
+    "software": ("software",),
+    "commerce": ("retail",),
+    "specialist": (),
+}
+
+
 def _ours(conn: Conn) -> dict[str, int]:
+    """Active proof assets per sector, one count per asset and sector, from the assets' ICP segment keys."""
     out: dict[str, int] = {}
     for r in qa(conn, "SELECT segments FROM proof_assets WHERE status='active'"):
-        for s in {sector_of(x) for x in r["segments"] or []} - {None}:
-            out[s] = out.get(s, 0) + 1          # type: ignore[index]
+        secs = {sec for k in r["segments"] or [] for sec in PROOF_SECTORS.get(k, ())}
+        for sec in secs:
+            out[sec] = out.get(sec, 0) + 1
     return out
 
 

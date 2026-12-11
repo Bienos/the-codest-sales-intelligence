@@ -75,3 +75,12 @@ def test_api_segments_demand_follows_the_role(api, conn):
     assert r.status_code == 200 and r.json()["withDemand"] is True and r.json()["version"] == ms.VERSION
     assert c.get("/api/competitors/segments", headers=auth("mkt")).json()["withDemand"] is False      # marketing cannot read accounts
     assert c.get("/api/competitors/segments", headers=auth("comp")).status_code == 403
+
+
+def test_our_proof_maps_icp_segment_keys_not_keywords(conn):
+    for title, segs, status in (("FS proof", ["fs"], "active"), ("Bank and FS proof", ["banks", "fs"], "active"), ("Specialist", ["specialist"], "active"),
+                                ("Commerce", ["commerce"], "active"), ("Withdrawn FS", ["fs"], "withdrawn")):
+        conn.execute("INSERT INTO proof_assets(title, approved_audience, segments, status) VALUES (%s,'internal_only',%s,%s)", (title, segs, status))
+    ours = ms._ours(conn)
+    assert ours["banking"] == 2 and ours["insurance"] == 2 and ours["payments"] == 2       # "fs" covers every financial sector; one count per asset
+    assert ours["retail"] == 1 and "software" not in ours and "other" not in ours           # "specialist" names no sector; withdrawn is left out
