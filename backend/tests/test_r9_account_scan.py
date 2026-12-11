@@ -1,4 +1,5 @@
 """The account scan: find where an account publishes, read it, push it through the normal pipeline. Sites are FAKES; names are synthetic."""
+from datetime import datetime, timezone
 import asyncio
 
 import httpx
@@ -77,13 +78,14 @@ def test_scan_reads_feed_and_job_board_extracts_a_quoted_event_and_records_cover
     org = conn.execute("INSERT INTO organizations(display_name, canonical_domain, country_code) VALUES ('Synthetic Example Bank AG','bank.example','GB') RETURNING id").fetchone()["id"]
     conn.commit()
     client = httpx.AsyncClient(transport=httpx.MockTransport(site))
-    out = run_scan(conn, str(org), client=client, extractor=BudgetedExtractor(FakeInner(ANCHOR), conn), resolver=None)
+    now = datetime(2026, 11, 21, 12, tzinfo=timezone.utc)   # the fixture's dates: a first look reads only the last 30 days, so a real clock ages it out
+    out = run_scan(conn, str(org), client=client, extractor=BudgetedExtractor(FakeInner(ANCHOR), conn), resolver=None, now=now)
     assert out["status"] == "ok" and out["scanned"] >= 2 and out["documents"] >= 1
     assert conn.execute("select count(*) c from job_postings where organization_id=%s", (org,)).fetchone()["c"] == 1
     assert conn.execute("select count(*) c from events where subject_org_id=%s", (org,)).fetchone()["c"] >= 1
     cov = {r["source_family"]: r["coverage_state"] for r in conn.execute("select * from account_source_coverage where organization_id=%s", (org,)).fetchall()}
     assert cov == {"newsroom": "monitored_healthy", "jobs": "monitored_healthy", "procurement": "monitored_healthy"}
-    again = run_scan(conn, str(org), client=client, extractor=BudgetedExtractor(FakeInner(ANCHOR), conn), resolver=None)
+    again = run_scan(conn, str(org), client=client, extractor=BudgetedExtractor(FakeInner(ANCHOR), conn), resolver=None, now=now)
     assert again["documents"] == 0                      # nothing new: a second press of the button costs nothing
 
 

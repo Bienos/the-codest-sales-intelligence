@@ -720,3 +720,8 @@ Commands and results:
   - 402 with and without a body, a 400 that says "credits limit", a plain bad request staying schema drift;
   - the news check stopping after one out-of-credit answer and blaming no firm.
 - Billing-related files (r16 reliability, r124 GEO providers, r30/r39 admin, r14 outbound) and r137 → 117 passed; ruff clean.
+
+### 2026-12-11 — test that depended on the date (`test_r9_account_scan`)
+- Failed on `main` too, from 11 Dec: a feed or job board's first scan reads only items dated within 30 days (`page_items.FIRST_SCAN_DAYS`), and the fixture's job ad is dated 10 Nov 2026, so on the real clock it became a baseline and no event was made.
+- Fix: the test passes a fixed `now` (21 Nov 2026) to `run_scan`. Product behaviour unchanged.
+- Checks: `tests/test_r9_account_scan.py` 18 passed; ruff clean. Full suite on 09b0ce5 before this fix: 2989 passed, 1 failed (this test).
