@@ -772,3 +772,20 @@ Commands and results:
   - `check:ui`: 110 screens passed.
   - Screenshots en 1400 and pl 390 on both pages: no horizontal overflow and no console errors. 15 cards were made from the seeded moves.
 - Not done: links to deals (needs deal-scope rules) and to proof assets. Planned with the battlecard slice.
+
+### 2026-12-11 — Phase 6.4: demand and supply by segment, white-space hypotheses (`market_segments.py`, no migration)
+- Cells are sector × market. Sectors are 12 keyword groups on free text (account segment, case client industry) plus "other". Markets are the `market_pulse` regions plus Rest of Europe and Elsewhere. Empty text is unknown and is not put in any sector.
+- Demand per cell: the reader's accounts there, and how many have a buying signal of their own (active or expired, not a negative rule) in the last 90 days. Only accounts inside the reader's scope (`org_scope_sql`). Roles without `accounts.read` see supply only.
+- Supply per cell: tracked rivals with a read case study whose client is in that sector and country, from the last 3 years. Undated cases are kept and counted apart. Cases with no client country count toward services only. Coverage (how many rivals' cases we have read, older, undated, no sector, no country) is returned and shown.
+- Services: what rivals deliver per sector, from case services (8 groups). Demand by service is not known and the page says so.
+- Our proof: active proof assets per sector.
+- White space: a cell with at least 3 accounts with a signal, at most one rival with a case study there, and a known European or listed market. Always labelled a hypothesis, with what weakens it: case studies read from only n of m rivals, cases with no country, no proof of ours, and "a signal is a reason to look, not a confirmed need". Capped at 12.
+- API: `GET /api/competitors/segments` (competitors.read). Database only, no external call.
+- UI: Market map gets a "Demand and supply" view: white-space list, then a sector × market table (scrolls inside its own box on a phone; each cell has a full text label for screen readers). Polish strings added.
+- Rollback: none needed (no schema change); remove the route and module.
+- Checks:
+  - `tests/test_r142_market_segments.py`: 3 passed (keyword groups and unknowns; counts with scope, the 90-day window, old and countryless cases; white space and its counter-evidence; API demand by role).
+  - Competitor test set (r65, r6x, r12x–r14x, r80, r81, r116, r117): 352 passed. ruff clean.
+  - `npm run build` passed. `check:ui`: 112 screens passed (the new view added to the list).
+  - Screenshots en 1400 and pl 390: no page overflow, no console errors. The local sample shows one white-space hypothesis (Insurance · DACH, 4 of 5 accounts, no rival case) after adding demo accounts to the throwaway UI database.
+- Not done: threat and opportunity axes from segment demand (Phase 6.2 left them without a value); demand by service.
