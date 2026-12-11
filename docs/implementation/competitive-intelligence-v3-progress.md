@@ -748,4 +748,27 @@ Commands and results:
 - Unknown is never zero. Overlap scales only over the known parts (`competitors.overlap`, which sets tiers, is unchanged). An axis lacking its main input has no value and says why, e.g. "Never checked" or "Case studies not read yet". A case study not found is not a weakness.
 - Momentum counts confirmed active moves in 90 days (content posts and pressure moves excluded), not news volume. Pressure reuses `competitor_pressure.score_moves`. Coverage is kept separate from every performance axis.
 - List rows carry only the axis values (page size budget kept). `GET /api/competitors/{key}/axes` gives the full detail. The rival page has a "Scores, one per question" panel.
-- Checks: `tests/test_r140_competitor_axes.py` 5 passed; read-model tests (r124) passed; `tsc` and lint clean.
+- Checks: `tests/test_r140_competitor_axes.py` 5 passed; read-model tests (r124) passed; `tsc` clean (the frontend has no lint script; an earlier note said "lint clean", which checked nothing). Full suite on c8d5404 with 6.1–6.2: 2999 passed.
+
+### 2026-12-11 — Phase 6.3: intelligence cards with review and feedback (migration 0132)
+- `competitor_cards`: one card per confirmed move of medium or high impact, or per confirmed client move that names one of our accounts (through the case study's exact account match). Made when a move is confirmed (review or add); `competitor_readmodel.rebuild` backfills moves confirmed in the last 90 days that happened in the last 180 (a move dated only by year is left to a person).
+- Each card holds: what changed and its evidence (the move's source, grade and date as precise as the source), why it matters (the reviewer's "So what", never generated), unknown codes, one action from the 8 in the spec (by move type, rule `cards-1`), the account when it matches, state (proposed, accepted, done, dismissed), owner, outcome and expiry (60 days for a proposed card).
+- Unknown codes: source reported or estimate, imprecise date, no "So what", client claim unconfirmed, page taken down (the work may continue), no buyer-side signal, not our account.
+- Client claims: a card proposes account research only when the account has its own active signal in the last 90 days. Otherwise the action is to monitor, and the card lists "no buyer-side signal". A delisted case is always monitor. No dissatisfaction or displacement is assumed.
+- A move dismissed after it was confirmed dismisses its still-proposed card. Closing a card requires an outcome; closed cards stay closed.
+- Never writes to the CRM or creates outreach.
+  - Accepting, closing or dismissing needs competitors.record or competitors.manage, and each decision is audited.
+  - The account on a card is shown only inside the reader's account scope.
+- Feedback (useful / incorrect / duplicate / irrelevant / action taken) goes into the existing `feedback` table (`target_type` `competitor_card`), one vote per person per card. `GET /api/competitors/cards/quality` (manage) shows votes and outcomes per action type, for tuning the mapping.
+- API: `GET /api/competitors/cards` (open / proposed / accepted / done / dismissed / expired / all, optional firm), `POST …/cards/{id}/decision`, `POST …/cards/{id}/feedback`.
+- UI:
+  - "Cards to decide" at the top of What changed, and "Cards about this firm" on the rival page's Moves tab. Each shows 5 cards, then a "Show all" button.
+  - Polish strings added.
+- Rollback: `DROP TABLE competitor_cards; DELETE FROM feedback WHERE target_type='competitor_card';`
+- Checks:
+  - `tests/test_r141_competitor_cards.py`: 4 passed.
+  - Competitor test set (r65, r6x, r12x–r14x, r80, r81): 329 passed.
+  - ruff clean; `npm run build` (tsc and vite) passed.
+  - `check:ui`: 110 screens passed.
+  - Screenshots en 1400 and pl 390 on both pages: no horizontal overflow and no console errors. 15 cards were made from the seeded moves.
+- Not done: links to deals (needs deal-scope rules) and to proof assets. Planned with the battlecard slice.

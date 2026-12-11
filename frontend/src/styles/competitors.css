@@ -730,3 +730,14 @@ td.ev-old { opacity: .55; }
 .ct-axes { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 8px; }
 .ct-axes li { overflow-wrap: anywhere; }
 .ct-axes pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; margin: 4px 0 0; }
+
+/* Intelligence cards (CompetitorCards.tsx) */
+.ic-wrap { margin-bottom: 12px; }
+.ic-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 10px; }
+.ic-list > li { border: 1px solid var(--line, #e3e3e3); border-radius: 8px; padding: 10px 12px; overflow-wrap: anywhere; }
+.ic-list > li p { margin: 4px 0; }
+.ic-done, .ic-dismissed, .ic-expired { opacity: .75; }
+.ic-act, .ic-vote { flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.ic-input { flex: 1 1 180px; min-width: 0; min-height: 36px; padding: 6px 8px; border: 1px solid var(--line, #ccc); border-radius: 6px; font: inherit; }
+.ic-ghost { background: transparent; }
+.ic-ghost[aria-pressed="true"] { font-weight: 600; text-decoration: underline; }

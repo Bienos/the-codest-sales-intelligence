@@ -195,8 +195,10 @@ def rebuild(conn: Conn, *, force: bool = False, now: datetime | None = None) -> 
                  (wm, FORMULA_VERSION, jb({**_overview(d, items, fresh, now), "identity": {k: links.get(k, 0) for k in ("linked", "review", "unlinked", "rejected")},
                                            "sources": sp.counts(plan)}),
                   len(items), ms, now))
+    from .competitor_cards import backfill
+    made = backfill(conn, now=now)
     conn.commit()
-    return {"firms": len(items), "written": written, "removed": gone, "build_ms": ms, "watermark": wm}
+    return {"firms": len(items), "cards": made, "written": written, "removed": gone, "build_ms": ms, "watermark": wm}
 
 
 def schedule(conn: Conn, now: datetime) -> int:

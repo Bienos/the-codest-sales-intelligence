@@ -6,6 +6,7 @@ import { Err, Skeleton } from "../components/ui";
 import { centreOpenTabs } from "../components/Sidebar";
 import "../styles/competitors.css";
 import "../styles/competitors-v2.css";
+import CompetitorCards from "./CompetitorCards";
 import CompetitorClients from "./CompetitorClients";
 import CompetitorFinancials from "./CompetitorFinancials";
 import { Adverts, FactHistory } from "./CompetitorHistory";
@@ -512,6 +513,7 @@ function RivalPage({ c, d, asOf, reload, fresh, refreshFresh }: Ctx & { c: Comp 
     </nav>}
     {tab === "card" && <RivalCard c={c} />}
     {tab === "facts" && <RivalFacts c={c} d={d} asOf={asOf} reload={reload} fresh={fresh ?? null} refreshFresh={refreshFresh ?? (() => undefined)} />}
+    {tab === "moves" && <CompetitorCards firm={c.key} title="Cards about this firm" />}
     {tab === "moves" && <section className="rp-sec">
       {moves.length === 0 ? <p className="muted">{tr("No dated moves found in the last 18 months.")}</p>
         : <ol className="rp-tl">{moves.map((m) => <li key={m.id} className={`imp${m.impact}`}>
@@ -637,6 +639,7 @@ function WhatChanged({ d, asOf }: Ctx) {
   const shown = pool.filter((m: any) => small || m.impact >= MATTERS).sort(newest);
   const hidden = pool.length - pool.filter((m: any) => m.impact >= MATTERS).length;
   return <section className="wc">
+    <CompetitorCards />
     <div className="rh-tabs wc-period" role="group" aria-label={tr("Period")}>
       <button type="button" aria-pressed={!allTime} onClick={() => setParams({}, { replace: true })}>{tr("Last three months, closest rivals")}</button>
       <button type="button" aria-pressed={allTime} onClick={() => setParams({ period: "all" }, { replace: true })}>{tr("Every rival, every date")}</button>
