@@ -741,3 +741,26 @@ td.ev-old { opacity: .55; }
 .ic-input { flex: 1 1 180px; min-width: 0; min-height: 36px; padding: 6px 8px; border: 1px solid var(--line, #ccc); border-radius: 6px; font: inherit; }
 .ic-ghost { background: transparent; }
 .ic-ghost[aria-pressed="true"] { font-weight: 600; text-decoration: underline; }
+
+/* Market map, demand and supply (Phase 6.4) */
+.ms-wscard { margin: 10px 0; }
+.ms-wslist { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.ms-wslist > li { border: 1px solid var(--line, #e3e3e3); border-left: 4px solid #2f8f5b; border-radius: 6px; padding: 8px 10px; overflow-wrap: anywhere; }
+.ms-wslist p { margin: 3px 0; }
+.ms-against { margin: 2px 0 0; padding-left: 18px; }
+.ms-scroll { overflow-x: auto; margin: 10px 0 6px; }
+.ms-table { border-collapse: collapse; width: 100%; min-width: 560px; font-size: .9em; }
+.ms-table th, .ms-table td { border: 1px solid var(--line, #e3e3e3); padding: 6px 8px; vertical-align: top; text-align: left; }
+.ms-table thead th { background: var(--bg-soft, #f6f6f4); white-space: nowrap; }
+.ms-table tbody th { min-width: 150px; max-width: 220px; font-weight: 600; font-family: inherit; text-transform: none; letter-spacing: normal; white-space: normal; color: inherit; }
+.ms-table tbody th > span { display: block; }
+.ms-table tbody th .xs { font-weight: 400; }
+.ms-table td { min-width: 76px; }
+.ms-d, .ms-s { display: block; }
+.ms-s { font-size: .85em; color: var(--muted, #666); }
+.ms-ws { background: #e3f4ea; }
+.ms-busy { background: #fdf0dc; }
+.ms-some { background: #f1f5fb; }
+.ms-supply { background: #f4f4f4; }
+.ms-key { display: flex; flex-wrap: wrap; gap: 6px; }
+.ms-key > span { padding: 2px 8px; border-radius: 4px; border: 1px solid var(--line, #e3e3e3); }
