@@ -730,6 +730,9 @@ def add_move(conn: Conn, key: str, m: dict[str, Any], actor: str, *, confirm: bo
         (*_move_row(key, m), "confirmed" if confirm else "candidate", actor, actor if confirm else None, "now" if confirm else None)).fetchone()
     if not r:
         raise InvalidChange("this move is already recorded")
+    if confirm:
+        from .competitor_cards import from_move
+        from_move(conn, str(r["id"]))
     return str(r["id"])
 
 
@@ -748,6 +751,11 @@ def review_move(conn: Conn, move_id: str, *, status: str, actor: str, impact: in
         conn.execute("UPDATE competitors SET profile = jsonb_set(profile, '{hero}', %s) WHERE key=%s", (jb(fact), m["competitor_key"]))
         from .competitor_observations import record
         record(conn, m["competitor_key"], "hero", fact, extractor="collector:homepage+review", observed_at=m.get("created_at"))   # read then, confirmed now
+    from . import competitor_cards as cards
+    if status == "confirmed":
+        cards.from_move(conn, move_id)
+    elif m["status"] == "confirmed":
+        cards.move_dismissed(conn, move_id, actor)
     return {"before": {"status": m["status"], "impact": m["impact"]}, "after": {"status": status, "impact": imp}}
 
 

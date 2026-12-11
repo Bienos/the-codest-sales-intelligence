@@ -15,6 +15,37 @@ def _readmodel_job() -> Callable[[Conn, dict], dict]:
     return job
 
 
+def competitor_search(conn: Conn, ref_type: str, ref_id: str, operation: str = "competitor_news") -> Any:
+    """The web search for competitor checks (news; discovery, which also has its own lane cap): Exa inside the monthly Exa cap, or with
+    RI_COMPETITOR_SEARCH=claude, Claude web search inside RI_CLAUDE_SEARCH_MONTHLY_CAP_USD. None when the chosen one is not set up (the
+    check then searches nothing)."""
+    import os
+
+    from ..config import Settings
+    st = Settings.from_env(require_auth=False)
+    if os.environ.get("RI_COMPETITOR_SEARCH", "exa").strip().lower() == "claude":
+        # Claude web search in Exa's place (research.claude_search), inside its own monthly dollar cap; None when it is not set up
+        from .. import budget, usage
+        from ..config import LIST_PRICES
+        from ..research.claude_search import claude_post
+        from ..research.exa_search import ExaSearcher
+        cap = float(os.environ.get("RI_CLAUDE_SEARCH_MONTHLY_CAP_USD", "0") or 0)
+        if not (st.anthropic_api_key and cap > 0):
+            return None
+        budget.set_cap(conn, "claude_search", "monthly", usage.period_now(), cap, "usd")
+        conn.commit()
+        model = os.environ.get("RI_CLAUDE_SEARCH_MODEL") or st.anthropic_model
+        prices = LIST_PRICES.get(model, (st.anthropic_price_in_per_mtok or 0.10, st.anthropic_price_out_per_mtok or 0.50))
+        searcher = ExaSearcher(conn, post=claude_post(st.anthropic_api_key, model, prices), operation=operation, ref_type=ref_type,
+                               ref_id=ref_id, est_cost=0.03, provider="claude_search")
+        return lambda purpose, body: searcher.search(purpose, body, text_cap=1500)
+    if not (st.exa_api_key and float(st.exa_monthly_cap_usd or 0) > 0):
+        return None
+    from ..research.exa_search import ExaSearcher, exa_post
+    searcher = ExaSearcher(conn, post=exa_post(st.exa_api_key), operation=operation, ref_type=ref_type, ref_id=ref_id)
+    return lambda purpose, body: searcher.search(purpose, body, text_cap=1500)
+
+
 def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory: Callable[[Conn], Any] | None = None,
                    resolve_org_factory: Callable[[Conn], Callable[[str], str | None]] | None = None,
                    fetch_factory: Callable[[], Callable[[str], Any]] | None = None, discovery_factory: Callable[[Conn], dict[str, Any] | None] | None = None,
@@ -332,16 +363,7 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
         return run_window(conn, job["payload"]["start"], job["payload"]["end"])      # official award notices only; commits per page
 
     ted_awards_window.own_transactions = True  # type: ignore[attr-defined]
-    def _competitor_search(conn: Conn, ref_type: str, ref_id: str, operation: str = "competitor_news") -> Any:
-        """Exa search for competitor checks (news; discovery, which also has its own lane cap), inside the monthly Exa cap; None when Exa is
-        not set up (the check then searches nothing)."""
-        from ..config import Settings
-        st = Settings.from_env(require_auth=False)
-        if not (st.exa_api_key and float(st.exa_monthly_cap_usd or 0) > 0):
-            return None
-        from ..research.exa_search import ExaSearcher, exa_post
-        searcher = ExaSearcher(conn, post=exa_post(st.exa_api_key), operation=operation, ref_type=ref_type, ref_id=ref_id)
-        return lambda purpose, body: searcher.search(purpose, body, text_cap=1500)
+    _competitor_search = competitor_search
 
     def _renewer(conn: Conn, job: dict[str, Any]) -> Any:
         from .queue import renew_lease

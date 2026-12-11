@@ -97,42 +97,53 @@ def normalise_result(r: dict[str, Any], purpose: str, text_cap: int = 2500) -> d
 
 class ExaSearcher:
     def __init__(self, conn: Conn, *, post: Post, operation: str, ref_type: str, ref_id: str, org_id: str | None = None,
-                 est_cost: float = EST_COST, log_query: bool = True, run: Callable[[Any], Any] = asyncio.run):
+                 est_cost: float = EST_COST, log_query: bool = True, run: Callable[[Any], Any] = asyncio.run, provider: str = "exa"):
+        # provider: whose budget and usage rows the searches are booked to ("exa", or "claude_search" for research.claude_search)
         self.conn, self.post, self.operation, self.ref_type, self.ref_id, self.org_id = conn, post, operation, ref_type, ref_id, org_id
+        self.provider = provider
         self.est, self.log_query, self.run = est_cost, log_query, run
         self.calls, self.cost = 0, 0.0
         self.log: list[dict[str, Any]] = []
 
+    def _name(self) -> str:
+        return "Exa" if self.provider == "exa" else "Claude web search"
+
+    def _reason(self, error_class: str) -> str:
+        if self.provider == "exa":
+            return STOP_REASON.get(error_class, f"Exa did not answer ({error_class}).")
+        return {"provider_billing": "The Anthropic account is out of credit.", "auth": "Anthropic refused the API key. Check ANTHROPIC_API_KEY.",
+                "rate_limited": "Claude web search is rate limiting us. Try again in a few minutes."}.get(error_class, f"Claude web search did not answer ({error_class}).")
+
     def search(self, purpose: str, body: dict[str, Any], *, text_cap: int = 2500) -> list[dict[str, Any]]:
         """Raises BudgetExceeded before anything is sent when the cap is used up; ExaStopped when Exa refuses."""
         period = usage.period_now()
-        key = f"exa:{self.ref_type}:{self.ref_id}:{purpose}:{uuid.uuid4()}"
-        budget.reserve(self.conn, "exa", "monthly", period, self.est, key=key, ref_type=self.ref_type, ref_id=self.ref_id, purpose=f"{self.operation} {purpose}")
+        key = f"{self.provider}:{self.ref_type}:{self.ref_id}:{purpose}:{uuid.uuid4()}"
+        budget.reserve(self.conn, self.provider, "monthly", period, self.est, key=key, ref_type=self.ref_type, ref_id=self.ref_id, purpose=f"{self.operation} {purpose}")
         self.conn.commit()
         query = body.get("query") if self.log_query else None
         try:
             data = self.run(self.post(body))
         except ConnectorError as exc:
-            budget.release(self.conn, "exa", "monthly", period, self.est, key=key)
-            usage.record(self.conn, provider="exa", operation=self.operation, units=0, unit="searches", query=query, organization_id=self.org_id,
+            budget.release(self.conn, self.provider, "monthly", period, self.est, key=key)
+            usage.record(self.conn, provider=self.provider, operation=self.operation, units=0, unit="searches", query=query, organization_id=self.org_id,
                          status=f"error:{exc.error_class}", detail={"purpose": purpose})
             self.conn.commit()
             self.log.append({"purpose": purpose, "results": 0, "error": exc.error_class})
-            raise ExaStopped(STOP_REASON.get(exc.error_class, f"Exa did not answer ({exc.error_class})."), exc.error_class) from exc
+            raise ExaStopped(self._reason(exc.error_class), exc.error_class) from exc
         except Exception:
-            budget.release(self.conn, "exa", "monthly", period, self.est, key=key)
+            budget.release(self.conn, self.provider, "monthly", period, self.est, key=key)
             self.conn.commit()
             raise
         if not isinstance(data, dict) or not isinstance(data.get("results"), list):
-            budget.release(self.conn, "exa", "monthly", period, self.est, key=key)
+            budget.release(self.conn, self.provider, "monthly", period, self.est, key=key)
             self.conn.commit()
-            raise ExaStopped("Exa answered in a format we do not recognise.", "schema_drift")
+            raise ExaStopped(f"{self._name()} answered in a format we do not recognise.", "schema_drift")
         cd = data.get("costDollars")
         reported = cd.get("total") if isinstance(cd, dict) else None
         actual = float(reported) if isinstance(reported, (int, float)) else self.est
-        budget.settle(self.conn, "exa", "monthly", period, self.est, actual, key=key)
+        budget.settle(self.conn, self.provider, "monthly", period, self.est, actual, key=key)
         results = [x for x in (normalise_result(r, purpose, text_cap) for r in data["results"] if isinstance(r, dict)) if x]
-        usage.record(self.conn, provider="exa", operation=self.operation, units=1, unit="searches", cost_usd=actual,
+        usage.record(self.conn, provider=self.provider, operation=self.operation, units=1, unit="searches", cost_usd=actual,
                      cost_basis="reported" if reported is not None else "estimated", query=query, organization_id=self.org_id,
                      detail={"purpose": purpose, "results": len(results), "category": body.get("category"), "num_requested": body.get("numResults")})
         self.conn.commit()

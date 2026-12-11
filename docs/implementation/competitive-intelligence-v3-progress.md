@@ -725,3 +725,50 @@ Commands and results:
 - Failed on `main` too, from 11 Dec: a feed or job board's first scan reads only items dated within 30 days (`page_items.FIRST_SCAN_DAYS`), and the fixture's job ad is dated 10 Nov 2026, so on the real clock it became a baseline and no event was made.
 - Fix: the test passes a fixed `now` (21 Nov 2026) to `run_scan`. Product behaviour unchanged.
 - Checks: `tests/test_r9_account_scan.py` 18 passed; ruff clean. Full suite on 09b0ce5 before this fix: 2989 passed, 1 failed (this test).
+
+### 2026-12-11 — Claude web search in Exa's place (competitor news and discovery)
+- Why: the Exa account is out of credit (HTTP 402), so competitor news and discovery search found nothing; the owner asked to use Anthropic's search for now.
+- `research/claude_search.py`: `claude_post` takes an Exa search body and answers in Exa's shape, so `ExaSearcher` and the checks are unchanged. One basic `web_search` per call (`max_uses` 1), Exa's excluded domains as `blocked_domains`, the date window in words and enforced on `page_age` afterwards (an undated page is kept as unknown, never treated as old).
+- Evidence: a result's text is only the passages Claude cited from that page (`cited_text`, copied by the API); Claude's own sentences are not stored. A page it did not quote keeps address and title with empty text.
+- Budget: `ExaSearcher(provider="claude_search")` reserves and settles against its own monthly dollar cap (`RI_CLAUDE_SEARCH_MONTHLY_CAP_USD`); cost = $0.01 per search + tokens at list price from `usage`. The discovery lane cap still applies, and its settled cost is read from either provider. The ops view lists the `claude_search` budget.
+- Switch: `RI_COMPETITOR_SEARCH=claude` (default `exa`); off without an Anthropic key and a cap. `RI_CLAUDE_SEARCH_MODEL` overrides the model (default: the app's model). Other research (company facts, profiles) stays on Exa.
+- Checks: `tests/test_r138_claude_search.py` 9 passed; competitor, research and account-scan tests 299 passed; ruff clean.
+
+### 2026-12-11 — Phase 6.1: is a case study still listed? (migration 0131)
+- `competitor_cases.last_listed_at` / `delisted_at`. Each sitemap read marks the read cases it lists; a read case it no longer lists gets `delisted_at` (cleared when listed again).
+- A delisted case with a named client raises one candidate move: "Case study no longer listed: X (the work may still continue)". It never says the work or the relationship ended.
+- Guards: a sitemap listing under half the case pages of the previous read is treated as a partial read (nobody delisted, and the previous count is kept for the next comparison). More than 3 cases and over 30% gone at once is treated as a site rebuild (marked, no moves). The first read is a baseline.
+- The case list shows "No longer listed since …"; cases not checked since the migration are `unknown`.
+- Rollback: drop the two columns.
+- Checks: `tests/test_r139_competitor_case_listing.py` 3 passed; existing case tests (r80, r81) passed.
+
+### 2026-12-11 — Phase 6.2: score axes per firm (`competitor_axes.py`, read model formula 6)
+- Seven axes, no single ranking: overlap, momentum, capability evidence, commercial pressure, data coverage, plus threat and opportunity. Threat and opportunity have no value in the shared read model (they need deals or segment demand).
+- Each axis records: value, version `axes-1`, explicit heuristic weights, the inputs it used and the inputs it could not use.
+- Unknown is never zero. Overlap scales only over the known parts (`competitors.overlap`, which sets tiers, is unchanged). An axis lacking its main input has no value and says why, e.g. "Never checked" or "Case studies not read yet". A case study not found is not a weakness.
+- Momentum counts confirmed active moves in 90 days (content posts and pressure moves excluded), not news volume. Pressure reuses `competitor_pressure.score_moves`. Coverage is kept separate from every performance axis.
+- List rows carry only the axis values (page size budget kept). `GET /api/competitors/{key}/axes` gives the full detail. The rival page has a "Scores, one per question" panel.
+- Checks: `tests/test_r140_competitor_axes.py` 5 passed; read-model tests (r124) passed; `tsc` clean (the frontend has no lint script; an earlier note said "lint clean", which checked nothing). Full suite on c8d5404 with 6.1–6.2: 2999 passed.
+
+### 2026-12-11 — Phase 6.3: intelligence cards with review and feedback (migration 0132)
+- `competitor_cards`: one card per confirmed move of medium or high impact, or per confirmed client move that names one of our accounts (through the case study's exact account match). Made when a move is confirmed (review or add); `competitor_readmodel.rebuild` backfills moves confirmed in the last 90 days that happened in the last 180 (a move dated only by year is left to a person).
+- Each card holds: what changed and its evidence (the move's source, grade and date as precise as the source), why it matters (the reviewer's "So what", never generated), unknown codes, one action from the 8 in the spec (by move type, rule `cards-1`), the account when it matches, state (proposed, accepted, done, dismissed), owner, outcome and expiry (60 days for a proposed card).
+- Unknown codes: source reported or estimate, imprecise date, no "So what", client claim unconfirmed, page taken down (the work may continue), no buyer-side signal, not our account.
+- Client claims: a card proposes account research only when the account has its own active signal in the last 90 days. Otherwise the action is to monitor, and the card lists "no buyer-side signal". A delisted case is always monitor. No dissatisfaction or displacement is assumed.
+- A move dismissed after it was confirmed dismisses its still-proposed card. Closing a card requires an outcome; closed cards stay closed.
+- Never writes to the CRM or creates outreach.
+  - Accepting, closing or dismissing needs competitors.record or competitors.manage, and each decision is audited.
+  - The account on a card is shown only inside the reader's account scope.
+- Feedback (useful / incorrect / duplicate / irrelevant / action taken) goes into the existing `feedback` table (`target_type` `competitor_card`), one vote per person per card. `GET /api/competitors/cards/quality` (manage) shows votes and outcomes per action type, for tuning the mapping.
+- API: `GET /api/competitors/cards` (open / proposed / accepted / done / dismissed / expired / all, optional firm), `POST …/cards/{id}/decision`, `POST …/cards/{id}/feedback`.
+- UI:
+  - "Cards to decide" at the top of What changed, and "Cards about this firm" on the rival page's Moves tab. Each shows 5 cards, then a "Show all" button.
+  - Polish strings added.
+- Rollback: `DROP TABLE competitor_cards; DELETE FROM feedback WHERE target_type='competitor_card';`
+- Checks:
+  - `tests/test_r141_competitor_cards.py`: 4 passed.
+  - Competitor test set (r65, r6x, r12x–r14x, r80, r81): 329 passed.
+  - ruff clean; `npm run build` (tsc and vite) passed.
+  - `check:ui`: 110 screens passed.
+  - Screenshots en 1400 and pl 390 on both pages: no horizontal overflow and no console errors. 15 cards were made from the seeded moves.
+- Not done: links to deals (needs deal-scope rules) and to proof assets. Planned with the battlecard slice.

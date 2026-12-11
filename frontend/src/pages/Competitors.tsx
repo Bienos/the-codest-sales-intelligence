@@ -6,6 +6,7 @@ import { Err, Skeleton } from "../components/ui";
 import { centreOpenTabs } from "../components/Sidebar";
 import "../styles/competitors.css";
 import "../styles/competitors-v2.css";
+import CompetitorCards from "./CompetitorCards";
 import CompetitorClients from "./CompetitorClients";
 import CompetitorFinancials from "./CompetitorFinancials";
 import { Adverts, FactHistory } from "./CompetitorHistory";
@@ -512,6 +513,7 @@ function RivalPage({ c, d, asOf, reload, fresh, refreshFresh }: Ctx & { c: Comp 
     </nav>}
     {tab === "card" && <RivalCard c={c} />}
     {tab === "facts" && <RivalFacts c={c} d={d} asOf={asOf} reload={reload} fresh={fresh ?? null} refreshFresh={refreshFresh ?? (() => undefined)} />}
+    {tab === "moves" && <CompetitorCards firm={c.key} title="Cards about this firm" />}
     {tab === "moves" && <section className="rp-sec">
       {moves.length === 0 ? <p className="muted">{tr("No dated moves found in the last 18 months.")}</p>
         : <ol className="rp-tl">{moves.map((m) => <li key={m.id} className={`imp${m.impact}`}>
@@ -622,6 +624,7 @@ function RivalClients({ c }: { c: Comp }) {
       </>}
     </div>
     <WhatTheyBuild c={c} />
+    <Axes c={c} />
   </section>;
 }
 
@@ -636,6 +639,7 @@ function WhatChanged({ d, asOf }: Ctx) {
   const shown = pool.filter((m: any) => small || m.impact >= MATTERS).sort(newest);
   const hidden = pool.length - pool.filter((m: any) => m.impact >= MATTERS).length;
   return <section className="wc">
+    <CompetitorCards />
     <div className="rh-tabs wc-period" role="group" aria-label={tr("Period")}>
       <button type="button" aria-pressed={!allTime} onClick={() => setParams({}, { replace: true })}>{tr("Last three months, closest rivals")}</button>
       <button type="button" aria-pressed={allTime} onClick={() => setParams({ period: "all" }, { replace: true })}>{tr("Every rival, every date")}</button>
@@ -1020,6 +1024,34 @@ const Counts = ({ a, fmt }: { a?: { name: string; n: number }[]; fmt?: (s: strin
   ? <span className="ct-chips">{a.map((x) => <span key={x.name} className="ct-chip">{fmt ? fmt(x.name) : x.name}<span className="ct-n">{x.n}</span></span>)}</span>
   : <p className="small muted">{tr("None named on their pages")}</p>);
 
+const AXES: [string, string, string][] = [
+  ["overlap", "Overlap", "Who they sell to, how, where and at what size, from the profile; only the parts we know count."],
+  ["momentum", "Momentum", "Confirmed changes in the last 90 days that show activity (offer, clients, partners, hiring, markets, awards). Not news volume."],
+  ["capability", "Capability evidence", "Case studies we read (named clients, financial services), security certificates and AI partner badges. A case study we did not find is not a weakness."],
+  ["pressure", "Commercial pressure", "Cuts, investigations, delivery trouble, leadership and ownership changes in the last 180 days, weighted by grade and age. Not a diagnosis of distress."],
+  ["coverage", "Data coverage", "How much of this firm's source plan was checked successfully. How much we know, not how good they are."],
+  ["threat", "Competitive threat", ""], ["opportunity", "Opportunity", ""],
+];
+
+function Axes({ c }: { c: Comp }) {
+  const [open, setOpen] = useState(false);
+  const [a, setA] = useState<any>(null);
+  useEffect(() => { if (open && !a) api(`/api/competitors/${c.key}/axes`).then(setA).catch(() => setA({ error: true })); }, [open, c.key]);   // eslint-disable-line react-hooks/exhaustive-deps
+  return <details className="card ct-det" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+    <summary className="ct-h">{tr("Scores, one per question")}</summary>
+    <p className="xs muted">{tr("Separate scores, not one ranking. Weights are stated heuristics, not yet checked against our deals. A blank score means we do not know enough, never zero.")}</p>
+    {!a ? (open ? <Skeleton rows={3} /> : null) : a.error ? <p className="small muted">{tr("Not worked out yet for this firm.")}</p> :
+      <ul className="ct-axes">{AXES.map(([k, label, help]) => { const x = a[k] || {}; return <li key={k}>
+        <b>{tr(label)}</b> <span className="ct-n">{x.value ?? "–"}</span>
+        {help && <span className="xs muted"> {tr(help)}</span>}
+        {x.note && <span className="xs muted"> {tr(x.note)}</span>}
+        {x.unknown?.length > 0 && <span className="xs muted"> {tr("Unknown: {}", x.unknown.join(", "))}</span>}
+        {x.inputs && Object.keys(x.inputs).length > 0 && <details className="xs"><summary>{tr("Inputs")}</summary><pre className="xs">{JSON.stringify(x.inputs, null, 1)}</pre></details>}
+      </li>; })}</ul>}
+    {a && !a.error && <p className="xs muted">{tr("Formula {}, worked out {}", a.version, since(a.computedAt))}</p>}
+  </details>;
+}
+
 function WhatTheyBuild({ c }: { c: Comp }) {
   const s = c.cases;
   const [open, setOpen] = useState(false);
@@ -1046,6 +1078,7 @@ function WhatTheyBuild({ c }: { c: Comp }) {
               {x.industry && <span className="ct-chip dim">{x.industry}</span>}{x.country && <span className="ct-chip dim">{x.country}</span>}{x.year && <span className="ct-chip dim">{x.year}</span>}
               {x.ongoing && <span className="ct-chip" title={tr("The page says the work still continues: a second-supplier play, not a displacement")}>{tr("Ongoing")}</span>}
               {x.account && <Link className="ct-chip ours" to={`/accounts/${x.account.id}`}>{tr("Our account")}</Link>}
+              {x.listing === "delisted" && <span className="ct-chip dim" title={tr("The firm's site no longer lists this page. That does not mean the work or the relationship ended.")}>{tr("No longer listed since {}", fmtD(x.delistedAt))}</span>}
               <span className={`ct-conf ${x.confidence}`} title={tr("Score {} of 10: client named +3, page dated +2, team size, duration and what was built +1 each, a quote found on the page +1; over two years old caps it at 4.", x.score ?? 0)}>
                 {tr(x.confidence === "high" ? "High confidence" : x.confidence === "medium" ? "Medium confidence" : "Low confidence")}</span></div>
             {x.built && <p className="small">{x.built}</p>}

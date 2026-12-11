@@ -37,6 +37,16 @@ class ReviewIn(BaseModel):
     sowhat: str | None = Field(None, max_length=1000)
 
 
+class CardDecisionIn(BaseModel):
+    state: str = Field(pattern="^(accepted|done|dismissed)$")
+    outcome: str | None = Field(None, max_length=500)
+
+
+class CardVoteIn(BaseModel):
+    verdict: str = Field(pattern="^(useful|incorrect|duplicate|irrelevant|action_taken)$")
+    note: str | None = Field(None, max_length=300)
+
+
 class EntityIn(BaseModel):
     jurisdiction: str = Field(pattern="^(PL|GB)$")
     registry_id: str = Field(min_length=6, max_length=12, alias="registryId")
@@ -273,6 +283,62 @@ def register(app: FastAPI) -> None:
         scope, args = org_scope_sql(p, "o.id")
         with tx(request) as conn:
             return cp.pressure(conn, scope, args, lang=lang)
+
+    @app.get("/api/competitors/cards")
+    def cards(request: Request, state: str | None = Query("open", pattern="^(open|proposed|accepted|done|dismissed|expired|all)$"),
+              key: str | None = Query(None, pattern=r"^[a-z0-9][a-z0-9-]{1,59}$"), limit: int = Query(50, ge=1, le=200),
+              p: Principal = Depends(require("competitors.read"))):
+        """Intelligence cards from confirmed moves: what changed, evidence, why it matters, unknowns, one next action, owner, state.
+        The account a card names is shown only inside the reader's account scope. Reading never calls out and never writes."""
+        from .. import competitor_cards as cc
+        scope, args = org_scope_sql(p, "k.organization_id")
+        with tx(request) as conn:
+            return {**cc.cards(conn, scope, args, reviewer=p.email, state=None if state == "all" else state, key=key, limit=limit),
+                    "canDecide": p.can("competitors.manage") or p.can("competitors.record")}
+
+    @app.get("/api/competitors/cards/quality")
+    def cards_quality(request: Request, p: Principal = Depends(require("competitors.manage"))):
+        from .. import competitor_cards as cc
+        with tx(request) as conn:
+            return cc.quality(conn)
+
+    @app.post("/api/competitors/cards/{card_id}/decision")
+    def card_decision(card_id: UUID, body: CardDecisionIn, request: Request, p: Principal = Depends(require("competitors.read"))):
+        """Accept (you become owner), close with what was done, or dismiss. Changes only the card: no outreach, no CRM write."""
+        if not (p.can("competitors.manage") or p.can("competitors.record")):
+            raise HTTPException(403, "not allowed")
+        from .. import competitor_cards as cc
+        with tx(request) as conn:
+            try:
+                diff = cc.decide(conn, str(card_id), state=body.state, actor=p.email, outcome=body.outcome)
+            except KeyError:
+                raise HTTPException(404, "no such card")
+            except cc.CardError as e:
+                raise HTTPException(422, str(e))
+            audit(conn, actor=p.email, operation="competitor_card_decided", record_type="competitor_card", record_id=str(card_id),
+                  before=diff["before"], after={**diff["after"], "outcome": body.outcome})
+        return {"ok": True}
+
+    @app.post("/api/competitors/cards/{card_id}/feedback")
+    def card_feedback(card_id: UUID, body: CardVoteIn, request: Request, p: Principal = Depends(require("competitors.read"))):
+        from .. import competitor_cards as cc
+        with tx(request) as conn:
+            try:
+                cc.vote(conn, str(card_id), verdict=body.verdict, reviewer=p.email, note=body.note)
+            except KeyError:
+                raise HTTPException(404, "no such card")
+        return {"ok": True}
+
+    @app.get("/api/competitors/{key}/axes")
+    def axes(key: str, request: Request, p: Principal = Depends(require("competitors.read"))):
+        """This firm's score axes in full (ri/competitor_axes.py): each axis's value, formula version, weights, the inputs it used and the
+        ones it could not use. From the read model; firm-level public facts only. 404 until the read model has the firm."""
+        from .. import competitor_readmodel as rm
+        with tx(request) as conn:
+            out = rm.axes_of(conn, key)
+        if out is None:
+            raise HTTPException(404, "no axes for this competitor yet")
+        return out
 
     @app.get("/api/competitors/{key}/cases")
     def cases(key: str, request: Request, p: Principal = Depends(require("competitors.read"))):
