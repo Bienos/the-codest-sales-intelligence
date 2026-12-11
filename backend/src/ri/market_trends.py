@@ -248,6 +248,78 @@ REPORTS = [
 ]
 
 
+# The brief: one sentence, what came in with the last check, and five trends. Each trend is one claim, one chart, its sources and one
+# action. Figures repeat ones above (same source, same link); nothing new is estimated. A source's `level` says what kind of source it is:
+# filing (a company's own filing or release), regulator, analyst (a research firm's report), industry (an industry association), survey
+# (a survey of buyers or executives), secondary (a news site or note citing the original).
+SOURCE_LEVELS = ("filing", "regulator", "analyst", "industry", "survey", "secondary")
+HEADLINE = ("Banks and insurers are spending more on technology, but less of it reaches firms like us. "
+            "The way in is as the specialist who is already on the shortlist.")
+NEW = [
+    {"what": "EBA: 99% of EU banks use AI; 96% use cloud", "src": "EBA, Dec 2026", "date": "2026-12", "url": EBA},
+    {"what": "Gartner: IT services in Europe slow to +4.6% in 2027", "src": "Gartner, 24 Nov 2026", "date": "2026-11-24", "url": GARTNER_EUROPE},
+    {"what": "Globant: revenue down 1.0%, no finance split", "src": "Globant 6-K, 19 Nov 2026", "date": "2026-11-19",
+     "url": "https://www.sec.gov/Archives/edgar/data/0001557860/000110465926130143/tm2630201d1_ex99-1.htm"},
+]
+TRENDS = [
+    {"key": "budgets", "topic": "Money", "chart": "bars", "big": "+9.5% vs +5.4%", "head": "Bank budgets grow; services get less of it",
+     "body": "Banking and insurance IT budgets grow almost twice as fast as IT services in Europe. Most new money goes to AI infrastructure "
+             "and software, not to outside engineering teams.",
+     "unit": "Growth forecast for 2026, %", "legend": True,
+     "bars": [{**{k: b[k] for k in ("label", "v", "kind", "url")}, "src": b["tip"].split(":")[0]} for b in GROWTH["bars"]],
+     "us": "Tie our work to the AI and software spend: sell data, AI and modernisation, not extra capacity.",
+     "to": "/signals?days=90", "cta": "Open buying signals",
+     "sources": [
+         {"level": "analyst", "title": "IT Spending in Europe to Grow 9.9% in 2027", "quote": "IT services +5.4% in 2026, +4.6% in 2027",
+          "publisher": "Gartner", "date": "2026-11-24", "access": "free", "url": GARTNER_EUROPE},
+         {"level": "analyst", "title": "Forecast: Enterprise IT Spending, Banking and Investment Services", "quote": "Banking IT +9.5% to $857.5bn in 2026",
+          "publisher": "Gartner", "date": "2026-02-12", "access": "abstract", "url": GARTNER_BANKING},
+         {"level": "industry", "title": "Digitalbranche weiterhin stabil", "quote": "IT services in Germany +3.1% in 2026",
+          "publisher": "Bitkom", "date": "2026-07-07", "access": "free", "url": GROWTH["bars"][-1]["url"]},
+     ]},
+    {"key": "insurers", "topic": "Money", "chart": "bars", "big": "13.8%", "head": "Insurers have the most room",
+     "body": "Life and P&C insurers expect IT budgets to rise about twice as fast as corporate banks this year.",
+     "unit": SEGMENTS["unit"], "bars": [{**b, "kind": "budget", "src": "Celent", "url": CELENT} for b in SEGMENTS["bars"]],
+     "us": "Weight insurers higher in the ICP for new builds.", "to": "/icp-status", "cta": "Open ICP status",
+     "sources": [{"level": "survey", "title": "IT Dimensions 2026, 1,000+ executives", "quote": "Life insurance budgets +13.8%",
+                  "publisher": "Celent", "date": "2026-03-24", "access": "paywalled", "url": CELENT}]},
+    {"key": "rivals", "topic": "Rivals", "chart": "bars", "big": "+13.7% / −8.4%", "head": "Scale and specialists win; the middle shrinks",
+     "body": "Large firms win the big multi-year deals and specialists win the rest. Mid-sized generalists shrink, weakest in banking. "
+             "ISG calls it a “dumbbell” market.",
+     "unit": "Financial-services revenue growth, latest quarter, year on year %",
+     "bars": [{"label": f"{f['name']}{'' if f['what'] != 'all revenue' else ' (all revenue)'}", "v": f["v"], "kind": "budget", "src": f["tip"],
+               "url": f["url"]} for f in FIRMS["bars"]],
+     "us": FIRMS["us"], "to": "/competitors/rivals", "cta": "Open rival groups",
+     "sources": [
+         {"level": "filing", "title": "EPAM results, Q3 2026 (8-K)", "quote": "Financial services +13.7%", "publisher": "EPAM (SEC)",
+          "date": "2026-11-05", "access": "free", "url": FIRMS["bars"][0]["url"]},
+         {"level": "analyst", "title": "Index Insider: why 2026 is becoming a dumbbell market", "quote": "61% of firms cutting supplier lists do it mainly to lower costs",
+          "publisher": "ISG", "date": "2026-01-30", "access": "free", "url": ISG_DUMBBELL},
+     ]},
+    {"key": "buyers", "topic": "Buyers", "chart": "journey", "big": "92%", "head": "Buyers decide before they call",
+     "body": "The winner was on the buyer’s first shortlist 92% of the time. Buyers build that list from AI answers, review sites and peers.",
+     "unit": "Share of the buying journey before first contact with a seller", "first_contact": JOURNEY["first_contact"],
+     "us": "Be on the shortlist: Clutch reviews, AI-search answers and published proof.", "to": "/geo/overview", "cta": "Open AI search",
+     "sources": [
+         {"level": "survey", "title": "2026 B2B Buyer Experience Report", "quote": "92% of winners were on the day-1 shortlist",
+          "publisher": "6sense (via SaaStr)", "date": "2026-11-02", "access": "gated", "url": SIXSENSE},
+         {"level": "survey", "title": "Buyer Behavior Report 2026", "quote": "82% took supplier ideas from an AI chatbot",
+          "publisher": "G2", "date": "2026-07-22", "access": "gated", "url": G2},
+     ]},
+    {"key": "deadlines", "topic": "Regulation", "chart": "timeline", "big": "9 Jan 2027", "head": "Deadlines create projects",
+     "body": "Instant euro payments and Verification of Payee reach banks in Poland and Sweden through 2027; AI Act rules for high-risk AI "
+             "follow in December 2027.",
+     "unit": "Regulation dates", "us": "Sell to the deadlines: instant payments and Verification of Payee in Poland and Sweden by July 2027.",
+     "to": "/calendar", "cta": "Open calendar",
+     "sources": [
+         {"level": "regulator", "title": "Instant Payments Regulation", "quote": "Receive by 9 Jan 2027; send, with Verification of Payee, by 9 Jul 2027",
+          "publisher": "European Central Bank", "date": None, "access": "free", "url": ECB_IPR},
+         {"level": "secondary", "title": "EU AI omnibus enters into force, amending the AI Act", "quote": "High-risk AI rules apply from 2 Dec 2027",
+          "publisher": "White & Case", "date": "2026-07", "access": "free", "url": DEADLINES["items"][3]["url"]},
+     ]},
+]
+
+
 @lru_cache(maxsize=1)
 def research() -> dict[str, Any]:
     """The research file (rules/market_research.json): findings by market, each with its source, and the decisions they point to. Read once
@@ -298,7 +370,7 @@ def market_trends(conn: Conn, p: Principal, *, now: datetime | None = None) -> d
     return {
         "checked": max(CHECKED, research()["checked"]), "sources_read": sources_read(), "research": research(),
         "short": SHORT, "tiles": TILES, "growth": GROWTH, "split": SPLIT, "segments": SEGMENTS, "shifts": SHIFTS, "deadlines": DEADLINES,
-        "firms": FIRMS, "journey": JOURNEY, "buyers": BUYERS, "fintech": FINTECH, "actions": ACTIONS, "reports": REPORTS,
+        "firms": FIRMS, "journey": JOURNEY, "headline": HEADLINE, "new": NEW, "trends": TRENDS, "buyers": BUYERS, "fintech": FINTECH, "actions": ACTIONS, "reports": REPORTS,
         "signals": signals(conn, p, now=now) if p.can("accounts.read") else None,
         "reviews": reviews(conn) if p.can("competitors.read") else None,
         "pulse": pulse(conn, p, now=now),

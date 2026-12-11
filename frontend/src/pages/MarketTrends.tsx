@@ -1,18 +1,19 @@
 import { lazy, Suspense, useEffect, useState, type CSSProperties } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { getLanguage, number, tr } from "../locale";
 import { Err, Skeleton } from "../components/ui";
 import { signalName } from "../components/Signals";
-import { Decisions, Demand, ListedFirms, Markets, RivalFocus, RivalGroups, type Pulse, type Research } from "./MarketPulse";
+import { Decisions, Demand, ListedFirms, RivalFocus, RivalGroups, type Pulse, type Research } from "./MarketPulse";
+import { Explorer, NewSince, SourceChip, Trends, type Deadline, type NewItem, type Trend } from "./MarketBrief";
 import "../styles/market-trends.css";
 
 /* Market trends (backend: ri/market_trends.py, GET /api/market-trends). How much banks and insurers spend on technology, where that money
    goes, who wins it, how buyers now pick a supplier, and what our own accounts show. Every published figure names its source and date and
-   links to it; the set is checked by hand each quarter. Two parts are live: companies in our accounts with each kind of buying signal in the
-   last 90 days, and our Clutch reviews against the closest rivals'. Rival patterns and AI-search visibility, moved here from Competitors,
-   sit at the end for people who can read the competitor tracker. Every chart is one measure on one axis, labels its own values, and shows
-   the source on hover or focus. */
+   links to it; the set is checked by hand each quarter. Three views (?view=): the brief (one sentence, what is new, five trends with chart,
+   sources and action, and our live data), all trends and signals (every researched finding on a map and in a table, then the deeper
+   sections), and sources (the reports library, rival patterns and AI search). Old #section links open the view that holds the section.
+   Live parts carry a "Live data" chip; every chart is one measure on one axis and labels its own values. */
 
 const Patterns = lazy(() => import("./CompetitorExtras"));
 const AiVisibility = lazy(() => import("./AiVisibility"));
@@ -40,7 +41,15 @@ type Data = {
   reviews: { ours: number; rival: string; rival_key: string; theirs: number } | null;
   pulse: Pulse;
   research: Research;
+  headline: string; new: NewItem[]; trends: Trend[];
 };
+
+type View = "brief" | "all" | "sources";
+const VIEWS: [View, string][] = [["brief", "Brief"], ["all", "All trends and signals"], ["sources", "Sources"]];
+// sections of the old single page (and of links to it) and the view that now holds each
+const HOME: Record<string, View> = { short: "brief", trends: "brief", signals: "brief", demand: "brief", live: "brief",
+  markets: "all", decide: "all", money: "all", where: "all", who: "all", rivals: "all", moves: "all", buyers: "all", fintech: "all", actions: "all",
+  reports: "sources", patterns: "sources", "ai-search": "sources" };
 
 const TOPICS: [string, string][] = [["all", "All"], ["money", "Money"], ["spend", "Spending"], ["rivals", "Rivals"], ["buyers", "Buyers"], ["fintech", "Fintech"]];
 const ACCESS: Record<string, string> = { free: "Free", abstract: "Summary free", gated: "Form to fill", paywalled: "Paid" };
@@ -265,51 +274,67 @@ function Library({ d }: { d: Data }) {
 export default function MarketTrends({ canCompetitors, canGeo = false }: { canCompetitors: boolean; canGeo?: boolean }) {
   const [d, setD] = useState<Data | null>(null);
   const [err, setErr] = useState<unknown>(null);
+  const [params, setParams] = useSearchParams();
+  const hashView = HOME[location.hash.slice(1)];
+  const asked = params.get("view") as View | null;
+  const view: View = asked && VIEWS.some(([k]) => k === asked) ? asked : hashView ?? "brief";
   const load = () => { setErr(null); api<Data>("/api/market-trends").then(setD).catch(setErr); };
   useEffect(load, []);
-  // the old Competitors links (#patterns, #ai-search) land on their section once it has drawn
+  // an old #section link lands on its section once the view holding it has drawn
   useEffect(() => {
     if (!d || !location.hash) return;
     const t = window.setTimeout(() => document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "start" }), 400);
     return () => window.clearTimeout(t);
-  }, [d]);
+  }, [d, view]);
+  const go = (v: View) => { setParams(v === "brief" ? {} : { view: v }, { replace: false }); history.replaceState(history.state, "", location.pathname + location.search); window.scrollTo({ top: 0 }); };
   if (err && !d) return <Err e={err} onRetry={load} />;
-  const jump: [string, string][] = [["short", "The short version"], ["decide", "Decisions"], ["money", "The money"], ["where", "Where it goes"], ["markets", "Market by market"], ["who", "Who wins"], ["rivals", "Rival groups"], ["moves", "What rivals do"],
-    ["buyers", "How buyers choose"], ["signals", "Our signals"], ["demand", "Demand"], ["reports", "Reports"], ...(canCompetitors ? [["patterns", "Rival patterns"], ["ai-search", "AI search"]] as [string, string][] : [])];
+  const deep: [string, string][] = [["decide", "Decisions"], ["money", "The money"], ["where", "Where it goes"], ["who", "Who wins"],
+    ...(d?.pulse.segments ? [["rivals", "Rival groups"], ["moves", "What rivals do"]] as [string, string][] : []), ["buyers", "How buyers choose"], ["fintech", "Fintech"], ["actions", "What this means for us"]];
   return <div className="mk">
     <header className="mk-head">
-      <span className="mk-eyebrow">{d ? tr("{} published sources · checked {}", d.sources_read, day(d.checked)) : tr("Published sources")}</span>
-      <h1>{tr("Market trends")}</h1>
-      <p className="mk-lede">{tr("How much banks and insurers spend on technology, where that money goes, who is winning it, and how buyers now pick a supplier. Every number names its source and date.")}</p>
-      <nav className="mk-jump" aria-label={tr("On this page")}>
-        {jump.filter(([k]) => (k !== "signals" || d?.signals) && (k !== "demand" || d?.pulse.demand) && (!["rivals", "moves"].includes(k) || d?.pulse.segments)).map(([k, label]) => <a key={k} href={`#${k}`}
-          onClick={(e) => { e.preventDefault(); document.getElementById(k)?.scrollIntoView({ behavior: "smooth", block: "start" }); history.replaceState(null, "", `#${k}`); }}>{tr(label)}</a>)}
+      <div className="mk-head-row">
+        <div className="mk-head-t">
+          <h1>{tr("Market trends")}</h1>
+          <p className="mk-lede">{d ? tr(d.headline) : tr("How much banks and insurers spend on technology, where that money goes, who is winning it, and how buyers now pick a supplier.")}</p>
+        </div>
+        <div className="mk-head-meta">
+          <span>{d ? tr("{} published sources · research checked {}", d.sources_read, day(d.checked)) : tr("Published sources")}</span>
+          <SourceChip level="live">{tr("our accounts and the competitor tracker")}</SourceChip>
+        </div>
+      </div>
+      <nav className="mk-views" aria-label={tr("Market trends views")}>
+        {VIEWS.map(([k, label]) => <a key={k} href={k === "brief" ? "/market" : `/market?view=${k}`} aria-current={view === k ? "page" : undefined}
+          onClick={(e) => { e.preventDefault(); go(k); }}>
+          {tr(label)}{d && k === "all" ? <small>{number(d.research.items.length)}</small> : null}{d && k === "sources" ? <small>{number(d.sources_read)}</small> : null}</a>)}
       </nav>
     </header>
-    {!d ? <Skeleton rows={8} /> : <>
-      <section id="short" className="mk-short" aria-labelledby="mk-h-short">
-        <h2 id="mk-h-short">{tr("The short version")}</h2>
-        <div className="mk-short-g">
-          {d.short.map((s) => <div key={s.head}>
-            <b>{tr(s.big)}</b><span className="mk-short-h">{tr(s.head)}</span><span>{tr(s.body)}</span>
-            <a href={s.url} target="_blank" rel="noopener noreferrer" className="mk-src">{tr("Source")} ↗</a>
-          </div>)}
+    {!d ? <Skeleton rows={8} /> : view === "brief" ? <>
+      <NewSince items={d.new} checked={d.checked} />
+      <Trends trends={d.trends} deadlines={d.deadlines.items as Deadline[]} />
+      {(d.signals || d.pulse.demand) && <section id="live" className="mk-live" aria-labelledby="mk-h-live">
+        <div className="mk-h"><h2 id="mk-h-live">{tr("What our own data shows")}</h2><SourceChip level="live">{tr("last 90 days")}</SourceChip></div>
+        <div className="mk-two is-top">
+          {d.signals && <OurSignals s={d.signals} />}
+          <Demand p={d.pulse} />
         </div>
-      </section>
+      </section>}
+      <p className="mk-more"><a href="/market?view=all" onClick={(e) => { e.preventDefault(); go("all"); }}>{tr("See all {} findings, decisions, rivals and buyers", d.research.items.length)} →</a></p>
+    </> : view === "all" ? <>
+      <Explorer r={d.research} />
+      <nav className="mk-jump" aria-label={tr("On this page")}>
+        {deep.map(([k, label]) => <a key={k} href={`#${k}`}
+          onClick={(e) => { e.preventDefault(); document.getElementById(k)?.scrollIntoView({ behavior: "smooth", block: "start" }); history.replaceState(history.state, "", `${location.pathname}${location.search}#${k}`); }}>{tr(label)}</a>)}
+      </nav>
       <Decisions r={d.research} />
       <Money d={d} />
       <WhereItGoes d={d} />
-      <Markets r={d.research} />
       <WhoWins d={d} />
       <RivalGroups p={d.pulse} />
       <RivalFocus p={d.pulse} />
       <Buyers d={d} />
-      <div className="mk-two is-top">
-        {d.signals && <OurSignals s={d.signals} />}
-        <Demand p={d.pulse} />
-      </div>
       <Fintech d={d} />
       <Actions d={d} />
+    </> : <>
       <Library d={d} />
       {canCompetitors && <Suspense fallback={<Skeleton rows={4} />}>
         <section id="patterns" className="mk-sec mk-moved" aria-labelledby="mk-h-pat">

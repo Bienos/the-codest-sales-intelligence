@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Link } from "react-router-dom";
 import { getLanguage, number, tr } from "../locale";
 
@@ -159,11 +158,25 @@ export function ListedFirms({ p }: { p: Pulse }) {
         <span className="mk-dv-neg">{f.pct < 0 && <i style={{ width: `${(Math.abs(f.pct) / max) * 100}%` }} />}</span>
         <span className="mk-dv-pos">{f.pct > 0 && <i style={{ width: `${(f.pct / max) * 100}%` }} />}</span>
         <b className={f.pct < 0 ? "is-down" : ""}>{signed(f.pct)}</b>
-        {f.trend.length > 1 && <span className="mk-tip is-wrap" role="tooltip">{tr("Last {} quarters: {}", f.trend.length, f.trend.map((v) => `${signed(v)}%`).join(" → "))}</span>}
+        <Spark values={f.trend} />
       </a>)}
     </div>
-    <span className="mk-src">{tr("SEC EDGAR, quarterly reports (10-Q, 10-K)")}</span>
+    <span className="mk-src">{tr("SEC EDGAR, quarterly reports (10-Q, 10-K)")}. {tr("The small line is growth over the last quarters, oldest first.")}</span>
   </figure>;
+}
+
+/** Year-on-year growth over the last quarters as a small line around zero; the latest quarter is the dot. Read out in full for screen readers. */
+function Spark({ values }: { values: number[] }) {
+  if (values.length < 2) return <span className="mk-spark" />;
+  const w = 64, h = 22, lo = Math.min(0, ...values), hi = Math.max(0, ...values), span = hi - lo || 1;
+  const x = (i: number) => 3 + (i / (values.length - 1)) * (w - 6), y = (v: number) => 3 + (1 - (v - lo) / span) * (h - 6);
+  const last = values[values.length - 1];
+  return <svg className="mk-spark" width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img"
+    aria-label={tr("Last {} quarters: {}", values.length, values.map((v) => `${signed(v)}%`).join(", "))}>
+    <line x1="0" x2={w} y1={y(0)} y2={y(0)} stroke="#DEE1F2" />
+    <polyline className="mk-spark-l" points={values.map((v, i) => `${x(i)},${y(v)}`).join(" ")} fill="none" stroke="#4B55C8" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+    <circle cx={x(values.length - 1)} cy={y(last)} r="3" fill={last < 0 ? "#D2452E" : "#4B55C8"} />
+  </svg>;
 }
 
 export function Demand({ p }: { p: Pulse }) {
@@ -195,8 +208,6 @@ type RItem = { id: string; region: string; topic: string; firm: string | null; m
 type Decision = { key: string; head: string; body: string; us: string; evidence: string[]; pl: { head: string; body: string; us: string } };
 export type Research = { checked: string; regions: { key: string; label: string; lede: string; pl: { label: string; lede: string } }[]; decisions: Decision[]; items: RItem[] };
 
-const TOPIC: Record<string, string> = { market: "Market", jobs: "Jobs", rates: "Rates", firms: "Firms", ma: "Deals", focus: "Focus", pricing: "Pricing",
-  buyers: "Buyers", regulation: "Regulation", finserv: "Financial services" };
 const isPl = () => getLanguage() === "pl";
 
 export function Decisions({ r }: { r: Research }) {
@@ -211,10 +222,11 @@ export function Decisions({ r }: { r: Research }) {
           <h3>{t.head}</h3>
           <p>{t.body}</p>
           <p className="mk-us">{t.us}</p>
+          <Trust items={d.evidence.map((e) => byId[e]).filter(Boolean)} />
           <ul className="mk-p-ev" aria-label={tr("Evidence")}>
             {d.evidence.map((e) => byId[e]).filter(Boolean).map((i) => <li key={i.id}>
               <a href={i.url} target="_blank" rel="noopener noreferrer" title={isPl() ? i.pl.statement : i.statement}>
-                {i.firm ? `${i.firm}: ` : ""}{i.value} <small>· {i.publisher}</small> ↗</a>
+                {i.firm ? `${i.firm}: ` : ""}{i.value} <small>· {i.publisher}{i.secondary ? ` · ${tr("secondary")}` : ""}</small> ↗</a>
             </li>)}
           </ul>
         </article>; })}
@@ -222,38 +234,14 @@ export function Decisions({ r }: { r: Research }) {
   </section>;
 }
 
-export function Markets({ r }: { r: Research }) {
-  const [region, setRegion] = useState(r.regions[0]?.key ?? "PL");
-  const [topic, setTopic] = useState("all");
-  const inRegion = r.items.filter((i) => i.region === region);
-  const topics = [...new Set(inRegion.map((i) => i.topic))];
-  const rows = inRegion.filter((i) => topic === "all" || i.topic === topic);
-  const reg = r.regions.find((x) => x.key === region);
-  return <section id="markets" className="mk-sec" aria-labelledby="mk-h-markets">
-    <div className="mk-h">
-      <div><h2 id="mk-h-markets">{tr("Market by market")}</h2>
-        <span>{tr("{} findings with sources, checked {}. How firms sell, grow, shrink and what they focus on.", r.items.length, day(r.checked))}</span></div>
-      <div className="mk-topics" role="group" aria-label={tr("Market")}>
-        {r.regions.map((x) => <button key={x.key} type="button" aria-pressed={region === x.key} onClick={() => { setRegion(x.key); setTopic("all"); }}>
-          {isPl() ? x.pl.label : x.label} <small>{r.items.filter((i) => i.region === x.key).length}</small></button>)}
-      </div>
-    </div>
-    {reg && <p className="mk-sub">{isPl() ? reg.pl.lede : reg.lede}</p>}
-    <div className="mk-topics is-small" role="group" aria-label={tr("Topic")}>
-      <button type="button" aria-pressed={topic === "all"} onClick={() => setTopic("all")}>{tr("All")}</button>
-      {topics.map((t) => <button key={t} type="button" aria-pressed={topic === t} onClick={() => setTopic(t)}>{tr(TOPIC[t] ?? t)}</button>)}
-    </div>
-    <div className="mk-p-findings">
-      {rows.map((i) => <article key={i.id} className="mk-card mk-p-finding">
-        <span className="mk-k">{tr(TOPIC[i.topic] ?? i.topic)}{i.firm ? ` · ${i.firm}` : ""} · {i.period}</span>
-        <b className="mk-p-fig">{i.value}</b>
-        <p>{isPl() ? i.pl.statement : i.statement}</p>
-        <p className="mk-us">{isPl() ? i.pl.so_what : i.so_what}</p>
-        <a className="mk-src" href={i.url} target="_blank" rel="noopener noreferrer">
-          {i.publisher}, {day(i.date)}{i.secondary ? ` · ${tr("secondary source")}` : ""}{i.confidence === "medium" ? ` · ${tr("medium confidence")}` : ""} ↗</a>
-      </article>)}
-    </div>
-  </section>;
+/** How much a decision rests on: one segment per finding, primary sources first. */
+function Trust({ items }: { items: RItem[] }) {
+  const primary = items.filter((i) => !i.secondary).length, secondary = items.length - primary;
+  const newest = items.map((i) => i.date).sort().pop();
+  return <div className="mk-trust">
+    <span className="mk-trust-bar" aria-hidden="true">{items.map((i, n) => <i key={i.id} className={n < primary ? "is-p" : "is-s"} />)}</span>
+    <span>{tr("{} findings: {} primary, {} secondary", items.length, primary, secondary)}{newest ? ` · ${tr("newest {}", day(newest))}` : ""}</span>
+  </div>;
 }
 
 const day = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" });
