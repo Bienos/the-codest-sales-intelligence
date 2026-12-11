@@ -49,7 +49,7 @@ def test_live_signal_counts_follow_the_reader_and_the_window(world, conn):  # no
     r = c.get("/api/market-trends", headers=h("bdm"))
     assert r.status_code == 200, r.text
     out = r.json()
-    assert out["tiles"] and out["reports"] and out["checked"]
+    assert out["tiles"] and out["reports"] and out["checked"] and out["trends"] and out["headline"] and out["new"]
     sig = out["signals"]
     assert sig["days"] == 90 and sig["companies"] >= 1 and sig["rules"]
     ns = [x["n"] for x in sig["rules"]]
@@ -81,3 +81,20 @@ def test_our_reviews_are_compared_with_the_most_reviewed_closest_rival(world, co
     assert reviews(conn) == {"ours": 27, "rival": "Rivalsoft", "rival_key": "rivalsoft", "theirs": 103}
     out = world["c"].get("/api/market-trends", headers=world["h"]("bdm")).json()
     assert out["reviews"]["theirs"] == 103
+
+
+def test_every_trend_in_the_brief_names_graded_dated_sources_and_one_action():
+    from ri import market_trends as m
+    assert m.HEADLINE and 3 <= len(m.TRENDS) <= 6 and len({t["key"] for t in m.TRENDS}) == len(m.TRENDS)
+    for n in m.NEW:
+        assert n["url"].startswith("https://") and re.match(r"^\d{4}-\d{2}(-\d{2})?$", n["date"]) and n["date"] <= m.CHECKED, n
+    for t in m.TRENDS:
+        assert t["chart"] in ("bars", "journey", "timeline") and t["head"] and t["big"] and t["us"] and t["to"].startswith("/"), t["key"]
+        assert t["sources"], t["key"]
+        for s in t["sources"]:
+            assert s["level"] in m.SOURCE_LEVELS and s["url"].startswith("https://") and s["publisher"] and s["quote"], (t["key"], s)
+            assert s["date"] is None or re.match(r"^\d{4}-\d{2}(-\d{2})?$", s["date"]), (t["key"], s)       # month-only stays month-only
+        if t["chart"] == "bars":
+            assert t["bars"] and all(b["url"].startswith("https://") and b["src"] and isinstance(b["v"], (int, float)) for b in t["bars"]), t["key"]
+        if t["chart"] == "journey":
+            assert 0 < t["first_contact"] < 100
