@@ -685,3 +685,38 @@ Commands and results:
   list it); GDELT is still left out of that firm's late and failing checks.
 - Competitor test set (`-k "competitor or freshness or r123 or r131 or r137"`) → 205 passed. A first run had 1 failure:
   `test_r129` expected the per-firm list without GDELT, which led to the rule above. Ruff clean.
+
+### 2026-12-11 — Why the news searches fail: the Exa account is out of credit
+
+The daily news check ran again at 05:10 UTC, the first run on the code that keeps the reason (PR #79). All 10 firms failed again, now with
+the cause recorded:
+
+`ExaStopped (schema_drift): Exa did not accept the request. — SchemaDrift: unexpected status 402: {"requestId":"…","error":"You have
+exceeded your credits limit. Please t…`
+
+What production shows (read-only):
+
+| Exa use | Last success | Since then |
+|---|---|---|
+| `company_facts` | 9 Dec 16:00 UTC | none |
+| `search` (sales research) | 10 Dec, the 00:00 hour | 16 failures, 11 Dec, the 00:00 hour |
+| `competitor_news` | 8 Dec | 10 failures on 10 Dec and 10 on 11 Dec, all 402 |
+
+So the Exa account itself ran out of credit around 10 Dec. Our own budget is not the limit: $10 of the $40 monthly cap is used. Every Exa
+feature is affected, not only competitor news. **A person must top up the Exa account**; nothing in code can fix that.
+
+Our bug: `sources/http.classify` treated a 402 as billing only when the body used certain words ("credit balance", "billing", ...). Exa
+says "credits limit", so it was filed as schema drift. Because of that:
+- the competitor news check tried all 10 firms instead of stopping at the first answer;
+- the jobs were not held as `provider_billing`;
+- the app's existing out-of-credit messages (Administration, outreach, the account-research queue) never showed.
+
+Fix:
+- Any 402 is now `BillingError`; a 400 is billing only when its body says so (`BILLING_WORDS` adds "credits limit" and "out of credit").
+- The Administration error explainer also recognises "credits limit".
+
+Commands and results:
+- `test_r137` +2 tests → 5 passed. They cover:
+  - 402 with and without a body, a 400 that says "credits limit", a plain bad request staying schema drift;
+  - the news check stopping after one out-of-credit answer and blaming no firm.
+- Billing-related files (r16 reliability, r124 GEO providers, r30/r39 admin, r14 outbound) and r137 → 117 passed; ruff clean.
