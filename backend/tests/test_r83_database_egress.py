@@ -157,15 +157,39 @@ def test_job_postings_read_engineering_roles_and_one_posting_per_company(conn):
 
 
 # ------------------------------------------------------------------------------------------------ competitor tracker
-def test_award_winners_are_read_again_only_when_they_change(conn):
+def test_award_winners_are_read_again_only_when_they_change(conn, monkeypatch):
+    import ri.competitors as ct
     from ri.competitors import winner_keys
+    ct._WINNER_KEYS.clear()
+    stamp = iter(range(1, 100))
     def award(nid, winners, relevant=True):
-        conn.execute("insert into awarded_contracts(notice_id, winners, end_basis, relevant) values (%s,%s,'assumed',%s)", (nid, winners, relevant))
+        # each write stamped as its own commit would be (inside this one test transaction now() never moves)
+        conn.execute("insert into awarded_contracts(notice_id, winners, end_basis, relevant, updated_at) values (%s,%s,'assumed',%s, "
+                     "'2026-01-01'::timestamptz + %s * interval '1 minute')", (nid, winners, relevant, next(stamp)))
     award("A1", ["STX Next S.A."])
     award("A2", ["Endava Ltd", "Accenture"])
     award("A3", ["Not Relevant GmbH"], relevant=False)
     assert winner_keys(conn) == {"STX Next S.A.": "stxnext", "Endava Ltd": "endava", "Accenture": "accenture"}
+    reads = []
+    real_qa = ct.qa
+    monkeypatch.setattr(ct, "qa", lambda c, q, *a: (reads.append(q), real_qa(c, q, *a))[1])
+    assert "Endava Ltd" in winner_keys(conn) and not reads                                    # unchanged: the names are not read again
     award("A4", ["Software Mind sp. z o.o."])
-    assert winner_keys(conn)["Software Mind sp. z o.o."] == "softwaremind"                  # a new winner is seen at once
-    conn.execute("update awarded_contracts set relevant=false where notice_id='A1'")
+    assert winner_keys(conn)["Software Mind sp. z o.o."] == "softwaremind" and len(reads) == 1  # a new winner is seen at once
+    conn.execute("update awarded_contracts set relevant=false, updated_at=updated_at + interval '1 hour' where notice_id='A1'")
     assert "STX Next S.A." not in winner_keys(conn)                                          # and one that no longer counts drops out
+    # a write the fingerprint cannot see (stamped earlier than the newest row) still shows once the names are old enough
+    conn.execute("insert into awarded_contracts(notice_id, winners, end_basis, relevant, updated_at) values ('A5', '{Late Commit Ltd}', 'assumed', true, '2025-01-01')")
+    assert "Late Commit Ltd" not in winner_keys(conn)
+    monkeypatch.setattr(ct, "WINNER_KEYS_MAX_AGE", -1)
+    assert "Late Commit Ltd" in winner_keys(conn)
+
+
+def test_award_relevance_recheck_moves_the_winner_fingerprint(conn):
+    """recheck_awards can make an award count or stop counting: it must set updated_at, or winner_keys would not notice."""
+    from ri.renewals import recheck_awards
+    conn.execute("insert into awarded_contracts(notice_id, title, winners, end_basis, relevant, relevance_v, updated_at) "
+                 "values ('R1', 'Software development services', '{Some Firm}', 'assumed', false, 'old-rule', '2020-01-01')")
+    assert recheck_awards(conn) >= 1
+    at = conn.execute("select updated_at > '2020-01-01' as moved from awarded_contracts where notice_id='R1'").fetchone()
+    assert (at["moved"] if isinstance(at, dict) else at[0]) is True

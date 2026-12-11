@@ -19,6 +19,7 @@ import json
 import math
 import re
 import statistics
+import time
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -403,21 +404,27 @@ def _matcher(comps: list[dict[str, Any]]) -> dict[str, str]:
     return m
 
 
-_WINNER_KEYS: dict[tuple[int, int], dict[str, str]] = {}      # the award winners' name keys, by a fingerprint of the winners (one entry)
+_WINNER_KEYS: dict[str, tuple[float, dict[str, str]]] = {}   # the award winners' name keys, by a fingerprint of the table (one entry)
+WINNER_KEYS_MAX_AGE = 3600      # seconds: read the names again at least this often, whatever the fingerprint says
 
 
 def winner_keys(conn: Conn) -> dict[str, str]:
     """Every distinct winner of a relevant public award, with its name key. About 6,500 names (a second and a half of database time) that the
-    tracker, its digest and each competitor page all need, and that change only when the award collector runs: the database answers a
-    fingerprint of the winners (one row) and the names are read again only when it changes."""
-    f = q1(conn, "SELECT count(*) AS n, coalesce(sum(hashtext(array_to_string(winners, '|'))), 0) AS h FROM awarded_contracts WHERE relevant") or {}
-    fp = (int(f.get("n") or 0), int(f.get("h") or 0))
-    keys = _WINNER_KEYS.get(fp)
-    if keys is None:
+    tracker, its digest and each competitor page all need, and that change only when an award collector runs.
+
+    The fingerprint is the table's newest ``updated_at``: one probe of an index (migration 0133). Every write sets it, the relevance
+    rescoring included. It used to hash every relevant award, 1.7 s on production on each read. ``updated_at`` is the writing transaction's
+    start time, so a long transaction that commits after a later one can leave it unchanged; the names are therefore read again at least
+    every ``WINNER_KEYS_MAX_AGE`` seconds as well."""
+    f = q1(conn, "SELECT max(updated_at) AS at FROM awarded_contracts") or {}
+    fp = str(f.get("at") or "")
+    hit = _WINNER_KEYS.get(fp)
+    if hit is None or time.monotonic() - hit[0] > WINNER_KEYS_MAX_AGE:
         keys = {r["w"]: name_key(r["w"]) for r in qa(conn, "SELECT DISTINCT unnest(winners) AS w FROM awarded_contracts WHERE relevant")}
         _WINNER_KEYS.clear()
-        _WINNER_KEYS[fp] = keys
-    return keys
+        _WINNER_KEYS[fp] = (time.monotonic(), keys)
+        return keys
+    return hit[1]
 
 
 def presence(conn: Conn, comps: list[dict[str, Any]], scope_sql: str, scope_args: list[Any], *, key: str | None = None) -> dict[str, dict[str, Any]]:

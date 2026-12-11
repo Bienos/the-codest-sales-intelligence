@@ -8,7 +8,7 @@ from datetime import date, datetime, timezone
 from typing import Any
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 
 from .. import competitors as ct
@@ -126,25 +126,40 @@ def register(app: FastAPI) -> None:
     def tx(request: Request):
         return request.app.state.db.tx()
 
+    def built_tracker(request: Request, response: Response, scope: str, args: list[Any], lang: str) -> dict[str, Any]:
+        """``ct.tracker`` for this account scope and language, kept in ``ri.page_cache`` (two minutes; any change through the API empties
+        it, and a worker's news shows within the two minutes). The build depends on nothing but the scope and the language, so people with
+        the same scope share it. Moving between the competitor views (the tracker, each view's cut, a rival's page) reads it once.
+        Returns a shallow copy: callers add top-level keys (``can``, ``waiting``) for one person."""
+        from ..page_cache import cache
+        key = ("competitors.tracker", scope, tuple(str(a) for a in args), lang)
+        data = cache.get(key)
+        response.headers["X-Page-Cache"] = "hit" if data is not None else "miss"
+        if data is None:
+            generation = cache.generation
+            with tx(request) as conn:
+                data = ct.tracker(conn, scope, args, lang=lang)
+            cache.put(key, data, generation)
+        return dict(data)
+
     @app.get("/api/competitors")
-    def tracker(request: Request, lang: str = Query("en", pattern="^(en|pl)$"), view: str | None = Query(None, pattern="^(changed|map|deals|patterns|method|review)$"),
-                p: Principal = Depends(require("competitors.read"))):
+    def tracker(request: Request, response: Response, lang: str = Query("en", pattern="^(en|pl)$"),
+                view: str | None = Query(None, pattern="^(changed|map|deals|patterns|method|review)$"), p: Principal = Depends(require("competitors.read"))):
         """The whole tracker; with ``view``, only what that seller view reads (ct.VIEWS): the same build, every firm cut to its fields."""
         scope, args = org_scope_sql(p, "o.id")
-        with tx(request) as conn:
-            data = ct.tracker(conn, scope, args, lang=lang)
-            data["can"] = {"manage": p.can("competitors.manage"), "record": p.can("competitors.record")}
-            if p.can("competitors.manage") and not data.get("empty"):
+        data = built_tracker(request, response, scope, args, lang)
+        data["can"] = {"manage": p.can("competitors.manage"), "record": p.can("competitors.record")}
+        if p.can("competitors.manage") and not data.get("empty"):
+            with tx(request) as conn:
                 data["waiting"] = conn.execute("SELECT count(*) AS n FROM competitor_moves WHERE status='candidate'").fetchone()["n"]
         return ct.view_of(data, view) if view and not data.get("empty") else data
 
     @app.get("/api/competitors/{key}/page")
-    def rival_page(key: str, request: Request, lang: str = Query("en", pattern="^(en|pl)$"), p: Principal = Depends(require("competitors.read"))):
+    def rival_page(key: str, request: Request, response: Response, lang: str = Query("en", pattern="^(en|pl)$"), p: Principal = Depends(require("competitors.read"))):
         """One rival's page: the tracker's entry for the firm (or for us), our own entry and the few lists the page reads. The same build as
         GET /api/competitors, sent for one firm: about 13 KB instead of the whole tracker."""
         scope, args = org_scope_sql(p, "o.id")
-        with tx(request) as conn:
-            data = ct.tracker(conn, scope, args, lang=lang)
+        data = built_tracker(request, response, scope, args, lang)
         if data.get("empty"):
             raise HTTPException(404, "no competitors loaded")
         firm = next((c for c in data["competitors"] if c["key"] == key), None)

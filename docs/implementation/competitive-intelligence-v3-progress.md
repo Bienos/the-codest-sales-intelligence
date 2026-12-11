@@ -888,3 +888,34 @@ Commands and results:
   - `tests/test_r144_ask_the_market.py`: 5 passed. Covered: tools by role (compliance gets none); one firm with sections, a page link, and invalid or unknown keys refused; segments with and without demand by role; journeys coverage; the benchmark present on the person's page but absent from the tool answer; the instruction text.
   - All assistant and MCP tests (r105, r116, r123, r124, r144, r2, r41, r71, r83): 107 passed. ruff clean.
 - Not checked: answer quality against a live model (it needs a paid call). The tools and rules are tested, the model's wording is not.
+
+### 2026-12-11 — Phase 7.2: link guard for the competitor views (no migration, no app change)
+- New `frontend/visual/links.mjs` (`npm run check:links`). It reads the routes from `Competitors.tsx` itself (moved addresses, views, map modes, rival tabs, list tabs), so it cannot drift from the page.
+  - Static part: every `/competitors/...` link written anywhere in `src` names a view that exists, and only query values that view reads (map `mode`, rival and list `tab`, deals `mode`, changed `period`). A link to an old address fails and says where it moved.
+  - Browser part, as a signed-in admin: each of the 11 old addresses (`briefing`, `profiles`, `landscape`, `compare`, `pressure`, `moves`, `head-to-head`, `patterns`, `ai-search`, `method`, `review`), plus `/competitors`, an unknown view, `profile/<key>`, `profile`, `deal` and `deal/<id>`, lands exactly on its target. Admin targets must show a heading; anchor targets (`/market#patterns`, `/market#ai-search`) must show that section, which still holds after the Market trends redesign (#86) moved the sections into views. Each map mode, each rival tab and `deals?mode=record` opens with that mode or tab selected, not the fallback.
+- CI: the static part runs in the `frontend` job; the browser part runs in the `ui` job after `check:ui`, on the sample data.
+- Checks (local, `ri_ui` sample database):
+  - Static: 53 links read, links OK. A probe file with four bad links (an old address, an unknown mode, an unknown tab, an unread parameter) failed with four messages that name each.
+  - Browser: 17 old addresses and 12 deep links, links OK, no page errors. Run again after merging #86: still OK.
+  - Deliberately broken build (`profile/<key>` dropping `?tab=facts`, one map mode removed): the guard failed on both. Source restored, rebuilt, passing again.
+
+### 2026-12-11 — Phase 7.4: competitor read speed (migration 0133)
+- Measured, without load on production: the app already logs every API answer slower than 1.5 s (`ri.api.timing`). Render logs since 4 Dec show `GET /api/competitors` (the whole tracker, and each view's cut) at 1.8 to 42 s, usually 2 to 4 s after warm-up. Rival pages (`/page`, `/presence`) and `/freshness` sometimes take 2 to 5 s. The gate is 500 ms warm.
+- Locally (sample data) every competitor read answers in 5 to 55 ms, so the cost is production's data and storage, not the code path. One tracker build runs about 15 queries. `EXPLAIN ANALYZE` on production (read-only) found the two that scan the 62k-row award table:
+  - the winner fingerprint in `competitors.winner_keys` hashed all 23,748 relevant awards on every build: 1.7 s;
+  - the awards a tracked firm won (`winners && names`) filtered every relevant award: about 0.8 s.
+  - Reads of that table are slow on production storage (62k rows in 4 s, while 200k generated rows count in 55 ms).
+- Changes:
+  - Migration 0133: a btree index on `awarded_contracts(updated_at)` and a GIN index on `winners` where relevant. Rollback: drop both indexes.
+  - `winner_keys` fingerprints on `max(updated_at)` (one index probe). `renewals.recheck_awards` now sets `updated_at`, so every write moves it.
+    - `updated_at` is the writing transaction's start time. A long transaction that commits after a later one can therefore leave the maximum unchanged, so the names are also read again at least hourly (`WINNER_KEYS_MAX_AGE`).
+  - The tracker build is kept in `ri.page_cache`, keyed by account scope and language: two minutes, emptied by any change through the API. The tracker, each view's cut and a rival's page share one build. What is added per person (`can`, `waiting`) is added to a copy. A worker's news shows within the two minutes, the same rule as Buying signals and Today. `X-Page-Cache` says hit or miss.
+- Checks:
+  - `test_r83` (winner fingerprint rewritten: unchanged means no re-read, a new winner is seen at once, a winner that stops counting drops out, a late-stamped write shows once the names are old, and the relevance recheck moves `updated_at`): 10 passed.
+  - New `test_r145_competitor_read_speed.py`, 3 passed. It checks that:
+    - views and the rival page share one build;
+    - language and scope get builds of their own;
+    - per-person fields never leak;
+    - a change through the API shows at once.
+  - Competitor set plus r83, r97, r10x and r36: 561 passed. ruff clean.
+- Not yet measured: production after deploy. To check: the slow-request log for `/api/competitors` over the next days, and `EXPLAIN` of the new fingerprint.
