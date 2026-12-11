@@ -172,5 +172,5 @@ def recheck_awards(conn: Conn, limit: int = 4000) -> int:
     """Apply the current relevance rule to awards stored under an older one. Returns how many were rechecked."""
     rows = qa(conn, "SELECT notice_id, title, cpv FROM awarded_contracts WHERE relevance_v IS DISTINCT FROM %s LIMIT %s", (RELEVANCE_V, limit))
     for r in rows:
-        conn.execute("UPDATE awarded_contracts SET relevant=%s, relevance_v=%s WHERE notice_id=%s", (services_relevant(r["title"], None, list(r["cpv"] or [])), RELEVANCE_V, r["notice_id"]))
+        conn.execute("UPDATE awarded_contracts SET relevant=%s, relevance_v=%s, updated_at=now() WHERE notice_id=%s", (services_relevant(r["title"], None, list(r["cpv"] or [])), RELEVANCE_V, r["notice_id"]))
     return len(rows)
