@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "check:ui": "node visual/check.mjs"
+    "check:ui": "node visual/check.mjs",
+    "check:links": "node visual/links.mjs"
   },
   "dependencies": {
     "@fontsource/fira-sans": "5.3.0",

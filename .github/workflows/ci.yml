@@ -34,6 +34,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: 22}
       - run: cd frontend && npm ci && npm run build
+      - run: cd frontend && STATIC_ONLY=1 npm run check:links   # every competitor link names a view, mode and tab that exist
   ui:
     # opens every screen on a desktop and an iPhone with sample data and fails on page errors, blocked resources, content cut at the
     # edge, unreadable controls and a sign-in block wider than its column; screenshots are kept as an artifact
@@ -69,6 +70,7 @@ jobs:
       - run: |
           export TOKEN=$(python -c "import os; from ri.api.auth import make_dev_token; print(make_dev_token(os.environ['RI_DEV_AUTH_SECRET'], 'ui-check@thecodest.co'))")
           cd frontend && BASE=http://localhost:8765 npm run check:ui
+          BASE=http://localhost:8765 npm run check:links   # old competitor addresses land where they moved; deep links open what they name
       - if: always()
         uses: actions/upload-artifact@v4
         with: {name: ui-check, path: frontend/visual/out, retention-days: 14}

@@ -888,3 +888,13 @@ Commands and results:
   - `tests/test_r144_ask_the_market.py`: 5 passed. Covered: tools by role (compliance gets none); one firm with sections, a page link, and invalid or unknown keys refused; segments with and without demand by role; journeys coverage; the benchmark present on the person's page but absent from the tool answer; the instruction text.
   - All assistant and MCP tests (r105, r116, r123, r124, r144, r2, r41, r71, r83): 107 passed. ruff clean.
 - Not checked: answer quality against a live model (it needs a paid call). The tools and rules are tested, the model's wording is not.
+
+### 2026-12-11 — Phase 7.2: link guard for the competitor views (no migration, no app change)
+- New `frontend/visual/links.mjs` (`npm run check:links`). It reads the routes from `Competitors.tsx` itself (moved addresses, views, map modes, rival tabs, list tabs), so it cannot drift from the page.
+  - Static part: every `/competitors/...` link written anywhere in `src` names a view that exists, and only query values that view reads (map `mode`, rival and list `tab`, deals `mode`, changed `period`). A link to an old address fails and says where it moved.
+  - Browser part, as a signed-in admin: each of the 11 old addresses (`briefing`, `profiles`, `landscape`, `compare`, `pressure`, `moves`, `head-to-head`, `patterns`, `ai-search`, `method`, `review`), plus `/competitors`, an unknown view, `profile/<key>`, `profile`, `deal` and `deal/<id>`, lands exactly on its target. Admin targets must show a heading; anchor targets (`/market#patterns`, `/market#ai-search`) must show that section, which still holds after the Market trends redesign (#86) moved the sections into views. Each map mode, each rival tab and `deals?mode=record` opens with that mode or tab selected, not the fallback.
+- CI: the static part runs in the `frontend` job; the browser part runs in the `ui` job after `check:ui`, on the sample data.
+- Checks (local, `ri_ui` sample database):
+  - Static: 53 links read, links OK. A probe file with four bad links (an old address, an unknown mode, an unknown tab, an unread parameter) failed with four messages that name each.
+  - Browser: 17 old addresses and 12 deep links, links OK, no page errors. Run again after merging #86: still OK.
+  - Deliberately broken build (`profile/<key>` dropping `?tab=facts`, one map mode removed): the guard failed on both. Source restored, rebuilt, passing again.
