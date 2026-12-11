@@ -733,3 +733,19 @@ Commands and results:
 - Budget: `ExaSearcher(provider="claude_search")` reserves and settles against its own monthly dollar cap (`RI_CLAUDE_SEARCH_MONTHLY_CAP_USD`); cost = $0.01 per search + tokens at list price from `usage`. The discovery lane cap still applies, and its settled cost is read from either provider. The ops view lists the `claude_search` budget.
 - Switch: `RI_COMPETITOR_SEARCH=claude` (default `exa`); off without an Anthropic key and a cap. `RI_CLAUDE_SEARCH_MODEL` overrides the model (default: the app's model). Other research (company facts, profiles) stays on Exa.
 - Checks: `tests/test_r138_claude_search.py` 9 passed; competitor, research and account-scan tests 299 passed; ruff clean.
+
+### 2026-12-11 — Phase 6.1: is a case study still listed? (migration 0131)
+- `competitor_cases.last_listed_at` / `delisted_at`. Each sitemap read marks the read cases it lists; a read case it no longer lists gets `delisted_at` (cleared when listed again).
+- A delisted case with a named client raises one candidate move: "Case study no longer listed: X (the work may still continue)". It never says the work or the relationship ended.
+- Guards: a sitemap listing under half the case pages of the previous read is treated as a partial read (nobody delisted, and the previous count is kept for the next comparison). More than 3 cases and over 30% gone at once is treated as a site rebuild (marked, no moves). The first read is a baseline.
+- The case list shows "No longer listed since …"; cases not checked since the migration are `unknown`.
+- Rollback: drop the two columns.
+- Checks: `tests/test_r139_competitor_case_listing.py` 3 passed; existing case tests (r80, r81) passed.
+
+### 2026-12-11 — Phase 6.2: score axes per firm (`competitor_axes.py`, read model formula 6)
+- Seven axes, no single ranking: overlap, momentum, capability evidence, commercial pressure, data coverage, plus threat and opportunity. Threat and opportunity have no value in the shared read model (they need deals or segment demand).
+- Each axis records: value, version `axes-1`, explicit heuristic weights, the inputs it used and the inputs it could not use.
+- Unknown is never zero. Overlap scales only over the known parts (`competitors.overlap`, which sets tiers, is unchanged). An axis lacking its main input has no value and says why, e.g. "Never checked" or "Case studies not read yet". A case study not found is not a weakness.
+- Momentum counts confirmed active moves in 90 days (content posts and pressure moves excluded), not news volume. Pressure reuses `competitor_pressure.score_moves`. Coverage is kept separate from every performance axis.
+- List rows carry only the axis values (page size budget kept). `GET /api/competitors/{key}/axes` gives the full detail. The rival page has a "Scores, one per question" panel.
+- Checks: `tests/test_r140_competitor_axes.py` 5 passed; read-model tests (r124) passed; `tsc` and lint clean.

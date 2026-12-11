@@ -274,6 +274,17 @@ def register(app: FastAPI) -> None:
         with tx(request) as conn:
             return cp.pressure(conn, scope, args, lang=lang)
 
+    @app.get("/api/competitors/{key}/axes")
+    def axes(key: str, request: Request, p: Principal = Depends(require("competitors.read"))):
+        """This firm's score axes in full (ri/competitor_axes.py): each axis's value, formula version, weights, the inputs it used and the
+        ones it could not use. From the read model; firm-level public facts only. 404 until the read model has the firm."""
+        from .. import competitor_readmodel as rm
+        with tx(request) as conn:
+            out = rm.axes_of(conn, key)
+        if out is None:
+            raise HTTPException(404, "no axes for this competitor yet")
+        return out
+
     @app.get("/api/competitors/{key}/cases")
     def cases(key: str, request: Request, p: Principal = Depends(require("competitors.read"))):
         """Every case study of this firm that was read: client, industry, country, what was built, technologies and languages, with the

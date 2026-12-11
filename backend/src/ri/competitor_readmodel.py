@@ -27,7 +27,7 @@ from . import competitor_sourceplan as sp
 from .db import Conn, canonical_json, jb, q1, qa
 
 KIND = "competitor_readmodel"
-FORMULA_VERSION = 5
+FORMULA_VERSION = 6          # 6: score axes per firm (competitor_axes)
 RECENT_MOVES = 10                  # moves in the overview
 FOR_US = 3                         # moves that change something for us, with what they mean, on the Competitors home
 MATTERS = 2                        # a move of medium or high impact changes something for us (as on the page)
@@ -170,8 +170,11 @@ def rebuild(conn: Conn, *, force: bool = False, now: datetime | None = None) -> 
     links = {r["link_status"]: int(r["n"]) for r in qa(conn, "SELECT link_status, count(*) AS n FROM competitors WHERE NOT is_us AND retired_at IS NULL GROUP BY 1")}
     from .competitor_sources import GDELT_ON
     plan = sp.plan(conn, d["competitors"], gdelt_on=GDELT_ON())
-    items = [{**_item(c, fresh["firms"].get(c["key"]) or {}, cases.get(c["key"]) or {}, now), "sources": _sources(plan.get(c["key"]) or {})}
-             for c in d["competitors"]]
+    from .competitor_axes import axes
+    items = []
+    for c in d["competitors"]:
+        f, cs, src = fresh["firms"].get(c["key"]) or {}, cases.get(c["key"]) or {}, _sources(plan.get(c["key"]) or {})
+        items.append({**_item(c, f, cs, now), "sources": src, "axes": axes(c, f, cs, src, now)})
     have = {r["competitor_key"]: r["item_hash"] for r in qa(conn, "SELECT competitor_key, item_hash FROM competitor_read_model")}
     written = 0
     for i in items:
@@ -296,6 +299,23 @@ def _uncursor(sort: str, c: str) -> list[Any]:
         raise ValueError("invalid cursor") from exc
 
 
+def _compact(i: dict[str, Any]) -> dict[str, Any]:
+    """A list row carries the values of the axes that have one (a missing axis is unknown); the version, inputs, weights and unknowns
+    are read per firm (``axes_of``)."""
+    a = i.get("axes")
+    if not isinstance(a, dict):
+        return i
+    return {**i, "axes": {k: v["value"] for k, v in a.items() if isinstance(v, dict) and v.get("value") is not None}}
+
+
+def axes_of(conn: Conn, key: str) -> dict[str, Any] | None:
+    """One firm's score axes in full (value, version, weights, inputs, unknown inputs), as last built."""
+    r = q1(conn, "SELECT item->'axes' AS axes, computed_at FROM competitor_read_model WHERE competitor_key=%s", (key,))
+    if not r or not r["axes"]:
+        return None
+    return {**r["axes"], "computedAt": _iso(r["computed_at"])}
+
+
 def firms(conn: Conn, *, cursor: str | None = None, limit: int = LIST_DEFAULT, tier: int | None = None, origin: str | None = None,
           q: str | None = None, late: bool | None = None, sort: str = "name", lang: str = "en") -> dict[str, Any]:
     """One page of the market universe in a stable order (tier, then name or overlap, then key), keyset-paginated: the cost of a page does
@@ -330,5 +350,5 @@ def firms(conn: Conn, *, cursor: str | None = None, limit: int = LIST_DEFAULT, t
     more = len(rows) > limit
     rows = rows[:limit]
     st = _state(conn)
-    return {**_meta(conn, st), "items": [_item_lang(r["item"], lang) for r in rows], "total": int((total or {}).get("n") or 0),
+    return {**_meta(conn, st), "items": [_compact(_item_lang(r["item"], lang)) for r in rows], "total": int((total or {}).get("n") or 0),
             "nextCursor": _cursor(sort, rows[-1]) if more and rows else None, "limit": limit, "sort": sort}

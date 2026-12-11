@@ -368,6 +368,33 @@ def _sitemap_of(conn: Conn, c: dict[str, Any], fetch: Fetch) -> str | None:
     return sm or find_sitemap(fetch, c["url"])
 
 
+SHRINK = 0.5            # a sitemap that lists under half the case pages it listed last time is treated as a partial read: nobody is delisted
+RESTRUCTURE = 0.3       # more than this share of a firm's read cases gone at once (and over 3): a site rebuild, recorded but no moves raised
+
+
+def mark_listing(conn: Conn, c: dict[str, Any], listed: list[str], prev_pages: Any, now: datetime, *, baseline: bool = False) -> tuple[int, bool]:
+    """Record which read case studies the firm's sitemap still lists. A page that is no longer listed gets ``delisted_at`` (cleared if it
+    comes back); for a named client this raises a move for Review saying only that the page is no longer shown, never that the work
+    ended. Skipped when the sitemap shrank sharply (likely a partial read). Returns (cases newly marked delisted, partial read)."""
+    conn.execute("UPDATE competitor_cases SET last_listed_at=%s, delisted_at=NULL WHERE competitor_key=%s AND url_hash = ANY(%s)",
+                 (now, c["key"], listed))
+    if isinstance(prev_pages, int) and prev_pages > 0 and len(listed) < SHRINK * prev_pages:
+        return 0, True
+    gone = qa(conn, "UPDATE competitor_cases SET delisted_at=%s WHERE competitor_key=%s AND status='read' AND delisted_at IS NULL "
+                    "AND NOT (url_hash = ANY(%s)) RETURNING id, url, client_name", (now, c["key"], listed))
+    if not gone or baseline:
+        return len(gone), False
+    total = (q1(conn, "SELECT count(*) AS n FROM competitor_cases WHERE competitor_key=%s AND status='read'", (c["key"],)) or {}).get("n") or 0
+    if len(gone) > 3 and len(gone) > RESTRUCTURE * total:
+        return len(gone), False
+    for g in gone:
+        if g["client_name"]:
+            candidate(conn, c["key"], day=now.date().isoformat(), kind="client", source=f"{g['url']}#no-longer-listed", grade="official",
+                      headline=f"Case study no longer listed: {g['client_name']} (the work may still continue)", impact=1, actor=ACTOR,
+                      payload={"case_id": str(g["id"]), "delisted": True})
+    return len(gone), False
+
+
 def run(conn: Conn, *, fetch: Fetch, ask: Ask, now: datetime | None = None, only: str | None = None, limit: int = PAGES_PER_RUN,
         renew: Callable[[], None] | None = None) -> dict[str, Any]:
     """Read new case-study pages of the firms that are due (or of ``only``, at once). Commits per page; stops cleanly when the budget is short
@@ -405,6 +432,10 @@ def run(conn: Conn, *, fetch: Fetch, ask: Ask, now: datetime | None = None, only
                 continue
             out["pages_found"] += len(pages)
             hashes = {_h(u): u for u in pages}
+            prev_pages = ((prev or {}).get("last_value") or {}).get("pages")
+            gone, partial = mark_listing(conn, c, list(hashes), prev_pages, now, baseline=prev is None)
+            out["delisted"] = out.get("delisted", 0) + gone
+            ref_pages = prev_pages if partial else len(pages)       # a partial read does not lower the count the next read is compared with
             # a case study is NEW (a move for Review) only when the page appeared after the first listing; the backlog is a baseline
             new_pages = {h for h in hashes if prev is not None and h not in seen_before}
             known = {r["url_hash"] for r in qa(conn, "SELECT url_hash FROM competitor_cases WHERE competitor_key=%s", (c["key"],))}
@@ -471,8 +502,10 @@ def run(conn: Conn, *, fetch: Fetch, ask: Ask, now: datetime | None = None, only
             if stopped and stopped != "run_limit":
                 out["stopped"] = stopped              # not remembered: the firm stays due and is read first next time
                 break
+            conn.execute("UPDATE competitor_cases SET last_listed_at=%s WHERE competitor_key=%s AND url_hash = ANY(%s) AND last_listed_at IS NULL",
+                         (now, c["key"], list(hashes)))       # pages read in this run were listed too
             left = len([h for h in hashes if h not in known]) - handled
-            remember(conn, c["key"], "cases", {"pages": len(pages), "left": max(0, left), "seen": sorted(seen_before | set(hashes))[-2000:]}, now)
+            remember(conn, c["key"], "cases", {"pages": ref_pages, "left": max(0, left), "seen": sorted(seen_before | set(hashes))[-2000:]}, now)
             conn.commit()
             if stopped == "run_limit":
                 out["stopped"] = "run_limit"
@@ -501,7 +534,10 @@ def _case_out(r: dict[str, Any]) -> dict[str, Any]:
             "teamSize": r["team_size"], "months": r["duration_months"], "outcomes": r["outcomes"], "year": r["year"], "quote": r["quote"],
             "confidence": r["confidence"], "score": r["score"], "ongoing": r["ongoing"],
             "published": r["published_on"].isoformat() if r.get("published_on") else None, "account": {"id": str(r["vis_id"]), "name": r.get("org_name")} if r.get("vis_id") else None,
-            "readAt": r["read_at"].isoformat() if r.get("read_at") else None}
+            "readAt": r["read_at"].isoformat() if r.get("read_at") else None,
+            # still shown on the firm's site? "listed", "delisted" (since delistedAt; not the end of the work) or "unknown" (not checked yet)
+            "listing": "delisted" if r.get("delisted_at") else "listed" if r.get("last_listed_at") else "unknown",
+            "delistedAt": r["delisted_at"].isoformat() if r.get("delisted_at") else None}
 
 
 def _rows(conn: Conn, where: str, args: list[Any], scope_sql: str, scope_args: list[Any], tail: str = "") -> list[dict[str, Any]]:
