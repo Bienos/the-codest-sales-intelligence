@@ -464,8 +464,8 @@ def search_new(conn: Conn, search: Search | None, now: datetime) -> dict[str, An
 
 
 def _last_cost(conn: Conn, fp: str) -> float | None:
-    """What Exa reported for this query's latest search (provider_usage, written by the searcher); None when it reported nothing."""
-    r = q1(conn, "SELECT cost_usd FROM provider_usage WHERE provider='exa' AND operation='competitor_discovery' AND detail->>'purpose' = %s "
+    """What the search provider (Exa, or Claude web search) reported for this query's latest search (provider_usage, written by the searcher); None when it reported nothing."""
+    r = q1(conn, "SELECT cost_usd FROM provider_usage WHERE provider IN ('exa','claude_search') AND operation='competitor_discovery' AND detail->>'purpose' = %s "
                  "AND status='ok' ORDER BY id DESC LIMIT 1", (f"competitor_discovery:{fp}",))
     return float(r["cost_usd"]) if r and r["cost_usd"] is not None else None
 

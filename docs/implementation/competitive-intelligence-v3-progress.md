@@ -725,3 +725,11 @@ Commands and results:
 - Failed on `main` too, from 11 Dec: a feed or job board's first scan reads only items dated within 30 days (`page_items.FIRST_SCAN_DAYS`), and the fixture's job ad is dated 10 Nov 2026, so on the real clock it became a baseline and no event was made.
 - Fix: the test passes a fixed `now` (21 Nov 2026) to `run_scan`. Product behaviour unchanged.
 - Checks: `tests/test_r9_account_scan.py` 18 passed; ruff clean. Full suite on 09b0ce5 before this fix: 2989 passed, 1 failed (this test).
+
+### 2026-12-11 — Claude web search in Exa's place (competitor news and discovery)
+- Why: the Exa account is out of credit (HTTP 402), so competitor news and discovery search found nothing; the owner asked to use Anthropic's search for now.
+- `research/claude_search.py`: `claude_post` takes an Exa search body and answers in Exa's shape, so `ExaSearcher` and the checks are unchanged. One basic `web_search` per call (`max_uses` 1), Exa's excluded domains as `blocked_domains`, the date window in words and enforced on `page_age` afterwards (an undated page is kept as unknown, never treated as old).
+- Evidence: a result's text is only the passages Claude cited from that page (`cited_text`, copied by the API); Claude's own sentences are not stored. A page it did not quote keeps address and title with empty text.
+- Budget: `ExaSearcher(provider="claude_search")` reserves and settles against its own monthly dollar cap (`RI_CLAUDE_SEARCH_MONTHLY_CAP_USD`); cost = $0.01 per search + tokens at list price from `usage`. The discovery lane cap still applies, and its settled cost is read from either provider. The ops view lists the `claude_search` budget.
+- Switch: `RI_COMPETITOR_SEARCH=claude` (default `exa`); off without an Anthropic key and a cap. `RI_CLAUDE_SEARCH_MODEL` overrides the model (default: the app's model). Other research (company facts, profiles) stays on Exa.
+- Checks: `tests/test_r138_claude_search.py` 9 passed; competitor, research and account-scan tests 299 passed; ruff clean.

@@ -6858,7 +6858,6 @@
   "Medium confidence": "Średnia pewność",
   "Low confidence": "Niska pewność",
   "The first heading of their homepage": "Pierwszy nagłówek ich strony głównej",
-  "Pages from recent weeks that name them (Exa)": "Strony z ostatnich tygodni, które o nich wspominają (Exa)",
   "Their sitemap: new service, industry, case-study and pricing pages": "Ich mapa strony: nowe strony usług, branż, case studies i cenników",
   "Their own RSS or Atom feed": "Ich własny kanał RSS lub Atom",
   "Each case study: client, industry, country, what was built, technologies and languages": "Każde case study: klient, branża, kraj, co zbudowano, technologie i języki",
@@ -9442,5 +9441,6 @@
   "By origin": "Według pochodzenia",
   "tier {}": "poziom {}",
   "tier unknown": "poziom nieznany",
-  "Tracked firms no source has found yet ({})": "Śledzone firmy, których żadne źródło jeszcze nie znalazło ({})"
+  "Tracked firms no source has found yet ({})": "Śledzone firmy, których żadne źródło jeszcze nie znalazło ({})",
+  "Pages from recent weeks that name them (web search)": "Strony z ostatnich tygodni, które o nich wspominają (wyszukiwarka)"
 }

@@ -32,7 +32,7 @@ AUDIT_OP = "competitor_refresh"
 # check -> (what people call it, what it reads, days between runs by tier 1/2/3; None: not run for that tier)
 CHECKS: dict[str, tuple[str, str, tuple[int | None, int | None, int | None]]] = {
     "homepage": ("Homepage headline", "The first heading of their homepage", (7, 7, 30)),
-    "news": ("News", "Pages from recent weeks that name them (Exa)", (7, 30, None)),
+    "news": ("News", "Pages from recent weeks that name them (web search)", (7, 30, None)),
     "sitemap": ("New pages on their site", "Their sitemap: new service, industry, case-study and pricing pages", (7, 7, 30)),
     "feed": ("Their blog and news feed", "Their own RSS or Atom feed", (7, 7, 30)),
     "cases": ("Case studies read", "Each case study: client, industry, country, what was built, technologies and languages", (7, 14, 30)),
