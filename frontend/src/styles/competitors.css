@@ -764,3 +764,21 @@ td.ev-old { opacity: .55; }
 .ms-supply { background: #f4f4f4; }
 .ms-key { display: flex; flex-wrap: wrap; gap: 6px; }
 .ms-key > span { padding: 2px 8px; border-radius: 4px; border: 1px solid var(--line, #e3e3e3); }
+
+/* Market map, growth journeys (Phase 6.5) */
+.gj-cohort { margin: 10px 0; }
+.gj-cols { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.gj-col { border-top: 3px solid var(--line, #ddd); padding-top: 4px; min-width: 0; }
+.gj-grew { border-top-color: #2f8f5b; }
+.gj-shrank { border-top-color: #b9533f; }
+.gj-col h4 { margin: 4px 0; }
+.gj-col ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.gj-firm { all: unset; cursor: pointer; display: block; overflow-wrap: anywhere; }
+.gj-firm:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.gj-stale { display: block; }
+.gj-detail { margin: 6px 0 4px; padding: 8px; border: 1px solid var(--line, #e3e3e3); border-radius: 6px; overflow-x: auto; }
+.gj-years { border-collapse: collapse; font-size: .9em; }
+.gj-years th, .gj-years td { padding: 3px 8px 3px 0; text-align: left; vertical-align: top; text-transform: none; letter-spacing: normal; font-family: inherit; }
+.gj-tl { padding-left: 18px; margin: 4px 0; }
+.gj-without { margin: 8px 0; }
+.gj-years td:nth-child(-n+2) { white-space: nowrap; }

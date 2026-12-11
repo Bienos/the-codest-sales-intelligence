@@ -789,3 +789,24 @@ Commands and results:
   - `npm run build` passed. `check:ui`: 112 screens passed (the new view added to the list).
   - Screenshots en 1400 and pl 390: no page overflow, no console errors. The local sample shows one white-space hypothesis (Insurance · DACH, 4 of 5 accounts, no rival case) after adding demo accounts to the throwaway UI database.
 - Not done: threat and opportunity axes from segment demand (Phase 6.2 left them without a value); demand by service.
+- Deployed: PR #83 merged (0d48f06); the web service was live at 20:44. No worker change was needed.
+
+### 2026-12-11 — Phase 6.5: growth journeys from filed accounts (`growth_journeys.py`, no migration)
+- Production data on 11 Dec: 71 linked companies, **0 filings read**, and one revenue point and one headcount point per firm in observations. A path or cohort cannot be built from that without inventing history, so this slice uses filed accounts only. It shows its coverage, and is empty until filings are read.
+- A firm's path is its full-year revenue from valid standalone filings of its main company. Each filing gives its own year, plus the year before as printed in the same statement. A figure for a year that a later statement prints differently is kept and marked `restatedTo`. Filings in review, consolidated filings, estimates, profiles and job adverts are never used. Currency is never converted.
+- Trajectory needs at least 2 years between the first and last full year (periods ending on the same day of the year). The compound annual rate is classed grew (≥15%), shrank (≤−5%) or flat. These are heuristic thresholds, version `journeys-1`, and are stated on the page. A firm whose last year read ends more than 2 years ago is marked: the record stops, without saying why.
+- Cohorts are grouped by revenue band in the first year, per currency (PLN and GBP bands). Each cohort lists the firms that stayed flat or shrank next to those that grew, to avoid survivorship bias.
+- A single firm's journey lists its confirmed moves dated inside the window, beside the path. The page says plainly that order in time does not show cause. No lesson is generated.
+- Our own firm is excluded (the internal benchmark stays in its restricted view).
+- API: `GET /api/competitors/journeys` and `GET /api/competitors/{key}/journey` (competitors.read). Database only.
+- UI: a "Growth journeys" view on the Market map, with cohort cards, a per-firm year table and moves, an empty state linking to the competitor filings page, and Polish strings.
+- Rollback: none needed (no schema change).
+- Checks:
+  - `tests/test_r143_growth_journeys.py`: 3 passed. It covers the path from own and prior columns; review and consolidated filings left out; classes; the stale mark; GBP kept apart; restatement; moves inside the window only; 404 for our own firm and unknown firms; and role access.
+  - Competitor test set: 355 passed. ruff clean.
+  - `npm run build` passed. `check:ui`: 114 screens passed.
+  - Screenshots en 1400 and pl 390 with three demo filings pairs in the throwaway UI database: no page overflow, no console errors.
+- Not done:
+  - Headcount paths: there is one dated headcount per firm, and filings' `employees_avg` is not read into paths yet.
+  - Lessons with evidence, alternatives, transferability and an experiment: they need a person to write them, and a review flow.
+  - Paths stay empty in production until filings are uploaded (41 Polish firms) or a Companies House key is set.
