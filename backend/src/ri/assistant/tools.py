@@ -317,6 +317,72 @@ def _endpoint_tool(app: FastAPI, name: str, title: str, path: str, description: 
     return Tool(name, title, description, _schema_for(ep, rename), run, ep.perm)
 
 
+# ---- Ask the Market (CI v3 Phase 7.1): small structured reads of the competitor read model, each behind its endpoint's permission. No web
+# research and no writes: the tools answer from what the app has stored, with dates, sources and what is not known.
+RIVAL_SECTIONS = {"axes": "/api/competitors/{key}/axes", "cases": "/api/competitors/{key}/cases", "observations": "/api/competitors/{key}/observations",
+                  "financials": "/api/competitors/{key}/financials", "jobs": "/api/competitors/{key}/jobs", "journey": "/api/competitors/{key}/journey",
+                  "presence": "/api/competitors/{key}/presence"}
+KEY_RE = r"[a-z0-9][a-z0-9-]{1,59}"
+
+
+def _market_tools(app: FastAPI, cat: dict[str, Endpoint], add: Callable[[Tool | None], None]) -> None:
+    add(_endpoint_tool(app, "competitor_overview", "Competitor overview", "/api/competitors/overview",
+                       "The precomputed competitor overview: firms tracked by tier and origin, confirmed moves and the latest that change something for us, "
+                       "the closest firms' public prices, check coverage and who moved. Carries dataAsOf: say how fresh it is."))
+    add(_endpoint_tool(app, "find_competitors", "Find competitors", "/api/competitors/list",
+                       "One page of tracked rival firms with filters (q for a name, tier 1 to 3, origin PL/UA/EU/US, sort by name or overlap). Each row has "
+                       "the firm's key for get_competitor. Use nextCursor as cursor for the next page."))
+    page = cat.get("/api/competitors/{key}/page")
+    if page is not None:
+        sections = [k for k, v in RIVAL_SECTIONS.items() if v in cat]
+
+        async def get_competitor(ctx: ToolContext, args: dict[str, Any]) -> Any:
+            key = str(args.get("key") or "").strip().lower()
+            if not re.fullmatch(KEY_RE, key):
+                raise ToolError("key is missing or not valid (take it from find_competitors, e.g. 'stx-next')")
+            pg = await ctx.get(f"/api/competitors/{key}/page")
+            firm = (pg.get("competitors") or [pg.get("us")])[0]
+            out: dict[str, Any] = {"firm": firm, "asOf": pg.get("asOf"), "page": ctx.link(f"/competitors/rival/{key}")}
+            for sec in (args.get("include") or [])[:4]:
+                if sec in sections:
+                    try:
+                        out[sec] = await ctx.get(RIVAL_SECTIONS[sec].replace("{key}", key))
+                    except ToolError as exc:
+                        out[sec] = {"unavailable": str(exc)}
+            if args.get("cards") and "/api/competitors/cards" in cat:
+                try:
+                    out["cards"] = await ctx.get("/api/competitors/cards", {"key": key, "state": "all", "limit": 20})
+                except ToolError as exc:
+                    out["cards"] = {"unavailable": str(exc)}
+            return out
+        add(Tool("get_competitor", "Competitor", "One rival in full (profile, battlecard, facts with sources, moves, where we meet them), with a link to "
+                 "its page, plus up to four sections on request: " + ", ".join(sections) + ". `cards`: the intelligence cards about it.",
+                 {"type": "object", "properties": {"key": {"type": "string", "description": "The firm's key, e.g. 'stx-next'"},
+                                                   "include": {"type": "array", "items": {"type": "string", "enum": sections}},
+                                                   "cards": {"type": "boolean"}},
+                  "required": ["key"], "additionalProperties": False}, get_competitor, page.perm))
+    add(_endpoint_tool(app, "competitor_cards", "Intelligence cards", "/api/competitors/cards",
+                       "Intelligence cards from confirmed rival moves: what changed, its source, why it matters, what is not known, the one next action, "
+                       "owner and state (open, accepted, done, dismissed, expired)."))
+    add(_endpoint_tool(app, "market_segments", "Demand and supply by segment", "/api/competitors/segments",
+                       "Sector by market: the person's accounts with a recent buying signal of their own (demand, only for people who can read accounts) "
+                       "against rivals with a recent case study there (supply), our proof per sector, and white-space hypotheses, each with what "
+                       "weakens it and the case-study coverage."))
+    add(_endpoint_tool(app, "growth_journeys", "Growth journeys", "/api/competitors/journeys",
+                       "Rivals' revenue paths from filed accounts only, grouped by size in the first year, with firms that grew, stayed flat or shrank "
+                       "and the thresholds used. Coverage says how many firms have filings read."))
+    peers = cat.get("/api/competitors/financials/peers")
+    if peers is not None:
+        async def financial_peers(ctx: ToolContext, args: dict[str, Any]) -> Any:
+            out = await ctx.get("/api/competitors/financials/peers", {k: args.get(k) for k in ("metric", "year", "scope", "currency")})
+            if isinstance(out, dict) and "internal" in out:          # our own restricted figure stays in its view, never in a model's context
+                out = {k: v for k, v in out.items() if k != "internal"} | {"internal": "shown only on the financial peers page"}
+            return out
+        add(Tool("financial_peers", "Financial peers", "One figure (revenue, operating or net profit, employees) across rivals for one year, scope and "
+                 "currency, from accepted full-year filings: quartiles, each firm's figure, what was left out and why, and coverage.",
+                 _schema_for(peers), financial_peers, peers.perm))
+
+
 ACCOUNT_SECTIONS = ("research", "people", "relationship", "conversations", "tenders", "vendors", "solutions", "deadlines", "briefs", "campaigns",
                     "context", "contacts-plan", "endpoints", "committee")
 PERSON_SECTIONS = ("profile", "brief", "conversations", "email-thread")
@@ -453,8 +519,10 @@ def build_tools(app: FastAPI) -> dict[str, Tool]:
     add(_endpoint_tool(app, "deadlines", "Deadlines", "/api/deadlines", "Upcoming deadlines on the person's accounts (tenders, regulation, follow-ups)."))
     add(_endpoint_tool(app, "forecast", "Revenue forecast", "/api/forecast", "The revenue forecast: pipeline by stage, win rates, expected revenue by month, "
                        "lead sources and data quality, from Pipedrive history."))
-    add(_endpoint_tool(app, "competitors", "Competitors", "/api/competitors", "The competitor tracker: every competitor's profile, scorecard, recent moves and where we meet them."))
+    add(_endpoint_tool(app, "competitors", "Competitors (whole tracker)", "/api/competitors", "The whole competitor tracker in one large answer (about "
+                       "500 KB, cut to fit). Prefer competitor_overview, find_competitors and get_competitor, which read the same facts in small pieces."))
     add(_endpoint_tool(app, "competitor_deals", "Deals against competitors", "/api/competitors/deals", "Deals where we met a competitor, and how they went."))
+    _market_tools(app, cat, add)
     add(_endpoint_tool(app, "insights", "Insights", "/api/insights",
                        "How the sales OS is doing, in four panels: buying signals (companies with fresh core signals, how many have an open deal, "
                        "signals found each week), campaigns (people reached, reply and bounce rates, reply rate by campaign), tenders (open software "
@@ -591,4 +659,5 @@ INSTRUCTIONS = (
     "You are connected to The Codest Sales OS app (a software house's sales intelligence: accounts, buying signals, people, campaigns, "
     "tenders, renewals, the revenue forecast and competitors). The tools read and answer as the signed-in person, with their role and "
     "account visibility. Start with `search` for names and keywords, `today` for what to do now, or `list_endpoints` when unsure. Quote numbers and "
-    "dates as the tools give them, say when something is not in the data, and link to the app page (the `page` or `url` fields) for the records you mention.")
+    "dates as the tools give them, say when something is not in the data, and link to the app page (the `page` or `url` fields) for the records you mention. For competitors and the market, use the competitor and market "
+    "tools, say how fresh and complete the data is, and treat anything not stored as unknown, never as zero.")

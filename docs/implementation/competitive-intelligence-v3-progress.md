@@ -822,3 +822,42 @@ Commands and results:
 - Account segments (demand) were checked against every label in production: the 30 most common map as expected ("Internet" goes to other).
 - Checks: `test_r142` 4 passed (new: key mapping, withdrawn left out); r143, r65 and r116 passed; ruff clean.
 - Card links to deals and proof were not built this session. Production has no rival recorded on any deal (`deal_competitors` is empty) and no card naming an account, so the links would show nothing yet. They wait until sellers record rivals on deals.
+
+### 2026-12-11 — Phase 7 plan: map the five destinations onto the existing views
+- The product already has five competitor views from the 5 Dec usability review: Rivals, What changed, Their clients, In our deals and Market map. The admin pages cover operations. The spec asks to keep the design system and navigation, so the destinations are mapped onto these views rather than renamed:
+  - Command Center → Rivals home plus What changed (cards).
+  - Competitor Explorer → the rival list (keyset pages) plus the rival page.
+  - Market & Growth → Market map (positions, compare, pressure, demand and supply, growth journeys, where we stand) plus /market.
+  - Sales Strategy → In our deals, Their clients and the proof library.
+  - Operations → the admin competitor pages.
+- Legacy URLs already redirect (`MOVED` in Competitors.tsx).
+- Slices:
+  - 7.1 Ask the Market through the existing assistant.
+  - 7.2 A guard that every legacy and deep link resolves.
+  - 7.3 An accessibility pass on the competitor views.
+  - 7.4 Measured response size and time for the competitor read endpoints against the spec's gates.
+  - 7.5 Gaps the audit finds (evidence drawer, compare selected firms).
+
+### 2026-12-11 — Phase 7.1: Ask the Market (assistant tools, no migration)
+- The existing assistant (in app and MCP) gains seven read tools on the competitor read model:
+  - `competitor_overview`
+  - `find_competitors` (keyset list)
+  - `get_competitor`: one firm's page entry plus up to four sections (axes, cases, observations, financials, jobs, journey, presence) and, on request, its cards, with a link to the rival page.
+  - `competitor_cards`
+  - `market_segments`
+  - `growth_journeys`
+  - `financial_peers`
+- Each tool sits behind its endpoint's permission and reads as the signed-in person through the app's own API, so account scope and role rules apply unchanged. All are read-only, with no web research.
+- `financial_peers` removes our own restricted benchmark before the answer reaches a model. The figure stays on the peers page for people with `benchmark.internal`.
+- The old `competitors` tool (the whole 500 KB tracker) stays, for existing MCP clients. Its description now points to the small tools.
+- Instructions: a "Competitors and the market" section in the in-app prompt, plus one line in the shared MCP instructions. They require:
+  - stating the period, filters, freshness and coverage;
+  - linking rival pages and sources;
+  - treating unknown as unknown, never zero, and never estimating a rival's figures;
+  - labelling tiers, scores, white space and card actions as judgements, and giving counter-evidence;
+  - saying that order in time is not cause;
+  - saying plainly when the data cannot answer.
+- Checks:
+  - `tests/test_r144_ask_the_market.py`: 5 passed. Covered: tools by role (compliance gets none); one firm with sections, a page link, and invalid or unknown keys refused; segments with and without demand by role; journeys coverage; the benchmark present on the person's page but absent from the tool answer; the instruction text.
+  - All assistant and MCP tests (r105, r116, r123, r124, r144, r2, r41, r71, r83): 107 passed. ruff clean.
+- Not checked: answer quality against a live model (it needs a paid call). The tools and rules are tested, the model's wording is not.
