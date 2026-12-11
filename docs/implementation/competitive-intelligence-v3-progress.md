@@ -773,6 +773,56 @@ Commands and results:
   - Screenshots en 1400 and pl 390 on both pages: no horizontal overflow and no console errors. 15 cards were made from the seeded moves.
 - Not done: links to deals (needs deal-scope rules) and to proof assets. Planned with the battlecard slice.
 
+### 2026-12-11 — Phase 6.4: demand and supply by segment, white-space hypotheses (`market_segments.py`, no migration)
+- Cells are sector × market. Sectors are 12 keyword groups on free text (account segment, case client industry) plus "other". Markets are the `market_pulse` regions plus Rest of Europe and Elsewhere. Empty text is unknown and is not put in any sector.
+- Demand per cell: the reader's accounts there, and how many have a buying signal of their own (active or expired, not a negative rule) in the last 90 days. Only accounts inside the reader's scope (`org_scope_sql`). Roles without `accounts.read` see supply only.
+- Supply per cell: tracked rivals with a read case study whose client is in that sector and country, from the last 3 years. Undated cases are kept and counted apart. Cases with no client country count toward services only. Coverage (how many rivals' cases we have read, older, undated, no sector, no country) is returned and shown.
+- Services: what rivals deliver per sector, from case services (8 groups). Demand by service is not known and the page says so.
+- Our proof: active proof assets per sector.
+- White space: a cell with at least 3 accounts with a signal, at most one rival with a case study there, and a known European or listed market. Always labelled a hypothesis, with what weakens it: case studies read from only n of m rivals, cases with no country, no proof of ours, and "a signal is a reason to look, not a confirmed need". Capped at 12.
+- API: `GET /api/competitors/segments` (competitors.read). Database only, no external call.
+- UI: Market map gets a "Demand and supply" view: white-space list, then a sector × market table (scrolls inside its own box on a phone; each cell has a full text label for screen readers). Polish strings added.
+- Rollback: none needed (no schema change); remove the route and module.
+- Checks:
+  - `tests/test_r142_market_segments.py`: 3 passed (keyword groups and unknowns; counts with scope, the 90-day window, old and countryless cases; white space and its counter-evidence; API demand by role).
+  - Competitor test set (r65, r6x, r12x–r14x, r80, r81, r116, r117): 352 passed. ruff clean.
+  - `npm run build` passed. `check:ui`: 112 screens passed (the new view added to the list).
+  - Screenshots en 1400 and pl 390: no page overflow, no console errors. The local sample shows one white-space hypothesis (Insurance · DACH, 4 of 5 accounts, no rival case) after adding demo accounts to the throwaway UI database.
+- Not done: threat and opportunity axes from segment demand (Phase 6.2 left them without a value); demand by service.
+- Deployed: PR #83 merged (0d48f06); the web service was live at 20:44. No worker change was needed.
+
+### 2026-12-11 — Phase 6.5: growth journeys from filed accounts (`growth_journeys.py`, no migration)
+- Production data on 11 Dec: 71 linked companies, **0 filings read**, and one revenue point and one headcount point per firm in observations. A path or cohort cannot be built from that without inventing history, so this slice uses filed accounts only. It shows its coverage, and is empty until filings are read.
+- A firm's path is its full-year revenue from valid standalone filings of its main company. Each filing gives its own year, plus the year before as printed in the same statement. A figure for a year that a later statement prints differently is kept and marked `restatedTo`. Filings in review, consolidated filings, estimates, profiles and job adverts are never used. Currency is never converted.
+- Trajectory needs at least 2 years between the first and last full year (periods ending on the same day of the year). The compound annual rate is classed grew (≥15%), shrank (≤−5%) or flat. These are heuristic thresholds, version `journeys-1`, and are stated on the page. A firm whose last year read ends more than 2 years ago is marked: the record stops, without saying why.
+- Cohorts are grouped by revenue band in the first year, per currency (PLN and GBP bands). Each cohort lists the firms that stayed flat or shrank next to those that grew, to avoid survivorship bias.
+- A single firm's journey lists its confirmed moves dated inside the window, beside the path. The page says plainly that order in time does not show cause. No lesson is generated.
+- Our own firm is excluded (the internal benchmark stays in its restricted view).
+- API: `GET /api/competitors/journeys` and `GET /api/competitors/{key}/journey` (competitors.read). Database only.
+- UI: a "Growth journeys" view on the Market map, with cohort cards, a per-firm year table and moves, an empty state linking to the competitor filings page, and Polish strings.
+- Rollback: none needed (no schema change).
+- Checks:
+  - `tests/test_r143_growth_journeys.py`: 3 passed. It covers the path from own and prior columns; review and consolidated filings left out; classes; the stale mark; GBP kept apart; restatement; moves inside the window only; 404 for our own firm and unknown firms; and role access.
+  - Competitor test set: 355 passed. ruff clean.
+  - `npm run build` passed. `check:ui`: 114 screens passed.
+  - Screenshots en 1400 and pl 390 with three demo filings pairs in the throwaway UI database: no page overflow, no console errors.
+- Not done:
+  - Headcount paths: there is one dated headcount per firm, and filings' `employees_avg` is not read into paths yet.
+  - Lessons with evidence, alternatives, transferability and an experiment: they need a person to write them, and a review flow.
+  - Paths stay empty in production until filings are uploaded (41 Polish firms) or a Companies House key is set.
+- Deployed: PR #84 merged (8822bb9); the web service was live at 21:19.
+
+### 2026-12-11 — Fix to 6.4: "our proof" per sector used the wrong vocabulary
+- Found by checking production. Proof assets are tagged with ICP segment keys (`fs`, `banks`, `software`, `commerce`, `specialist`), not free text. The keyword matcher put `fs` and `specialist` under "other". So the matrix understated our proof in every financial sector and could list "no proof of ours" as counter-evidence where we have some.
+- `market_segments.PROOF_SECTORS` now maps the keys explicitly:
+  - `fs` counts toward insurance, payments, banking, wealth and other financial services. It is a broad tag, and this is stated in the code.
+  - `banks` counts toward banking, `software` toward software, and `commerce` toward retail and e-commerce.
+  - `specialist` names no sector and is not counted.
+  - Each asset counts once per sector.
+- Account segments (demand) were checked against every label in production: the 30 most common map as expected ("Internet" goes to other).
+- Checks: `test_r142` 4 passed (new: key mapping, withdrawn left out); r143, r65 and r116 passed; ruff clean.
+- Card links to deals and proof were not built this session. Production has no rival recorded on any deal (`deal_competitors` is empty) and no card naming an account, so the links would show nothing yet. They wait until sellers record rivals on deals.
+
 ### 2026-12-11 — Market trends redesign: brief, explorer, sources (no migration)
 - Why: the page was 15 sections of equal weight in one scroll. "What it means for us" was repeated in 5 places. Sources were 11 px grey text or hover-only, there was almost no time axis, and live and quarterly data looked the same.
 - Backend (`ri/market_trends.py`): `HEADLINE`, `NEW` (what came in with the last check) and `TRENDS` (5 trends). Each trend has one claim, one chart (bars, buyer journey or regulation timeline), graded sources and one action with a link.

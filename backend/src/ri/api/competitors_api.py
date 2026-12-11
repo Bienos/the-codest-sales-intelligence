@@ -284,6 +284,34 @@ def register(app: FastAPI) -> None:
         with tx(request) as conn:
             return cp.pressure(conn, scope, args, lang=lang)
 
+    @app.get("/api/competitors/segments")
+    def segments(request: Request, p: Principal = Depends(require("competitors.read"))):
+        """Demand (your accounts with their own buying signals) against supply (rivals' case studies) by sector and market, and
+        white-space hypotheses. Demand only for roles that can read accounts, and only within their account scope. DB only."""
+        from .. import market_segments as ms
+        demand = p.can("accounts.read")
+        scope, args = org_scope_sql(p, "o.id") if demand else ("FALSE", [])
+        with tx(request) as conn:
+            return ms.matrix(conn, scope, args, with_demand=demand)
+
+    @app.get("/api/competitors/journeys")
+    def journeys(request: Request, p: Principal = Depends(require("competitors.read"))):
+        """Growth journeys from filed accounts only: each rival's full-year revenue path, its class against stated thresholds, and cohorts
+        by starting revenue band with the firms that did not grow as well as those that did. Public filings only; DB only."""
+        from .. import growth_journeys as gj
+        with tx(request) as conn:
+            return gj.journeys(conn)
+
+    @app.get("/api/competitors/{key}/journey")
+    def journey(key: str, request: Request, p: Principal = Depends(require("competitors.read"))):
+        """One rival's path and the confirmed moves dated inside it. The moves are listed beside the path, not as its cause."""
+        from .. import growth_journeys as gj
+        with tx(request) as conn:
+            out = gj.journey(conn, key)
+        if out is None:
+            raise HTTPException(404, "no such competitor")
+        return out
+
     @app.get("/api/competitors/cards")
     def cards(request: Request, state: str | None = Query("open", pattern="^(open|proposed|accepted|done|dismissed|expired|all)$"),
               key: str | None = Query(None, pattern=r"^[a-z0-9][a-z0-9-]{1,59}$"), limit: int = Query(50, ge=1, le=200),

@@ -11,6 +11,8 @@ import CompetitorClients from "./CompetitorClients";
 import CompetitorFinancials from "./CompetitorFinancials";
 import { Adverts, FactHistory } from "./CompetitorHistory";
 import CompetitorPressure from "./CompetitorPressure";
+import GrowthJourneys from "./GrowthJourneys";
+import MarketSegments from "./MarketSegments";
 import { CertKey, CertTick, DealGaps, Duel, Momentum, ScoreGrid, StandGap, StandRanges, standTally, standVerdicts, ThreatMatrix, WinLossUnits } from "./CompetitorVisuals";
 
 /* Competitor tracker (docs/product/competitor-tracker.md). Everything here is read from /api/competitors: tiers, overlap scores and pattern counts are
@@ -658,7 +660,7 @@ function WhatChanged({ d, asOf }: Ctx) {
 }
 
 /** Market map: one place for the analysis views. Positions (the map), side by side, who is under pressure, and where we stand. */
-const MAP_MODES: [string, string][] = [["positions", "Positions"], ["compare", "Side by side"], ["pressure", "Under pressure"], ["stand", "Where we stand"]];
+const MAP_MODES: [string, string][] = [["positions", "Positions"], ["compare", "Side by side"], ["pressure", "Under pressure"], ["segments", "Demand and supply"], ["journeys", "Growth journeys"], ["stand", "Where we stand"]];
 function MarketMap(ctx: Ctx) {
   const [params, setParams] = useSearchParams();
   const mode = MAP_MODES.some(([k]) => k === params.get("mode")) ? params.get("mode")! : "positions";
@@ -668,6 +670,8 @@ function MarketMap(ctx: Ctx) {
     {mode === "positions" && <Landscape {...ctx} />}
     {mode === "compare" && <Compare {...ctx} />}
     {mode === "pressure" && <CompetitorPressure />}
+    {mode === "segments" && <MarketSegments />}
+    {mode === "journeys" && <GrowthJourneys />}
     {mode === "stand" && <Briefing {...ctx} />}
   </section>;
 }
