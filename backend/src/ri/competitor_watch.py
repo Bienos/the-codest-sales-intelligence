@@ -435,7 +435,9 @@ def news(conn: Conn, comps: list[dict[str, Any]], search: Callable[[str, dict[st
             kind = guess_type(text[:600])
             if kind == "content" and not ours:
                 continue                      # blog posts and opinion pieces elsewhere say nothing about what the firm did
-            got = candidate(conn, c["key"], day=(p.get("published") or now.date().isoformat())[:10], kind=kind,
+            if not p.get("published"):
+                continue                      # no date on the page: a move needs its own date, never the day we happened to find it
+            got = candidate(conn, c["key"], day=p["published"][:10], kind=kind,
                             headline=title, source=p["url"], grade="official" if ours else "reported",
                             impact=1, actor="collector:news", detail=(p.get("text") or "")[:400] or None)
             made += got

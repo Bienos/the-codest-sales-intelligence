@@ -109,3 +109,20 @@ def test_the_competitor_search_switch_needs_a_key_and_a_cap(conn, monkeypatch):
     assert callable(handlers.competitor_search(conn, "t", "1"))
     cap = conn.execute("SELECT cap, unit FROM provider_budgets WHERE provider='claude_search'").fetchone()
     assert float(cap["cap"]) == 3 and cap["unit"] == "usd"
+
+
+def test_a_news_page_without_a_date_makes_no_move(conn):
+    """Claude search often has no date for a page; the news check must not date such a page with the day it was found."""
+    from datetime import datetime, timezone
+
+    from ri import competitor_watch as cw
+    from ri import competitors as ct
+    ct.load_seed(conn)
+    firm = [c for c in cw.tracked(conn, lean=True) if c["tier"] == 1][0]
+    now = datetime(2026, 12, 11, 6, tzinfo=timezone.utc)
+    pages = [{"url": "https://news.example.com/a", "title": f"{firm['name']} opens an office in London", "text": "opens an office in London"},
+             {"url": "https://news.example.com/b", "title": f"{firm['name']} acquires a data firm", "text": "acquires a data firm",
+              "published": "2026-12-03T00:00:00Z"}]
+    out = cw.news(conn, [firm], lambda purpose, body: pages, now)
+    rows = conn.execute("select happened_on, source_url from competitor_moves where competitor_key=%s and added_by='collector:news'", (firm["key"],)).fetchall()
+    assert out["news_candidates"] == 1 and [(r["happened_on"], r["source_url"]) for r in rows] == [("2026-12-03", "https://news.example.com/b")]
