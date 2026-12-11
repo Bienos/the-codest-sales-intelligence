@@ -772,3 +772,30 @@ Commands and results:
   - `check:ui`: 110 screens passed.
   - Screenshots en 1400 and pl 390 on both pages: no horizontal overflow and no console errors. 15 cards were made from the seeded moves.
 - Not done: links to deals (needs deal-scope rules) and to proof assets. Planned with the battlecard slice.
+
+### 2026-12-11 — Market trends redesign: brief, explorer, sources (no migration)
+- Why: the page was 15 sections of equal weight in one scroll. "What it means for us" was repeated in 5 places. Sources were 11 px grey text or hover-only, there was almost no time axis, and live and quarterly data looked the same.
+- Backend (`ri/market_trends.py`): `HEADLINE`, `NEW` (what came in with the last check) and `TRENDS` (5 trends). Each trend has one claim, one chart (bars, buyer journey or regulation timeline), graded sources and one action with a link.
+  - Every figure reuses one already on the page, with the same source and link. Nothing new is estimated.
+  - Source levels: filing, regulator, analyst, industry, survey, secondary. A date that is month-only in the source stays month-only.
+  - `GET /api/market-trends` adds `headline`, `new` and `trends`. Every existing key is kept.
+- Frontend: `/market` now has three views (`?view=`):
+  - Brief: headline, what is new, 5 trend cards and one focused chart with its sources panel and action, then our live data marked "Live data".
+  - All trends and signals: an evidence map of the 75 research findings by market × topic (click a cell to filter), filters by market and kind of source, and a findings table (12 rows, then "Show all"; a row opens its statement and what it means for us). Below that sit every earlier section: decisions (now with a primary/secondary bar), the money, where it goes, who wins, rival groups, moves, buyers, fintech and actions.
+  - Sources: the reports library, rival patterns and AI search.
+  - Old `#section` links open the view that holds the section.
+- Other changes:
+  - A source chip (word and icon, not colour alone) on every trend source.
+  - Quarterly SEC growth is drawn as a sparkline instead of a tooltip.
+  - Charts grow once when drawn; reduced motion turns this off.
+  - The "Market by market" grid was replaced by the explorer, so the `Markets` component was removed. Its data is unchanged.
+  - Polish strings added.
+- Rollback: revert the commit (no schema or data change).
+- Checks:
+  - `tests/test_r121_market_trends.py` (with a new brief test) and `tests/test_r122_market_pulse.py`: 12 passed.
+  - `npm run build` (tsc and vite) passed.
+  - `check:ui` on seeded sample data: 110 screens passed.
+  - Screenshots of all three views, desktop 1440 and iPhone 13, en and pl: no horizontal overflow and no page errors. The only console error was a 401 on the sign-in page before login.
+  - ruff on the changed files: one existing UP017 on an untouched line.
+  - With `tests/test_r36_today.py` (its fixture is shared): 24 passed.
+  - The full backend suite was started but stopped at this session's 30-minute limit before it finished, so it has no result here. CI runs it.
