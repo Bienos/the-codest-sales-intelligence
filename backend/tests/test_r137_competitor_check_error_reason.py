@@ -61,3 +61,37 @@ def test_a_source_switched_off_for_everyone_is_neither_failing_nor_late(conn, mo
     assert "homepage" in f["errors"]
     monkeypatch.setenv("RI_GDELT_ENABLED", "true")                         # switched back on: its failure counts again
     assert {c["key"]: c for c in fr.freshness(conn, can_refresh=False)["checks"]}["gdelt"]["failing"] == 1
+
+
+def test_a_402_or_a_credits_limit_is_a_billing_stop_not_schema_drift():
+    """11 Dec 2026: Exa answered 402 "You have exceeded your credits limit" and it was filed as schema drift, so every news search was
+    tried in turn and the app's out-of-credit banner never showed. Any 402 is billing; a 400 is billing only when it says so."""
+    import pytest
+
+    from ri.sources.base import BillingError
+    from ri.sources.http import classify
+    req = httpx.Request("POST", "https://api.example.com/search")
+    with pytest.raises(BillingError):
+        classify(httpx.Response(402, request=req, json={"error": "You have exceeded your credits limit. Please top up."}))
+    with pytest.raises(BillingError):
+        classify(httpx.Response(402, request=req, text=""))                 # no body: 402 still means payment required
+    with pytest.raises(BillingError):
+        classify(httpx.Response(400, request=req, json={"error": "Credits limit reached"}))
+    with pytest.raises(SchemaDrift):
+        classify(httpx.Response(400, request=req, json={"error": "numResults must be at most 100"}))   # a bad request stays a bad request
+    assert BillingError("x").error_class in cw.STOP_CLASSES                                            # the news check stops at the first
+
+
+def test_news_stops_at_the_first_out_of_credit_answer(conn):
+    from ri.sources.base import BillingError
+    ct.load_seed(conn)
+    calls = []
+
+    def broke(purpose, body):
+        calls.append(purpose)
+        try:
+            raise BillingError("provider billing: credits limit", status=402)
+        except BillingError as e:
+            raise ExaStopped("The Exa account is out of credit.", "provider_billing") from e
+    out = cw.run_check(conn, "news", fetch=lambda u: "", search=broke, now=NOW)
+    assert len(calls) == 1 and out["news_stopped"] == "ExaStopped" and out["news_failed"] == 0      # one call, then stop; no firm blamed

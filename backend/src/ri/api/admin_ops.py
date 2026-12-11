@@ -62,7 +62,7 @@ NOT_RETRYABLE_KINDS = {"sheet_import_xlsx", "approval_gate"}         # the uploa
 
 def classify(kind: str, ec: str, err: str) -> str:
     e = err or ""
-    if ec == "provider_billing" or re.search(r"credit balance|out of credit|insufficient (?:credit|funds)|payment required|billing", e, re.I):
+    if ec == "provider_billing" or re.search(r"credit balance|credits? limit|out of credit|insufficient (?:credit|funds)|payment required|billing", e, re.I):
         return "ai_credit"
     if ec == "budget_exceeded" or "would exceed the hard cap" in e:
         return "budget"

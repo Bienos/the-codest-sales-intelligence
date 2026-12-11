@@ -46,6 +46,9 @@ def retry_after_seconds(value: str | None) -> float | None:
         return None
 
 
+BILLING_WORDS = r"credit balance|credits? limit|out of credits?|billing|insufficient (funds|credits?)|payment required|quota exceeded"
+
+
 def classify(resp: httpx.Response) -> None:
     s = resp.status_code
     if s < 400 or s == 304:
@@ -68,7 +71,8 @@ def classify(resp: httpx.Response) -> None:
         body = resp.text[:240].replace("\n", " ")        # providers explain 4xx errors in the body; keep it so failures are diagnosable
     except Exception:  # noqa: BLE001  (a streaming response that was not read)
         pass
-    if s in (400, 402) and re.search(r"credit balance|billing|insufficient (funds|credit)|payment required|quota exceeded", body, re.I):
+    # 402 is "payment required" by definition (Exa answers it with "You have exceeded your credits limit"); a 400 only when it says so
+    if s == 402 or (s == 400 and re.search(BILLING_WORDS, body, re.I)):
         raise BillingError(f"provider billing: {body}", status=s)
     raise SchemaDrift(f"unexpected status {s}" + (f": {body}" if body else ""), status=s)
 
