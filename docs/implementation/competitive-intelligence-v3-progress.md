@@ -919,3 +919,23 @@ Commands and results:
     - a change through the API shows at once.
   - Competitor set plus r83, r97, r10x and r36: 561 passed. ruff clean.
 - Not yet measured: production after deploy. To check: the slow-request log for `/api/competitors` over the next days, and `EXPLAIN` of the new fingerprint.
+
+### 2026-12-12 — Market trends: one page per decision
+- Finishes the redesign mock-up's "one trend opened" board, which #86 left out. Each of the six decisions in the research file now has its own page at `/market?view=decision&d=<key>`. The decision cards in "All trends and signals" link to it.
+- The page shows:
+  - **How sure are we?** Findings, primary against secondary, who published them, the markets they cover, confidence and the newest date, in words.
+  - **When the evidence was published.** One dot per finding on a date line; a dot opens its finding.
+  - **From evidence to action.** Each finding, with its source chip, statement, what it means for us and a link to the source. Then the decision and one place to act on it.
+  - **Watch in our own data.** Three live signals per decision.
+  - Previous and next decision.
+- The watch list per decision is `DECISION_PAGES` in `ri/market_trends.py`. Signals come from the pulse: rival moves by kind, IT job offers, demand by market, US-listed revenue, AI-first and finance-heavy shares of rival groups, plus one new figure:
+  - `pulse.billing`: won deals by the CRM's billing-model field, the last 12 months against the 12 before.
+  - Deals without the field count as not known, and a share needs at least three known deals.
+  - Shown to `forecast.read` only (sales managers, admins), as it is company-wide.
+- A signal the reader may not see, or that has no reading yet, says so in words and never shows as zero.
+- Checks (local):
+  - `test_r121` + `test_r122` + `test_r36_today`: 26 passed. New tests: the billing mix (unknown is not zero, older and lost deals left out, too few for a share, not shown to a BDM) and every decision having a page whose signals exist.
+  - ruff: no new findings (the UP017/UP035 ones were there before).
+  - `tsc` and `npm run build` pass.
+  - `npm run check:ui` with the decision page added to its routes: "UI check passed: 116 screens".
+  - Playwright on desktop 1440 and iPhone 13, en and pl: no overflow, no page errors. A dot opens its finding, and next goes to decision 2 of 6.

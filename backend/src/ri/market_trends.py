@@ -365,12 +365,26 @@ def reviews(conn: Conn) -> dict[str, Any] | None:
     return {"ours": ours, "rival": top["name"], "rival_key": top["key"], "theirs": top["clutch"]["reviews"]}
 
 
+# Each decision's own page (/market?view=decision&d=key): where to act on it in the app, and the live signals that would confirm or weaken
+# it. Signal keys name parts of the pulse: moves:<focus key> (competitor tracker), billing (our won deals), jobs (justjoin.it), demand:<region>
+# (our buying signals), listed (SEC filings), ai_first / fs_heavy (rival groups). A signal the reader cannot see, or the app cannot know
+# yet, shows as such on the page, never as zero.
+DECISION_PAGES: dict[str, dict[str, Any]] = {
+    "outcomes": {"to": "/offer-matrix", "cta": "Open the offer matrix", "watch": ["moves:pricing", "billing", "jobs"]},
+    "finance": {"to": "/proof", "cta": "Open our proof", "watch": ["fs_heavy", "moves:market", "listed"]},
+    "markets": {"to": "/signals?days=90", "cta": "Open buying signals", "watch": ["demand:UK", "demand:DACH", "demand:Nordics"]},
+    "ai": {"to": "/proof", "cta": "Open our proof", "watch": ["ai_first", "moves:offer", "listed"]},
+    "price": {"to": "/offer-matrix", "cta": "Open the offer matrix", "watch": ["jobs", "billing", "listed"]},
+    "consolidation": {"to": "/competitors/changed", "cta": "See rival moves", "watch": ["moves:growth", "moves:people", "listed"]},
+}
+
+
 def market_trends(conn: Conn, p: Principal, *, now: datetime | None = None) -> dict[str, Any]:
     from .market_pulse import pulse
     return {
         "checked": max(CHECKED, research()["checked"]), "sources_read": sources_read(), "research": research(),
         "short": SHORT, "tiles": TILES, "growth": GROWTH, "split": SPLIT, "segments": SEGMENTS, "shifts": SHIFTS, "deadlines": DEADLINES,
-        "firms": FIRMS, "journey": JOURNEY, "headline": HEADLINE, "new": NEW, "trends": TRENDS, "buyers": BUYERS, "fintech": FINTECH, "actions": ACTIONS, "reports": REPORTS,
+        "firms": FIRMS, "journey": JOURNEY, "headline": HEADLINE, "new": NEW, "trends": TRENDS, "decision_pages": DECISION_PAGES, "buyers": BUYERS, "fintech": FINTECH, "actions": ACTIONS, "reports": REPORTS,
         "signals": signals(conn, p, now=now) if p.can("accounts.read") else None,
         "reviews": reviews(conn) if p.can("competitors.read") else None,
         "pulse": pulse(conn, p, now=now),

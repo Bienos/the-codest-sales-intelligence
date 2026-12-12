@@ -7,7 +7,7 @@ import { getLanguage, number, tr } from "../locale";
    buying signals. A figure the app cannot know yet (too few firms with a value, no history yet) shows as a dash, never as a guess. */
 
 type Change = { now: number; then: number; firms: number; weeks: number; pct: number | null } | null;
-type Segment = {
+export type Segment = {
   key: string; label: string; note: string; firms: number; names: string[];
   revenue: { up: number; flat: number; down: number; known: number };
   headcount_median: number | null; people: number | null; open_roles: number | null; roles_change: Change; reviews_change: Change;
@@ -17,10 +17,12 @@ type Move = { firm: string; key: string; date: string; type: string; headline: s
 type Mover = { firm: string; key: string; segment: string; tier: number | null; value: string | null; as_of: string | null; url: string | null; people: number | null };
 type Listed = { ticker: string; name: string; key: string | null; quarter_end: string; pct: number; revenue_m: number; url: string; trend: number[] };
 type Region = { key: string; label: string; now: number; before: number; pct: number | null };
+type BillingPeriod = { won: number; known: number; fixed: number; share: number | null };
 export type Pulse = {
   listed: Listed[];
   jobs_market: { offers: number; week: string; change_4w: number | null; change_13w: number | null; weeks: number; source: string } | null;
   demand: { days: number; regions: Region[] } | null;
+  billing?: { days: number; now: BillingPeriod; before: BillingPeriod } | null;
   segments?: Segment[]; focus?: { key: string; label: string; n: number; firms: number; latest: Move[] }[];
   movers?: { up: Mover[]; down: Mover[] }; latest_moves?: Move[]; moves_total?: number; firms_total?: number; history_weeks?: number;
 };
@@ -203,9 +205,9 @@ export function Demand({ p }: { p: Pulse }) {
 
 /* Research by market (backend: rules/market_research.json via ri/market_trends.py `research`). Each finding is a published figure with its
    source and date, in both languages, plus what it means for us; the decisions above it name the findings they rest on. */
-type RItem = { id: string; region: string; topic: string; firm: string | null; metric: string; value: string; period: string; statement: string; so_what: string;
+export type RItem = { id: string; region: string; topic: string; firm: string | null; metric: string; value: string; period: string; statement: string; so_what: string;
   publisher: string; date: string; url: string; access: string; secondary: boolean; confidence: string; pl: { statement: string; so_what: string } };
-type Decision = { key: string; head: string; body: string; us: string; evidence: string[]; pl: { head: string; body: string; us: string } };
+export type Decision = { key: string; head: string; body: string; us: string; evidence: string[]; pl: { head: string; body: string; us: string } };
 export type Research = { checked: string; regions: { key: string; label: string; lede: string; pl: { label: string; lede: string } }[]; decisions: Decision[]; items: RItem[] };
 
 const isPl = () => getLanguage() === "pl";
@@ -219,7 +221,7 @@ export function Decisions({ r }: { r: Research }) {
       {r.decisions.map((d, n) => { const t = isPl() ? d.pl : d;
         return <article key={d.key} className="mk-card mk-p-decision">
           <span className="mk-n" aria-hidden="true">{n + 1}</span>
-          <h3>{t.head}</h3>
+          <h3><Link to={`/market?view=decision&d=${d.key}`}>{t.head}</Link></h3>
           <p>{t.body}</p>
           <p className="mk-us">{t.us}</p>
           <Trust items={d.evidence.map((e) => byId[e]).filter(Boolean)} />
@@ -229,6 +231,7 @@ export function Decisions({ r }: { r: Research }) {
                 {i.firm ? `${i.firm}: ` : ""}{i.value} <small>· {i.publisher}{i.secondary ? ` · ${tr("secondary")}` : ""}</small> ↗</a>
             </li>)}
           </ul>
+          <Link className="mk-p-open" to={`/market?view=decision&d=${d.key}`}>{tr("Open the decision")} →</Link>
         </article>; })}
     </div>
   </section>;
