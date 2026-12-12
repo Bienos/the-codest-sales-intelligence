@@ -71,6 +71,7 @@ jobs:
           export TOKEN=$(python -c "import os; from ri.api.auth import make_dev_token; print(make_dev_token(os.environ['RI_DEV_AUTH_SECRET'], 'ui-check@thecodest.co'))")
           cd frontend && BASE=http://localhost:8765 npm run check:ui
           BASE=http://localhost:8765 npm run check:links   # old competitor addresses land where they moved; deep links open what they name
+          BASE=http://localhost:8765 npm run check:a11y    # axe (WCAG 2.1 A/AA) on every competitor screen, desktop and iPhone
       - if: always()
         uses: actions/upload-artifact@v4
         with: {name: ui-check, path: frontend/visual/out, retention-days: 14}

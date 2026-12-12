@@ -919,3 +919,33 @@ Commands and results:
     - a change through the API shows at once.
   - Competitor set plus r83, r97, r10x and r36: 561 passed. ruff clean.
 - Not yet measured: production after deploy. To check: the slow-request log for `/api/competitors` over the next days, and `EXPLAIN` of the new fingerprint.
+
+### 2026-12-12 — Phase 7.4 on production
+- Migration 0133 applied on deploy (`dep-dce7ta8u01pc73cuv7d0`, live 22:53 UTC, 11 Dec). `EXPLAIN ANALYZE` on production, read-only:
+  - Winner fingerprint `max(updated_at)`: an index-only scan on `awarded_contracts_updated_idx`, **4.4 ms**. The hash it replaced took 1.7 s.
+  - Awards that tracked firms won (`relevant AND winners && …`, five names): a bitmap scan on `awarded_contracts_winners_idx`, **66 ms**. It took about 0.8 s before.
+- Still to read: the slow-request log for `/api/competitors` over the coming days. A cold tracker build still runs about 15 queries, so the 500 ms gate is not yet shown for a cold read.
+
+### 2026-12-12 — Phase 7.3: accessibility of the competitor views (no migration)
+- Method: axe-core 4.14 (WCAG 2.0 and 2.1, A and AA) on the 24 competitor screens (6 views, 6 map modes, 5 rival tabs, 7 admin pages), signed in as admin with sample data, on desktop 1440 and iPhone 13. Then a keyboard pass: Tab through each competitor view and report focused controls with no visible focus.
+  - A first axe run reported almost nothing, because the local database was down and pages rendered empty. It was discarded and every result below comes from runs with data.
+- Fixed:
+  - Source grades (Official, Reported, Estimate) were `<i aria-label>` with no role, so screen readers dropped them, and a fact was read without its evidence grade. They now have `role="img"` (64 findings on 6 screens).
+  - Positioning map: each rival marker opens its page but was announced as an image. Markers are now links ("Name: open their page"), and the chart is a labelled group, not an image holding controls.
+  - Price columns (rival list): a focusable `div` whose label most screen readers ignore. They now have `role="img"`.
+  - Freshness strip: managers' "Waiting for review" link sat inside the `<summary>`, a control inside a control. The summary keeps the count as text, and the link is the first line of the opened panel ("Review the moves waiting: N").
+  - Their clients: the case-study links' accessible name did not contain their visible text ("case study 2024"), which breaks speech control. The visible text now forms the name, with the firm before it and the host and "opens in a new tab" after it, in screen-reader-only text.
+  - Phones: tables that scroll sideways but hold no control (compare-mode table and three admin tables) could not be scrolled by keyboard. The app-wide scroll helper (`useScrollHints`) now gives such a strip a tab stop while it overflows (`data-kbd`) and removes it when the strip fits. `.ct-scroll` gets the same edge fade as other wide tables.
+- Not defects, and allowed in the check with their reasons:
+  - the Sales OS wordmark's contrast (a logotype, exempt under WCAG 1.4.3);
+  - pressure bubbles' "label does not contain visible text". The label starts with the firm's name; axe joins the hidden count and the name into one string.
+- Keyboard pass: every focused control in the 16 competitor views shows focus. The script flagged two charts at first, but both draw focus on a child: the pressure bubble's ring and the price column's bar outline with its tooltip.
+- New `frontend/visual/a11y.mjs` (`npm run check:a11y`, `axe-core` dev dependency) runs in the CI `ui` job. It fails on any violation outside the allowed two.
+  - It catches regressions: with the grade role removed again, it reported 125 problems; with the role restored, it passes.
+- Checks:
+  - `check:a11y` OK (24 screens × 2 views);
+  - `check:links` OK;
+  - `check:ui`: 114 screens passed;
+  - `npm run build` passed.
+- Polish strings added: "{}: open their page", "Review the moves waiting: {}", "on {}, opens in a new tab".
+- Still needs a person: screen-reader wording in NVDA or VoiceOver, and the order of the 126 tab stops on the positioning map (each rival is one stop; the ranked lists below carry the same data).

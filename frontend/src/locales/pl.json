@@ -9659,5 +9659,8 @@
   "{}, {}: {} findings": "{}, {}: ustalenia: {}",
   "Industry body": "Organizacja branżowa",
   "+13.7% / −8.4%": "+13,7% / −8,4%",
-  "Globant 6-K, 19 Nov 2026": "Globant 6-K, 19 lis 2026"
+  "Globant 6-K, 19 Nov 2026": "Globant 6-K, 19 lis 2026",
+  "{}: open their page": "{}: otwórz ich stronę",
+  "Review the moves waiting: {}": "Przejrzyj ruchy czekające na przegląd: {}",
+  "on {}, opens in a new tab": "na {}, otwiera się w nowej karcie"
 }

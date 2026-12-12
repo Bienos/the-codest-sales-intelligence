@@ -71,9 +71,10 @@ function ClientCard({ c, i, canCampaign }: { c: Client; i: number; canCampaign: 
       <span className="ct-label">{tr("Named by")}</span>
       <ul>{c.rivals.map((r) => <li key={r.key}>
         <Link to={`/competitors/rival/${r.key}`}>{r.name}</Link>
-        {r.cases.slice(0, 2).map((x) => <a key={x.url} className="cc-case" href={x.url} target="_blank" rel="noopener noreferrer"
-          aria-label={tr("{}'s case study on {} (opens in a new tab)", r.name, host(x.url))}>
-          {tr("case study")}{x.year ? ` ${x.year}` : x.published ? ` ${x.published.slice(0, 4)}` : ""}{x.ongoing ? ` · ${tr("ongoing")}` : ""} ↗</a>)}
+        {r.cases.slice(0, 2).map((x) => <a key={x.url} className="cc-case" href={x.url} target="_blank" rel="noopener noreferrer">
+          <span className="sr-only">{r.name}: </span>
+          {tr("case study")}{x.year ? ` ${x.year}` : x.published ? ` ${x.published.slice(0, 4)}` : ""}{x.ongoing ? ` · ${tr("ongoing")}` : ""}
+          <span aria-hidden="true"> ↗</span><span className="sr-only"> ({tr("on {}, opens in a new tab", host(x.url))})</span></a>)}
         {r.cases.length > 2 && <span className="xs muted">{tr("+{} more", number(r.cases.length - 2))}</span>}
       </li>)}</ul>
     </div>

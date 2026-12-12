@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "check:ui": "node visual/check.mjs",
-    "check:links": "node visual/links.mjs"
+    "check:links": "node visual/links.mjs",
+    "check:a11y": "node visual/a11y.mjs"
   },
   "dependencies": {
     "@fontsource/fira-sans": "5.3.0",
@@ -25,8 +26,9 @@
     "@types/react": "18.3.5",
     "@types/react-dom": "18.3.0",
     "@vitejs/plugin-react": "4.3.1",
+    "axe-core": "^4.14.1",
+    "playwright": "1.63.0",
     "typescript": "5.5.4",
-    "vite": "5.4.3",
-    "playwright": "1.63.0"
+    "vite": "5.4.3"
   }
 }
