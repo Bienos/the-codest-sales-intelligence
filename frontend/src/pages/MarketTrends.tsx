@@ -6,13 +6,14 @@ import { Err, Skeleton } from "../components/ui";
 import { signalName } from "../components/Signals";
 import { Decisions, Demand, ListedFirms, RivalFocus, RivalGroups, type Pulse, type Research } from "./MarketPulse";
 import { Explorer, NewSince, SourceChip, Trends, type Deadline, type NewItem, type Trend } from "./MarketBrief";
+import { Decision, type DecisionPage } from "./MarketDecision";
 import "../styles/market-trends.css";
 
 /* Market trends (backend: ri/market_trends.py, GET /api/market-trends). How much banks and insurers spend on technology, where that money
    goes, who wins it, how buyers now pick a supplier, and what our own accounts show. Every published figure names its source and date and
    links to it; the set is checked by hand each quarter. Three views (?view=): the brief (one sentence, what is new, five trends with chart,
    sources and action, and our live data), all trends and signals (every researched finding on a map and in a table, then the deeper
-   sections), and sources (the reports library, rival patterns and AI search). Old #section links open the view that holds the section.
+   sections), and sources (the reports library, rival patterns and AI search). Each decision also has its own page (?view=decision&d=key). Old #section links open the view that holds the section.
    Live parts carry a "Live data" chip; every chart is one measure on one axis and labels its own values. */
 
 const Patterns = lazy(() => import("./CompetitorExtras"));
@@ -41,10 +42,10 @@ type Data = {
   reviews: { ours: number; rival: string; rival_key: string; theirs: number } | null;
   pulse: Pulse;
   research: Research;
-  headline: string; new: NewItem[]; trends: Trend[];
+  headline: string; new: NewItem[]; trends: Trend[]; decision_pages: Record<string, DecisionPage>;
 };
 
-type View = "brief" | "all" | "sources";
+type View = "brief" | "all" | "sources" | "decision";
 const VIEWS: [View, string][] = [["brief", "Brief"], ["all", "All trends and signals"], ["sources", "Sources"]];
 // sections of the old single page (and of links to it) and the view that now holds each
 const HOME: Record<string, View> = { short: "brief", trends: "brief", signals: "brief", demand: "brief", live: "brief",
@@ -277,7 +278,7 @@ export default function MarketTrends({ canCompetitors, canGeo = false }: { canCo
   const [params, setParams] = useSearchParams();
   const hashView = HOME[location.hash.slice(1)];
   const asked = params.get("view") as View | null;
-  const view: View = asked && VIEWS.some(([k]) => k === asked) ? asked : hashView ?? "brief";
+  const view: View = asked === "decision" || (asked && VIEWS.some(([k]) => k === asked)) ? asked : hashView ?? "brief";
   const load = () => { setErr(null); api<Data>("/api/market-trends").then(setD).catch(setErr); };
   useEffect(load, []);
   // an old #section link lands on its section once the view holding it has drawn
@@ -286,6 +287,8 @@ export default function MarketTrends({ canCompetitors, canGeo = false }: { canCo
     const t = window.setTimeout(() => document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "start" }), 400);
     return () => window.clearTimeout(t);
   }, [d, view]);
+  const dk = params.get("d");
+  useEffect(() => { if (view === "decision") window.scrollTo({ top: 0 }); }, [view, dk]);
   const go = (v: View) => { setParams(v === "brief" ? {} : { view: v }, { replace: false }); history.replaceState(history.state, "", location.pathname + location.search); window.scrollTo({ top: 0 }); };
   if (err && !d) return <Err e={err} onRetry={load} />;
   const deep: [string, string][] = [["decide", "Decisions"], ["money", "The money"], ["where", "Where it goes"], ["who", "Who wins"],
@@ -303,12 +306,13 @@ export default function MarketTrends({ canCompetitors, canGeo = false }: { canCo
         </div>
       </div>
       <nav className="mk-views" aria-label={tr("Market trends views")}>
-        {VIEWS.map(([k, label]) => <a key={k} href={k === "brief" ? "/market" : `/market?view=${k}`} aria-current={view === k ? "page" : undefined}
+        {VIEWS.map(([k, label]) => <a key={k} href={k === "brief" ? "/market" : `/market?view=${k}`} aria-current={view === k || (view === "decision" && k === "all") ? "page" : undefined}
           onClick={(e) => { e.preventDefault(); go(k); }}>
           {tr(label)}{d && k === "all" ? <small>{number(d.research.items.length)}</small> : null}{d && k === "sources" ? <small>{number(d.sources_read)}</small> : null}</a>)}
       </nav>
     </header>
-    {!d ? <Skeleton rows={8} /> : view === "brief" ? <>
+    {!d ? <Skeleton rows={8} /> : view === "decision" ? <Decision key={params.get("d") ?? ""} r={d.research} p={d.pulse} pages={d.decision_pages ?? {}} dkey={params.get("d") ?? ""} onAll={() => go("all")} />
+      : view === "brief" ? <>
       <NewSince items={d.new} checked={d.checked} />
       <Trends trends={d.trends} deadlines={d.deadlines.items as Deadline[]} />
       {(d.signals || d.pulse.demand) && <section id="live" className="mk-live" aria-labelledby="mk-h-live">

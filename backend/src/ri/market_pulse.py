@@ -312,6 +312,33 @@ def demand(conn: Conn, p: Principal, now: datetime) -> dict[str, Any]:
     return {"days": SIGNAL_DAYS, "regions": out}
 
 
+# ------------------------------------------------------------------ how we bill what we win
+BILLING_DAYS = 365
+
+
+def billing(conn: Conn, now: datetime) -> dict[str, Any]:
+    """Won deals by billing model (the CRM's "Billing model" field), the last 12 months against the 12 before. A share is given only when
+    at least MIN_KNOWN won deals in the period have the field filled; deals without it are counted as not known, never as time and materials."""
+    a, b = now - timedelta(days=BILLING_DAYS), now - timedelta(days=2 * BILLING_DAYS)
+    rows = qa(conn, """
+        SELECT d.won_time >  %s AS recent,
+               count(*) AS won,
+               count(*) FILTER (WHERE d.billing_model_raw IS NOT NULL) AS known,
+               count(*) FILTER (WHERE lower(coalesce(o.label, d.billing_model_raw)) LIKE 'fixed%%') AS fixed
+        FROM crm_deals d
+        LEFT JOIN crm_field_map m ON m.role = 'billing_model'
+        LEFT JOIN crm_field_options o ON o.field_key = m.field_key AND o.option_id = d.billing_model_raw
+        WHERE d.status = 'won' AND d.won_time > %s AND d.won_time <= %s
+        GROUP BY 1""", [a, b, now])
+    by = {bool(r["recent"]): r for r in rows}
+
+    def period(recent: bool) -> dict[str, Any]:
+        r = by.get(recent)
+        won, known, fixed = (int(r["won"]), int(r["known"]), int(r["fixed"])) if r else (0, 0, 0)
+        return {"won": won, "known": known, "fixed": fixed, "share": round(100 * fixed / known) if known >= MIN_KNOWN else None}
+    return {"days": BILLING_DAYS, "now": period(True), "before": period(False)}
+
+
 # ------------------------------------------------------------------ listed firms (SEC filings)
 def _quarters(units: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Three-month revenue figures, one per quarter end, the latest filing of each (a restated figure replaces the first)."""
@@ -443,7 +470,8 @@ def http_get(url: str) -> str | None:
 def pulse(conn: Conn, p: Principal, now: datetime | None = None) -> dict[str, Any]:
     now = now or datetime.now(timezone.utc)
     out: dict[str, Any] = {"listed": listed(conn), "jobs_market": job_market(conn, now),
-                           "demand": demand(conn, p, now) if p.can("accounts.read") else None}
+                           "demand": demand(conn, p, now) if p.can("accounts.read") else None,
+                           "billing": billing(conn, now) if p.can("forecast.read") else None}
     if p.can("competitors.read"):
         firms = _firms(conn)
         moves = recent_moves(conn, now)

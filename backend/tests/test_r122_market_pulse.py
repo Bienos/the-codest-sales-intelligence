@@ -133,3 +133,33 @@ def test_the_polish_it_job_board_size_is_kept_weekly(world, conn):  # noqa: F811
     conn.commit()
     jm = mp.job_market(conn, NOW)
     assert jm["offers"] == 9000 and jm["change_13w"] == -25.0 and jm["change_4w"] is None
+
+
+def test_won_deal_billing_mix_counts_unfilled_deals_as_not_known_and_is_for_managers_only(world, conn):  # noqa: F811
+    from ri import market_pulse as mp
+    assert mp.billing(conn, NOW)["now"] == {"won": 0, "known": 0, "fixed": 0, "share": None}           # no deals: unknown, not 0%
+    conn.execute("insert into crm_field_map(role, entity, field_key, name, field_type) values ('billing_model','deal','bm1','Billing model','enum')")
+    conn.execute("insert into crm_field_options(field_key, option_id, label) values ('bm1','11','Fixed price'), ('bm1','12','Time & materials')")
+    deals = [(1, "11", 10), (2, "11", 40), (3, "12", 60), (4, "12", 100), (5, None, 20),        # last 12 months: 2 of 4 known are fixed price
+             (6, "12", 400), (7, "11", 500),                                                    # the 12 before: too few known for a share
+             (8, "11", 900)]                                                                    # older still: not counted
+    for i, bm, days in deals:
+        conn.execute("insert into crm_deals(crm_id, title, status, billing_model_raw, won_time) values (%s,%s,'won',%s,%s)",
+                     (i, f"Deal {i}", bm, NOW - timedelta(days=days)))
+    conn.execute("insert into crm_deals(crm_id, title, status, billing_model_raw, won_time) values (9,'Lost one','lost','11',%s)", (NOW - timedelta(days=5),))
+    conn.commit()
+    b = mp.billing(conn, NOW)
+    assert b["now"] == {"won": 5, "known": 4, "fixed": 2, "share": 50}
+    assert b["before"] == {"won": 2, "known": 2, "fixed": 1, "share": None}
+    c, h = world["c"], world["h"]
+    assert c.get("/api/market-trends", headers=h("bdm")).json()["pulse"]["billing"] is None          # company-wide deal mix: managers and admins only
+
+
+def test_every_decision_has_a_page_with_an_action_and_known_live_signals():
+    from ri.market_pulse import FOCUS, REGIONS
+    from ri.market_trends import DECISION_PAGES, research
+    known = {"billing", "jobs", "listed", "ai_first", "fs_heavy"} | {f"moves:{k}" for k, _, _ in FOCUS} | {f"demand:{k}" for k, _, _ in REGIONS}
+    assert set(DECISION_PAGES) == {d["key"] for d in research()["decisions"]}
+    for key, page in DECISION_PAGES.items():
+        assert page["to"].startswith("/") and page["cta"], key
+        assert page["watch"] and set(page["watch"]) <= known, key
