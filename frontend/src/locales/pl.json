@@ -9707,5 +9707,8 @@
   "Rivals heavy in financial services": "Konkurenci mocni w finansach",
   "Rival moves": "Ruchy konkurencji",
   "read it": "czytaj",
-  "No won deal in 12 months has a billing model filled in yet.": "Żaden wygrany deal z 12 miesięcy nie ma jeszcze uzupełnionego modelu rozliczeń."
+  "No won deal in 12 months has a billing model filled in yet.": "Żaden wygrany deal z 12 miesięcy nie ma jeszcze uzupełnionego modelu rozliczeń.",
+  "{}: open their page": "{}: otwórz ich stronę",
+  "Review the moves waiting: {}": "Przejrzyj ruchy czekające na przegląd: {}",
+  "on {}, opens in a new tab": "na {}, otwiera się w nowej karcie"
 }

@@ -241,8 +241,11 @@ export function Tabs({ items, value, onChange, label, children }: { items: { key
 export const reloadPage = () => window.location.reload();
 
 /** Anything that scrolls sideways on a phone (tab strips, chip rows, wide tables) fades at the edge that has more behind it, and the current
- *  item is brought into view. Installed once for the whole app: it watches for new strips as pages change. The fade is plain CSS on [data-fade]. */
-const STRIPS = ".tabs, .scroll-x, .chips-scroll, .table-wrap, .adm-tabs, table";
+ *  item is brought into view. Installed once for the whole app: it watches for new strips as pages change. The fade is plain CSS on [data-fade].
+ *  A strip that scrolls but holds nothing a keyboard can reach (a table of plain figures) is made focusable while it scrolls, so the arrow
+ *  keys can move it (WCAG 2.1.1); it is marked data-kbd and loses the tab stop again when it fits. */
+const STRIPS = ".tabs, .scroll-x, .chips-scroll, .table-wrap, .adm-tabs, .ct-scroll, table";
+const FOCUSABLE = "a[href], button, input, select, textarea, summary, [tabindex]";
 const CURRENT = '[aria-selected="true"], [aria-current="page"], a.active, .navlink.active, [aria-pressed="true"], .is-current';
 export function useScrollHints() {
   useEffect(() => {
@@ -252,6 +255,9 @@ export function useScrollHints() {
       const left = el.scrollLeft > 2, right = room - el.scrollLeft > 2;
       const v = room > 2 && (left || right) ? (left && right ? "lr" : left ? "l" : "r") : "";
       if ((el.dataset.fade ?? "") !== v) { if (v) el.dataset.fade = v; else delete el.dataset.fade; }
+      const kbd = room > 2 && (el.dataset.kbd === "1" || (!el.hasAttribute("tabindex") && !el.querySelector(FOCUSABLE)));
+      if (kbd && el.dataset.kbd !== "1") { el.dataset.kbd = "1"; el.tabIndex = 0; }
+      else if (!kbd && el.dataset.kbd === "1") { delete el.dataset.kbd; el.removeAttribute("tabindex"); }
     };
     const centre = (strip: HTMLElement, item: HTMLElement) => {
       if (strip.scrollWidth <= strip.clientWidth + 2) return;

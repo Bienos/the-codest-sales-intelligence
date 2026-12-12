@@ -49,7 +49,7 @@ function moverText(c: Comp): string {
   return tr("Since {}: {}", m.since, bits.join(", "));
 }
 const MoverChip = ({ c }: { c: Comp }) => (c.mover ? <span className="ct-chip ct-mover" title={moverText(c)}>{tr("Moved")} <span className="xs">· {moverText(c)}</span></span> : null);
-const Grade = ({ g }: { g?: string }) => (g ? <i className={`ct-gr ${g}`} title={tr(GRADE[g] || g)} aria-label={tr(GRADE[g] || g)} /> : null);
+const Grade = ({ g }: { g?: string }) => (g ? <i className={`ct-gr ${g}`} role="img" title={tr(GRADE[g] || g)} aria-label={tr(GRADE[g] || g)} /> : null);
 function Src({ f, asOf }: { f: any; asOf: string }) {
   if (!f) return null;
   const old = f.asOf ? (monthsOld(f.asOf, asOf) ?? 0) > 18 : false;
@@ -109,9 +109,11 @@ function FreshStrip({ f, manage }: { f: Fresh | null; manage?: boolean }) {
       {late > 0 && <span className="warn">{tr("Late checks: {}", late)}</span>}
       {errors > 0 && <span className="warn">{tr("Failed on the last try: {}", errors)}</span>}
       {f.cases.read > 0 && <span>{tr("Case studies read: {}", f.cases.read)}</span>}
-      {f.review.waiting > 0 && <span className="warn">{manage ? <Link to="/admin/competitor-moves">{tr("Waiting for review: {}", f.review.waiting)}</Link> : tr("Waiting for review: {}", f.review.waiting)}</span>}
+      {f.review.waiting > 0 && <span className="warn">{tr("Waiting for review: {}", f.review.waiting)}</span>}
       <span className="more">{tr("Details")}</span>
     </summary>
+    {/* a link inside the summary would be a control inside a control: it lives here, the first thing the opened panel shows */}
+    {manage && f.review.waiting > 0 && <p className="small"><Link to="/admin/competitor-moves">{tr("Review the moves waiting: {}", f.review.waiting)}</Link></p>}
     <p className="xs muted">{tr("Facts with a date (headcount, revenue, homepage headline) show the date of their source. Collectors re-check every firm on the schedule below; what they find about moves waits for a reviewer before it shows here, so a long review queue means this page is behind what was collected.")}</p>
     <p className="xs muted">{tr("Times are of the last successful read. A check that failed is retried after a pause and stays late until it works; an incomplete read (part of the source did not load) never counts as a job cut or a removal.")}</p>
     <table className="ct-data"><thead><tr><th>{tr("Check")}</th><th>{tr("How often")}</th><th>{tr("Last success")}</th><th>{tr("Oldest firm")}</th><th>{tr("Firms")}</th><th>{tr("Late or failed")}</th></tr></thead><tbody>
@@ -447,7 +449,7 @@ function PriceCheck({ price }: { price: Price }) {
     <h2 id="rh-price-h">{tr("Price check")}</h2>
     <p className="rh-note">{tr("Smallest project the {} closest rivals take, from Clutch.", priced.length)}{sameRate > 0 && <> {tr("{} of them charge {} an hour, as we do.", sameRate, ourRate)}</>}</p>
     <div className="pc-plot" role="img" aria-label={cols.map((x) => tr("{}: {} rivals", label(x.b), x.who.length) + (x.us ? ` (${tr("us")})` : "")).join(", ")}>
-      {cols.map((x) => <div key={x.b} className={`pc-col${x.us ? " is-us" : ""}`} tabIndex={0} aria-label={`${label(x.b)}: ${x.who.join(", ") || tr("no rival")}${x.us ? `, ${tr("and us")}` : ""}`}>
+      {cols.map((x) => <div key={x.b} className={`pc-col${x.us ? " is-us" : ""}`} tabIndex={0} role="img" aria-label={`${label(x.b)}: ${x.who.join(", ") || tr("no rival")}${x.us ? `, ${tr("and us")}` : ""}`}>
         <span className="pc-n">{x.who.length}</span>
         <i style={{ height: `${Math.max(3, (x.who.length / top) * 100)}%` }} />
         <span className="pc-tip" role="tooltip">{x.who.length ? x.who.join(", ") : tr("No rival")}{x.us ? ` · ${tr("and us")}` : ""}</span>
@@ -833,7 +835,7 @@ function Landscape({ d, all, asOf }: Ctx) {
           {d.competitors.some((c: Comp) => c.mover?.from) && <span><i className="ct-ghost" />{tr("Dashed ring: where it sat last quarter")}</span>}</div>
         <p className="xs muted ct-maphint">{tr("Swipe sideways to see the whole map, or open it as a table below.")}</p>
         <div className="ct-chart"><div className="inner">
-          <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={tr("Positioning map of tracked competitors")}>
+          <svg viewBox={`0 0 ${W} ${H}`} role="group" aria-label={tr("Positioning map of tracked competitors")}>
             {[0, 2.5, 5, 7.5, 10].map((i) => <g key={i}><line className="grid" x1={X(i)} x2={X(i)} y1={T} y2={T + ph} /><line className="grid" x1={L} x2={L + pw} y1={Y(i)} y2={Y(i)} /></g>)}
             <rect className="zone" x={X(6.5)} y={Y(10)} width={X(10) - X(6.5)} height={Y(5) - Y(10)} /><text className="zl" x={X(6.6)} y={Y(10) + 14}>{tr("Specialist")}</text><text className="zl" x={X(6.6)} y={Y(10) + 27}>{tr("and owns delivery")}</text>
             <text className="qc" x={X(0.15)} y={Y(10) + 14}>{tr("Generalists selling outcomes")}</text>
@@ -853,7 +855,7 @@ function Landscape({ d, all, asOf }: Ctx) {
                   : c.origin === "UA" ? <rect className="pt" x={x - r} y={y - r} width={2 * r} height={2 * r} fill={fill} transform={`rotate(45 ${x} ${y})`} />
                   : c.origin === "US" ? <polygon className="pt" points={`${x},${y - r * 1.25} ${x + r * 1.2},${y + r * 0.85} ${x - r * 1.2},${y + r * 0.85}`} fill={fill} />
                   : <circle className="pt" cx={x} cy={y} r={r} fill={fill} />}
-                <circle className="hit" cx={x} cy={y} r={Math.max(13, r + 4)} tabIndex={0} role="img" aria-label={c.name} onMouseEnter={() => setTip({ c, x, y })} onFocus={() => setTip({ c, x, y })}
+                <circle className="hit" cx={x} cy={y} r={Math.max(13, r + 4)} tabIndex={0} role={c.tier !== 0 ? "link" : "img"} aria-label={c.tier !== 0 ? tr("{}: open their page", c.name) : c.name} onMouseEnter={() => setTip({ c, x, y })} onFocus={() => setTip({ c, x, y })}
                   onMouseLeave={() => setTip(null)} onBlur={() => setTip(null)} onClick={() => c.tier !== 0 && nav(`/competitors/rival/${c.key}`)} onKeyDown={(e) => { if (e.key === "Enter" && c.tier !== 0) nav(`/competitors/rival/${c.key}`); }} />
               </g>; })}
             {pts.filter(({ c }) => ((c.tier === 1 || names || c.mover?.from) && vis(c)) || c.tier === 0).map(({ c, x, y, r }) => { const right = x > W - R - 150; const dx = (c.tier === 0 ? r + 9 : r + 5);
