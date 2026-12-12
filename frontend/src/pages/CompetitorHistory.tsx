@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { number, tr } from "../locale";
 import { Skeleton } from "../components/ui";
 
-/* Two read-only histories on a rival's Facts tab, each loaded only when opened:
+/* Read-only histories, each loaded only when opened:
+   - EvidenceDrawer: every dated reading behind ONE fact of one firm, opened from the value it supports (GET .../observations?predicate=);
    - FactHistory: the dated observations behind the profile facts (GET /api/competitors/{key}/observations, ri/competitor_observations.py);
    - Adverts: the firm's adverts on its own job board, advert by advert (GET /api/competitors/{key}/jobs, ri/competitor_hiring.py). */
 
@@ -17,6 +18,40 @@ const FACT: Record<string, string> = {
 };
 const host = (u?: string | null) => { try { return new URL(u || "").hostname.replace(/^www\./, ""); } catch { return ""; } };
 const day = (s?: string | null) => (s ? s.slice(0, 10) : "–");
+
+/** The evidence behind one fact: a button beside the value opens a dialog with every dated reading of that fact for that firm, newest
+ *  first, with its source, grade and whether the reading was complete. The dialog is the browser's own (focus stays inside, Escape closes,
+ *  focus returns to the button). Only readings are shown: a value never recorded as a reading (seeded by hand) says so. */
+export function EvidenceDrawer({ firm, name, predicate }: { firm: string; name: string; predicate: keyof typeof FACT | string }) {
+  const box = useRef<HTMLDialogElement>(null);
+  const [items, setItems] = useState<Obs[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const label = tr(FACT[predicate] ?? predicate);
+  const open = () => {
+    box.current?.showModal();
+    if (items === null) api<{ items: Obs[] }>(`/api/competitors/${firm}/observations?predicate=${encodeURIComponent(predicate)}&limit=50`)
+      .then((r) => setItems(r.items)).catch(() => setFailed(true));
+  };
+  return <>
+    <button type="button" className="ct-ev" onClick={open} aria-haspopup="dialog">{tr("Evidence")}<span className="sr-only">: {name}, {label}</span></button>
+    <dialog ref={box} className="ct-evd" aria-labelledby={`ev-${firm}-${predicate}`} onClick={(e) => { if (e.target === box.current) box.current?.close(); }}>
+      <div className="ct-evd-in">
+        <header><h3 id={`ev-${firm}-${predicate}`} className="ct-h">{tr("{}: {}", name, label)}</h3>
+          <button type="button" className="ct-addbtn" onClick={() => box.current?.close()}>{tr("Close")}</button></header>
+        <p className="xs muted">{tr("Every reading of this fact, newest first: the date the source gives, when we read it, the source and its grade. A partial reading is marked and never counted as a fall.")}</p>
+        {failed ? <p className="small muted">{tr("Could not load the history.")}</p> : !items ? <Skeleton rows={3} />
+          : items.length === 0 ? <p className="small muted">{tr("No dated readings: this value was entered by hand or before readings were kept. Check its source.")}</p>
+          : <div className="ct-scroll"><table className="ct-data"><thead><tr><th>{tr("As of")}</th><th>{tr("Value")}</th><th>{tr("Source")}</th></tr></thead>
+            <tbody>{items.map((o) => <tr key={o.id}>
+              <td className="small ct-nw">{o.asOf || <span className="muted">{tr("undated")}</span>}<div className="xs muted">{tr("read {}", day(o.recordedAt))}</div></td>
+              <td className="small">{o.text ?? (o.value != null ? `${number(o.value)}${o.unit ? ` ${tr(o.unit)}` : ""}` : "–")}
+                {o.completeness && o.completeness !== "complete" && <div className="xs muted">{tr("partial reading")}</div>}</td>
+              <td className="small">{o.source ? <a href={o.source} target="_blank" rel="noopener noreferrer">{host(o.source) || tr("source")}</a> : "–"}
+                {o.grade && <span className="xs muted"> · {tr(o.grade)}</span>}</td></tr>)}</tbody></table></div>}
+      </div>
+    </dialog>
+  </>;
+}
 
 export function FactHistory({ firm }: { firm: string }) {
   const [open, setOpen] = useState(false);

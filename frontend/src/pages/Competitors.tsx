@@ -9,7 +9,7 @@ import "../styles/competitors-v2.css";
 import CompetitorCards from "./CompetitorCards";
 import CompetitorClients from "./CompetitorClients";
 import CompetitorFinancials from "./CompetitorFinancials";
-import { Adverts, FactHistory } from "./CompetitorHistory";
+import { Adverts, EvidenceDrawer, FactHistory } from "./CompetitorHistory";
 import CompetitorPressure from "./CompetitorPressure";
 import GrowthJourneys from "./GrowthJourneys";
 import MarketSegments from "./MarketSegments";
@@ -503,7 +503,8 @@ function RivalPage({ c, d, asOf, reload, fresh, refreshFresh }: Ctx & { c: Comp 
         <span className="rp-eyebrow">{isUs ? tr("Us") : tr("Rival")}{c.archetype ? ` · ${c.archetype}` : ""}</span>
         <h1>{c.name}</h1>
         <p className="rp-one">{c.oneLiner}</p>
-        <ul className="rp-chips">{chips.map((x) => <li key={x}>{x}</li>)}<li><a href={c.url} target="_blank" rel="noopener noreferrer">{host(c.url)} ↗</a></li></ul>
+        <ul className="rp-chips">{chips.map((x) => <li key={x}>{x}</li>)}<li><a href={c.url} target="_blank" rel="noopener noreferrer">{host(c.url)} ↗</a></li>
+          {!isUs && <li><Link to={`/competitors/map?mode=compare&firms=${c.key}`}>{tr("Compare side by side")}</Link></li>}</ul>
       </div>
       <dl className="rp-figs">
         <div><dt>{tr("People")}</dt><dd><b title={known(c.headcount) ? String(c.headcount.value) : undefined}>{people(c)}</b><span>{isUs ? "" : size}</span></dd></div>
@@ -889,17 +890,24 @@ function Landscape({ d, all, asOf }: Ctx) {
 
 /* ------------------------------------------------------------------ Compare */
 function Compare({ d, byKey, asOf }: Ctx) {
-  const [pick, setPick] = useState<string[]>(d.defaultCompare || []);
+  // the firms picked live in the address (?firms=a,b), so a comparison can be shared and a rival's page can open one with that firm in it
+  const [params, setParams] = useSearchParams();
+  const fromUrl = (params.get("firms") || "").split(",").filter((k) => byKey[k] && byKey[k].tier !== 0).slice(0, 4);
+  const pick: string[] = params.has("firms") ? fromUrl : (d.defaultCompare || []);
+  const setPick = (next: string[]) => { const p = new URLSearchParams(params); p.set("firms", next.join(",")); setParams(p, { replace: true }); };
   const closest = d.competitors.slice().sort((a: Comp, b: Comp) => b.overlap.total - a.overlap.total)[0];
   const [rival, setRival] = useState<string>(closest?.key || "");
   const [same, setSame] = useState(false); const [full, setFull] = useState(false);
   const cols: Comp[] = [d.us, ...pick.map((k) => byKey[k]).filter(Boolean)];
-  const cell = (f: Fact) => <div className="ct-cell"><span className="v"><Val f={f} /></span><Src f={f} asOf={asOf} /></div>;
+  // pred: the observation predicate behind the value, so its dated readings open in a drawer beside it (rivals only; our own facts are not read)
+  const cell = (f: Fact, c?: Comp, pred?: string) => <div className="ct-cell"><span className="v"><Val f={f} /></span><Src f={f} asOf={asOf} />
+    {c && pred && c.tier !== 0 && <EvidenceDrawer firm={c.key} name={c.name} predicate={pred} />}</div>;
   const list = (a?: string[]) => (a && a.length ? <span className="small">{a.join(", ")}</span> : <span className="muted">{tr("Not found")}</span>);
   // [label, render, raw value for "same in every column"]
   const rows: [string, (c: Comp) => ReactNode, ((c: Comp) => string)?][] = [
-    ["Origin and HQ", (c) => <><Dot c={c} /> {c.hq}</>], ["Founded", (c) => c.founded, (c) => String(c.founded ?? "")], ["Ownership", (c) => cell(c.ownership)], ["Headcount", (c) => cell(c.headcount)],
-    ["Revenue", (c) => cell(c.revenue)], ["Homepage headline", (c) => <div className="ct-cell"><span className="q">{c.hero?.value ? `“${c.hero.value}”` : tr("Not found")}</span><Src f={c.hero} asOf={asOf} /></div>],
+    ["Origin and HQ", (c) => <><Dot c={c} /> {c.hq}</>], ["Founded", (c) => c.founded, (c) => String(c.founded ?? "")], ["Ownership", (c) => cell(c.ownership, c, "ownership")], ["Headcount", (c) => cell(c.headcount, c, "headcount")],
+    ["Revenue", (c) => cell(c.revenue, c, "revenue")], ["Homepage headline", (c) => <div className="ct-cell"><span className="q">{c.hero?.value ? `“${c.hero.value}”` : tr("Not found")}</span><Src f={c.hero} asOf={asOf} />
+      {c.tier !== 0 && <EvidenceDrawer firm={c.key} name={c.name} predicate="hero" />}</div>],
     ["In one line", (c) => <span className="small">{c.oneLiner}</span>], ["Archetype", (c) => c.archetype, (c) => String(c.archetype ?? "")],
     ["What they sell", (c) => <span className="small">{(c.offers || []).map((o: string) => tr(OFFERS[o])).join("; ") || tr("Not found")}</span>, (c) => (c.offers || []).slice().sort().join(",")],
     ["Engagement models", (c) => list(c.models), (c) => (c.models || []).slice().sort().join(",")],
@@ -908,7 +916,7 @@ function Compare({ d, byKey, asOf }: Ctx) {
     ["Markets", (c) => <Markets c={c} />, (c) => (c.markets || []).slice().sort().join(",")],
     ["Clutch", (c) => (c.clutch ? <div className="ct-cell"><span className="v">{tr("{} from {} reviews", c.clutch.rating ?? "–", c.clutch.reviews ?? "–")}</span><span className="xs muted">{c.clutch.rate}{c.clutch.min ? ` · min ${c.clutch.min}` : ""}{c.clutch.latest ? ` · ${tr("last review")} ${fmtD(c.clutch.latest)}` : ""}</span><Src f={c.clutch} asOf={asOf} /></div> : <span className="muted">{tr("Not found")}</span>)],
     ["Certifications and partners", (c) => list(c.certs), (c) => (c.certs || []).join(",")], ["Named clients", (c) => list(c.clients)],
-    ["Open roles on justjoin.it", (c) => (c.jobs ? cell(c.jobs) : <span className="muted">{tr("Not counted")}</span>)],
+    ["Open roles on justjoin.it", (c) => (c.jobs ? cell(c.jobs, c, "jobs.open") : <span className="muted">{tr("Not counted")}</span>)],
     ["Where we meet them", (c) => (c.tier === 0 ? "–" : <span className="small">{tr("{} accounts · {} public awards", c.presence.accounts, c.presence.awards)}</span>)],
     ["Latest moves", (c) => (c.moves.length ? c.moves.slice(0, 3).map((m: Move) => <div key={m.id} className="small"><span className="ct-age">{fmtD(m.date)}</span> {m.headline}</div>) : <span className="muted">{tr("None recorded")}</span>)],
   ];

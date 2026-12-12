@@ -969,3 +969,25 @@ Commands and results:
   - `npm run build` passed.
 - Polish strings added: "{}: open their page", "Review the moves waiting: {}", "on {}, opens in a new tab".
 - Still needs a person: screen-reader wording in NVDA or VoiceOver, and the order of the 126 tab stops on the positioning map (each rival is one stop; the ranked lists below carry the same data).
+
+### 2026-12-12 — Phase 7.5: evidence drawer and shareable comparisons (no migration, no new endpoint)
+- Evidence drawer (`EvidenceDrawer` in `pages/CompetitorHistory.tsx`):
+  - In the side-by-side comparison, each rival's value for ownership, headcount, revenue, homepage headline and open roles has an "Evidence" button.
+  - The button opens a modal (native `<dialog>`) listing every dated reading of that one fact, newest first: the date the source gives, when we read it, the value, the source link and its grade. A partial reading is marked.
+  - Readings load only when the drawer opens, from the existing read-only `GET /api/competitors/{key}/observations?predicate=` (database only, no external call).
+  - A value with no readings says it was entered by hand or before readings were kept, and to check its source. Nothing is filled in.
+  - Escape, the Close button or a click on the backdrop closes it, and focus returns to the button. Screen readers hear the firm and fact with the button name ("Evidence: STX Next, Ownership").
+- Shareable comparison:
+  - The picked firms live in the address (`/competitors/map?mode=compare&firms=a,b`). A link reopens the same comparison. Unknown keys and our own firm are dropped, and at most 4 firms are kept. With no `firms`, the default picks apply as before.
+  - Each rival's page has "Compare side by side" in its header, which opens the comparison with that firm picked.
+- Bug found by looking at the screenshots: the comparison table's line clamp (`.ct-cmp.clamp td .small`) also matched the drawer's table cells, because the drawer sits inside a comparison cell, so each reading's cells stacked in one column. A scoped override fixes it. The phone and desktop screenshots now show three columns.
+- Guards:
+  - `check:links`: per-view query keys (`firms` on the map) and a new deep link that must open with the rival picked.
+  - `check:a11y`: the comparison screen is now also checked with the drawer open. With the Close button's name removed, it reported the problem inside the dialog on desktop and phone; restored, it passes.
+- Checks:
+  - `npm run build` passed.
+  - `check:links` OK: 56 links, 17 old addresses, 13 deep links.
+  - `check:a11y` OK: 25 screens × 2 views.
+  - `check:ui`: 116 screens passed.
+  - Browser script on desktop and iPhone 13: rival link to `firms=stx-next` with STX Next picked; 5 evidence buttons; drawer "STX Next: Ownership" with 1 reading; Escape closes it and focus returns; picking Endava updates the URL to `firms=stx-next,endava`; no page errors.
+- Phase 7 is complete with this slice: Ask the Market (7.1), link guard (7.2), accessibility (7.3), read speed (7.4), evidence drawer and comparisons (7.5). Still open: reading the production slow-request log for cold `/api/competitors` reads, and screen-reader wording checked by a person.

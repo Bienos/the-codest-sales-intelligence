@@ -22,7 +22,8 @@ if (Object.keys(MOVED).length < 10 || VIEWS.length < 6 || MAP_MODES.length < 6 |
 
 // ---- Part 1: every competitor link written in the app names a real view, mode and tab
 const files = (dir) => readdirSync(dir).flatMap((f) => { const p = join(dir, f); return statSync(p).isDirectory() ? files(p) : /\.tsx?$/.test(f) ? [p] : []; });
-const QUERY = { map: ["mode", MAP_MODES], rival: ["tab", RIVAL_TABS], rivals: ["tab", LIST_TABS], deals: ["mode", ["record"]], changed: ["period", null] };
+// per view: the query parameters it reads, each with its allowed values (null: any value, e.g. the firms picked for a comparison)
+const QUERY = { map: { mode: MAP_MODES, firms: null }, rival: { tab: RIVAL_TABS }, rivals: { tab: LIST_TABS }, deals: { mode: ["record"] }, changed: { period: null } };
 let links = 0;
 for (const f of files(SRC)) {
   const text = readFileSync(f, "utf8"), name = f.slice(SRC.length);
@@ -32,9 +33,9 @@ for (const f of files(SRC)) {
     if (!VIEWS.includes(view)) { failures.push(`${name}: links to /competitors/${view}, which is not a view${MOVED[view] ? " (it moved to " + MOVED[view] + ")" : ""}`); continue; }
     for (const [k, v] of new URLSearchParams(query || "")) {
       if (v.includes("${")) continue;      // a value worked out at run time
-      const rule = QUERY[view];
-      if (!rule || rule[0] !== k) { failures.push(`${name}: ${link}: the view reads no "${k}"`); continue; }
-      if (rule[1] && !rule[1].includes(v)) failures.push(`${name}: ${link}: "${v}" is not one of ${rule[1].join(", ")}`);
+      const reads = QUERY[view] || {};
+      if (!(k in reads)) { failures.push(`${name}: ${link}: the view reads no "${k}"`); continue; }
+      if (reads[k] && !reads[k].includes(v)) failures.push(`${name}: ${link}: "${v}" is not one of ${reads[k].join(", ")}`);
     }
   }
 }
@@ -59,6 +60,7 @@ if (!process.env.STATIC_ONLY) {
     ...MAP_MODES.map((m) => [`/competitors/map?mode=${m}`, `.mm-modes button[aria-pressed=true]`, MAP_MODES.indexOf(m)]),
     ...RIVAL_TABS.map((t, i) => [`/competitors/rival/${RIVAL}?tab=${t}`, `a[aria-current=page][href$="?tab=${t}"]`, i]),
     ["/competitors/deals?mode=record", `button[aria-pressed=true]`, null],
+    [`/competitors/map?mode=compare&firms=${RIVAL}`, `.ct-picker button[aria-pressed=true]`, null],      // a shared comparison opens with its firm picked
   ];
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
