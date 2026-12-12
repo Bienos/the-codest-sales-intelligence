@@ -210,3 +210,16 @@
   .ct .ct-cands td { border: 0; padding: 3px 0; white-space: normal; overflow-wrap: anywhere; }
   .ct .ct-cands td:empty { display: none; }
 }
+
+/* Evidence drawer (Phase 7.5): a small button beside a compared value, and the dialog with every dated reading of that fact */
+.ct-ev { margin-left: 6px; padding: 1px 6px; min-height: 24px; font-size: var(--fs-xs); background: none; border: 1px solid var(--line, #d6d9e6); border-radius: 4px; color: var(--navy); cursor: pointer; }
+.ct-ev:hover { border-color: var(--navy); }
+.ct-ev:focus-visible { outline: 2px solid var(--pink); outline-offset: 1px; }
+.ct-evd { width: min(640px, calc(100vw - 24px)); max-height: min(80vh, 720px); padding: 0; border: 0; border-radius: 8px; box-shadow: 0 12px 40px rgba(16, 22, 64, .28); }
+.ct-evd::backdrop { background: rgba(16, 22, 64, .35); }
+.ct-evd-in { padding: 16px 18px; display: grid; gap: 8px; }
+.ct-evd-in header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ct-evd-in header .ct-h { margin: 0; }
+/* The drawer sits inside a comparison cell: undo .ct-cmp.clamp td .small (line clamp, -webkit-box) for its own table and notes. */
+.ct-cmp.clamp .ct-evd td.small { display: table-cell; -webkit-line-clamp: none; overflow: visible; }
+.ct-cmp.clamp .ct-evd p.small { display: block; -webkit-line-clamp: none; overflow: visible; }

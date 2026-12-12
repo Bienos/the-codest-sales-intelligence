@@ -9710,5 +9710,7 @@
   "No won deal in 12 months has a billing model filled in yet.": "Żaden wygrany deal z 12 miesięcy nie ma jeszcze uzupełnionego modelu rozliczeń.",
   "{}: open their page": "{}: otwórz ich stronę",
   "Review the moves waiting: {}": "Przejrzyj ruchy czekające na przegląd: {}",
-  "on {}, opens in a new tab": "na {}, otwiera się w nowej karcie"
+  "on {}, opens in a new tab": "na {}, otwiera się w nowej karcie",
+  "Every reading of this fact, newest first: the date the source gives, when we read it, the source and its grade. A partial reading is marked and never counted as a fall.": "Każdy odczyt tego faktu, od najnowszego: data podana przez źródło, kiedy go odczytaliśmy, źródło i jego ocena. Niepełny odczyt jest oznaczony i nigdy nie liczy się jako spadek.",
+  "No dated readings: this value was entered by hand or before readings were kept. Check its source.": "Brak datowanych odczytów: tę wartość wpisano ręcznie albo zanim zaczęliśmy zapisywać odczyty. Sprawdź jej źródło."
 }

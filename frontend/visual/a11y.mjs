@@ -16,7 +16,9 @@ const ROUTES = ["/competitors/rivals", "/competitors/rivals?tab=all", "/competit
   ...["positions", "compare", "pressure", "segments", "journeys", "stand"].map((m) => `/competitors/map?mode=${m}`),
   ...["card", "facts", "moves", "clients", "record"].map((t) => `/competitors/rival/${RIVAL}?tab=${t}`),
   "/admin/competitor-filings", "/admin/competitor-companies", "/admin/competitor-sources", "/admin/competitor-checks", "/admin/competitor-candidates",
-  "/admin/competitor-method", "/admin/competitor-moves"];
+  "/admin/competitor-method", "/admin/competitor-moves", `/competitors/map?mode=compare&firms=${RIVAL}`];
+// screens checked with something opened first: path -> the button to press (the evidence drawer, a modal dialog)
+const OPEN = { [`/competitors/map?mode=compare&firms=${RIVAL}`]: ".ct-ev" };
 // rule id -> [a CSS selector the finding must match, why it is not a defect]
 const ALLOWED = {
   "color-contrast": [".sos-os", "the Sales OS wordmark: a logotype, which WCAG 1.4.3 exempts from contrast"],
@@ -33,6 +35,10 @@ for (const [view, opts] of Object.entries(VIEWS)) {
   for (const path of ROUTES) {
     await page.goto(BASE + path); await page.waitForTimeout(2200);
     if (!(await page.locator(".main").count())) { failures.push(`${view} ${path}: the page did not open (signed out?)`); continue; }
+    if (OPEN[path]) {
+      await page.locator(OPEN[path]).first().click(); await page.waitForTimeout(1200);
+      if (!(await page.locator("dialog[open]").count())) { failures.push(`${view} ${path}: pressing ${OPEN[path]} opened no dialog`); continue; }
+    }
     await page.addScriptTag({ content: AXE });
     const found = await page.evaluate(async () => (await window.axe.run(document.querySelector(".main"), { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] }))
       .violations.map((v) => ({ id: v.id, help: v.help, nodes: v.nodes.map((n) => ({ target: n.target.join(" "), html: n.html.slice(0, 120) })) })));
