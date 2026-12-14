@@ -527,6 +527,9 @@ def receive_webhook(conn: Conn, body: dict[str, Any]) -> tuple[str, bool]:
     key = ":".join(str(x) for x in parts)[:300]
     row = conn.execute("INSERT INTO crm_webhook_inbox(dedup_key, event, payload) VALUES (%s,%s,%s) ON CONFLICT (dedup_key) DO NOTHING RETURNING id",
                        (key, f"{meta.get('entity', '?')}.{meta.get('action', '?')}", jb(body))).fetchone()
+    if row:
+        from .pipeline10 import schedule
+        schedule(conn, body, key)
     return key, bool(row)
 
 
