@@ -13,7 +13,7 @@ if (!TOKEN) { console.error("TOKEN is required (a dev token for an admin user)")
 const OUT = new URL("./out/", import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
 
-const ROUTES = ["/today", "/accounts", "/people", "/signals", "/feed", "/campaigns", "/campaigns/new", "/pilots", "/pilots/new", "/meetings", "/meetings/new", "/research", "/research/new", "/champions", "/offer-matrix", "/proof", "/growth", "/tenders", "/renewals", "/calendar",
+const ROUTES = ["/today", "/accounts", "/people", "/signals", "/signals/saved", "/feed", "/campaigns", "/campaigns/new", "/pilots", "/pilots/new", "/meetings", "/meetings/new", "/research", "/research/new", "/champions", "/offer-matrix", "/proof", "/growth", "/tenders", "/renewals", "/calendar",
   "/forecast", "/clients", "/competitors", "/competitors/changed", "/competitors/map", "/competitors/map?mode=segments", "/competitors/map?mode=journeys", "/competitors/rival/stx-next", "/market", "/market?view=decision&d=outcomes", "/geo/overview", "/geo/answers", "/geo/competitors", "/geo/sources", "/geo/actions", "/geo/review", "/geo/prompts", "/geo/runs", "/insights", "/icp-status", "/assistant", "/guide", "/library", "/connections", "/search?q=bank",
   "/admin", "/admin/review", "/admin/sources", "/admin/team",
   "/admin/competitor-filings", "/admin/competitor-companies", "/admin/competitor-sources", "/admin/competitor-checks", "/admin/competitor-candidates"];
