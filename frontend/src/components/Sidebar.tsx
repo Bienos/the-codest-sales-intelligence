@@ -66,7 +66,8 @@ export function sections(can: (p: string) => boolean, n: Counts | null = null): 
     { key: "today", label: "Today", icon: "today", count: n?.today, urgent: true, tabs: [{ to: "/today", label: "Today", show: can("today.read"), on: starts("/today") }] },
     { key: "accounts", label: "Accounts", icon: "companies", count: n?.signals, tabs: [
       { to: "/accounts", label: "Companies", show: can("accounts.read"), on: starts("/accounts", "/opportunities") },
-      { to: "/signals", label: "Buying signals", show: can("accounts.read"), on: starts("/signals"), count: n?.signals },
+      { to: "/signals", label: "Buying signals", show: can("accounts.read"), on: (p) => starts("/signals")(p) && !starts("/signals/saved")(p), count: n?.signals },
+      { to: "/signals/saved", label: "Saved signals", show: can("accounts.read"), on: starts("/signals/saved") },
       { to: "/people", label: "People", show: can("contacts.read"), on: starts("/people") },
       { to: "/campaigns", label: "Campaigns", show: can("draft.create"), on: (p, s) => starts("/campaigns")(p) && !results(p, s) }] },
     { key: "tenders", label: "Tenders", icon: "tenders", count: n?.tenders, tabs: [

@@ -671,6 +671,7 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
     from .solutions import register_solutions; register_solutions(app)      # noqa: E702  (what fits them best; the person's sales brief)
     from .regulatory_calendar import register_regulatory_calendar; register_regulatory_calendar(app)      # noqa: E702  (EU deadlines pinned to accounts)
     from .feedback_api import register_feedback; register_feedback(app)      # noqa: E702  (was this useful? per item, and per rule in the Library)
+    from .saved_signals_api import register_saved_signals; register_saved_signals(app)      # noqa: E702  (the team's starred buying signals, with an Excel/CSV download)
     from .insights_api import register_insights; register_insights(app)      # noqa: E702  (Insights: four panels, three numbers, a chart and an action each)
     from .market_trends_api import register_market_trends; register_market_trends(app)      # noqa: E702  (Market trends: report figures with sources, our signal counts)
     from .page_views_api import register_page_views; register_page_views(app)      # noqa: E702  (which pages people open, to cut on evidence)

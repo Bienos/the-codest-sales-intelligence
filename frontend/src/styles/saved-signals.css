@@ -1,0 +1,28 @@
+/* Saved signals: the star on a buying signal (components/SaveSignal.tsx) and the shared list (pages/SavedSignals.tsx).
+   Prefixed ssv- ("saved signal"). Quiet like "Was this useful?": it sits under the evidence, not over it. */
+.ssv { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0 0; font-size: var(--fs-sm); color: var(--muted); }
+.ssv .ssv-btn { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: var(--fs-sm); min-height: 32px; padding: 4px 12px; border: 1px solid var(--line); background: var(--white); color: var(--navy); cursor: pointer; }
+.ssv .ssv-btn:hover { border-color: var(--navy); }
+.ssv .ssv-btn.is-on { border-color: var(--navy); background: var(--navy); color: var(--white); }
+.ssv .ssv-btn:disabled { opacity: .6; cursor: default; }
+.ssv .ssv-link { color: var(--navy); text-decoration: underline; text-underline-offset: 3px; }
+.ssv .ssv-err { color: var(--pink-solid); }
+@media (max-width: 640px) { .ssv .ssv-btn { min-height: 44px; } }
+
+.ssl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 16px 0; }
+.ssl-bar .ssl-count { margin-inline-end: auto; color: var(--muted); font-size: var(--fs-sm); }
+.ssl-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.ssl-item { margin: 0; }
+.ssl-item h2 { margin: 0 0 4px; }
+.ssl-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0 0 8px; font-size: var(--fs-sm); color: var(--muted); }
+.ssl-what { margin: 0 0 8px; overflow-wrap: anywhere; }
+.ssl-why { margin: 0 0 8px; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.ssl-note { margin: 8px 0 0; padding: 8px 12px; border-inline-start: 3px solid var(--navy); background: var(--white); overflow-wrap: anywhere; white-space: pre-wrap; }
+.ssl-act { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 10px 0 0; font-size: var(--fs-sm); }
+.ssl-act button.ssl-link { font: inherit; font-size: var(--fs-sm); border: 0; background: none; padding: 4px 2px; color: var(--navy); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ssl-act button.ssl-link:disabled { opacity: .6; cursor: default; }
+.ssl-edit { display: grid; gap: 6px; margin: 8px 0 0; }
+.ssl-edit textarea { inline-size: 100%; min-block-size: 64px; font: inherit; padding: 8px; border: 1px solid var(--line); background: var(--white); color: var(--navy); resize: vertical; }
+.ssl-edit .ssl-edit-act { display: flex; flex-wrap: wrap; gap: 8px; }
+.ssl-err { color: var(--pink-solid); font-size: var(--fs-sm); }
+@media (max-width: 640px) { .ssl-act button.ssl-link { min-height: 44px; } }

@@ -39,6 +39,7 @@ const ResearchForm = lazy(() => import("./pages/Research").then((m) => ({ defaul
 const ResearchDetail = lazy(() => import("./pages/Research").then((m) => ({ default: m.ResearchDetail })));
 const Clients = lazy(() => import("./pages/Clients"));
 const Renewals = lazy(() => import("./pages/Renewals"));
+const SavedSignals = lazy(() => import("./pages/SavedSignals"));
 const Competitors = lazy(() => import("./pages/Competitors"));
 const Insights = lazy(() => import("./pages/Insights"));
 const MarketTrends = lazy(() => import("./pages/MarketTrends"));
@@ -134,6 +135,7 @@ export default function App() {
           <Route path="/login" element={<Navigate to="/" replace />} />
           <Route path="/today" element={<Today canReview={can("research.request")} canCampaign={can("draft.create")} canNote={can("crm.propose")} />} />
           <Route path="/signals" element={<BuyingSignals canCampaign={can("draft.create")} canPeople={can("contacts.read")} />} />
+          <Route path="/signals/saved" element={can("accounts.read") ? <SavedSignals /> : <Navigate to="/" replace />} />
           <Route path="/tenders" element={<div className="page"><Tenders canRefresh={can("admin.sources")} /></div>} />
           <Route path="/calendar" element={<div className="page"><Calendar /></div>} />
           <Route path="/forecast" element={<div className="page">{can("forecast.read") ? <Forecast canManage={can("forecast.manage")} /> : <Navigate to="/" replace />}</div>} />

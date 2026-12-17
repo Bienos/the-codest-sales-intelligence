@@ -517,6 +517,31 @@ def platform_item(r: dict[str, Any], now: datetime) -> dict[str, Any]:
             **dict(zip(("why", "why_pl", "why_specific"), _why(r["rule_id"], r["fit"]), strict=True))}
 
 
+def tender_item(t: dict[str, Any]) -> dict[str, Any]:
+    """One open-tender finding (``ri.findings.findings``) as a signal on the page, before ``finish_tenders`` adds the notice's own facts."""
+    ev = t["evidence"][0] if t["evidence"] else None
+    return {"id": str(t["id"]), "rule_id": "SRC-01", "strength": 3, "demand_tier": "D1", "intent": "outside_demand",
+            "event_id": str(t["id"]), "event_type": t["type"], "summary": t["tender"].get("title") or t["summary"],
+            "summary_en": t.get("summary_en"), "summary_pl": t.get("summary_pl"), "happened": t["happened"], "fit": t.get("why"),
+            "tender": {k: t["tender"].get(k) for k in ("deadline", "url", "title", "scope", "notice_id", "checked_at")},
+            "evidence": {"quote": ev["claim"], "translation": ev.get("translation"), "url": ev["url"], "source": ev["source"],
+                         "published_at": ev["published_at"], "grade": "official"} if ev else {"quote": None, "translation": None, "url": t["tender"]["url"],
+                                                                                              "source": None, "published_at": None, "grade": "official"},
+            "organization_id": str(t["organization"]["id"]), **_verdict("SRC-01")}
+
+
+def finish_tenders(conn: Conn, items: list[dict[str, Any]], now: datetime) -> None:
+    """Tender items (``tender_item``) get how long they stay useful, what the notice says and why it matters."""
+    for item in items:         # an open tender stays useful until its deadline
+        item["warm"] = _warm(item["happened"], (item["tender"] or {}).get("deadline"), now)
+    extras = _notice_extras(conn, items, now)
+    for item in items:         # the tenders so far: what the notice says, and why it matters
+        extra = extras.get((item["organization_id"], (item["tender"] or {}).get("notice_id")))
+        if extra:
+            item["tender"] = {**item["tender"], **extra}
+        item["why"], item["why_pl"], item["why_specific"] = _why(item["rule_id"], item["fit"], extra)
+
+
 def _rule_meta(conn: Conn, meta: dict[str, dict[str, Any]], rule_ids: set[str]) -> None:
     """The names of rules seen only through a tender or the workbooks (one small read), and "Other research" for what maps to no rule."""
     missing = sorted(r for r in rule_ids if r not in meta and r != research_signals.RESEARCH_RULE)
@@ -538,25 +563,10 @@ def _collect(conn: Conn, p: Principal, *, days: int, region: str, q: str, resear
     # Open tenders for software work at target companies (the same checks as the findings archive and Today).
     for t in findings(conn, p, scope="archive", days=days, limit=50, kind="tender", region=region, search=q, qualification="target"):
         tender_events.update(str(x) for x in t["event_ids"])
-        ev = t["evidence"][0] if t["evidence"] else None
-        raw.append({"id": str(t["id"]), "rule_id": "SRC-01", "strength": 3, "demand_tier": "D1", "intent": "outside_demand",
-                    "event_id": str(t["id"]), "event_type": t["type"], "summary": t["tender"].get("title") or t["summary"],
-                    "summary_en": t.get("summary_en"), "summary_pl": t.get("summary_pl"), "happened": t["happened"], "fit": t.get("why"),
-                    "tender": {k: t["tender"].get(k) for k in ("deadline", "url", "title", "scope", "notice_id", "checked_at")},
-                    "evidence": {"quote": ev["claim"], "translation": ev.get("translation"), "url": ev["url"], "source": ev["source"],
-                                 "published_at": ev["published_at"], "grade": "official"} if ev else {"quote": None, "translation": None, "url": t["tender"]["url"],
-                                                                                                      "source": None, "published_at": None, "grade": "official"},
-                    "organization_id": str(t["organization"]["id"]), **_verdict("SRC-01")})
+        raw.append(tender_item(t))
 
     now = datetime.now(timezone.utc)
-    for item in raw:           # an open tender stays useful until its deadline
-        item["warm"] = _warm(item["happened"], (item["tender"] or {}).get("deadline"), now)
-    extras = _notice_extras(conn, raw, now)
-    for item in raw:           # the tenders so far: what the notice says, and why it matters
-        extra = extras.get((item["organization_id"], (item["tender"] or {}).get("notice_id")))
-        if extra:
-            item["tender"] = {**item["tender"], **extra}
-        item["why"], item["why_pl"], item["why_specific"] = _why(item["rule_id"], item["fit"], extra)
+    finish_tenders(conn, raw, now)
 
     held_back: set[str] = set()
     meta: dict[str, dict[str, Any]] = {}

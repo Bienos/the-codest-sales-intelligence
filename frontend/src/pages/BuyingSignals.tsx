@@ -9,6 +9,7 @@ import { CompanyAvatar, ago, useMedia } from "../components/Findings";
 import { ALL_FAMILIES, FAMILIES, FAMILY, ResearchMark, VERDICT_LABEL, VERDICT_MEANS, YOUR_RESEARCH, familyName, familyOf, kindName, signalName } from "../components/Signals";
 import type { Verdict } from "../components/Signals";
 import { Feedback } from "../components/Feedback";
+import { SaveSignal } from "../components/SaveSignal";
 import { REGIONS, countryName } from "./targetMarket";
 import "../styles/accounts.css";
 import "../styles/signals.css";
@@ -995,7 +996,7 @@ function SignalBlock({ s, org, kind, full }: { s: Signal; org: Org; kind?: Kind;
       <WarmBar w={s.warm} />
     </>}
     <Source s={s} org={org} shown={[d.what, d.more, s.summary, s.tender?.title]} />
-    {full && <Feedback itemKey={`signal:${org.id}:${s.id}`} shownOn="signals" />}
+    {full && <><Feedback itemKey={`signal:${org.id}:${s.id}`} shownOn="signals" /><SaveSignal itemKey={`signal:${org.id}:${s.id}`} /></>}
   </li>;
 }
 
@@ -1024,6 +1025,7 @@ function CompanyDetail({ c, kinds, canPeople, canCampaign, focus }: { c: Company
         {canCampaign && <Link className="bs-btn" to={`/campaigns/new?rules=${rules}`}>{tr("Start a campaign")}</Link>}
       </p>
       <Feedback itemKey={`signal:${org.id}:${top.id}`} shownOn="signals" />
+      <SaveSignal itemKey={`signal:${org.id}:${top.id}`} />
     </div>
   </div>;
 }
