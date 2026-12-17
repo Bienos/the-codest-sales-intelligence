@@ -690,5 +690,6 @@ def create_app(settings: Settings, *, db: Database | None = None, verifier: Toke
     from .icp_status import register as register_icp_status; register_icp_status(app)      # noqa: E702  (build 16: ICP status and the 60/40 split)
     from .oauth import register as register_oauth; register_oauth(app)      # noqa: E702  (sign-in for people's own Claude / ChatGPT: OAuth 2.1 + client registration)
     from .mcp import register as register_mcp; register_mcp(app)      # noqa: E702  (the MCP server those assistants talk to, read-only, as the person)
+    from .slack_events import register as register_slack; register_slack(app)      # noqa: E702  (the Slack agent: signed events from Slack, answers as the person)
     from .assistant_api import register as register_assistant; register_assistant(app)      # noqa: E702  (the in-app assistant chat)
     return app
