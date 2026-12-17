@@ -36,8 +36,9 @@ def test_first_tick_runs_everything_and_records_it_hourly_lanes_then_wait(conn):
     row = _lane(conn, "retriaged")
     assert row["last_run_at"] == NOW and row["runs"] == 1 and row["last_error"] is None and row["last_result"] == {"n": 0}
     out2 = run_maintenance(conn, NOW + timedelta(minutes=5))
-    assert "market_tagged" in out2 and "reevaluated" in out2          # every-tick lanes run again
+    assert "market_tagged" in out2 and "signals_expired" in out2      # every-tick lanes run again
     assert "retriaged" not in out2 and "tenders_expired" not in out2 and "tenders_rechecked" not in out2   # hourly lanes wait
+    assert "reevaluated" not in out2                                  # opportunity re-check is hourly since 17 Dec 2026 (was 5,808 runs a month)
     assert _lane(conn, "market_tagged")["runs"] == 2 and _lane(conn, "retriaged")["runs"] == 1
     out3 = run_maintenance(conn, NOW + timedelta(minutes=60))
     assert "retriaged" in out3                                         # an hour later (with a minute of slack) it runs again

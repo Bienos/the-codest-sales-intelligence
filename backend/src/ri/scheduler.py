@@ -162,11 +162,11 @@ LANES: tuple[Lane, ...] = (
          "so the signal appears on that day.", 86400, can_pause=True),
     Lane("initiatives", "Programme deadlines", "Moves programmes on when their next milestone date has passed."),
     Lane("relinked_events", "Match findings to new accounts", "Re-matches findings about unknown companies when new accounts appear.", adjustable=True),
-    Lane("hypotheses_built", "Opportunity cards", "Builds the opportunity card for any programme that has none."),
+    Lane("hypotheses_built", "Opportunity cards", "Every hour, builds the opportunity card for any programme that has none.", HOUR, adjustable=True),   # was every tick: 5,808 runs by 17 Dec 2026
     Lane("verifications_requeued", "Stuck page checks", "Retries a page check whose job stopped answering (at most twice)."),
     Lane("billing_jobs_recovered", "Work stopped by AI credit", "Re-queues page checks that stopped when the AI account ran out of credit, once it works again."),
-    Lane("reevaluated", "Opportunity re-check", "Re-scores opportunity cards whose programme changed."),
-    Lane("score", "Account scores", "Recomputes the account scores used for sorting."),
+    Lane("reevaluated", "Opportunity re-check", "Every hour, re-scores opportunity cards whose programme changed.", HOUR, adjustable=True),
+    Lane("score", "Account scores", "Every hour, recomputes the account scores used for sorting.", HOUR, adjustable=True),   # was every tick: an md5 over every active signal each time
     Lane("freshness", "Data freshness promises",
          "Every tick, checks how old each feed is against its promise (Pipedrive and Lemlist 2 hours, tenders 36 hours, findings a day) and tells Slack once when one falls behind or recovers."),
     Lane("dead_letters_replayed", "Replay passing failures",

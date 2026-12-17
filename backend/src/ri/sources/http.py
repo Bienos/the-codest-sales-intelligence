@@ -46,7 +46,9 @@ def retry_after_seconds(value: str | None) -> float | None:
         return None
 
 
-BILLING_WORDS = r"credit balance|credits? limit|out of credits?|billing|insufficient (funds|credits?)|payment required|quota exceeded"
+# Anthropic: a self-set limit answers 400 "You have reached your specified API usage limits"; the tier cap answers 429 enforced_spend_limit_reached.
+BILLING_WORDS = r"credit balance|credits? limit|out of credits?|billing|insufficient (funds|credits?)|payment required|quota exceeded|usage limits?|spend(ing)? limit"
+SPEND_LIMIT_429 = r"enforced_spend_limit|spend(ing)? limit|usage limits?"
 
 
 def classify(resp: httpx.Response) -> None:
@@ -63,6 +65,13 @@ def classify(resp: httpx.Response) -> None:
     if s == 404:
         raise NotFound("404 not found", status=s)
     if s == 429:
+        try:
+            if re.search(SPEND_LIMIT_429, resp.text[:400], re.I):   # a spend cap, not a pace: retrying fails until someone raises it
+                raise BillingError(f"provider billing: {resp.text[:240]}", status=s)
+        except BillingError:
+            raise
+        except Exception:  # noqa: BLE001  (a streaming response that was not read)
+            pass
         raise RateLimited("429 rate limited", retry_after=retry_after_seconds(resp.headers.get("Retry-After")), status=s)
     if s >= 500:
         raise ServerError(f"{s} server error", status=s)

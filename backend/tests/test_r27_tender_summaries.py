@@ -189,9 +189,9 @@ def test_budget_short_or_used_up_stops_the_run_cleanly(conn, env):
     out = ts.summarise(conn, model, run, batch=2)                                 # no budget set this month: nothing runs, nothing is reserved
     assert model.batches == [] and out["summarised"] == 0 and "no model budget" in out["stopped"] and out["waiting"] == 5
     assert conn.execute("select count(*) n from budget_ledger").fetchone()["n"] == 0
-    plenty_of_budget(conn, cap=16_000)                                             # a batch would eat into the 30% kept for sellers
+    plenty_of_budget(conn, cap=13_000)                                             # a batch would eat into the 10% kept for sellers
     out = ts.summarise(conn, model, run, batch=2)
-    assert model.batches == [] and "30%" in out["stopped"]
+    assert model.batches == [] and "10%" in out["stopped"]
     plenty_of_budget(conn)
     model = FakeModel(budget_after=1)                                             # the hard cap is reached after the first batch
     out = ts.summarise(conn, model, run, batch=2)
