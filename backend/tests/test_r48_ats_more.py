@@ -862,9 +862,11 @@ def test_every_new_system_is_stored_under_its_own_source_and_creates_events(conn
             return httpx.Response(200, json=SHAPES["workable"])
         return httpx.Response(404)
     # discovery keeps three boards; read the fourth through a second scan of the careers page's links
-    out = run_scan(conn, org, client=client(scan_site(None, careers=careers, extra=extra)), extractor=None, resolver=None)
+    # `now=NOW`: a board's first read treats adverts older than 30 days as the baseline, not news, so the scan must see the same day as the
+    # fixtures (postings from 5 to 18 Nov). With the real clock this test began to fail on 17 Dec 2026, when they aged out.
+    out = run_scan(conn, org, client=client(scan_site(None, careers=careers, extra=extra)), extractor=None, resolver=None, now=NOW)
     assert out["status"] == "ok", out
-    out = run_scan(conn, org, client=client(scan_site(None, careers=careers, extra=extra)), extractor=None, resolver=None)
+    out = run_scan(conn, org, client=client(scan_site(None, careers=careers, extra=extra)), extractor=None, resolver=None, now=NOW)
     by_provider = {r["provider"]: r["n"] for r in conn.execute("SELECT provider, count(*) AS n FROM job_postings GROUP BY provider").fetchall()}
     assert by_provider.get("personio") == 3 and by_provider.get("teamtailor") == 2 and by_provider.get("recruitee") == 3
     src = {r["source_id"]: r["n"] for r in conn.execute("SELECT source_id, count(*) AS n FROM source_documents WHERE source_id LIKE 'ats-%' GROUP BY source_id").fetchall()}
