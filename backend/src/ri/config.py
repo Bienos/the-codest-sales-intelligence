@@ -126,7 +126,7 @@ class Settings:
     anthropic_api_key: str | None = field(default=None, repr=False)
     slack_webhook_url: str | None = field(default=None, repr=False)
     slack_signing_secret: str | None = field(default=None, repr=False)      # the Slack agent: proves an event came from Slack
-    slack_bot_token: str | None = field(default=None, repr=False)           # the Slack agent: posts its answers (xoxb-...)
+    slack_bot_token: str | None = field(default=None, repr=False)           # the Slack agent: posts its answers
     approval_ttl_hours: int = 72
     google_client_id: str | None = None
     google_client_secret: str | None = field(default=None, repr=False)   # Gmail authorisation (code flow); the sign-in itself needs only the client id

@@ -17,7 +17,7 @@ envVarGroups:
       - {key: COMPANIES_HOUSE_API_KEY, sync: false}      # free key (developer.company-information.service.gov.uk): UK company numbers and new technology leaders (MAN-01)
       - {key: SLACK_WEBHOOK_URL, sync: false}            # optional daily digest; also gets the Monday competitor digest
       - {key: SLACK_SIGNING_SECRET, sync: false}         # optional Slack agent (ri/slack_agent.py): the Slack app's Signing Secret
-      - {key: SLACK_BOT_TOKEN, sync: false}              # optional Slack agent: the bot token (xoxb-...); scopes chat:write, im:history, app_mentions:read, users:read.email
+      - {key: SLACK_BOT_TOKEN, sync: false}              # optional Slack agent: the bot token; scopes chat:write, im:history, app_mentions:read, users:read.email
       - {key: RI_VAULT_KEY, sync: false}                 # seals each person's own credentials (Gmail, Lemlist, their own Anthropic key for the assistant); generate with `python -c "from ri.vault import new_key; print(new_key())"`
       - {key: RI_SMTP_PASSWORD, sync: false}             # optional: Monday competitor digest and the daily brief by email (with RI_SMTP_HOST, RI_SMTP_USER, RI_SMTP_FROM)
       - {key: RI_SMTP_HOST, sync: false}                 # e.g. smtp.gmail.com (port 587, RI_SMTP_PORT) with an app password, or smtp-relay.gmail.com

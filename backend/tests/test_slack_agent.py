@@ -47,7 +47,7 @@ def slack(monkeypatch):
 
 
 def run(env, ev):   # noqa: F811
-    return asyncio.run(sa.handle_event(env["app"], ev, sa.SlackApi("xoxb-test")))
+    return asyncio.run(sa.handle_event(env["app"], ev, sa.SlackApi("slack-bot-token-for-tests")))
 
 
 def dm(text, user="U_ANN", **kw):
@@ -129,7 +129,7 @@ def test_slack_text_cannot_ping_or_make_odd_links():
 
 def test_the_endpoint_checks_the_signature_answers_the_challenge_and_handles_each_event_once(env, monkeypatch):   # noqa: F811
     app = env["app"]
-    app.state.settings = dataclasses.replace(app.state.settings, slack_signing_secret=SECRET, slack_bot_token="xoxb-test")
+    app.state.settings = dataclasses.replace(app.state.settings, slack_signing_secret=SECRET, slack_bot_token="slack-bot-token-for-tests")
     c, seen = TestClient(app), []
 
     async def fake_handle(a, ev, slack=None):
