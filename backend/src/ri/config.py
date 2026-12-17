@@ -125,6 +125,8 @@ class Settings:
     elevenlabs_api_key: str | None = field(default=None, repr=False)     # the assistant's voice input: speech to text that detects the language
     anthropic_api_key: str | None = field(default=None, repr=False)
     slack_webhook_url: str | None = field(default=None, repr=False)
+    slack_signing_secret: str | None = field(default=None, repr=False)      # the Slack agent: proves an event came from Slack
+    slack_bot_token: str | None = field(default=None, repr=False)           # the Slack agent: posts its answers
     approval_ttl_hours: int = 72
     google_client_id: str | None = None
     google_client_secret: str | None = field(default=None, repr=False)   # Gmail authorisation (code flow); the sign-in itself needs only the client id
@@ -207,6 +209,8 @@ class Settings:
             elevenlabs_api_key=read_secret("ELEVENLABS_API_KEY"),
             anthropic_api_key=read_secret("ANTHROPIC_API_KEY"),
             slack_webhook_url=read_secret("SLACK_WEBHOOK_URL"),
+            slack_signing_secret=read_secret("SLACK_SIGNING_SECRET"),
+            slack_bot_token=read_secret("SLACK_BOT_TOKEN"),
             approval_ttl_hours=int(os.environ.get("RI_APPROVAL_TTL_HOURS", "72")),
             google_client_id=os.environ.get("RI_GOOGLE_CLIENT_ID") or None,
             google_client_secret=read_secret("RI_GOOGLE_CLIENT_SECRET"),

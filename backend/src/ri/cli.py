@@ -62,7 +62,7 @@ def _seed_geo(conn) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="ri")
-    ap.add_argument("cmd", choices=["migrate", "seed", "import-sheets", "import-dry-run", "sync-crm", "backfill-deal-history", "repair-lemlist-people", "fold-linkedin-duplicates", "sheet-writeback", "schedule", "worker", "digest", "daily-brief", "serve"])
+    ap.add_argument("cmd", choices=["migrate", "seed", "import-sheets", "import-dry-run", "sync-crm", "backfill-deal-history", "repair-lemlist-people", "fold-linkedin-duplicates", "sheet-writeback", "schedule", "worker", "digest", "daily-brief", "slack-brief", "serve"])
     ap.add_argument("arg", nargs="?")
     ap.add_argument("--send", action="store_true", help="daily-brief: send it now (even on a quiet day) instead of printing it")
     a = ap.parse_args(argv)
@@ -261,6 +261,14 @@ def main(argv: list[str] | None = None) -> int:
             except Exception as exc:  # noqa: BLE001  (a notification failure must never stop scheduling)
                 conn.rollback()
                 res["daily_brief_error"] = f"{type(exc).__name__}: {exc}"[:200]
+            try:      # the team brief in Slack: opt-in (RI_SLACK_BRIEF_ENABLED), once per working day from RI_SLACK_BRIEF_AT
+                from .notify.digest import SlackWebhookSink
+                from .notify.slack_brief import step as slack_brief_step
+                res.update(slack_brief_step(conn, SlackWebhookSink(s.slack_webhook_url) if s.slack_webhook_url else None, s.public_url))
+                conn.commit()
+            except Exception as exc:  # noqa: BLE001  (a notification failure must never stop scheduling)
+                conn.rollback()
+                res["slack_brief_error"] = f"{type(exc).__name__}: {exc}"[:200]
             if s.slack_webhook_url and os.environ.get("RI_BASE_URL") and os.environ.get("RI_LINK_SECRET"):     # the digest dedupes by material change, so calling it each tick is safe
                 try:
                     from .notify.digest import SlackWebhookSink, send_digest
@@ -385,6 +393,18 @@ def main(argv: list[str] | None = None) -> int:
                                  daemon=True).start()
             print(f"page-watch lane: {threads} threads; database connections held by this worker: {threads + 3} (lanes and the job waker)")
             lane("background", conn, lambda all_: [k for k in all_ if k not in INTERACTIVE and k not in PAGE_WATCH])
+        elif a.cmd == "slack-brief":      # ri slack-brief [--send]: print the team brief, or post it to Slack now (not recorded)
+            from .notify.digest import SlackWebhookSink
+            from .notify.slack_brief import compose, render
+            d = compose(conn)
+            text = render(d, s.public_url or "")
+            print(text if not d["quiet"] else "(nothing to say today)\n" + text)
+            if a.send:
+                if not s.slack_webhook_url:
+                    print("BLOCKED: set SLACK_WEBHOOK_URL to post", file=sys.stderr)
+                    return 3
+                SlackWebhookSink(s.slack_webhook_url).send("#team", text)
+                print("posted")
         elif a.cmd == "daily-brief":      # ri daily-brief <user email> [--send]: print one person's brief, or send it now
             from .competitor_digest import email_sink
             from .db import q1

@@ -193,3 +193,30 @@ Send by **local time** (`zoneinfo`, default `Europe/Warsaw`, default 07:30, Monâ
 4. Is it OK to set `RI_SMTP_*` (Google Workspace relay or an app password on a `sales-os@` mailbox)?
 5. AI editor's note: worth the cost (about 1 short call per person per day), or keep the plan purely deterministic?
 6. Should "meetings today" also read Google Calendar? That needs a new `calendar.readonly` connection; Pipedrive activities cover booked sales calls without it.
+
+## Team brief in Slack (built 17 Dec 2026)
+
+`notify/slack_brief.py`: one post each working morning (from `RI_SLACK_BRIEF_AT`, 08:00 Warsaw) to the `SLACK_WEBHOOK_URL` channel. It is
+**off until `RI_SLACK_BRIEF_ENABLED=true`**. Preview with `python -m ri.cli slack-brief`; `--send` posts it now.
+
+- Tenders: open notices in our markets (UK, DACH, Nordics, Poland) whose AI fit check says possible or strong. New ones (last day; the
+  weekend on Mondays) and ones closing within 7 days, each with the fit reason marked as an AI assessment. A notice with no fit check yet is not shown.
+- Competitors: confirmed moves as facts; new unreviewed candidates in a separate, labelled block, with the count waiting for review.
+- Market (Mondays): open IT offers in Poland and buying-signal counts by market. Counts only.
+- Public facts only: no account, deal, contact or CRM data is read. A day with nothing to say posts nothing. Recorded in `notifications_sent`
+  (kind `slack_brief`, migration 0134).
+- Not built: per-segment channels, links back from Slack to a tender decision.
+
+## Slack agent (built 17 Dec 2026)
+
+`slack_agent.py` and `api/slack_events.py`: message the bot in Slack and the app's assistant answers **as you** (your role and account
+visibility), **read-only** (no campaign drafts), **in direct messages only**. An @mention in a channel gets a pointer to a direct message.
+
+- Identity: the Slack account's email (`users.info`) must be an active app user; otherwise it says it cannot match you.
+- Cost and limits: the in-app assistant's allowance (`RI_ASSISTANT_MONTHLY_TOKEN_CAP`) or your own saved key; 30 questions an hour, one at a time.
+- Memory: a direct chat is one assistant conversation (also visible in the app, titled "Slack: ...") until quiet for 4 hours; a thread is its own.
+- Safety: Slack's v0 signature and a 5-minute window are checked; each event id is handled once; the answer is posted in the background (Slack needs a reply in 3 s).
+
+To switch it on: create a Slack app with bot scopes `chat:write`, `im:history`, `app_mentions:read`, `users:read.email`; enable the Messages tab;
+Event Subscriptions to `https://<app>/webhooks/slack/events` with `message.im` and `app_mention`; set `SLACK_SIGNING_SECRET`, `SLACK_BOT_TOKEN`,
+then `RI_SLACK_AGENT_ENABLED=true`. Not built: answers in channels, proactive alerts to one person, file attachments.
