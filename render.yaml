@@ -68,6 +68,11 @@ services:
       # Daily brief email (docs/plans/daily-brief-email-2026-12-06.md): to RI_DAILY_BRIEF_TO only, Monday to Friday from this local time.
       - {key: RI_DAILY_BRIEF_AT, value: "07:30"}
       - {key: RI_DAILY_BRIEF_TZ, value: "Europe/Warsaw"}
+      # Team brief in Slack (notify/slack_brief.py): new tenders worth a look, competitor moves, Monday market numbers; public facts only, to the
+      # SLACK_WEBHOOK_URL channel. Off until set to "true" (first check it with `python -m ri.cli slack-brief`).
+      - {key: RI_SLACK_BRIEF_ENABLED, value: "false"}
+      - {key: RI_SLACK_BRIEF_AT, value: "08:00"}
+      - {key: RI_SLACK_BRIEF_TZ, value: "Europe/Warsaw"}
       # People's own Claude / ChatGPT connect to https://<app>/mcp (OAuth sign-in through this app). Sign-ins may only return to claude.ai, claude.com,
       # chatgpt.com, openai.com or the person's own computer; widen with RI_MCP_REDIRECT_HOSTS (comma-separated hosts). RI_MCP_REFRESH_DAYS (default 30).
       - {fromGroup: ri-secrets}
