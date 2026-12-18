@@ -141,3 +141,10 @@ def test_the_email_has_the_competitors_and_market_card_and_survives_its_failure(
     monkeypatch.setattr(mp, "job_market", lambda conn, now: 1 / 0)
     d2 = db_.compose(conn, S, user, now=NOW)
     assert d2["market"] is None and "Good morning" in db_.render(d2, "https://app")["html"]
+
+
+def test_a_malformed_link_is_skipped_not_fatal():
+    from ri.sources.account_scan import parses
+    from ri.sources.page_items import _parses
+    assert not parses("http://[broken/path") and not _parses("https://[::1")
+    assert parses("https://bank.example/careers") and parses("/news")

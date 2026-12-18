@@ -27,6 +27,7 @@ be read marks the company "failed" so it is not paid for again within 30 days.
 from __future__ import annotations
 
 import json
+import os
 import re
 from datetime import datetime, timezone
 from collections.abc import Callable
@@ -41,8 +42,10 @@ from .exa_search import ExaStopped, number_sources, text_contents
 
 OPERATION = "company_facts"
 KIND = "company_facts"               # job kind (background lane)
-DAILY_LIMIT = 20                     # companies looked at in any 24 hours
-PER_RUN = 5                          # companies per hourly run
+# Companies looked at in any 24 hours. Was 20 (four months for the 2,375 companies without a website in December 2026); 120 a day is
+# about $1 of Exa and 0.3M AI tokens a day, still inside RESERVE_FRACTION of both monthly caps. RI_COMPANY_FACTS_PER_DAY changes it.
+DAILY_LIMIT = max(0, int(os.environ.get("RI_COMPANY_FACTS_PER_DAY") or 120))
+PER_RUN = 10                         # companies per hourly run (24 runs a day cover DAILY_LIMIT)
 RECHECK_DAYS = 30                    # never the same company again within this many days
 RESERVE_FRACTION = 0.3               # never spend the last 30% of the monthly Exa or AI budget
 EXA_EST_COST = 0.01                  # reservation per search (3 results with short text, about $0.008); settled to what Exa reports
