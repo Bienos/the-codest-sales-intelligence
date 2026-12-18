@@ -158,7 +158,7 @@ def html_sections(intel: dict[str, Any], base: str, part: str = "all") -> list[s
 def _context_sections(intel: dict[str, Any], base: str, h: dict[str, Any]) -> list[str]:
     out: list[str] = []
     if intel["moves"]:
-        out.append(b._card("Competitor moves", [_move(m) for m in intel["moves"]], b._more(base + "/competitors/moves", "All competitor moves")))
+        out.append(b._card("Competitor moves", [_move(m) for m in intel["moves"]], b._more(base + "/competitors/changed?period=all", "All competitor moves")))
     if intel["pulse"]:
         out.append(b._card("Market pulse: this week against last", [_pulse(intel["pulse"])],
                            f'<p {SMALL}>Bold rows moved by 30% or more on at least {5} events. Counted from what we collected, not searched.</p>'))
