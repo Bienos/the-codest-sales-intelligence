@@ -183,12 +183,16 @@ def test_a_campaign_step_alone_lists_nobody_and_the_list_is_capped(world, conn):
     assert "Cat Lind" not in [i["person"]["name"] for i in conv["items"]]
 
 
-def test_conversations_need_the_contacts_permission_and_stay_out_of_the_sidebar_counts(world, conn):
+def test_conversations_need_the_contacts_permission_and_stay_out_of_the_sidebar_counts(world, conn, monkeypatch):
+    from test_r78_nav_counts import _counts, _sync_threads
+
+    from ri.api import today as td
     _mail(conn, _uid(conn, "bdm@x"), _pid(conn, "Ada Clarke"), _ago(30))
     conn.commit()
     assert world["c"].get("/api/today/brief", headers=world["h"]("mkt")).status_code == 403
-    n = world["c"].get("/api/nav/counts", headers=world["h"]("bdm"))
-    assert n.status_code == 200 and n.json()["today"] >= 1
+    td._nav_cache.clear()
+    _sync_threads(monkeypatch)
+    assert _counts(world["c"], world["h"]("bdm"))["today"] >= 1
     assert _brief(world, "analyst")["conversations"] is None                             # no permission to see contacts
 
 

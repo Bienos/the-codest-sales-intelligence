@@ -848,20 +848,30 @@ def _cache_key(p: Principal, *, days: int, region: str, q: str, pulse: bool, res
 
 
 def cached_buying_signals(conn_factory: Any, p: Principal, *, fresh: bool = False, days: int = 90, region: str = "", q: str = "",
-                          pulse: bool = False, research: bool = True, **filters: Any) -> tuple[dict[str, Any], bool]:
+                          pulse: bool = False, research: bool = True, pooled: bool = False, **filters: Any) -> tuple[dict[str, Any], str]:
     """``buying_signals`` for the page: the database is read only when this person's view is not in ``ri.page_cache`` (or ``fresh`` asks
-    for a new read); the filters are applied to the kept rows. Returns (the page, whether it came from the cache)."""
+    for a new read); the filters are applied to the kept rows. Returns (the page, how the cache answered: hit, stale, wait or miss).
+
+    ``pooled``: ``conn_factory`` opens its own connection from the pool, so an older view may be answered at once and read again in a
+    background thread. A caller that passes its own request's connection must leave it False (a background read cannot use it)."""
     from ..page_cache import cache
 
     key = _cache_key(p, days=days, region=region, q=q, pulse=pulse, research=research)
+
+    def load() -> dict[str, Any]:
+        with conn_factory() as conn:
+            return _base(conn, p, days=days, region=region, q=q, pulse=pulse, research=research)
+
+    if pooled:
+        base, how = cache.get_or_load(key, load, fresh=fresh)
+        return _view(base, **filters), how
     base = None if fresh else cache.get(key)
-    hit = base is not None
+    how = "hit" if base is not None else "miss"
     if base is None:
         generation = cache.generation
-        with conn_factory() as conn:
-            base = _base(conn, p, days=days, region=region, q=q, pulse=pulse, research=research)
+        base = load()
         cache.put(key, base, generation)
-    return _view(base, **filters), hit
+    return _view(base, **filters), how
 
 
 def register_buying_signals(app: FastAPI) -> None:
@@ -876,7 +886,7 @@ def register_buying_signals(app: FastAPI) -> None:
                             discovered: int = Query(0, ge=0, le=DISCOVERED_DAYS), research: bool = Query(True),
                             fresh: bool = Query(False, description="read again instead of reusing this view's rows from the last two minutes"),
                             p: Principal = Depends(require("accounts.read"))):
-        out, hit = cached_buying_signals(request.app.state.db.tx, p, fresh=fresh, days=days, region=region, q=q, pulse=pulse, research=research,
-                                         rule=rule, sort=sort, family=family, verdict=verdict, sector=sector, discovered=discovered)
-        response.headers["X-Page-Cache"] = "hit" if hit else "miss"
+        out, how = cached_buying_signals(request.app.state.db.tx, p, fresh=fresh, days=days, region=region, q=q, pulse=pulse, research=research,
+                                         pooled=True, rule=rule, sort=sort, family=family, verdict=verdict, sector=sector, discovered=discovered)
+        response.headers["X-Page-Cache"] = how
         return out
