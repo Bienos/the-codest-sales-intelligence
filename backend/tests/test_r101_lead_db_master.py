@@ -251,3 +251,17 @@ def test_a_row_whose_address_and_profile_sit_on_two_records_folds_them_instead_o
     again = _import(conn, "C", make_c(accounts=[ACCOUNTS[0]], signals=[], leads=[
         lead("L00900", "André", "andre@aviva-synth.example.invalid", **{"LinkedIn URL": prof, "Last name": "Notter"})]))
     assert again.status == "completed" and conn.execute("select count(*) n from people where full_name in ('André Notter', 'A. Notter')").fetchone()["n"] == 1
+
+
+def test_email_verification_auto_column_is_read_and_never_overrides_the_sheets_own_status():
+    from ri.sheets import contracts as C
+    from ri.sheets.lead_db import lead_email_status
+    leads = next(c for c in C.CONTRACTS if c.workbook == "C" and c.title == "LEADS")
+    assert leads.headers[-1] == "Email verification (auto)"
+    assert lead_email_status({"Email verification (auto)": "Clay: do not send", "Email status": "Verified"}) == "Invalid"
+    assert lead_email_status({"Email verification (auto)": "Clay verified by The Codest"}) == "Verified"
+    assert lead_email_status({"Email verification (auto)": "Verified (no Clay record)"}) == "Verified"
+    assert lead_email_status({"Email verification (auto)": "Not verified"}) == "Unverified"
+    assert lead_email_status({"Email verification (auto)": "Clay: unknown, on hold"}) == "Unverified"
+    assert lead_email_status({"Email verification (auto)": "Not verified", "Email status": "Verified"}) == "Verified"
+    assert lead_email_status({}) == ""

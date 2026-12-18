@@ -88,11 +88,22 @@ def do_not_contact(permission: str | None, status: str | None = None) -> str | N
     return None
 
 
+_AUTO_VERIFIED = re.compile(r"^(clay verified|verified)\b", re.I)
+
+
 def lead_email_status(row: dict[str, str]) -> str:
-    """A LEADS row's email status: the sheet's own "Email status", made "Invalid" when Clay said not to send to the address."""
-    if any(_CLAY_DO_NOT_SEND.search(_clean(row.get(col))) for col in ("Email confidence", "Clay status")):
+    """A LEADS row's email status: the sheet's own "Email status", made "Invalid" when Clay said not to send to the address. When "Email
+    status" is empty, the sheet's "Email verification (auto)" summary gives it: "Clay verified by The Codest" or "Verified (no Clay record)"
+    -> Verified, "Not verified" or "Clay: unknown, on hold" -> Unverified."""
+    if any(_CLAY_DO_NOT_SEND.search(_clean(row.get(col))) for col in ("Email confidence", "Clay status", "Email verification (auto)")):
         return "Invalid"
-    return _clean(row.get("Email status"))
+    own = _clean(row.get("Email status"))
+    if own:
+        return own
+    auto = _clean(row.get("Email verification (auto)"))
+    if not auto:
+        return ""
+    return "Verified" if _AUTO_VERIFIED.search(auto) else "Unverified"
 
 
 def _url_key(u: str | None) -> str:
