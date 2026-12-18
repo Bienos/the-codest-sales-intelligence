@@ -9,6 +9,7 @@ envVarGroups:
       - {key: EXA_API_KEY, value: ""}                  # set later; paid use also needs a budget cap (default 0)
       - {key: ANTHROPIC_API_KEY, value: ""}            # set later
       - {key: PIPEDRIVE_API_TOKEN, value: ""}          # set later (read-only token)
+      - {key: RI_FORECAST_PIPELINE_ID, value: "10"}      # the Forecast and client book read the New Business Pipeline (Pipedrive pipeline 10); new outreach deals still go to RI_PIPEDRIVE_PIPELINE_ID
       - {key: PIPEDRIVE_WEBHOOK_SECRET, value: ""}     # set later
       - {key: RI_SESSION_SECRET, generateValue: true}  # signs sessions (two weeks without use, renewable up to 30 days); without it people are signed out hourly
       - {key: LEMLIST_API_KEY, sync: false}              # set later: signal campaigns are pushed (not launched) and activity is read back hourly

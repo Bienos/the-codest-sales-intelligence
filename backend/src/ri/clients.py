@@ -24,9 +24,10 @@ FLAG_ORDER = ["ending_soon", "champion_left", "on_hold", "no_contact", "no_value
 
 def _engagements(conn: Conn, app_settings: Any, now: datetime) -> dict[str, Any]:
     from .forecast import revenue, service
+    from .forecast.service import default_pipeline_id
     from .forecast.history import load_funnel
     s = service.load_settings(conn)
-    pipeline_id = s["pipeline_id"] if s["pipeline_id"] is not None else getattr(app_settings, "pipedrive_pipeline_id", None)
+    pipeline_id = default_pipeline_id(s, app_settings)
     funnel = load_funnel(conn, pipeline_id, s["parking_stage_names"] or [], s["won_stage_names"] or [])
     currency = (s["currency"] or "EUR").upper()
     fx = {k.upper(): float(v) for k, v in (s["fx_to_eur"] or {}).items() if v}
