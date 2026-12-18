@@ -33,11 +33,14 @@ class SearchPlan:
 
 
 class ExaClient:
-    def __init__(self, client: httpx.AsyncClient | None, api_key: str | None, *, est_cost_per_search: float = 0.0, now_fn=utcnow):
-        if not api_key:
+    def __init__(self, client: httpx.AsyncClient | None, api_key: str | None, *, est_cost_per_search: float = 0.0, now_fn=utcnow,
+                 post=None, provider: str = "exa"):
+        """``post``: another search answering Exa's shape (Claude web search, research.web_search), booked to the budget ``provider``."""
+        if not api_key and post is None:
             from ..sheets.client import ConnectorBlocked
             raise ConnectorBlocked("EXA_API_KEY not set: Exa discovery is blocked (structured sources continue)")
         self.client, self.key, self.est_cost, self.now = client, api_key, est_cost_per_search, now_fn
+        self.post, self.provider = post, provider
 
     async def search(self, plan: SearchPlan, *, num_results: int = 10) -> tuple[list[RawItem], dict[str, Any]]:
         from datetime import timedelta
@@ -47,7 +50,9 @@ class ExaClient:
         # Supplier portals and invitations can be undated. The original notice still has to prove its deadline.
         if plan.include_domains:
             body["includeDomains"] = list(plan.include_domains)
-        if self.client is None:       # one client per call: an AsyncClient is bound to the event loop that first used it
+        if self.post is not None:
+            data = await self.post(body)
+        elif self.client is None:       # one client per call: an AsyncClient is bound to the event loop that first used it
             async with httpx.AsyncClient(timeout=60) as c:
                 data = await request_json(c, "POST", EXA_SEARCH, json=body, headers={"x-api-key": self.key})
         else:

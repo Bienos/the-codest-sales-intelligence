@@ -396,23 +396,27 @@ def job(conn: Conn, job_row: dict[str, Any], *, post_factory=None, call_factory=
     from ..config import Settings
     from ..ingest.pipeline import _run
     from ..jobs.modelcall import make_call
-    from .exa_search import ExaSearcher, exa_post
+    from .exa_search import ExaSearcher
+    from .web_search import ready as web_ready, web_search
     st = Settings.from_env(require_auth=False)
-    if post_factory is None and not (st.exa_api_key and st.exa_monthly_cap_usd > 0):
-        return {"status": "not_configured", "reason": "Exa is not set up on the worker (EXA_API_KEY, RI_EXA_MONTHLY_CAP_USD)."}
+    if post_factory is None and not web_ready(st):
+        return {"status": "not_configured", "reason": "Web search is not set up on the worker (Exa: EXA_API_KEY, RI_EXA_MONTHLY_CAP_USD; "
+                                                      "or RI_WEB_SEARCH=claude with ANTHROPIC_API_KEY and RI_CLAUDE_SEARCH_MONTHLY_CAP_USD)."}
     if call_factory is None and not (st.anthropic_api_key and st.anthropic_monthly_token_cap > 0):
         return {"status": "not_configured", "reason": "AI is not set up on the worker (ANTHROPIC_API_KEY, RI_ANTHROPIC_MONTHLY_TOKEN_CAP)."}
+    provider, est = "exa", None
     if post_factory is None:
-        budget.set_cap(conn, "exa", "monthly", usage.period_now(), st.exa_monthly_cap_usd, "usd")
+        post, provider, est = web_search(conn, st)        # Exa, or Claude web search in its place
+    else:
+        post = post_factory()
     if call_factory is None:
         budget.set_cap(conn, "anthropic", "monthly", usage.period_now(), st.anthropic_monthly_token_cap, "tokens")
     conn.commit()
-    post = (post_factory or (lambda: exa_post(st.exa_api_key)))()
     jid = str(job_row["id"])
 
     def search(org: dict[str, Any], body: dict[str, Any]) -> list[dict[str, Any]]:
         s = ExaSearcher(conn, post=post, operation=OPERATION, ref_type="organization", ref_id=org["id"], org_id=org["id"],
-                        est_cost=EXA_EST_COST, run=_run)
+                        est_cost=est or EXA_EST_COST, run=_run, provider=provider)
         return s.search("company facts", body, text_cap=TEXT_CAP)
 
     def ask(org: dict[str, Any], system: str, user: str) -> dict[str, Any]:

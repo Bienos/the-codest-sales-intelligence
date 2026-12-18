@@ -311,13 +311,17 @@ def main(argv: list[str] | None = None) -> int:
                     return lambda name: (lambda d: d.org_id if d.action == "auto_link" else None)(resolve(cc, name=name, allow_create=False)) if name else None
 
                 def discovery_factory(cc):
-                    if not (s.exa_api_key and s.exa_monthly_cap_usd > 0):
-                        return None
+                    from .research.web_search import web_search
                     from .sources.exa import ExaClient
-                    budget.set_cap(cc, "exa", "monthly", BudgetedExtractor.period(), s.exa_monthly_cap_usd, "usd")
+                    ws = web_search(cc, s)                 # Exa, or Claude web search in its place (RI_WEB_SEARCH / RI_COMPETITOR_SEARCH)
+                    if ws is None:
+                        return None
                     cc.commit()
-                    return {"exa": ExaClient(None, s.exa_api_key), "max_searches": s.discovery_max_searches_per_run,
-                            "max_new_requests": s.discovery_max_new_requests_per_run, "interval_days": s.discovery_interval_days, "est_cost": s.exa_est_cost_per_search}
+                    post, provider, est = ws
+                    client = ExaClient(None, s.exa_api_key) if provider == "exa" else ExaClient(None, None, post=post, provider=provider)
+                    return {"exa": client, "max_searches": s.discovery_max_searches_per_run,
+                            "max_new_requests": s.discovery_max_new_requests_per_run, "interval_days": s.discovery_interval_days,
+                            "est_cost": est or s.exa_est_cost_per_search}
                 from .research import company_facts
                 from .sources.article import article_fetcher
                 return {**build_handlers(connector_factory=lambda sid: build_connector(c, sid), extractor_factory=extractor_factory, resolve_org_factory=resolve_factory,
@@ -331,7 +335,8 @@ def main(argv: list[str] | None = None) -> int:
                            "meeting_drafts"]
             from .sources.scan_rotation import PAGE_WATCH_KINDS, page_watch_threads
             PAGE_WATCH = list(PAGE_WATCH_KINDS)          # a person's "Check pages now" first, then the rotation (and a new company's first look)
-            can = {"exa": bool(s.exa_api_key and s.exa_monthly_cap_usd > 0), "ai": bool(s.anthropic_api_key), "vault": bool(s.vault_key),
+            from .research.web_search import ready as web_ready
+            can = {"exa": bool(s.exa_api_key and s.exa_monthly_cap_usd > 0), "web": web_ready(s), "ai": bool(s.anthropic_api_key), "vault": bool(s.vault_key),
                    "gmail": bool(s.vault_key and s.google_client_id and s.google_client_secret)}
             threads = page_watch_threads()
             shared = {"lock": threading.Lock(), "done": 0, "last_beat": 0.0}       # the page-watch threads report as one lane

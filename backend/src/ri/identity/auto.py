@@ -34,6 +34,7 @@ from rapidfuzz import fuzz
 from ..db import Conn, jb, q1, qa
 from ..sheets.parsers import _COUNTRIES, normalize_domain, normalize_name, split_alternatives
 from ..sources.base import BudgetExceeded
+from ..research.web_search import ready as web_ready
 from .resolver import resolve
 from .review import ReviewError, apply_decision
 
@@ -381,15 +382,15 @@ def run_job(conn: Conn, job: dict[str, Any], *, search_factory=None, ask_factory
     search = ask = None
     if search_factory is not None:
         search = search_factory(conn)
-    elif st.exa_api_key and st.exa_monthly_cap_usd > 0:
-        from .. import budget, usage
-        from ..research.exa_search import ExaSearcher, exa_post
-        budget.set_cap(conn, "exa", "monthly", usage.period_now(), st.exa_monthly_cap_usd, "usd")
+    elif web_ready(st):
+        from ..research.exa_search import ExaSearcher
+        from ..research.web_search import web_search
+        post, provider, est = web_search(conn, st)       # Exa, or Claude web search in its place (research.web_search)
         conn.commit()
-        post = exa_post(st.exa_api_key)
 
         def search(review: dict[str, Any], body: dict[str, Any]) -> list[dict[str, Any]]:
-            s = ExaSearcher(conn, post=post, operation="identity_match", ref_type="identity_review", ref_id=str(review["id"]), est_cost=EXA_EST_COST, run=_run)
+            s = ExaSearcher(conn, post=post, operation="identity_match", ref_type="identity_review", ref_id=str(review["id"]), est_cost=est or EXA_EST_COST,
+                            run=_run, provider=provider)
             return s.search("official website", body, text_cap=400)
     if ask_factory is not None:
         ask = ask_factory(conn)

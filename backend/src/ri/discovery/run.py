@@ -98,11 +98,11 @@ def _config(overrides: dict[str, Any]) -> dict[str, Any]:
     return {k: (overrides[k] if overrides.get(k) is not None else v) for k, v in base.items()}
 
 
-def _share_stop(conn: Conn, share: float, est: float) -> str | None:
+def _share_stop(conn: Conn, share: float, est: float, provider: str = "exa") -> str | None:
     """Why an AUTOMATIC search must not run now (None: it may). Automatic searches never take this month's Exa spend past `share` of the cap, so
     sellers' own research buttons, company research and people search always keep the rest. A search the cap itself cannot hold is left to
     budget.reserve, which refuses it with the usual message."""
-    b = q1(conn, "SELECT cap, reserved, spent FROM provider_budgets WHERE provider='exa' AND kind='monthly' AND period=%s", (_period(),))
+    b = q1(conn, "SELECT cap, reserved, spent FROM provider_budgets WHERE provider=%s AND kind='monthly' AND period=%s", (provider, _period()))
     if not b or float(b["cap"]) <= 0:
         return None
     cap, used = float(b["cap"]), float(b["reserved"]) + float(b["spent"])
@@ -130,13 +130,14 @@ def _search_plan(conn: Conn, exa: ExaClient, p: dict, plan: SearchPlan, *, est: 
     """One saved search: reserve, search, record the real cost, queue the new pages for the page check. The result says what happened:
     attempted (money was reserved), searched, created (new page checks), results, cost, filtered (buyer-site filter), stop (why the whole run must end)."""
     r: dict[str, Any] = {"attempted": False, "searched": False, "created": 0, "results": 0, "cost": 0.0, "filtered": 0, "stop": None}
+    provider = getattr(exa, "provider", "exa")          # "claude_search" when Claude web search runs in Exa's place
     if share is not None:
-        r["stop"] = _share_stop(conn, share, est)
+        r["stop"] = _share_stop(conn, share, est, provider)
         if r["stop"]:
             return r
-    key = f"exa:{p['plan_id']}:{uuid.uuid4()}"
+    key = f"{provider}:{p['plan_id']}:{uuid.uuid4()}"
     try:
-        budget.reserve(conn, "exa", "monthly", _period(), est, key=key, ref_type="discovery_plan", ref_id=p["plan_id"], purpose=f"search {p['theme']} {p['geography']}")
+        budget.reserve(conn, provider, "monthly", _period(), est, key=key, ref_type="discovery_plan", ref_id=p["plan_id"], purpose=f"search {p['theme']} {p['geography']}")
     except BudgetExceeded:
         conn.commit()
         r["stop"] = "monthly Exa budget reached"
@@ -149,9 +150,9 @@ def _search_plan(conn: Conn, exa: ExaClient, p: dict, plan: SearchPlan, *, est: 
     try:
         items, meta = asyncio.run(_search(exa, plan))
     except ConnectorError as exc:
-        budget.release(conn, "exa", "monthly", _period(), est, key=key)
+        budget.release(conn, provider, "monthly", _period(), est, key=key)
         conn.execute("UPDATE discovery_plans SET last_error=%s WHERE plan_id=%s", (f"{exc.error_class}: {exc}"[:300], p["plan_id"]))
-        usage.record(conn, provider="exa", operation="search", units=0, unit="searches", plan_id=p["plan_id"], query=p["query"], status=f"error:{exc.error_class}", source_id="discovery-exa",
+        usage.record(conn, provider=provider, operation="search", units=0, unit="searches", plan_id=p["plan_id"], query=p["query"], status=f"error:{exc.error_class}", source_id="discovery-exa",
                      organization_id=str(org_id) if org_id else None)
         conn.commit()
         if exc.error_class in {"auth", "access_denied"}:
@@ -161,13 +162,13 @@ def _search_plan(conn: Conn, exa: ExaClient, p: dict, plan: SearchPlan, *, est: 
         return r
     except Exception:
         conn.rollback()                              # the reservation is already committed: give it back rather than leave it held
-        budget.release(conn, "exa", "monthly", _period(), est, key=key)
+        budget.release(conn, provider, "monthly", _period(), est, key=key)
         conn.commit()
         raise
     reported = meta.get("reported_cost")
     actual = float(reported) if reported is not None else est
-    budget.settle(conn, "exa", "monthly", _period(), est, actual, key=key)
-    usage.record(conn, provider="exa", operation="search", units=1, unit="searches", cost_usd=actual, cost_basis="reported" if reported is not None else "estimated",
+    budget.settle(conn, provider, "monthly", _period(), est, actual, key=key)
+    usage.record(conn, provider=provider, operation="search", units=1, unit="searches", cost_usd=actual, cost_basis="reported" if reported is not None else "estimated",
                  source_id="discovery-exa", plan_id=p["plan_id"], query=p["query"], organization_id=str(org_id) if org_id else None,
                  detail={"results": len(items), "num_requested": 8})
     private_rfp = p["theme"] == "private-rfp"

@@ -108,7 +108,10 @@ def schedule(conn: Conn, now: datetime | None = None, settings: Any = None) -> d
         out["held_by"] = "not_set_up"
         return out
     est = float(getattr(settings, "exa_est_cost_per_search", None) or DEFAULT_EST)
-    if _share_stop(conn, float(getattr(settings, "discovery_auto_budget_share", 0.6) or 0.6), est):
+    from ..research.web_search import CLAUDE_EST_COST, budget_provider
+    if budget_provider() != "exa":
+        est = CLAUDE_EST_COST
+    if _share_stop(conn, float(getattr(settings, "discovery_auto_budget_share", 0.6) or 0.6), est, budget_provider()):
         out["held_by"] = "exa_budget"
         return out
     room = min(PER_RUN, limit - today)

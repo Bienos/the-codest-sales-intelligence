@@ -42,8 +42,11 @@ def request_body(body: dict[str, Any], model: str) -> dict[str, Any]:
         ask.append(f"Only pages published on or after {str(body['startPublishedDate'])[:10]}.")
     ask.append(f"At most {int(body.get('numResults') or 8)} pages.")
     tool: dict[str, Any] = {"type": TOOL, "name": "web_search", "max_uses": 1}
+    allowed = [d for d in (body.get("includeDomains") or []) if isinstance(d, str) and d][:MAX_BLOCKED]
     blocked = [d for d in (body.get("excludeDomains") or []) if isinstance(d, str) and d][:MAX_BLOCKED]
-    if blocked:
+    if allowed:                       # a search kept to named sites (supplier portals); the tool takes allowed or blocked domains, not both
+        tool["allowed_domains"] = allowed
+    elif blocked:
         tool["blocked_domains"] = blocked
     return {"model": model, "max_tokens": MAX_TOKENS, "system": SYSTEM, "tools": [tool], "output_config": {"effort": "low"},
             "messages": [{"role": "user", "content": "\n".join(ask)}]}

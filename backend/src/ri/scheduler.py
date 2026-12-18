@@ -278,9 +278,11 @@ def schedule_fit(conn: Conn, now: datetime | None = None) -> int:
 
 
 def exa_budget_set(conn: Conn) -> bool:
-    """Automatic web discovery runs when a monthly Exa budget above zero is saved. The worker, which holds the key, saves it at start-up; the scheduler does not need the key itself."""
+    """Automatic web discovery runs when a monthly budget above zero is saved for the chosen web search (Exa, or Claude web search in its
+    place: research.web_search). The worker, which holds the key, saves it; the scheduler does not need the key itself."""
     from . import usage
-    r = q1(conn, "SELECT cap FROM provider_budgets WHERE provider='exa' AND kind='monthly' AND period=%s", (usage.period_now(),))
+    from .research.web_search import budget_provider
+    r = q1(conn, "SELECT cap FROM provider_budgets WHERE provider=%s AND kind='monthly' AND period=%s", (budget_provider(), usage.period_now()))
     return bool(r and float(r["cap"]) > 0)
 
 

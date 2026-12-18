@@ -55,11 +55,21 @@ def _run_research(conn: Conn, job: dict[str, Any], *, table: str, kind: str, res
         return {"status": "failed", "reason": "not_configured"}
     conn.execute(f"UPDATE {table} SET status='running' WHERE id=%s", (rid,))      # noqa: S608
     conn.commit()
+    provider, est = "exa", None
     if post_factory is None:
+        from .web_search import web_search
         _caps(conn, st)
+        ws = web_search(conn, st)                         # Exa, or Claude web search in its place
+        conn.commit()
+        if ws is None:
+            _fail(conn, table, rid, configured(st)["note"] or "Web search is not set up on the worker.")
+            return {"status": "failed", "reason": "not_configured"}
+        post, provider, est = ws
+    else:
+        post = post_factory()
     org_id = str(row["organization_id"]) if row.get("organization_id") else None
-    searcher = ExaSearcher(conn, post=(post_factory or (lambda: exa_post(st.exa_api_key)))(), operation=kind, ref_type=kind, ref_id=rid, org_id=org_id,
-                           log_query=kind != "person_profile")
+    searcher = ExaSearcher(conn, post=post, operation=kind, ref_type=kind, ref_id=rid, org_id=org_id,
+                           log_query=kind != "person_profile", provider=provider, **({"est_cost": est} if est else {}))
     call = (call_factory or (lambda: make_call(conn, st, org_id=org_id, operation=kind, key_prefix=f"{kind}:{rid}",
                                                models=[st.anthropic_research_model, st.anthropic_model], max_tokens=8000,
                                                schema=schema)))()

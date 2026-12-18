@@ -185,8 +185,15 @@ def worker_can(conn: Any) -> dict[str, bool]:
 
 
 def configured(st: Any, conn: Any = None) -> dict[str, Any]:
-    """Research is ready when this process has the keys, or when the worker that runs research says it has them."""
+    """Research is ready when this process has the keys, or when the worker that runs research says it has them. With Claude web search in
+    Exa's place (research.web_search), its key and budget stand in for Exa's."""
+    from .web_search import choice, ready as web_ready
     can = worker_can(conn)
+    if choice() == "claude":
+        ok = web_ready(st) or bool(can.get("web"))
+        return {"exa": ok, "ai": ok, "ready": ok, "missing": [] if ok else ["ANTHROPIC_API_KEY", "RI_CLAUDE_SEARCH_MONTHLY_CAP_USD"],
+                "note": None if ok else "Research with Claude web search is not set up in this environment. It needs ANTHROPIC_API_KEY and "
+                                        "RI_CLAUDE_SEARCH_MONTHLY_CAP_USD on the worker."}
     exa = bool(getattr(st, "exa_api_key", None)) or bool(can.get("exa"))
     cap = float(getattr(st, "exa_monthly_cap_usd", 0) or 0) or (1.0 if can.get("exa") else 0.0)
     ai = bool(getattr(st, "anthropic_api_key", None)) or bool(can.get("ai"))

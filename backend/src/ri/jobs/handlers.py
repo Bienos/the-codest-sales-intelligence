@@ -19,30 +19,17 @@ def competitor_search(conn: Conn, ref_type: str, ref_id: str, operation: str = "
     """The web search for competitor checks (news; discovery, which also has its own lane cap): Exa inside the monthly Exa cap, or with
     RI_COMPETITOR_SEARCH=claude, Claude web search inside RI_CLAUDE_SEARCH_MONTHLY_CAP_USD. None when the chosen one is not set up (the
     check then searches nothing)."""
-    import os
-
     from ..config import Settings
+    from ..research.exa_search import ExaSearcher
+    from ..research.web_search import web_search
     st = Settings.from_env(require_auth=False)
-    if os.environ.get("RI_COMPETITOR_SEARCH", "exa").strip().lower() == "claude":
-        # Claude web search in Exa's place (research.claude_search), inside its own monthly dollar cap; None when it is not set up
-        from .. import budget, usage
-        from ..config import LIST_PRICES
-        from ..research.claude_search import claude_post
-        from ..research.exa_search import ExaSearcher
-        cap = float(os.environ.get("RI_CLAUDE_SEARCH_MONTHLY_CAP_USD", "0") or 0)
-        if not (st.anthropic_api_key and cap > 0):
-            return None
-        budget.set_cap(conn, "claude_search", "monthly", usage.period_now(), cap, "usd")
-        conn.commit()
-        model = os.environ.get("RI_CLAUDE_SEARCH_MODEL") or st.anthropic_model
-        prices = LIST_PRICES.get(model, (st.anthropic_price_in_per_mtok or 0.10, st.anthropic_price_out_per_mtok or 0.50))
-        searcher = ExaSearcher(conn, post=claude_post(st.anthropic_api_key, model, prices), operation=operation, ref_type=ref_type,
-                               ref_id=ref_id, est_cost=0.03, provider="claude_search")
-        return lambda purpose, body: searcher.search(purpose, body, text_cap=1500)
-    if not (st.exa_api_key and float(st.exa_monthly_cap_usd or 0) > 0):
+    ws = web_search(conn, st)
+    if ws is None:
         return None
-    from ..research.exa_search import ExaSearcher, exa_post
-    searcher = ExaSearcher(conn, post=exa_post(st.exa_api_key), operation=operation, ref_type=ref_type, ref_id=ref_id)
+    conn.commit()
+    post, provider, est = ws
+    searcher = ExaSearcher(conn, post=post, operation=operation, ref_type=ref_type, ref_id=ref_id, provider=provider,
+                           **({"est_cost": est} if est else {}))
     return lambda purpose, body: searcher.search(purpose, body, text_cap=1500)
 
 
