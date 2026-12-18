@@ -218,7 +218,30 @@ def compose(conn: Conn, settings: Any, user: dict[str, Any], now: datetime | Non
         "glance": b.get("glance") or {},
         "notes": data_notes(conn, now),
         "intel": _intel(conn, now, user["email"], local.date(), monday),
+        # since the last working morning: Friday's for a Monday email
+        "deals": _guarded(conn, "deal recap", lambda: _deals(conn, settings, user, now, now - timedelta(days=3 if monday else 1))),
+        "baskets": _guarded(conn, "signal baskets", lambda: _baskets(conn, now)) or [],
     }
+
+
+def _deals(conn: Conn, settings: Any, user: dict[str, Any], now: datetime, since: datetime) -> dict[str, Any] | None:
+    from .deals_recap import deal_recap
+    return deal_recap(conn, settings, user.get("pipedrive_user_id"), now, since)
+
+
+def _baskets(conn: Conn, now: datetime) -> list[dict[str, Any]]:
+    from .deals_recap import basket_week
+    return basket_week(conn, now)
+
+
+def _guarded(conn: Conn, what: str, fn: Any) -> Any:
+    """A section of the email that must never stop it: read in a savepoint, left out (with a log line) when it fails."""
+    try:
+        with conn.transaction():
+            return fn()
+    except Exception as exc:  # noqa: BLE001
+        log.warning("daily brief: %s left out (%s: %s)", what, type(exc).__name__, str(exc)[:160])
+        return None
 
 
 def _intel(conn: Conn, now: datetime, email: str, day: date, monday: bool) -> dict[str, Any] | None:
@@ -235,8 +258,9 @@ def _intel(conn: Conn, now: datetime, email: str, day: date, monday: bool) -> di
 def is_quiet(d: dict[str, Any]) -> bool:
     """Nothing to do and nothing new: no email (Monday always goes, it opens the week)."""
     from .intel import has_news
+    moved = bool((d.get("deals") or {}).get("moves"))
     return not (d["monday"] or d["plan"] or d["calendar"]["events"] or d["pipedrive"] or d["deadlines"] or d["new_tenders"] or d["news"] or d["moves"]
-                or has_news(d.get("intel")))
+                or has_news(d.get("intel")) or moved)
 
 
 # ------------------------------------------------------------------ rendering
@@ -300,6 +324,12 @@ def render_text(d: dict[str, Any], base: str, tz: ZoneInfo) -> str:
         if not d["calendar"]["connected"]:
             out.append(f" Connect Google Calendar to see your meetings here: {base}/connections")
         out.append("")
+    if d.get("deals"):
+        from .deals_recap import text_deals
+        out += text_deals(d["deals"]) + [f" Forecast: {base}/forecast", ""]
+    if d.get("baskets"):
+        from .deals_recap import text_baskets
+        out += text_baskets(d["baskets"]) + [f" Buying signals: {base}/signals", ""]
     intel = d.get("intel")
     if intel:
         from .intel_render import text_sections
@@ -420,6 +450,16 @@ def render_html(d: dict[str, Any], base: str, tz: ZoneInfo) -> str:
             rows.append(f'<p {SMALL}>{_e(d["calendar"]["error"])}</p>')
         foot = "" if d["calendar"]["connected"] else _more(base + "/connections", "Connect Google Calendar to see your meetings")
         out.append(_card("In your calendar", rows, foot))
+    style = {"e": _e, "NAVY": NAVY, "PINK": PINK, "PURPLE": PURPLE, "LINE": LINE, "TINT1": TINT1, "MUTED": MUTED, "BODY": BODY,
+             "P": P, "SMALL": SMALL, "SANS": SANS, "MONO": MONO}
+    if d.get("deals"):
+        from .deals_recap import html_deals
+        r = d["deals"]
+        title = "Your deals" if r["scope"] == "yours" else "The pipeline"
+        out.append(_card(title, html_deals(r, base, style), _more(base + "/forecast", "Open the forecast")))
+    if d.get("baskets"):
+        from .deals_recap import html_baskets
+        out.append(_card("Buying signals this week, by basket", html_baskets(d["baskets"], style), _more(base + "/signals", "All buying signals")))
     intel = d.get("intel")
     if intel:
         from .intel_render import html_sections
