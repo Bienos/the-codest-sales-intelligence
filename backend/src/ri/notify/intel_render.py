@@ -136,10 +136,15 @@ def html_banner(intel: dict[str, Any]) -> str:
             f'padding:12px 16px;margin:0"><b style="color:{NAVY}">Needs attention:</b> {e("; ".join(red))}.</p></td></tr>')
 
 
-def html_sections(intel: dict[str, Any], base: str) -> list[str]:
-    """The card rows to put into the brief's HTML, after the plan and the calendar."""
+def html_sections(intel: dict[str, Any], base: str, part: str = "all") -> list[str]:
+    """The card rows to put into the brief's HTML. ``part``: "action" (tenders to act on, new tenders, accounts lighting up), "context"
+    (competitor moves, market pulse, deals gone quiet, the collection line) or "all" (both, in that order)."""
+    if part == "all":
+        return html_sections(intel, base, "action") + html_sections(intel, base, "context")
     out: list[str] = []
     h = intel["health"]
+    if part == "context":
+        return _context_sections(intel, base, h)
     if intel["act"]:
         out.append(b._card("Act today: tenders closing soon", [_tender(t, urgent=True) for t in intel["act"]]))
     if intel["tenders"]:
@@ -147,6 +152,11 @@ def html_sections(intel: dict[str, Any], base: str) -> list[str]:
                            b._more(base + "/tenders", "All tenders")))
     if intel["signals"]:
         out.append(b._card("Accounts lighting up", [_signal(s, base) for s in intel["signals"]], b._more(base + "/today", "Open Today")))
+    return out
+
+
+def _context_sections(intel: dict[str, Any], base: str, h: dict[str, Any]) -> list[str]:
+    out: list[str] = []
     if intel["moves"]:
         out.append(b._card("Competitor moves", [_move(m) for m in intel["moves"]], b._more(base + "/competitors/moves", "All competitor moves")))
     if intel["pulse"]:

@@ -78,10 +78,66 @@ def deal_recap(conn: Conn, settings: Any, owner_id: int | None, now: datetime, s
             stuck.append({"title": d["title"], "stage": stage_names.get(d["stage_id"], ""), "days": (now - last).days})
     stuck.sort(key=lambda x: -x["days"])
     synced = max((d["synced_at"] for d in deals if d.get("synced_at")), default=None)
+    # exceptions first: open deals with nothing booked next in Pipedrive (no activity due from yesterday on that is not done)
+    ids = [d["crm_id"] for d in open_]
+    booked = {r["crm_deal_id"] for r in qa(conn, "SELECT DISTINCT crm_deal_id FROM crm_activities WHERE crm_deal_id = ANY(%s) AND NOT coalesce(done, false) "
+                                                 "AND due_at >= %s", (ids, now - timedelta(days=1)))} if ids else set()
+    no_next = sorted(({"title": d["title"], "stage": stage_names.get(d["stage_id"], ""),
+                       "days": (now - (d["stage_change_time"] or d["add_time"])).days if (d["stage_change_time"] or d["add_time"]) else None}
+                      for d in open_ if d["crm_id"] not in booked and stage_names.get(d["stage_id"], "").lower() not in park_names),
+                     key=lambda x: -(x["days"] or 0))
+    linked = {r["crm_id"] for r in qa(conn, "SELECT d.crm_id FROM crm_deals d JOIN crm_organizations c ON c.crm_id=d.crm_org_id AND c.link_status='linked' "
+                                            "WHERE d.crm_id = ANY(%s)", (ids,))} if ids else set()
     return {"pipeline_id": pipeline_id, "currency": currency, "scope": "yours" if owner_id else "team", "stages": rows, "synced_at": synced,
             "open": len(open_), "value": sum(r["value"] for r in rows), "weighted": sum(r["weighted"] for r in rows), "no_rate": no_rate,
             "moves": moves[:MOVES_SHOWN], "more_moves": max(0, len(moves) - MOVES_SHOWN), "stuck": stuck[:STUCK_SHOWN],
-            "more_stuck": max(0, len(stuck) - STUCK_SHOWN), "stuck_days": STUCK_DAYS}
+            "more_stuck": max(0, len(stuck) - STUCK_SHOWN), "stuck_days": STUCK_DAYS,
+            "no_next_step": no_next[:STUCK_SHOWN], "more_no_next_step": max(0, len(no_next) - STUCK_SHOWN), "no_next_total": len(no_next),
+            "unlinked": len([i for i in ids if i not in linked])}
+
+
+NEWS_SHOWN = 5
+
+
+def deal_news(conn: Conn, settings: Any, owner_id: int | None, now: datetime, days: int) -> list[dict[str, Any]]:
+    """Checked buying signals of the last `days` at the companies of open deals in the forecast pipeline (the seller's own, or all): the
+    finding, why it matters, how many independent sources back it, its date and where to read more. Newest first, one per company."""
+    from ..forecast.service import default_pipeline_id, load_settings
+    from ..outbound.signal_campaigns import ANGLES, DEFAULT_ANGLE, basket_of
+    pipeline_id = default_pipeline_id(load_settings(conn), settings)
+    mine = "AND d.owner_id=%s" if owner_id else ""
+    rows = qa(conn, f"""
+        SELECT DISTINCT ON (o.id) o.id::text AS org_id, o.display_name AS company, d.title AS deal, s.rule_id, l.signal AS rule_name,
+               e.summary, coalesce(e.event_at, e.pub_at, s.created_at) AS happened, s.created_at,
+               cardinality(s.independent_origin_groups) AS sources, src.source_tier AS tier, sd.canonical_url AS url
+        FROM crm_deals d
+        JOIN crm_organizations c ON c.crm_id = d.crm_org_id AND c.link_status = 'linked'
+        JOIN organizations o ON o.id = c.organization_id
+        JOIN signals s ON s.organization_id = o.id
+        JOIN events e ON e.id = s.event_id
+        LEFT JOIN legacy_signals l ON l.id = s.rule_id
+        LEFT JOIN source_documents sd ON sd.id = e.origin_document_id
+        LEFT JOIN sources src ON src.source_id = sd.source_id
+        WHERE d.pipeline_id = %s AND d.status = 'open' {mine} AND s.created_at > %s AND s.verification_status = 'verified'
+          AND s.status IN ('active', 'expired') AND s.rule_id NOT LIKE 'NEG-%%'
+        ORDER BY o.id, s.created_at DESC""", [pipeline_id, *([owner_id] if owner_id else []), now - timedelta(days=days)])   # noqa: S608
+    out = [{"org_id": r["org_id"], "company": r["company"], "deal": r["deal"], "rule_id": r["rule_id"], "signal": r["rule_name"] or r["rule_id"],
+            "basket": basket_of(r["rule_id"]), "summary": r["summary"], "date": r["happened"], "seen": r["created_at"],
+            "sources": int(r["sources"] or 0), "tier": r["tier"], "url": r["url"], "why": ANGLES.get(r["rule_id"], DEFAULT_ANGLE),
+            "path": f"/accounts/{r['org_id']}"} for r in rows]
+    out.sort(key=lambda x: x["seen"], reverse=True)
+    return out[:NEWS_SHOWN]
+
+
+TIER_WORDS = {"S1": "Official source (registry, regulator or public notice)", "S2": "The company's own site", "S3": "A vendor's or partner's site",
+              "S4": "Reported in the press"}
+
+
+def confidence(tier: str | None, sources: int) -> str:
+    """How sure a finding is, in words: what kind of source it came from (only checked signals reach the email: the quote was found on
+    that page), and how many independent sources back it when there is more than one."""
+    kind = TIER_WORDS.get(tier or "", "Source checked")
+    return f"{kind}; quote checked on the page" + (f"; {sources} independent sources" if sources >= 2 else "")
 
 
 def basket_week(conn: Conn, now: datetime) -> list[dict[str, Any]]:
@@ -125,6 +181,15 @@ def html_deals(r: dict[str, Any], base: str, style: dict[str, str]) -> list[str]
     rows = [f'<p {style["P"]}><b style="color:{style["NAVY"]}">{r["open"]} open deal{"s" if r["open"] != 1 else ""}</b> worth '
             f'{e(_money(r["value"], r["currency"]))}, <b style="color:{style["NAVY"]}">{e(_money(r["weighted"], r["currency"]))}</b> weighted by stage.</p>'
             + (f'<p {style["SMALL"]}>{r["no_rate"]} deal(s) in a currency without a rate on the Forecast page: counted, value left out.</p>' if r["no_rate"] else "")]
+    if r.get("no_next_step"):        # exceptions first: what needs the seller today
+        items = "".join(f'<li style="margin:0 0 4px"><b style="color:{style["NAVY"]}">{e(x["title"])}</b> '
+                        f'<span style="color:{style["MUTED"]}">{e(x["stage"])}' + (f', {x["days"]} days in this stage' if x.get("days") is not None else "")
+                        + '</span></li>' for x in r["no_next_step"])
+        more = f'<li style="color:{style["MUTED"]}">and {r["more_no_next_step"]} more</li>' if r.get("more_no_next_step") else ""
+        rows.insert(0, f'<p style="font:600 13px/1.5 {style["SANS"]};color:{style["PINK"]};margin:0 0 4px">'
+                       f'{r["no_next_total"]} deal{"s" if r["no_next_total"] != 1 else ""} with no next step booked in Pipedrive</p>'
+                       f'<ul style="font:14px/1.5 {style["SANS"]};color:{style["BODY"]};margin:0;padding-left:18px">{items}{more}</ul>'
+                       f'<p {style["SMALL"]}>Book the next call or task so none of them goes quiet.</p>')
     bars = []
     for x in r["stages"]:
         bars.append(f'<tr><td width="120" valign="middle" style="font:13px/1.4 {style["SANS"]};color:{style["NAVY"]};padding:3px 8px 3px 0">{e(x["stage"])}</td>'
@@ -146,7 +211,35 @@ def html_deals(r: dict[str, Any], base: str, style: dict[str, str]) -> list[str]
         more = f'<li style="color:{style["MUTED"]}">and {r["more_stuck"]} more</li>' if r["more_stuck"] else ""
         rows.append(f'<p style="font:600 13px/1.5 {style["SANS"]};color:{style["NAVY"]};margin:14px 0 4px">Not moved for {r["stuck_days"]}+ days</p>'
                     f'<ul style="font:14px/1.5 {style["SANS"]};color:{style["BODY"]};margin:0;padding-left:18px">{items}{more}</ul>')
+    if r.get("unlinked"):
+        rows.append(f'<p {style["SMALL"]}>{r["unlinked"]} open deal{"s are" if r["unlinked"] != 1 else " is"} not linked to a company in Sales OS, '
+                    f'so news about {"them" if r["unlinked"] != 1 else "it"} cannot be matched yet.</p>')
     return rows
+
+
+def html_news(items: list[dict[str, Any]], base: str, style: dict[str, Any]) -> list[str]:
+    """News at your open deals: the finding, why it matters, how sure it is, and where to read more."""
+    e = style["e"]
+    out = []
+    for n in items:
+        when = n["date"].strftime("%d %b") if hasattr(n.get("date"), "strftime") else ""
+        link = n.get("url") or (base + n["path"])
+        out.append(f'<p style="margin:0 0 6px"><span style="display:inline-block;font:600 11px/1 {style["MONO"]};letter-spacing:.08em;text-transform:uppercase;'
+                   f'color:{style["NAVY"]};background:{style["TINT1"]};padding:4px 6px">{e(n["basket"])}</span></p>'
+                   f'<p {style["P"]}><b style="color:{style["NAVY"]}">{e(n["company"])}</b> &middot; {e(n["signal"])}</p>'
+                   + (f'<p {style["SMALL"]}>{e(n["summary"])}</p>' if n.get("summary") else "")
+                   + f'<p style="font:13px/1.5 {style["SANS"]};color:{style["BODY"]};background:{style["TINT1"]};border-left:3px solid {style["PURPLE"]};'
+                     f'padding:8px 12px;margin:8px 0 0"><b style="color:{style["NAVY"]}">Why it matters:</b> {e(n["why"])}</p>'
+                   + f'<p {style["SMALL"]}>Deal: {e(n["deal"])} &middot; {e(confidence(n.get("tier"), n.get("sources") or 0))}'
+                   + (f' &middot; {e(when)}' if when else "") + f' &middot; <a href="{e(link)}" style="color:{style["MUTED"]}">read it</a></p>')
+    return out
+
+
+def text_news(items: list[dict[str, Any]]) -> list[str]:
+    out = ["NEWS AT YOUR OPEN DEALS"]
+    for n in items:
+        out.append(f"  {n['company']} ({n['basket']}): {n['signal']}. Why it matters: {n['why']} [{confidence(n.get('tier'), n.get('sources') or 0)}]")
+    return out
 
 
 def source_line(text: str, style: dict[str, Any]) -> str:
@@ -186,6 +279,8 @@ def text_deals(r: dict[str, Any]) -> list[str]:
     lines += [f"  {x['stage']}: {x['deals']}" for x in r["stages"] if x["deals"]]
     lines += [f"  * {m['title']}: {m['what']}" for m in r["moves"]]
     lines += [f"  ! {x['title']}: {x['days']} days in {x['stage']}" for x in r["stuck"]]
+    if r.get("no_next_step"):
+        lines.insert(1, f"  No next step booked: {r['no_next_total']} deal(s): " + "; ".join(x["title"] for x in r["no_next_step"]))
     return lines
 
 

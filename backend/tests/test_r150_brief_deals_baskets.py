@@ -178,3 +178,53 @@ def test_market_now_points_carry_their_source(conn, monkeypatch):
     conn.commit()
     r = mn.build(conn, Principal("u", "a@x", "admin", "", None, frozenset({"accounts.read", "competitors.read"})), NOW)
     assert r["picture"] and all(x["source"]["t"] == mn.AREA_SOURCE[x["area"]] for x in r["picture"] + r["patterns"])
+
+
+def _link_and_signal(conn, deal_id, name, rule="CAP-01", tier="S2", hours=5):
+    org = conn.execute("INSERT INTO organizations(display_name, country_code) VALUES (%s,'GB') RETURNING id", (name,)).fetchone()["id"]
+    conn.execute("INSERT INTO crm_organizations(crm_id, organization_id, name, link_status) VALUES (%s,%s,%s,'linked')", (900 + deal_id, org, name))
+    conn.execute("UPDATE crm_deals SET crm_org_id=%s WHERE crm_id=%s", (900 + deal_id, deal_id))
+    src = f"test-{tier}-{uuid4().hex[:4]}"
+    conn.execute("INSERT INTO sources(source_id, display_name, source_tier, source_type, source_family, provider, collection_method) "
+                 "VALUES (%s,%s,%s,'test','test','test','test') ON CONFLICT DO NOTHING", (src, src, tier))
+    doc = conn.execute("INSERT INTO source_documents(source_id, external_id, version_key, fetched_at, title, canonical_url) VALUES (%s,%s,'v1',now(),'t',%s) RETURNING id",
+                       (src, uuid4().hex, f"https://{name.lower().replace(' ', '')}.example/careers")).fetchone()["id"]
+    when = NOW - timedelta(hours=hours)
+    ev = conn.execute("INSERT INTO events(event_key, event_type, summary, extraction_model_version, proven, first_observed_at, origin_document_id) "
+                      "VALUES (%s,'engineering_job_opened','Four backend roles open for the payments platform','t',true,%s,%s) RETURNING id",
+                      (uuid4().hex, when, doc)).fetchone()["id"]
+    conn.execute("INSERT INTO signals(event_id, rule_id, rule_version, organization_id, strength, demand_tier, status, verification_status, effective_from, "
+                 "reason_code, created_at, independent_origin_groups) VALUES (%s,%s,'1',%s,2,'D3','active','verified',%s,'test',%s,'{g1}')", (ev, rule, org, when, when))
+    return org
+
+
+def test_exceptions_first_news_at_deals_and_the_thirty_second_summary(conn):
+    from ri.notify.deals_recap import confidence, deal_news
+    _pipeline(conn)
+    # Acme (1) has a call booked tomorrow; Birch (2) and Cedar (3) have nothing booked; Delta (4) only a done task
+    conn.execute("INSERT INTO crm_activities(crm_id, crm_deal_id, type, subject, done, due_at) VALUES (1,1,'call','Next call',false,%s)", (NOW + timedelta(days=1),))
+    conn.execute("INSERT INTO crm_activities(crm_id, crm_deal_id, type, subject, done, due_at) VALUES (2,4,'task','Old task',true,%s)", (NOW + timedelta(days=1),))
+    _link_and_signal(conn, 2, "Birch Bank")
+    conn.commit()
+    r = deal_recap(conn, S, 5, NOW, NOW - timedelta(days=1))
+    assert {x["title"] for x in r["no_next_step"]} == {"Birch data team", "Cedar QA", "Delta payments"} and r["no_next_total"] == 3
+    assert r["unlinked"] == 3                                               # only Birch is linked to a company
+    news = deal_news(conn, S, 5, NOW, 1)
+    assert [n["company"] for n in news] == ["Birch Bank"] and news[0]["deal"] == "Birch data team" and news[0]["basket"] == "Hiring capacity"
+    assert news[0]["tier"] == "S2" and confidence("S2", 1) == "The company's own site; quote checked on the page"
+    assert news[0]["url"] == "https://birchbank.example/careers" and "hiring" in news[0]["why"].lower()
+    assert deal_news(conn, S, 9, NOW, 1) == []                              # another seller's deals: not theirs
+    from test_r54_gmail import mk_user
+    uid = mk_user(conn)
+    conn.execute("UPDATE users SET pipedrive_user_id=5 WHERE id=%s", (uid,))
+    conn.commit()
+    user = conn.execute("SELECT * FROM users WHERE id=%s", (uid,)).fetchone()
+    d = db_.compose(conn, S, user, now=NOW)
+    lines = db_.bluf(d)
+    assert "3 of your open deals have no next step booked." in lines and any(x.startswith("News at your deals: Birch Bank") for x in lines)
+    assert "Won: Echo platform." in lines
+    out = db_.render(d, "https://app")
+    html = out["html"]
+    assert html.index("Today in 30 seconds") < html.index("Your deals") < html.index("News at your open deals")
+    assert "no next step booked in Pipedrive" in html and "Why it matters:" in html and "The company&#x27;s own site" in html
+    assert "TODAY IN 30 SECONDS" in out["text"] and "NEWS AT YOUR OPEN DEALS" in out["text"]
