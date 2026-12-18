@@ -46,7 +46,7 @@ services:
       - {key: PIPEDRIVE_DOMAIN, value: thecodestltd}
       - {key: RI_PUBLIC_URL, value: "https://ri-api-oust.onrender.com"}   # links in digests (the scheduler has no address of its own)
       - {key: RI_EXA_MONTHLY_CAP_USD, value: "40"}                 # hard monthly cap for Exa (USD); raised from 20 on 28 Nov 2026 for the P1/P2 research sprint
-      - {key: RI_ANTHROPIC_MONTHLY_TOKEN_CAP, value: "60000000"}   # hard monthly cap on model tokens (about $26 a month at Nov 2026 usage prices); raise deliberately
+      - {key: RI_ANTHROPIC_MONTHLY_TOKEN_CAP, value: "150000000"}  # hard monthly cap on model tokens; raised from 60M on 18 Dec 2026: at the Dec mix (about $0.32 per million) 60M was only ~$19 and the 70% background stop halted tender summaries at ~$13. 150M is ~$48 at that mix. Interim until a dollar cap replaces it; the Anthropic Console spend limit is the provider-side backstop
       - {key: RI_PROFILE_AUTO_PER_DAY, value: "10"}                # automatic company profiles a day, only for accounts with a new core signal (about 7 US cents each); 0 pauses
       - {key: RI_EXA_FOLLOWUP_PER_DAY, value: "15"}                # one Exa search for an account whose free signal just fired and has no core signal (about 1 US cent each); 0 pauses
       - {key: RI_PEOPLE_AUTOSEARCH_PER_DAY, value: "40"}           # accounts a day given Apollo's FREE people search (no reveal, no credits); 0 pauses
@@ -68,7 +68,7 @@ services:
       - {key: RI_GEO_MONTHLY_CAP_USD, value: "50"}          # hard monthly cap for GEO collection; 0 = nothing paid runs
       - {key: RI_GEO_SCHEDULE_ENABLED, value: "false"}      # weekly benchmark: turn on once the first manual batch has been checked
       # Daily brief email (docs/plans/daily-brief-email-2026-12-06.md): to RI_DAILY_BRIEF_TO only, Monday to Friday from this local time.
-      - {key: RI_DAILY_BRIEF_AT, value: "07:30"}
+      - {key: RI_DAILY_BRIEF_AT, value: "06:45"}   # 06:45 so the brief is in the inbox by 07:00 (was 07:30)
       - {key: RI_DAILY_BRIEF_TZ, value: "Europe/Warsaw"}
       # Team brief in Slack (notify/slack_brief.py): new tenders worth a look, competitor moves, Monday market numbers; public facts only, to the
       # SLACK_WEBHOOK_URL channel. Off until set to "true" (first check it with `python -m ri.cli slack-brief`).
