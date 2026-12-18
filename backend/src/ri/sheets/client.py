@@ -190,6 +190,10 @@ class XlsxSheetsClient:
         self._dt = _dt
         self._xl = openpyxl.load_workbook(source, read_only=False, data_only=True)
 
+    def release(self) -> None:
+        """Drop the parsed workbook (it can be most of the worker's memory) once every tab is staged; the reconcile step reads the database."""
+        self._xl = None
+
     def _ws(self, workbook_id: str, title: str):
         if workbook_id != self._wb_id:
             raise ConnectorBlocked("xlsx snapshot does not contain that workbook")
@@ -279,6 +283,9 @@ class XlsxValuesClient(XlsxSheetsClient):
 
     def get_hyperlinks(self, workbook_id, title, col_index, first_row, last_row):
         return {}
+
+    def release(self) -> None:
+        self._rows = {}
 
 
 def xlsx_client(workbook_key: str, workbook_id: str, data: bytes) -> XlsxSheetsClient:
