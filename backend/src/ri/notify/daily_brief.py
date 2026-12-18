@@ -222,7 +222,57 @@ def compose(conn: Conn, settings: Any, user: dict[str, Any], now: datetime | Non
         "deals": _guarded(conn, "deal recap", lambda: _deals(conn, settings, user, now, now - timedelta(days=3 if monday else 1))),
         "baskets": _guarded(conn, "signal baskets", lambda: _baskets(conn, now)) or [],
         "market": _guarded(conn, "competitors and market", lambda: _market(conn, p, now)),
+        "deal_news": _guarded(conn, "news at your deals", lambda: _deal_news(conn, settings, user, now, 3 if monday else 1)) or [],
+        "changing": _guarded(conn, "what is changing", lambda: _changing(conn, p, now)),
     }
+
+
+def _deal_news(conn: Conn, settings: Any, user: dict[str, Any], now: datetime, days: int) -> list[dict[str, Any]]:
+    from .deals_recap import deal_news
+    return deal_news(conn, settings, user.get("pipedrive_user_id"), now, days)
+
+
+def _changing(conn: Conn, p: Any, now: datetime) -> dict[str, Any] | None:
+    """The top patterns of "the market right now" (ri.market_now), or, before trends have a baseline, its current picture."""
+    from ..market_now import build
+    r = build(conn, p, now)
+    if r["patterns"]:
+        return {"kind": "patterns", "items": r["patterns"][:3]}
+    return {"kind": "picture", "items": r["picture"][:2]} if r["picture"] else None
+
+
+def bluf(d: dict[str, Any]) -> list[str]:
+    """Today in 30 seconds: the few lines to read if nothing else, built from the sections below (nothing new is claimed here)."""
+    out = []
+    if d["plan"]:
+        out.append(f"Do first: {d['plan'][0]['what']}.")
+    r = d.get("deals") or {}
+    won = [m for m in r.get("moves") or [] if m["what"] == "won"]
+    if won:
+        out.append(f"Won: {won[0]['title']}" + (f" and {len(won) - 1} more" if len(won) > 1 else "") + ".")
+    if r.get("no_next_total"):
+        out.append(f"{r['no_next_total']} of your open deals have no next step booked." if r["no_next_total"] != 1 else "1 of your open deals has no next step booked.")
+    if d.get("deal_news"):
+        n = d["deal_news"][0]
+        out.append(f"News at your deals: {n['company']}, {n['signal'][:1].lower() + n['signal'][1:]}.")
+    if d["deadlines"]:
+        k = len(d["deadlines"])
+        out.append(f"{k} tender{'s close' if k != 1 else ' closes'} this week.")
+    ch = d.get("changing")
+    if ch and ch["kind"] == "patterns":
+        out.append("Market: " + _fill(ch["items"][0]["title"]) + ".")
+    elif (d.get("market") or {}).get("active"):
+        a = d["market"]["active"][0]
+        out.append(f"Most active rival this month: {a['firm']} ({a['moves']} moves).")
+    return out[:5]
+
+
+def _fill(t: dict[str, Any]) -> str:
+    """A ri.market_now text template with its values, in English."""
+    text = t["t"]
+    for v in t["a"]:
+        text = text.replace("{}", str(v), 1)
+    return text
 
 
 def _deals(conn: Conn, settings: Any, user: dict[str, Any], now: datetime, since: datetime) -> dict[str, Any] | None:
@@ -269,7 +319,7 @@ def _intel(conn: Conn, now: datetime, email: str, day: date, monday: bool) -> di
 def is_quiet(d: dict[str, Any]) -> bool:
     """Nothing to do and nothing new: no email (Monday always goes, it opens the week)."""
     from .intel import has_news
-    moved = bool((d.get("deals") or {}).get("moves"))
+    moved = bool((d.get("deals") or {}).get("moves")) or bool(d.get("deal_news"))
     return not (d["monday"] or d["plan"] or d["calendar"]["events"] or d["pipedrive"] or d["deadlines"] or d["new_tenders"] or d["news"] or d["moves"]
                 or has_news(d.get("intel")) or moved)
 
@@ -310,6 +360,8 @@ def _meetings(d: dict[str, Any], tz: ZoneInfo) -> list[dict[str, Any]]:
 
 def render_text(d: dict[str, Any], base: str, tz: ZoneInfo) -> str:
     out = [f"Good morning{' ' + d['name'] if d['name'] else ''}. Here is your {d['weekday']}.", ""]
+    if bluf(d):
+        out += ["TODAY IN 30 SECONDS"] + [f" - {x}" for x in bluf(d)] + [""]
     if d["plan"]:
         out.append(f"PLAN FOR TODAY (about {_dur(d['plan_minutes'])})")
         for i, x in enumerate(d["plan"], 1):
@@ -339,6 +391,12 @@ def render_text(d: dict[str, Any], base: str, tz: ZoneInfo) -> str:
         from .deals_recap import text_deals
         from .deals_recap import deals_source
         out += text_deals(d["deals"]) + [f" Source: {deals_source(d['deals'])}", f" Forecast: {base}/forecast", ""]
+    if d.get("deal_news"):
+        from .deals_recap import text_news
+        out += text_news(d["deal_news"]) + [""]
+    if d.get("changing"):
+        out.append("WHAT IS CHANGING IN THE MARKET" if d["changing"]["kind"] == "patterns" else "THE MARKET NOW")
+        out += [f"  {_fill(x['title'])} (Source: {_fill(x['source'])})" for x in d["changing"]["items"]] + [""]
     if d.get("baskets"):
         from .deals_recap import text_baskets
         from .deals_recap import BASKETS_SOURCE
@@ -441,6 +499,12 @@ def render_html(d: dict[str, Any], base: str, tz: ZoneInfo) -> str:
                     f'<div style="{LABEL};font-size:10px;color:{MUTED};margin-top:6px">{_e(lab)}</div></td>' for i, (n, lab) in enumerate(stats))
     out.append(f'<tr><td style="padding:0 0 16px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
                f'style="background:#FFFFFF;border:1px solid {LINE};border-top:0"><tr>{cells}</tr></table></td></tr>')
+    lines = bluf(d)
+    if lines:
+        items = "".join(f'<li style="margin:0 0 6px">{_e(x)}</li>' for x in lines)
+        out.append(f'<tr><td style="padding:0 0 16px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{NAVY}">'
+                   f'<tr><td style="padding:18px 24px"><p style="{LABEL};color:{PURPLE};margin:0 0 8px">Today in 30 seconds</p>'
+                   f'<ul style="font:15px/1.5 {SANS};color:#FFFFFF;margin:0;padding-left:18px">{items}</ul></td></tr></table></td></tr>')
     if d.get("intel"):
         from .intel_render import html_banner
         out.append(html_banner(d["intel"]))
@@ -475,19 +539,16 @@ def render_html(d: dict[str, Any], base: str, tz: ZoneInfo) -> str:
         title = "Your deals" if r["scope"] == "yours" else "The pipeline"
         from .deals_recap import deals_source, source_line
         out.append(_card(title, [*html_deals(r, base, style), source_line(deals_source(r), style)], _more(base + "/forecast", "Open the forecast")))
-    if d.get("baskets"):
-        from .deals_recap import html_baskets
-        from .deals_recap import BASKETS_SOURCE, source_line
-        out.append(_card("Buying signals this week, by basket", [*html_baskets(d["baskets"], style), source_line(BASKETS_SOURCE, style)],
+    if d.get("deal_news"):
+        from .deals_recap import html_news, source_line
+        out.append(_card("News at your open deals", [*html_news(d["deal_news"], base, style),
+                         source_line("Checked buying signals at the companies of your open deals; each says what kind of source it came from.", style)],
                          _more(base + "/signals", "All buying signals")))
-    if d.get("market"):
-        from .market_review import html as market_html
-        out.append(_card("Competitors and market", market_html(d["market"], base, style), _more(base + "/market", "Open market trends")))
-    intel = d.get("intel")
-    if intel:
+    if d.get("intel"):                     # the digest's action cards (tenders to act on, accounts lighting up) with the other actions
         from .intel_render import html_sections
-        out += html_sections(intel, base)
-    new_tenders = [] if intel else d["new_tenders"]
+        out += html_sections(d["intel"], base, "action")
+    # tenders closing are something to act on: with the actions, before the market context
+    new_tenders = [] if d.get("intel") else d["new_tenders"]
     if d["deadlines"] or new_tenders:
         rows = []
         for t in d["deadlines"]:
@@ -498,6 +559,35 @@ def render_html(d: dict[str, Any], base: str, tz: ZoneInfo) -> str:
             rows.append(f'<p style="margin:0 0 6px">{_chip("New")}</p><p {P}><b style="color:{NAVY}">{_e(t["name"])}</b></p>'
                         + (f'<p {SMALL}>{_e(t["text"])}</p>' if t.get("text") else ""))
         out.append(_card("Tenders", rows, _more(base + "/tenders", "All tenders")))
+    if d.get("baskets"):
+        from .deals_recap import html_baskets
+        from .deals_recap import BASKETS_SOURCE, source_line
+        out.append(_card("Buying signals this week, by basket", [*html_baskets(d["baskets"], style), source_line(BASKETS_SOURCE, style)],
+                         _more(base + "/signals", "All buying signals")))
+    if d.get("changing"):
+        from .deals_recap import source_line
+        ch = d["changing"]
+        rows = []
+        for x in ch["items"]:
+            head = _fill(x["title"])
+            if ch["kind"] == "patterns":
+                arrow = "&#9650;" if x["direction"] == "up" else "&#9660;"
+                pct = f' {x["pct"]:+d}%' if x.get("pct") is not None else ""
+                rows.append(f'<p {P}><b style="color:{NAVY}">{arrow} {_e(head)}</b><span style="color:{MUTED}">{_e(pct)}</span></p>'
+                            f'<p {SMALL}>{_e(_fill(x["meaning"]))}</p><p {SMALL}>{_e(_fill(x["basis"]))}</p>'
+                            + source_line(_fill(x["source"]), style))
+            else:
+                bits = ", ".join(f'{i["label"]} {i["n"]}' for i in x["items"][:4])
+                rows.append(f'<p {P}><b style="color:{NAVY}">{_e(head)}</b></p><p {SMALL}>{_e(bits)}</p>' + source_line(_fill(x["source"]), style))
+        title = "What is changing in the market" if ch["kind"] == "patterns" else "The market now (trends start once there are enough weeks to compare)"
+        out.append(_card(title, rows, _more(base + "/market", "Open market trends")))
+    if d.get("market"):
+        from .market_review import html as market_html
+        out.append(_card("Competitors and market", market_html(d["market"], base, style), _more(base + "/market", "Open market trends")))
+    intel = d.get("intel")
+    if intel:                              # the digest's context cards (competitor moves, market pulse, collection) after the market
+        from .intel_render import html_sections
+        out += html_sections({**intel, "pipeline": []} if d.get("deals") else intel, base, "context")    # Your deals already covers quiet deals
     if d["news"]:
         rows = [f'<p {P}>{_a(base + n["path"], n["name"], bold=True)}</p>' + (f'<p {SMALL}>{_e(n["text"])}</p>' if n.get("text") else "") for n in d["news"]]
         out.append(_card("Your accounts: what changed", rows))

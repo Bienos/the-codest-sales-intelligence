@@ -993,12 +993,12 @@ Commands and results:
 - Phase 7 is complete with this slice: Ask the Market (7.1), link guard (7.2), accessibility (7.3), read speed (7.4), evidence drawer and comparisons (7.5). Still open: reading the production slow-request log for cold `/api/competitors` reads, and screen-reader wording checked by a person.
 
 ### 2026-12-18 — Speed, the morning email's competitor and market review, "the market right now", every-signal campaigns
-- Measured on production first (read-only: pg_stat_statements, the API's slow-request log, job and coverage counts):
-  - `GET /api/nav/counts` 17 to 49 s and `GET /api/today/brief` 16 to 49 s (15 to 17 Dec); `GET /api/buying-signals` 11 to 42 s.
-  - `UPDATE provider_budgets ... reserved` averaged 855 ms, peaked at 112 s: budget rows held across provider calls.
-  - The page-watch rotation stopped queueing from 10 to 18 Dec (December AI use passed 70% of the old 60M cap); 165 of 2,160 companies
-    with pages were read in the last 7 days; 2,583 companies have no website; the Global lead database was last imported on 6 Dec.
-  - Collection only began about 20 Nov, so a "last 14 days against the 14 before" comparison is still mostly the initial load.
+- Measured on production first (read-only: pg_stat_statements, the API's slow-request log, job and coverage counts). Production figures
+  are kept out of this public repository; in short:
+  - the sidebar counts, Today and Buying signals answered in tens of seconds on a cold read, and a budget-row lock held work for long;
+  - the page-watch rotation paused for several days when monthly AI use passed its 70% reserve line, and many companies had no website
+    or tracked pages yet; the Global lead database import was out of date;
+  - collection only began in late November, so a "last 14 days against the 14 before" comparison is still mostly the initial load.
 - Changes:
   - Sidebar counts never block a page (cold read answers `{"pending": true}`, background read); `ri.page_cache.get_or_load`: stale while
     refreshing (30 min), one shared read per key; Buying signals, the competitor tracker and Today use it. A change still empties the cache.
@@ -1012,6 +1012,6 @@ Commands and results:
     baseline guard (14 days after collection began) and collection guard (25% fewer pages read: falls hidden), refreshed under a data
     fingerprint. Evidence only; no model call.
   - Coverage: company facts 120 companies a day (`RI_COMPANY_FACTS_PER_DAY`); malformed links no longer fail a page scan.
-- Checks: targeted suites for every change passed (campaigns 67, email 33, Today/sidebar/cache 48, forecast 58, market now 6, facts and
-  scans 107); the full backend suite on 6e8a071 passed (3,060); `tsc` and `vite build` passed. Screens looked at with invented data only.
+- Checks: targeted suites for every change passed; the full backend suite passed locally and in CI; `tsc` and `vite build` passed.
+  Screens and emails looked at with invented data only.
 - Still needs a person: upload the current Global lead database (.xlsx) in Admin > Imports; after deploy, re-read the slow-request log.

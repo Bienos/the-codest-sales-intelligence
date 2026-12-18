@@ -13,7 +13,7 @@ How it stays correct:
 * a read that started before such a change is not stored (``generation``), so it cannot bring old data back;
 * entries are per person (role, team, CRM user, permissions): two people never share one, because who may see which account differs.
 
-Speed (``get_or_load``, December 2026): production reads of these pages took 11 to 49 s on a busy database, and nearly every visit was a
+Speed (``get_or_load``, December 2026): production reads of these pages took tens of seconds on a busy database, and nearly every visit was a
 miss. So:
 
 * an entry older than ``ttl`` but younger than ``stale`` is answered at once and read again in one background thread (stale while

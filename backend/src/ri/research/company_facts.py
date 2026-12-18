@@ -42,7 +42,7 @@ from .exa_search import ExaStopped, number_sources, text_contents
 
 OPERATION = "company_facts"
 KIND = "company_facts"               # job kind (background lane)
-# Companies looked at in any 24 hours. Was 20 (four months for the 2,375 companies without a website in December 2026); 120 a day is
+# Companies looked at in any 24 hours. Was 20 (months for the companies still without a website in December 2026); 120 a day is
 # about $1 of Exa and 0.3M AI tokens a day, still inside RESERVE_FRACTION of both monthly caps. RI_COMPANY_FACTS_PER_DAY changes it.
 DAILY_LIMIT = max(0, int(os.environ.get("RI_COMPANY_FACTS_PER_DAY") or 120))
 PER_RUN = 10                         # companies per hourly run (24 runs a day cover DAILY_LIMIT)

@@ -1213,7 +1213,7 @@ def register_today(app: FastAPI) -> None:
                 threading.Thread(target=_refresh_nav, args=(request.app.state.db, p, request.app.state.settings, key),
                                  name="nav-counts", daemon=True).start()
             return hit[1]
-        # Nothing kept (after a deploy or a restart, or more than NAV_STALE_S since the last read): the read is a whole Today brief, 17 to 49 s
+        # Nothing kept (after a deploy or a restart, or more than NAV_STALE_S since the last read): the read is a whole Today brief, tens of seconds
         # on production in December, and the Today page asks for its own brief at the same moment. Answer at once and read in the
         # background; the sidebar asks again shortly when it gets {"pending": true}.
         with _nav_lock:
