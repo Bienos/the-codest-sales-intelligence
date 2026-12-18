@@ -22,6 +22,9 @@ branch, and run the **next smallest task** below. Keep entries short; record onl
 
 ## Next smallest task
 
+0. (18 Dec 2026) Improvement plan Phase 2, after the Phase 1 fixes in the log: one search across accounts, signals, tenders, awards and
+   competitors; saved searches with alerts; Today as the single to-do list (competitor moves at our accounts, market shift, the review
+   queue); tender bid/no-bid with owner and deadline reminders (no CRM writes).
 1. Financials in use (needs people, not code): upload the latest e-sprawozdanie of the 41 firms with a KRS company of their own (the
    review queue lists what the register shows as filed and not yet uploaded); set `COMPANIES_HOUSE_API_KEY` for UK accounts; the owner
    enters the internal benchmark through `PUT /api/internal/benchmark` once the figures are confirmed (never in the repository).
@@ -1015,3 +1018,50 @@ Commands and results:
 - Checks: targeted suites for every change passed; the full backend suite passed locally and in CI; `tsc` and `vite build` passed.
   Screens and emails looked at with invented data only.
 - Still needs a person: upload the current Global lead database (.xlsx) in Admin > Imports; after deploy, re-read the slow-request log.
+
+### 2026-12-18 — Review of the whole system and Phase 1 of the improvement plan (migrations 0138, 0139)
+- Review (read-only, production aggregates only; figures kept out of this repository): collection works, delivery did not. The fixes below
+  are the parts where data was collected and then lost, hidden or broken. Remaining plan: one search across everything, saved searches
+  with alerts, Today as the one to-do list, tender bid workflow; then new sources (Nordic/Swiss/Polish portals, renewals from award
+  history, missing signal detectors, LinkedIn signals via lemlist watch lists); then outcome feedback into rule weights.
+- **e-Zamówienia (Polish national tenders).** From 1 Dec `/Board/Search` answered the production worker 403 while `/notice` on the same
+  host kept answering it; one 403 marked the source failed and every later run was skipped.
+  - Checked against the live service: `/notice` ignores `PageNumber`, requires `PublicationDateTo` (compared by date), returns notices
+    oldest first and honours `PublicationDateFrom` to the second. The connector now reads by publication time, 100 a request, 0.5 s
+    apart, at most 150 s a run (lease 300 s), every 6 hours; the HTML body (~35 KB a notice) is dropped; an old `page=` cursor re-reads
+    its window from contract notices. Live read from here: two days of notices in 20 requests, 23 s.
+  - `ingest/pipeline`: a 403 (`access_denied`) keeps a source scheduled, degraded, until 7 refused runs in a row; a bad key (401) still
+    stops it at once. Migration 0138 brings back sources the old rule stopped and sets Poland's interval and endpoint.
+  - Polish award winners (names, national ids), below-threshold flag and order type are kept in `source_detail` (were read and dropped).
+- **TED change notices.** eForms change notices carry `change-notice-version-identifier` and arrive as notices of their own. Each was a
+  second tender and the original kept its old deadline (an extended tender could be expired). Now the change is applied to the original
+  (it stays the tender; status `amended`), the change notice is kept as `superseded` with `merged_into` (migration 0139: `procedure_ref`,
+  `merged_into`, status value; CHECK replaced NOT VALID then validated). Re-reading the original does not undo the change. Counts of new
+  tenders (market now, morning email) and the account page leave superseded rows out. TED's estimated value and currency are read at
+  intake, so the value filter sees TED notices before their AI summary.
+- **Competitor moves.** Every collected move waited for a person and the review queue had stopped the page since late November; most
+  of the queue was the firms' own blog posts. `competitor_watch.triage` after every check: low-impact official facts (register awards,
+  complete job scans, new case study/service/team pages, homepage headline) are published as "Automatic · not reviewed"
+  (`reviewed_by` = `auto:<rule>`); a feed or site-news item whose title announces nothing (English, Polish, German verbs; how-to and list
+  titles excluded) is set aside; candidates unreviewed for 30 days expire. Medium/high impact still waits (needs a "so what"). The feed
+  check no longer makes blog posts into moves. Checked against the real queue's titles: only the genuine announcements are kept.
+- **Buying signals.** One 600-row cut over all companies became at most 12 signals per company (3,000 in all), so no company drops off
+  and the per-kind counts are whole. `worth_showing`: rules with a `cut` verdict never count; CAP-03 counts only next to a signal of
+  another family at the same company (its own verdict note).
+- **Web search.** Exa answers 402 (out of credit) since about 10 Dec for every Exa use except competitor checks, which already used
+  Claude web search. `research/web_search.py`: one switch (`RI_WEB_SEARCH`, else `RI_COMPETITOR_SEARCH`, already `claude` in
+  production) now also moves discovery searches and follow-ups, company facts, identity matching and company/person research to Claude
+  web search, booked to the `claude_search` cap. `includeDomains` maps to the tool's `allowed_domains`. People search and the champion
+  re-check stay on Exa (they look up LinkedIn profile pages).
+- Checked, not a problem: country codes stored as ISO-3 (TED) and ISO-2 (others) are normalised on read (`market.alpha2`).
+- Commands and results:
+  - `pytest tests/test_r9_account_scan.py tests/test_r1_pipeline.py` → 45 passed (BZP by time, old cursor, time limit, no-progress
+    guard; 403 rule; migration 0138; TED change notice end to end incl. re-read order and idempotence; TED value at intake).
+  - `pytest tests/test_r146_competitor_triage.py` → 5 passed; competitor/freshness/market/digest set → 357 passed.
+  - tender/procurement/Today/intel/market/pipeline/source set → 873 passed; profile/account set → 41 passed.
+  - buying/signal/campaign/people/heat/lead set → 943 passed; `test_r29` new tests → 2 passed.
+  - `pytest tests/test_r147_web_search_choice.py` → 5 passed; discovery/research/identity/competitor/search set → 637 passed.
+  - ruff (CI selection) → all checks passed; `tsc --noEmit` and `vite build` passed; `STATIC_ONLY=1 npm run check:links` → links OK.
+  - full backend suite (`pytest backend`) → 3104 passed.
+- Needs a person: deploy (migrations 0138/0139 run on start); confirm `RI_CLAUDE_SEARCH_MONTHLY_CAP_USD` covers the added searches
+  (each about $0.01–0.03); decide whether to activate the lemlist watch lists (they spend lemlist credits) or top up Exa for people search.
