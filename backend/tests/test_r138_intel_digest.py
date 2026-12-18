@@ -42,7 +42,7 @@ def test_score_parts_are_rules_with_reasons():
     assert (sc["service"], sc["buyer"], sc["access"], sc["timing"]) == (3, 3, 2, 1) and sc["total"] == 9
     far = {**n, "country": "FRA", "summary": {**SUMMARY, "languages": ["fr"], "requirements": ["ISO 27001 certificate"]}, "deadline_at": TUE + timedelta(days=3)}
     sc2 = intel.score_tender(far, TUE)
-    assert sc2["buyer"] == 2 and sc2["access"] == 0 and sc2["timing"] == 0 and "fr" in sc2["why"]["access"]
+    assert sc2["buyer"] == 2 and sc2["access"] == 0 and sc2["timing"] == 0 and "French" in sc2["why"]["access"]
     hw = {"summary": None, "service_codes": ["48820000"], "buyer_sector": "banking", "country": "DEU", "deadline_at": None}
     assert intel.score_tender(hw, TUE)["service"] == 0                                     # 4882 is servers, not software
 
@@ -55,8 +55,9 @@ def test_the_email_carries_scored_tenders_and_does_not_repeat_them_tomorrow(conn
     sink = Sink()
     assert db_.step(conn, settings(), sink, now=TUE, cfg=CFG) == {"daily_brief_sent": 1}
     to, subject, text, html = sink.sent[0]
-    assert "new finding" in subject and "[10/10] Bank Example (POL): CRM work 100-2026" in text and "Why it matches: Ongoing software development" in text
-    assert "101-2026" not in text and "S 3/3" in html and "Watch out" in html and "Market pulse" in html
+    assert "new finding" in subject and "10/10 Strong fit - Bank Example (POL): CRM work 100-2026" in text and "Why it may fit us: Ongoing software development" in text
+    assert "101-2026" not in text and "Strong fit" in html and "Watch out" in html and "Read the notice" in html
+    assert "Market pulse" not in html and "S 3/3" not in html                             # raw collection counts and score codes are gone
     assert q1(conn, "SELECT count(*) AS n FROM digest_items WHERE kind='tender'")["n"] == 1
     wed = TUE + timedelta(days=1)
     notice(conn, "102-2026", first_seen=wed - timedelta(hours=3))
@@ -72,9 +73,9 @@ def test_a_tender_closing_soon_moves_to_act_today_even_if_seen(conn, env):
     conn.commit()
     sink = Sink()
     db_.step(conn, settings(), sink, now=TUE, cfg=CFG)
-    assert "ACT TODAY" in sink.sent[0][2]
+    assert "DECIDE SOON" in sink.sent[0][2]
     db_.step(conn, settings(), sink, now=TUE + timedelta(days=1), cfg=CFG)
-    assert "ACT TODAY" in sink.sent[1][2]                                                 # still closing soon: shown again on purpose
+    assert "DECIDE SOON" in sink.sent[1][2]                                                 # still closing soon: shown again on purpose
 
 
 def test_a_broken_digest_never_stops_the_brief(conn, monkeypatch):
@@ -84,7 +85,7 @@ def test_a_broken_digest_never_stops_the_brief(conn, monkeypatch):
     monkeypatch.setattr(db_, "is_quiet", lambda d: False)
     sink = Sink()
     assert db_.step(conn, settings(), sink, now=TUE, cfg=CFG) == {"daily_brief_sent": 1}
-    assert "NEW TENDERS" not in sink.sent[0][2]
+    assert "NEW, WORTH A LOOK" not in sink.sent[0][2]
 
 
 def test_health_flags_billing_errors_at_the_top(conn, env):

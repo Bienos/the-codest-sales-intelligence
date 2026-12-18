@@ -1015,3 +1015,36 @@ Commands and results:
 - Checks: targeted suites for every change passed; the full backend suite passed locally and in CI; `tsc` and `vite build` passed.
   Screens and emails looked at with invented data only.
 - Still needs a person: upload the current Global lead database (.xlsx) in Admin > Imports; after deploy, re-read the slow-request log.
+
+### 2026-12-18 — Morning email redesign after the first week's feedback
+- Feedback: tenders were not clearly explained; "Accounts lighting up" said nothing about why; "Buying signals by basket" showed a minus
+  without saying against what; "What is changing in the market" repeated a headline with no numbers or names; competitor moves needed
+  review; the calendar never showed; the layout repeated tenders and the market three times each.
+- Read on production first (read-only; figures kept out of this repository):
+  - Calendar: Google refuses the Calendar API call every morning with a configuration error (the API is not switched on for the Google
+    project, or read access was not granted), while Gmail on the same sign-in works. The email hid the reason behind "could not be read".
+  - Baskets: checked signals arrive in bulk scans, and collection paused for several days when AI credit ran out, so the week-on-week
+    count followed when Sales OS scanned, not the market. Raw signal rows also counted one company once per job ad.
+  - Tenders: an unread notice scored "service 3" if ANY of its codes was 72, so licence, network-equipment and financial-services
+    purchases ranked 9-10/10; the summary's own "weak" fit was ignored.
+  - Accounts lighting up included unchecked signals and job-ad signals from non-engineering jobs.
+- Changes (`notify/brief_layout.py`, `intel.py`, `deals_recap.py`, `daily_brief.py`, `market_review.py`, `market_pulse.FOCUS`):
+  - One section per question, each with a one-line "what this is": plan, calendar, tenders, deals, companies showing buying signals,
+    the market. Tenders and the market are one section each; "Market pulse" (raw collection counts) is gone from the email.
+  - Tenders: fit judged on the main code and the title for unread notices (never a full 3), licences capped at 1, the summary's weak fit
+    caps the score at 5; the card says the fit in words (Strong / Possible / Weak) with four ticks or warnings instead of "S3 B3 A2 T1";
+    "closes today/tomorrow"; unread notices are labelled and shown without TED's country/code prefix; soonest deadline first.
+  - Companies: verified signals only, engineering jobs only for job-ad signals; each says what happened, why it matters, and why hot
+    or warm (account score, live signals and their kinds), with how sure the source is.
+  - Baskets: companies, not rows; both weeks shown with dates; the change is hidden, with the reason, when a week was a bulk scan
+    (one day over half the week) or paused (3+ days without a checked signal).
+  - The market: patterns with their numbers ("6 in 30 days, 1 in the 30 before"), what it means for us and example firms; demand by
+    market with both periods; rivals: confirmed moves only (blog posts never), with the count of candidates waiting and a link to review.
+    "Client wins and results" no longer counts blog posts (`content`).
+  - Deals with no value in Pipedrive say so instead of "EUR 0". The calendar's real reason is shown in the email and recorded on the
+    connection (status needs_attention), so the Connections page shows it too.
+- Checks: `tests/test_r152_brief_redesign.py` (new) and the brief, digest, market and slack suites passed (78); the full backend suite
+  passed locally (3095 tests; run before a last lint-only change, after which the 44 brief tests were run again and passed).
+  The email was looked at as HTML and text with invented data.
+- Still needs a person: switch on the Google Calendar API in the Google Cloud project Sales OS signs in with (or reconnect Calendar if
+  the connection then reports read access); top up the AI provider so new tenders get summaries again.

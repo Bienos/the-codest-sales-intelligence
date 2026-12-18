@@ -1,12 +1,12 @@
 """The morning email's deal recap (the pipeline the Forecast reads) and the week's buying signals by basket, as data and as email bars."""
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from uuid import uuid4
 
 from ri.config import Settings
 from ri.notify import daily_brief as db_
 from ri.notify.deals_recap import basket_week, deal_recap, html_baskets, html_deals, text_deals
 
-NOW = datetime(2026, 12, 18, 7, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 18, 7, 0, tzinfo=UTC)
 STAGES = [(81, "New", 1, 0), (73, "Discovery", 5, 20), (75, "Validation", 7, 60), (77, "Won", 9, 100), (82, "Lost", 10, 0)]
 S = Settings(pipedrive_pipeline_id=2, forecast_pipeline_id=10)
 
@@ -73,12 +73,25 @@ def test_baskets_count_this_week_against_the_last(conn):
     for rule, days in [("CAP-01", 1), ("CAP-02", 2), ("CAP-01", 9), ("COM-01", 3), ("PRG-01", 10), ("PRG-01", 11), ("NEG-01", 1), ("CAP-01", 30)]:
         sig(rule, days)
     conn.commit()
-    b = {x["basket"]: (x["count"], x["previous"]) for x in basket_week(conn, NOW)}
+    bw = basket_week(conn, NOW)
+    b = {x["basket"]: (x["companies"], x["companies_before"]) for x in bw["rows"]}
     assert b == {"Hiring capacity": (2, 1), "Business change": (1, 0), "Programme": (0, 2)}
-    assert [x["basket"] for x in basket_week(conn, NOW)][0] == "Hiring capacity"
-    style = {"e": db_._e, "NAVY": db_.NAVY, "PINK": db_.PINK, "TINT1": db_.TINT1, "MUTED": db_.MUTED, "SMALL": db_.SMALL, "SANS": db_.SANS, "MONO": db_.MONO}
-    html = "".join(html_baskets(basket_week(conn, NOW), style))
-    assert "+1" in html and "-2" in html
+    assert bw["rows"][0]["basket"] == "Hiring capacity" and bw["rows"][0]["explain"]
+    # signals on only three of seven days: the collection, not the market, decides the count, so no change is shown and the email says why
+    assert not bw["comparable"] and "collection was paused" in bw["why_not"]
+    from ri.notify.brief_layout import baskets_html
+    html = baskets_html(bw)
+    assert "No change is shown" in html and "-2" not in html
+    assert "+1" in baskets_html({**bw, "comparable": True, "why_not": None})
+
+
+def test_a_bulk_scan_week_is_not_compared(conn):
+    from ri.notify.deals_recap import _week_check
+    start = NOW - timedelta(days=7)
+    even = {(start + timedelta(days=i)).date(): 10 for i in range(7)}
+    assert _week_check(even, start) is None
+    lump = {**even, (start + timedelta(days=3)).date(): 500}
+    assert "one bulk scan" in _week_check(lump, start)
 
 
 def test_the_email_carries_both_sections_and_a_broken_one_is_left_out(conn, monkeypatch):
@@ -130,6 +143,7 @@ def test_competitors_and_market_ranks_rivals_compares_themes_and_escapes(conn, m
 
 def test_the_email_has_the_competitors_and_market_card_and_survives_its_failure(conn, monkeypatch):
     from test_r54_gmail import mk_user
+
     from ri import market_pulse as mp
     uid = mk_user(conn)
     conn.execute("UPDATE users SET role='admin' WHERE id=%s", (uid,))
@@ -137,7 +151,7 @@ def test_the_email_has_the_competitors_and_market_card_and_survives_its_failure(
     user = conn.execute("SELECT * FROM users WHERE id=%s", (uid,)).fetchone()
     monkeypatch.setattr(mp, "job_market", lambda conn, now: {"offers": 9000, "change_4w": 3})
     d = db_.compose(conn, S, user, now=NOW)
-    assert d["market"] and "Competitors and market" in db_.render(d, "https://app")["html"]
+    assert d["market"] and "The market" in db_.render(d, "https://app")["html"] and "Hiring market in Poland" in db_.render(d, "https://app")["html"]
     monkeypatch.setattr(mp, "job_market", lambda conn, now: 1 / 0)
     d2 = db_.compose(conn, S, user, now=NOW)
     assert d2["market"] is None and "Good morning" in db_.render(d2, "https://app")["html"]
@@ -159,7 +173,8 @@ def test_every_new_section_names_its_source_and_the_email_says_how_to_read_it(co
     conn.commit()
     user = conn.execute("SELECT * FROM users WHERE id=%s", (uid,)).fetchone()
     d = db_.compose(conn, S, user, now=NOW)
-    d["baskets"] = [{"basket": "Hiring capacity", "count": 3, "previous": 1}]
+    d["baskets"] = {"rows": [{"basket": "Hiring capacity", "explain": "", "companies": 3, "companies_before": 1, "signals": 4, "signals_before": 1}],
+                    "comparable": True, "why_not": None, "window": (NOW - timedelta(days=7), NOW), "before": (NOW - timedelta(days=14), NOW - timedelta(days=7))}
     out = db_.render(d, "https://app")
     assert "Pipedrive, the pipeline the Forecast reads, last synced 18 Dec 07:00 UTC" in out["html"]
     assert out["html"].count("Source:</b>") >= 2 and "How to read this email:" in out["html"]

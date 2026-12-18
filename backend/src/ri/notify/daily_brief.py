@@ -18,7 +18,7 @@ import html
 import logging
 import os
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -95,7 +95,7 @@ def calendar_today(conn: Conn, settings: Any, user: dict[str, Any], start: datet
     if not (getattr(settings, "google_client_id", None) and getattr(settings, "google_client_secret", None)):
         return {"connected": True, "events": [], "error": "Google sign-in is not set up on the server."}
     from ..connections.gcal_api import CalendarClient
-    from ..connections.gmail_api import GmailAuthError, GmailError
+    from ..connections.gmail_api import GmailAuthError, GmailConfigError, GmailError
     try:
         token = store.secret(conn, settings.vault_key, str(user["id"]), "gcal")
         if not token:
@@ -103,12 +103,18 @@ def calendar_today(conn: Conn, settings: Any, user: dict[str, Any], start: datet
         with CalendarClient(token, settings.google_client_id, settings.google_client_secret) as cal:
             events = cal.events(start, end)
     except GmailAuthError as exc:
-        store.record_sync(conn, str(user["id"]), "gcal", datetime.now(timezone.utc), error=str(exc))
+        store.record_sync(conn, str(user["id"]), "gcal", datetime.now(UTC), error=str(exc))
         return {"connected": True, "events": [], "error": "Google Calendar needs connecting again (Connections page)."}
+    except GmailConfigError as exc:
+        # Google refused for a reason a person can fix (the Calendar API switched off in the company's Google project, read access not
+        # granted, the sign-in settings rejected): say WHICH, in the email and on the Connections page, instead of "could not be read".
+        log.warning("daily brief: calendar refused by Google (%s)", exc.reason or "no reason given")
+        store.record_sync(conn, str(user["id"]), "gcal", datetime.now(UTC), error=str(exc))
+        return {"connected": True, "events": [], "error": f"Google Calendar was not read: {exc}"}
     except (GmailError, Exception) as exc:  # noqa: BLE001 - the brief goes out without the calendar
         log.warning("daily brief: calendar not read (%s)", type(exc).__name__)
         return {"connected": True, "events": [], "error": "Google Calendar could not be read this morning."}
-    store.record_sync(conn, str(user["id"]), "gcal", datetime.now(timezone.utc))
+    store.record_sync(conn, str(user["id"]), "gcal", datetime.now(UTC))
     doms = {_domain(a) for e in events for a in e.attendees} - FREE_MAIL - {OWN_DOMAIN}
     orgs = _orgs_by_domain(conn, doms)
     out = []
@@ -171,7 +177,8 @@ def plan_line(a: dict[str, Any]) -> dict[str, Any]:
     elif kind == "follow_up" and person:
         what = f"Follow up with {person} ({who})" if who != person else f"Follow up with {person}"
     elif kind == "tender":
-        when = f", closes in {a['days_left']} day{'s' if a['days_left'] != 1 else ''}" if isinstance(a.get("days_left"), int) else ""
+        dl = a.get("days_left")
+        when = ("" if not isinstance(dl, int) else ", closes today" if dl <= 0 else ", closes tomorrow" if dl == 1 else f", closes in {dl} days")
         what = f"{'Bid or no bid' if a.get('decide') else 'Tender'}: {who}{when}"
     else:
         what = f"{VERB.get(kind, 'Look at')} {who}"
@@ -191,7 +198,7 @@ def compose(conn: Conn, settings: Any, user: dict[str, Any], now: datetime | Non
     """Everything the email says, as plain data. Reads only; records nothing (not even a Today visit)."""
     from ..api.today import brief
     cfg = cfg or config()
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     local = now.astimezone(cfg.tz)
     start = datetime.combine(local.date(), time(0), cfg.tz)
     end = start + timedelta(days=1)
@@ -220,7 +227,7 @@ def compose(conn: Conn, settings: Any, user: dict[str, Any], now: datetime | Non
         "intel": _intel(conn, now, user["email"], local.date(), monday),
         # since the last working morning: Friday's for a Monday email
         "deals": _guarded(conn, "deal recap", lambda: _deals(conn, settings, user, now, now - timedelta(days=3 if monday else 1))),
-        "baskets": _guarded(conn, "signal baskets", lambda: _baskets(conn, now)) or [],
+        "baskets": _guarded(conn, "signal baskets", lambda: _baskets(conn, now)),
         "market": _guarded(conn, "competitors and market", lambda: _market(conn, p, now)),
         "deal_news": _guarded(conn, "news at your deals", lambda: _deal_news(conn, settings, user, now, 3 if monday else 1)) or [],
         "changing": _guarded(conn, "what is changing", lambda: _changing(conn, p, now)),
@@ -255,15 +262,26 @@ def bluf(d: dict[str, Any]) -> list[str]:
     if d.get("deal_news"):
         n = d["deal_news"][0]
         out.append(f"News at your deals: {n['company']}, {n['signal'][:1].lower() + n['signal'][1:]}.")
-    if d["deadlines"]:
+    act = (d.get("intel") or {}).get("act") or []
+    if act:
+        t = act[0]
+        days = t.get("days_left")
+        when = "today" if days is not None and days <= 0 else "tomorrow" if days == 1 else f"in {days} days"
+        out.append(f"{len(act)} tender{'s' if len(act) != 1 else ''} in our sectors to decide on; the first closes {when} ({t['buyer']}).")
+    elif d["deadlines"]:
         k = len(d["deadlines"])
         out.append(f"{k} tender{'s close' if k != 1 else ' closes'} this week.")
+    sig = (d.get("intel") or {}).get("signals") or []
+    if sig:
+        s0 = sig[0]
+        out.append(f"Hottest company today: {s0['org']} ({(s0.get('signal') or s0['what'])[:1].lower() + (s0.get('signal') or s0['what'])[1:]}).")
     ch = d.get("changing")
     if ch and ch["kind"] == "patterns":
-        out.append("Market: " + _fill(ch["items"][0]["title"]) + ".")
+        x = ch["items"][0]
+        out.append("Market: " + _fill(x["title"]) + (f" ({x['now']} against {x['before']})" if x.get("before") is not None else "") + ".")
     elif (d.get("market") or {}).get("active"):
         a = d["market"]["active"][0]
-        out.append(f"Most active rival this month: {a['firm']} ({a['moves']} moves).")
+        out.append(f"Most active rival this month: {a['firm']} ({a['moves']} confirmed moves).")
     return out[:5]
 
 
@@ -285,14 +303,14 @@ def _market(conn: Conn, p: Any, now: datetime) -> dict[str, Any] | None:
     return review(conn, p, now)
 
 
-def _baskets(conn: Conn, now: datetime) -> list[dict[str, Any]]:
+def _baskets(conn: Conn, now: datetime) -> dict[str, Any]:
     from .deals_recap import basket_week
     return basket_week(conn, now)
 
 
 TRUST_NOTE = ("Every figure is counted from data Sales OS collected or synced, not estimated, and each section names its source. "
-              "Items link to their source, or to the Sales OS page that holds it. Competitor moves are counted only once a person confirmed them; unreviewed ones are marked. "
-              "A quiet section can mean missing data, not a quiet market: the collection line shows what was read.")
+              "Every change is shown next to the figure it is compared with. Items link to their source, or to the Sales OS page that holds it. "
+              "Competitor moves count only once a person confirmed them. A quiet section can mean missing data, not a quiet market.")
 
 
 def _guarded(conn: Conn, what: str, fn: Any) -> Any:
@@ -339,7 +357,10 @@ def subject(d: dict[str, Any]) -> str:
     meetings = len(d["calendar"]["events"]) + len(d["pipedrive"])
     if meetings:
         bits.append(f"{meetings} in your calendar")
-    if d["deadlines"]:
+    act = len((d.get("intel") or {}).get("act") or [])
+    if act:
+        bits.append(f"{act} tender{'s' if act != 1 else ''} to decide")
+    elif d["deadlines"]:
         bits.append(f"{len(d['deadlines'])} tender{'s' if len(d['deadlines']) != 1 else ''} closing")
     from .intel import count_items
     found = count_items(d.get("intel"))
@@ -354,82 +375,13 @@ def _meetings(d: dict[str, Any], tz: ZoneInfo) -> list[dict[str, Any]]:
              "link": e["video"] or e["link"], "from": "calendar"} for e in d["calendar"]["events"]]
     rows += [{"at": a["due_at"], "time": _hm(a["due_at"], tz) if a["due_at"] and (a["due_at"].hour or a["due_at"].minute) else "today",
               "title": f"{a['type'].replace('_', ' ').capitalize()}: {a['subject']}", "with": a["company"] or "", "link": None, "from": "pipedrive"} for a in d["pipedrive"]]
-    far = datetime.max.replace(tzinfo=timezone.utc)
+    far = datetime.max.replace(tzinfo=UTC)
     return sorted(rows, key=lambda r: r["at"] or far)
 
 
 def render_text(d: dict[str, Any], base: str, tz: ZoneInfo) -> str:
-    out = [f"Good morning{' ' + d['name'] if d['name'] else ''}. Here is your {d['weekday']}.", ""]
-    if bluf(d):
-        out += ["TODAY IN 30 SECONDS"] + [f" - {x}" for x in bluf(d)] + [""]
-    if d["plan"]:
-        out.append(f"PLAN FOR TODAY (about {_dur(d['plan_minutes'])})")
-        for i, x in enumerate(d["plan"], 1):
-            out.append(f" {i}. {x['what']}  (~{x['minutes']} min)")
-            if x["why"]:
-                out.append(f"    Why: {x['why']}")
-            extra = " · ".join(s for s in (f"Ask for: {x['ask']}" if x["ask"] else "", f"Offer: {x['fit']}" if x["fit"] else "") if s)
-            if extra:
-                out.append(f"    {extra}")
-            out.append(f"    {base}{x['path']}")
-        if d["more_actions"]:
-            out.append(f" + {d['more_actions']} more on Today: {base}/today")
-        out.append("")
-    meet = _meetings(d, tz)
-    if meet or d["calendar"]["error"] or not d["calendar"]["connected"]:
-        out.append("IN YOUR CALENDAR")
-        for m in meet:
-            out.append(f" {m['time']}  {m['title']}" + (f"  ({m['with']})" if m["with"] else ""))
-        if not meet and d["calendar"]["connected"] and not d["calendar"]["error"]:
-            out.append(" Nothing booked today.")
-        if d["calendar"]["error"]:
-            out.append(f" Note: {d['calendar']['error']}")
-        if not d["calendar"]["connected"]:
-            out.append(f" Connect Google Calendar to see your meetings here: {base}/connections")
-        out.append("")
-    if d.get("deals"):
-        from .deals_recap import text_deals
-        from .deals_recap import deals_source
-        out += text_deals(d["deals"]) + [f" Source: {deals_source(d['deals'])}", f" Forecast: {base}/forecast", ""]
-    if d.get("deal_news"):
-        from .deals_recap import text_news
-        out += text_news(d["deal_news"]) + [""]
-    if d.get("changing"):
-        out.append("WHAT IS CHANGING IN THE MARKET" if d["changing"]["kind"] == "patterns" else "THE MARKET NOW")
-        out += [f"  {_fill(x['title'])} (Source: {_fill(x['source'])})" for x in d["changing"]["items"]] + [""]
-    if d.get("baskets"):
-        from .deals_recap import text_baskets
-        from .deals_recap import BASKETS_SOURCE
-        out += text_baskets(d["baskets"]) + [f" Source: {BASKETS_SOURCE}", f" Buying signals: {base}/signals", ""]
-    if d.get("market"):
-        from .market_review import text as market_text
-        out += market_text(d["market"]) + [f" Market trends: {base}/market", ""]
-    intel = d.get("intel")
-    if intel:
-        from .intel_render import text_sections
-        out += text_sections(intel, base)
-    new_tenders = [] if intel else d["new_tenders"]
-    if d["deadlines"] or new_tenders:
-        out.append("TENDERS")
-        for t in d["deadlines"]:
-            out.append(f" Closes {t['date']:%a %d %b}: {t['name']}" + (f" - {t['title']}" if t.get("title") else ""))
-        for t in new_tenders:
-            out.append(f" New: {t['name']}" + (f" - {t['text']}" if t.get("text") else ""))
-        out += [f" All tenders: {base}/tenders", ""]
-    if d["news"]:
-        out.append("YOUR ACCOUNTS: WHAT CHANGED")
-        out += [f" - {n['name']}: {n['text'] or ''}".rstrip(": ") for n in d["news"]]
-        out.append("")
-    if d["moves"] and not intel:
-        out.append("MARKET" + (" THIS WEEK" if d["monday"] else ""))
-        for m in d["moves"]:
-            out.append(f" - {m['name']}: {m['headline']}" + (f" So what: {m['so_what']}" if m.get("so_what") else ""))
-        out += [f" Competitors: {base}/competitors/moves", ""]
-    if d["notes"]:
-        out += ["Data note: " + "; ".join(d["notes"]) + ". A quiet list may mean missing data, not a quiet market.", ""]
-    out += [f"How to read this email: {TRUST_NOTE}", ""]
-    out.append(f"Open Today: {base}/today")
-    return "\n".join(out).rstrip() + "\n"
+    from .brief_layout import render_text as layout_text
+    return layout_text(d, base, tz)
 
 
 def _e(v: Any) -> str:
@@ -479,147 +431,9 @@ def _found(d: dict[str, Any]) -> int:
 
 
 def render_html(d: dict[str, Any], base: str, tz: ZoneInfo) -> str:
-    """The brief as a branded, inline-styled email (tables for layout, as email clients need); every value is escaped."""
-    meet = _meetings(d, tz)
-    hello = f"Good morning{', ' + _e(d['name']) if d['name'] else ''}."
-    when = f"{d['weekday']} {d['date'].day} {d['date'].strftime('%b')}"
-    lead = (f"Your plan takes about {_dur(d['plan_minutes'])}." if d["plan"] else "No actions waiting: a good day to prospect.")
-    logo = (f'<img src="{_e(base + "/brand/mark.png")}" width="28" height="28" alt="The Codest" '
-            f'style="display:inline-block;vertical-align:middle;border:0;margin-right:10px">' if base else "")
-    out = [f'<tr><td style="background:{NAVY};border-top:4px solid {PINK};padding:28px 32px 30px">'
-           f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td>{logo}'
-           f'<span style="{LABEL};color:{ON_NAVY};vertical-align:middle;white-space:nowrap">Sales OS &middot; Daily brief</span></td></tr></table>'
-           f'<p style="{LABEL};color:{PURPLE};margin:26px 0 0">{_e(when)}</p>'
-           f'<h1 style="font:600 30px/1.15 {SANS};color:#FFFFFF;margin:8px 0 8px;letter-spacing:-.01em">{hello}</h1>'
-           f'<p style="font:16px/1.5 {SANS};color:{ON_NAVY};margin:0">Here is your {_e(d["weekday"])}. {_e(lead)}</p></td></tr>']
-    # the day in numbers
-    stats = [(len(d["plan"]), "Actions"), (len(meet), "Meetings"), (len(d["deadlines"]), "Tenders closing"), (len(d["news"]) + len(d["moves"]) + _found(d), "New findings")]
-    cells = "".join(f'<td width="25%" valign="top" style="padding:16px 8px 16px 20px;{"border-left:1px solid " + LINE + ";" if i else ""}">'
-                    f'<div style="font:600 28px/1 {SANS};color:{PINK if n and i == 0 else NAVY}">{n}</div>'
-                    f'<div style="{LABEL};font-size:10px;color:{MUTED};margin-top:6px">{_e(lab)}</div></td>' for i, (n, lab) in enumerate(stats))
-    out.append(f'<tr><td style="padding:0 0 16px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
-               f'style="background:#FFFFFF;border:1px solid {LINE};border-top:0"><tr>{cells}</tr></table></td></tr>')
-    lines = bluf(d)
-    if lines:
-        items = "".join(f'<li style="margin:0 0 6px">{_e(x)}</li>' for x in lines)
-        out.append(f'<tr><td style="padding:0 0 16px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{NAVY}">'
-                   f'<tr><td style="padding:18px 24px"><p style="{LABEL};color:{PURPLE};margin:0 0 8px">Today in 30 seconds</p>'
-                   f'<ul style="font:15px/1.5 {SANS};color:#FFFFFF;margin:0;padding-left:18px">{items}</ul></td></tr></table></td></tr>')
-    if d.get("intel"):
-        from .intel_render import html_banner
-        out.append(html_banner(d["intel"]))
-    if d["plan"]:
-        rows = []
-        for i, x in enumerate(d["plan"], 1):
-            extra = " &middot; ".join(s for s in (f"<b style='color:{NAVY}'>Ask for</b> {_e(x['ask'])}" if x["ask"] else "",
-                                                   f"<b style='color:{NAVY}'>Offer</b> {_e(x['fit'])}" if x["fit"] else "") if s)
-            rows.append(f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'
-                        f'<td width="40" valign="top" style="font:600 13px/1.6 {MONO};color:{PINK}">{i:02d}</td><td valign="top">'
-                        f'<p {P}>{_a(base + x["path"], x["what"], bold=True)}</p>'
-                        + (f'<p {SMALL}>{_e(x["why"])}</p>' if x["why"] else "") + (f'<p {SMALL}>{extra}</p>' if extra else "")
-                        + f'</td><td width="70" align="right" valign="top">{_chip("~" + str(x["minutes"]) + " min")}</td></tr></table>')
-        foot = _more(base + "/today", f"{d['more_actions']} more on Today") if d["more_actions"] else ""
-        out.append(_card(f"Plan for today · {_dur(d['plan_minutes'])}", rows, foot))
-    if meet or d["calendar"]["error"] or not d["calendar"]["connected"]:
-        rows = [f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'
-                f'<td width="72" valign="top" style="font:600 13px/1.6 {MONO};color:{NAVY}">{_e(m["time"])}</td><td valign="top">'
-                f'<p {P}>{_a(m["link"], m["title"]) if m["link"] else _e(m["title"])}</p>'
-                + (f'<p {SMALL}>with {_e(m["with"])}</p>' if m["with"] else "") + "</td></tr></table>" for m in meet]
-        if not meet and d["calendar"]["connected"] and not d["calendar"]["error"]:
-            rows.append(f'<p {P}>Nothing booked today. Time to open new conversations.</p>')
-        if d["calendar"]["error"]:
-            rows.append(f'<p {SMALL}>{_e(d["calendar"]["error"])}</p>')
-        foot = "" if d["calendar"]["connected"] else _more(base + "/connections", "Connect Google Calendar to see your meetings")
-        out.append(_card("In your calendar", rows, foot))
-    style = {"e": _e, "NAVY": NAVY, "PINK": PINK, "PURPLE": PURPLE, "LINE": LINE, "TINT1": TINT1, "MUTED": MUTED, "BODY": BODY,
-             "P": P, "SMALL": SMALL, "SANS": SANS, "MONO": MONO}
-    if d.get("deals"):
-        from .deals_recap import html_deals
-        r = d["deals"]
-        title = "Your deals" if r["scope"] == "yours" else "The pipeline"
-        from .deals_recap import deals_source, source_line
-        out.append(_card(title, [*html_deals(r, base, style), source_line(deals_source(r), style)], _more(base + "/forecast", "Open the forecast")))
-    if d.get("deal_news"):
-        from .deals_recap import html_news, source_line
-        out.append(_card("News at your open deals", [*html_news(d["deal_news"], base, style),
-                         source_line("Checked buying signals at the companies of your open deals; each says what kind of source it came from.", style)],
-                         _more(base + "/signals", "All buying signals")))
-    if d.get("intel"):                     # the digest's action cards (tenders to act on, accounts lighting up) with the other actions
-        from .intel_render import html_sections
-        out += html_sections(d["intel"], base, "action")
-    # tenders closing are something to act on: with the actions, before the market context
-    new_tenders = [] if d.get("intel") else d["new_tenders"]
-    if d["deadlines"] or new_tenders:
-        rows = []
-        for t in d["deadlines"]:
-            label = f"{t['name']}" + (f" - {t['title']}" if t.get("title") else "")
-            rows.append(f'<p style="margin:0 0 6px">{_chip("Closes " + t["date"].strftime("%a %d %b"), "#FFFFFF", PINK_SOLID)}</p>'
-                        f'<p {P}>{_a(t["url"], label, bold=True) if t.get("url") else "<b style=" + chr(39) + "color:" + NAVY + chr(39) + ">" + _e(label) + "</b>"}</p>')
-        for t in new_tenders:
-            rows.append(f'<p style="margin:0 0 6px">{_chip("New")}</p><p {P}><b style="color:{NAVY}">{_e(t["name"])}</b></p>'
-                        + (f'<p {SMALL}>{_e(t["text"])}</p>' if t.get("text") else ""))
-        out.append(_card("Tenders", rows, _more(base + "/tenders", "All tenders")))
-    if d.get("baskets"):
-        from .deals_recap import html_baskets
-        from .deals_recap import BASKETS_SOURCE, source_line
-        out.append(_card("Buying signals this week, by basket", [*html_baskets(d["baskets"], style), source_line(BASKETS_SOURCE, style)],
-                         _more(base + "/signals", "All buying signals")))
-    if d.get("changing"):
-        from .deals_recap import source_line
-        ch = d["changing"]
-        rows = []
-        for x in ch["items"]:
-            head = _fill(x["title"])
-            if ch["kind"] == "patterns":
-                arrow = "&#9650;" if x["direction"] == "up" else "&#9660;"
-                pct = f' {x["pct"]:+d}%' if x.get("pct") is not None else ""
-                rows.append(f'<p {P}><b style="color:{NAVY}">{arrow} {_e(head)}</b><span style="color:{MUTED}">{_e(pct)}</span></p>'
-                            f'<p {SMALL}>{_e(_fill(x["meaning"]))}</p><p {SMALL}>{_e(_fill(x["basis"]))}</p>'
-                            + source_line(_fill(x["source"]), style))
-            else:
-                bits = ", ".join(f'{i["label"]} {i["n"]}' for i in x["items"][:4])
-                rows.append(f'<p {P}><b style="color:{NAVY}">{_e(head)}</b></p><p {SMALL}>{_e(bits)}</p>' + source_line(_fill(x["source"]), style))
-        title = "What is changing in the market" if ch["kind"] == "patterns" else "The market now (trends start once there are enough weeks to compare)"
-        out.append(_card(title, rows, _more(base + "/market", "Open market trends")))
-    if d.get("market"):
-        from .market_review import html as market_html
-        out.append(_card("Competitors and market", market_html(d["market"], base, style), _more(base + "/market", "Open market trends")))
-    intel = d.get("intel")
-    if intel:                              # the digest's context cards (competitor moves, market pulse, collection) after the market
-        from .intel_render import html_sections
-        out += html_sections({**intel, "pipeline": []} if d.get("deals") else intel, base, "context")    # Your deals already covers quiet deals
-    if d["news"]:
-        rows = [f'<p {P}>{_a(base + n["path"], n["name"], bold=True)}</p>' + (f'<p {SMALL}>{_e(n["text"])}</p>' if n.get("text") else "") for n in d["news"]]
-        out.append(_card("Your accounts: what changed", rows))
-    if d["moves"] and not intel:
-        rows = [f'<p {P}><b style="color:{NAVY}">{_e(m["name"])}</b> {_e(m["headline"])}</p>'
-                + (f'<p style="font:13px/1.5 {SANS};color:{BODY};background:{TINT2};border-left:3px solid {PURPLE};padding:8px 12px;margin:8px 0 0">'
-                   f'<b style="color:{NAVY}">So what:</b> {_e(m["so_what"])}</p>' if m.get("so_what") else "") for m in d["moves"]]
-        out.append(_card("Market this week" if d["monday"] else "Market", rows, _more(base + "/competitors/moves", "All competitor moves")))
-    if d["notes"]:
-        out.append(f'<tr><td style="padding:0 0 16px"><p style="font:13px/1.5 {SANS};color:{BODY};background:{TINT3};border-left:3px solid {ORANGE};'
-                   f'padding:12px 16px;margin:0"><b style="color:{NAVY}">Data note:</b> {_e("; ".join(d["notes"]))}. '
-                   f'A quiet list may mean missing data, not a quiet market.</p></td></tr>')
-    # how to read it: where the figures come from (each section names its own source)
-    out.append(f'<tr><td style="padding:0 0 16px"><p style="font:12px/1.6 {SANS};color:{MUTED};margin:0;padding:12px 16px;border:1px solid {LINE};background:#FFFFFF">'
-               f'<b style="color:{NAVY}">How to read this email:</b> {_e(TRUST_NOTE)}</p></td></tr>')
-    # one action: open Today (pink, square, with the brand's offset outline)
-    out.append(f'<tr><td align="center" style="padding:12px 0 28px"><table role="presentation" cellpadding="0" cellspacing="0"><tr>'
-               f'<td style="background:{PINK_SOLID};border:2px solid {NAVY};box-shadow:4px 4px 0 {PURPLE}">'
-               f'<a href="{_e(base + "/today")}" style="display:inline-block;padding:14px 28px;font:600 14px/1 {SANS};color:#FFFFFF;'
-               f'text-decoration:none;letter-spacing:.02em">Open Today &rarr;</a></td></tr></table></td></tr>')
-    out.append(f'<tr><td align="center" style="padding:0 0 8px;{LABEL};font-size:10px;color:{MUTED}">The Codest &middot; In code we trust</td></tr>'
-               f'<tr><td align="center" style="font:12px/1.5 {SANS};color:{MUTED};padding:0 0 4px">Sent by the Sales OS each working morning. '
-               f'{_a(base + "/connections", "Settings", color=MUTED)}</td></tr>')
-    pre = _e(subject(d))
-    return ('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-            '<meta name="color-scheme" content="light"><title>Your day</title>'
-            '<link href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;600&display=swap" rel="stylesheet"></head>'
-            f'<body style="margin:0;padding:0;background:{TINT2}">'
-            f'<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:{TINT2}">{pre}</div>'
-            f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{TINT2}"><tr><td align="center" style="padding:24px 12px">'
-            '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px">'
-            + "".join(out) + "</table></td></tr></table></body></html>")
+    """The brief as a branded, inline-styled email; the layout lives in brief_layout (redesign of 18 Dec)."""
+    from .brief_layout import render_html as layout_html
+    return layout_html(d, base, tz)
 
 
 def render(d: dict[str, Any], base: str, cfg: Config | None = None) -> dict[str, str]:
@@ -647,7 +461,7 @@ def deliver(conn: Conn, settings: Any, user: dict[str, Any], sink: Any, *, now: 
     """Work out and send one person's brief. 'sent', 'skipped' (quiet day), 'failed' or 'blocked'. `force` sends even a quiet day
     and is not recorded (a test send from the page or the command line)."""
     cfg = cfg or config()
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     d = compose(conn, settings, user, now, cfg)
     key = _key(d["date"], user["email"])
     if is_quiet(d) and not force:
@@ -691,7 +505,7 @@ def due(cfg: Config, now: datetime) -> bool:
 def step(conn: Conn, settings: Any, sink: Any, now: datetime | None = None, cfg: Config | None = None) -> dict[str, Any]:
     """Called on every scheduler tick. Sends each listed person's brief once, from the send time on, on working days."""
     cfg = cfg or config()
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     if not cfg.to or not due(cfg, now):
         return {}
     from ..connections import gmail_send

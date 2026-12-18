@@ -166,7 +166,7 @@ def test_html_escapes_everything_and_text_has_no_markup(conn, monkeypatch):
 def test_plan_lines_say_what_to_do_for_each_kind():
     assert db_.plan_line({"kind": "reply", "person": {"name": "Jan"}, "organization": {"name": "Acme"}})["what"] == "Reply to Jan (Acme)"
     t = db_.plan_line({"kind": "tender", "decide": True, "buyer": "City of Example", "days_left": 1, "title": "Mobile app"})
-    assert t["what"] == "Bid or no bid: City of Example, closes in 1 day" and t["minutes"] == 30 and t["path"] == "/today"
+    assert t["what"] == "Bid or no bid: City of Example, closes tomorrow" and t["minutes"] == 30 and t["path"] == "/today"
 
 
 # ------------------------------------------------------------------ Google Calendar

@@ -43,7 +43,9 @@ def review(conn: Conn, p: Principal, now: datetime) -> dict[str, Any] | None:
             n, was = sum(1 for m in recent if m["move_type"] in kinds), sum(1 for m in before if m["move_type"] in kinds)
             if n or was:
                 themes.append({"key": key, "label": label, "now": n, "before": was,
-                               "firms": len({m["competitor_key"] for m in recent if m["move_type"] in kinds})})
+                               "firms": len({m["competitor_key"] for m in recent if m["move_type"] in kinds}),
+                               "examples": [{"firm": m["name"], "headline": m["headline"], "url": m["source_url"]}
+                                            for m in recent if m["move_type"] in kinds][:3]})
         out["themes"] = sorted(themes, key=lambda t: (-t["now"], -t["before"], t["label"]))
     if p.can("accounts.read"):
         d = demand(conn, p, now)

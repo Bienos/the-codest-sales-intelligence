@@ -51,7 +51,7 @@ FOCUS = [
     ("partner", "Partners and certificates", ("partner", "award")),
     ("people", "Leaders, hiring and cuts", ("leadership", "hiring")),
     ("pricing", "Pricing and delivery model", ("pricing",)),
-    ("wins", "Client wins and results", ("client", "results", "content")),
+    ("wins", "Client wins and results", ("client", "results")),            # a blog post ("content") is not a win
 ]
 
 # Markets for the demand view. Country codes as organizations.country_code.

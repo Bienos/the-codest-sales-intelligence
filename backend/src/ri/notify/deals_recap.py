@@ -89,7 +89,7 @@ def deal_recap(conn: Conn, settings: Any, owner_id: int | None, now: datetime, s
     linked = {r["crm_id"] for r in qa(conn, "SELECT d.crm_id FROM crm_deals d JOIN crm_organizations c ON c.crm_id=d.crm_org_id AND c.link_status='linked' "
                                             "WHERE d.crm_id = ANY(%s)", (ids,))} if ids else set()
     return {"pipeline_id": pipeline_id, "currency": currency, "scope": "yours" if owner_id else "team", "stages": rows, "synced_at": synced,
-            "open": len(open_), "value": sum(r["value"] for r in rows), "weighted": sum(r["weighted"] for r in rows), "no_rate": no_rate,
+            "open": len(open_), "valued": sum(1 for d in open_ if d["value"] and float(d["value"]) > 0), "value": sum(r["value"] for r in rows), "weighted": sum(r["weighted"] for r in rows), "no_rate": no_rate,
             "moves": moves[:MOVES_SHOWN], "more_moves": max(0, len(moves) - MOVES_SHOWN), "stuck": stuck[:STUCK_SHOWN],
             "more_stuck": max(0, len(stuck) - STUCK_SHOWN), "stuck_days": STUCK_DAYS,
             "no_next_step": no_next[:STUCK_SHOWN], "more_no_next_step": max(0, len(no_next) - STUCK_SHOWN), "no_next_total": len(no_next),
@@ -140,19 +140,60 @@ def confidence(tier: str | None, sources: int) -> str:
     return f"{kind}; quote checked on the page" + (f"; {sources} independent sources" if sources >= 2 else "")
 
 
-def basket_week(conn: Conn, now: datetime) -> list[dict[str, Any]]:
-    """Verified buying signals first seen in the last 7 days, per basket, with the 7 days before; largest first. Empty when there are none."""
+BASKET_EXPLAIN = {
+    "Hiring capacity": "companies hiring engineers, or with engineering roles open for a long time",
+    "Buying route": "a tender, supplier panel or job ad that names an outside engineering partner",
+    "Business change": "funding, an acquisition, a new market, product or licence",
+    "Programme": "a platform, cloud or core-system programme announced or started",
+    "New leader": "a new CTO, CIO or head of engineering",
+    "Relationship": "someone we know moved, replied or got in touch",
+    "Deadline": "a regulatory date the company has to meet",
+}
+LUMP_SHARE = 0.5        # one day holding more than half of a week's signals: a bulk scan, not the market
+QUIET_DAYS = 3          # three or more days with no checked signal at all in a week: collection was down
+
+
+def _week_check(per_day: dict[Any, int], start: datetime, days: int = 7) -> str | None:
+    """Why a week's count cannot be compared, in plain words, or None when it can. Reads the day-by-day count of new checked signals."""
+    total = sum(per_day.values())
+    if not total:
+        return "nothing was collected"
+    empty = sum(1 for i in range(days) if not per_day.get((start + timedelta(days=i)).date()))
+    if empty >= QUIET_DAYS:
+        return f"no new signals on {empty} of its {days} days (collection was paused)"
+    day, top = max(per_day.items(), key=lambda kv: kv[1])
+    if top / total > LUMP_SHARE:
+        return f"{round(100 * top / total)}% of it came from one bulk scan on {day:%d %b}"
+    return None
+
+
+def basket_week(conn: Conn, now: datetime) -> dict[str, Any]:
+    """New checked buying signals of the last 7 days, per basket, against the 7 days before, counted as COMPANIES (one company with
+    thirty job ads is one company, not thirty signals). The change is given only when both weeks were collected evenly: a bulk re-scan
+    or a paused week moves the count without the market moving, and then the email says so instead of showing a minus.
+
+    {"rows": [{basket, explain, companies, companies_before, signals, signals_before}], "comparable": bool, "why_not": str|None,
+     "window": (start, end), "before": (start, end)}; rows empty when there is nothing either week."""
     from ..outbound.signal_campaigns import basket_of
     week, prev = now - timedelta(days=7), now - timedelta(days=14)
-    counts: dict[str, list[int]] = {}
-    for r in qa(conn, "SELECT left(rule_id, 3) AS fam, count(*) FILTER (WHERE created_at >= %s) AS now_n, count(*) FILTER (WHERE created_at < %s) AS prev_n "
-                      "FROM signals WHERE created_at >= %s AND verification_status='verified' AND rule_id NOT LIKE 'NEG-%%' GROUP BY 1", (week, week, prev)):
-        c = counts.setdefault(basket_of(r["fam"] + "-"), [0, 0])
-        c[0] += int(r["now_n"])
-        c[1] += int(r["prev_n"])
-    out = [{"basket": b, "count": n, "previous": p} for b, (n, p) in counts.items() if n or p]
-    out.sort(key=lambda x: (-x["count"], x["basket"]))
-    return out
+    rows = qa(conn, """SELECT left(rule_id, 3) AS fam, (created_at >= %s) AS this_week, count(DISTINCT coalesce(organization_id::text, id::text)) AS orgs, count(*) AS n
+                       FROM signals WHERE created_at >= %s AND verification_status='verified' AND rule_id NOT LIKE 'NEG-%%' GROUP BY 1, 2""",
+              (week, prev))
+    days = qa(conn, """SELECT (created_at AT TIME ZONE 'UTC')::date AS d, count(*) AS n FROM signals
+                       WHERE created_at >= %s AND verification_status='verified' AND rule_id NOT LIKE 'NEG-%%' GROUP BY 1""", (prev,))
+    this_days = {r["d"]: int(r["n"]) for r in days if r["d"] >= week.date()}
+    prev_days = {r["d"]: int(r["n"]) for r in days if r["d"] < week.date()}
+    agg: dict[str, dict[str, int]] = {}
+    for r in rows:
+        a = agg.setdefault(basket_of(r["fam"] + "-"), {"companies": 0, "companies_before": 0, "signals": 0, "signals_before": 0})
+        sfx = "" if r["this_week"] else "_before"
+        a["companies" + sfx] += int(r["orgs"])       # a company in two rule families of one basket is counted once per family: rare, said nowhere
+        a["signals" + sfx] += int(r["n"])
+    out = [{"basket": b, "explain": BASKET_EXPLAIN.get(b, ""), **v} for b, v in agg.items() if v["companies"] or v["companies_before"]]
+    out.sort(key=lambda x: (-x["companies"], x["basket"]))
+    why_this, why_prev = _week_check(this_days, week), _week_check(prev_days, prev)
+    why = "; ".join(x for x in (f"this week: {why_this}" if why_this else "", f"the week before: {why_prev}" if why_prev else "") if x) or None
+    return {"rows": out, "comparable": why is None, "why_not": why, "window": (week, now), "before": (prev, week)}
 
 
 # ------------------------------------------------------------------ rendering (inline styles: email clients ignore style sheets)
@@ -178,9 +219,16 @@ def html_deals(r: dict[str, Any], base: str, style: dict[str, str]) -> list[str]
     """The card's rows. `style`: the brief's colours and type (NAVY, PINK, PURPLE, LINE, TINT1, MUTED, P, SMALL, SANS, MONO, e)."""
     e = style["e"]
     top = max([x["deals"] for x in r["stages"]] or [0]) or 1
-    rows = [f'<p {style["P"]}><b style="color:{style["NAVY"]}">{r["open"]} open deal{"s" if r["open"] != 1 else ""}</b> worth '
-            f'{e(_money(r["value"], r["currency"]))}, <b style="color:{style["NAVY"]}">{e(_money(r["weighted"], r["currency"]))}</b> weighted by stage.</p>'
-            + (f'<p {style["SMALL"]}>{r["no_rate"]} deal(s) in a currency without a rate on the Forecast page: counted, value left out.</p>' if r["no_rate"] else "")]
+    plural = "s" if r["open"] != 1 else ""
+    if r["open"] and not r.get("valued", r["open"]):        # unknown is not zero: no value entered is not "EUR 0"
+        head = (f'<p {style["P"]}><b style="color:{style["NAVY"]}">{r["open"]} open deal{plural}.</b> None has a value in Pipedrive yet, '
+                f'so what the pipeline is worth cannot be shown.</p>')
+    else:
+        unvalued = r["open"] - r.get("valued", r["open"])
+        head = (f'<p {style["P"]}><b style="color:{style["NAVY"]}">{r["open"]} open deal{plural}</b> worth '
+                f'{e(_money(r["value"], r["currency"]))}, <b style="color:{style["NAVY"]}">{e(_money(r["weighted"], r["currency"]))}</b> weighted by stage.</p>'
+                + (f'<p {style["SMALL"]}>{unvalued} of them have no value in Pipedrive and are not in the total.</p>' if unvalued > 0 else ""))
+    rows = [head + (f'<p {style["SMALL"]}>{r["no_rate"]} deal(s) in a currency without a rate on the Forecast page: counted, value left out.</p>' if r["no_rate"] else "")]
     if r.get("no_next_step"):        # exceptions first: what needs the seller today
         items = "".join(f'<li style="margin:0 0 4px"><b style="color:{style["NAVY"]}">{e(x["title"])}</b> '
                         f'<span style="color:{style["MUTED"]}">{e(x["stage"])}' + (f', {x["days"]} days in this stage' if x.get("days") is not None else "")
@@ -275,7 +323,10 @@ def html_baskets(rows_in: list[dict[str, Any]], style: dict[str, str]) -> list[s
 
 
 def text_deals(r: dict[str, Any]) -> list[str]:
-    lines = [f"YOUR DEALS: {r['open']} open, {_money(r['value'], r['currency'])} ({_money(r['weighted'], r['currency'])} weighted)"]
+    if r["open"] and not r.get("valued", r["open"]):
+        lines = [f"YOUR DEALS: {r['open']} open; none has a value in Pipedrive yet"]
+    else:
+        lines = [f"YOUR DEALS: {r['open']} open, {_money(r['value'], r['currency'])} ({_money(r['weighted'], r['currency'])} weighted)"]
     lines += [f"  {x['stage']}: {x['deals']}" for x in r["stages"] if x["deals"]]
     lines += [f"  * {m['title']}: {m['what']}" for m in r["moves"]]
     lines += [f"  ! {x['title']}: {x['days']} days in {x['stage']}" for x in r["stuck"]]
