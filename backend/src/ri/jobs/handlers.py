@@ -91,7 +91,9 @@ def build_handlers(*, connector_factory: Callable[[str], Any], extractor_factory
         conn.commit()
         dry = bool(up.get("dry_run") or job["payload"].get("dry_run"))
         try:
-            client = xlsx_client(up["workbook_key"], C.WORKBOOK_IDS[up["workbook_key"]], bytes(up["content"]))
+            data = bytes(up.pop("content"))       # one copy of the upload in memory, not two
+            client = xlsx_client(up["workbook_key"], C.WORKBOOK_IDS[up["workbook_key"]], data)
+            del data
             res = import_workbook(conn, client, up["workbook_key"], actor=f"upload:{up['uploaded_by']}", dry_run=dry)
         except Exception as exc:   # noqa: BLE001
             conn.rollback()

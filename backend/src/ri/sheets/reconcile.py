@@ -396,6 +396,10 @@ def _upsert_master_contact(conn: Conn, row: dict[str, str], name: str, oid: str,
         "eligibility": row.get("Eligibility", "")})
 
 
+BATCH = 500                 # staged rows reconciled and committed together
+MAX_ERRORS_KEPT = 500       # a broken export can fail every row: keep the first errors, count the rest
+
+
 def reconcile_run(conn: Conn, run_id: str, workbook: str, layout: str | None = None) -> Counters:
     c = Counters()
     if layout is None:
@@ -406,16 +410,29 @@ def reconcile_run(conn: Conn, run_id: str, workbook: str, layout: str | None = N
     snaps = qa(conn, "SELECT * FROM sheet_schema_snapshots WHERE import_run_id=%s AND status='ok'", (run_id,))
     for snap in sorted(snaps, key=lambda s: order.get(s["sheet_title"], 99)):
         ct = cts[snap["sheet_title"]]
-        for st in conn.execute("SELECT * FROM staging_sheet_rows WHERE import_run_id=%s AND sheet_id=%s ORDER BY row_number",
-                               (run_id, snap["sheet_id"])):
-            before = c.numbers()
-            try:
-                with conn.transaction():          # savepoint: one bad row cannot poison the batch
-                    reconcile_staged_row(conn, ct, st, list(snap["headers"]), c)
-            except Exception as exc:  # noqa: BLE001
-                c.errors.append(f"{ct.title}#{st['row_number']}: {type(exc).__name__}: {exc}")
-            tab = c.per_tab.setdefault(ct.title, {})
-            for k, v in c.numbers().items():
-                if v != before.get(k, 0):
-                    tab[k] = tab.get(k, 0) + v - before.get(k, 0)
+        last = 0
+        while True:
+            # BATCH rows at a time, committed with their mark in staging_reconciled: the 18 Dec 2026 lead database (37k staged rows) was read whole
+            # and reconciled in one transaction, and the worker ran out of memory before the end, losing it all. A retry resumes after the
+            # last committed batch: rows already marked are skipped.
+            batch = qa(conn, "SELECT s.* FROM staging_sheet_rows s WHERE s.import_run_id=%s AND s.sheet_id=%s AND s.row_number > %s "
+                             "AND NOT EXISTS (SELECT 1 FROM staging_reconciled r WHERE r.staging_row_id = s.id) ORDER BY s.row_number LIMIT %s",
+                       (run_id, snap["sheet_id"], last, BATCH))
+            if not batch:
+                break
+            for st in batch:
+                before = c.numbers()
+                try:
+                    with conn.transaction():          # savepoint: one bad row cannot poison the batch
+                        reconcile_staged_row(conn, ct, st, list(snap["headers"]), c)
+                except Exception as exc:  # noqa: BLE001
+                    if len(c.errors) < MAX_ERRORS_KEPT:
+                        c.errors.append(f"{ct.title}#{st['row_number']}: {type(exc).__name__}: {exc}")
+                tab = c.per_tab.setdefault(ct.title, {})
+                for k, v in c.numbers().items():
+                    if v != before.get(k, 0):
+                        tab[k] = tab.get(k, 0) + v - before.get(k, 0)
+            conn.execute("INSERT INTO staging_reconciled(staging_row_id) SELECT unnest(%s::bigint[]) ON CONFLICT DO NOTHING", ([st["id"] for st in batch],))
+            conn.commit()
+            last = batch[-1]["row_number"]
     return c

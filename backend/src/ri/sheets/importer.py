@@ -179,6 +179,11 @@ def import_workbook(conn: Conn, client: SheetsClient, workbook: str, *, actor: s
         if t not in known:
             res.tabs[t] = {"status": "unknown_tab"}   # surfaced to admins; never auto-imported
 
+    release = getattr(client, "release", None)
+    if callable(release):         # the uploaded workbook is no longer needed: staging holds the rows, and reconcile reads only the database
+        release()
+        import gc
+        gc.collect()
     if reconcile:
         rc = reconcile_run(conn, run_id, workbook, layout)
         res.reconcile = rc.as_dict()
@@ -242,8 +247,9 @@ def _import_tab(conn: Conn, client: SheetsClient, run_id: str, wb: str, tab: Tab
         live_identities.add(ident)
         links = {h: u for h, m in link_cols.items() if (u := m.get(rownum))}
         rh = _row_hash(values, links)
-        prev = q1(conn, "SELECT row_hash FROM staging_sheet_rows WHERE workbook_id=%s AND sheet_id=%s AND row_identity=%s ORDER BY id DESC LIMIT 1",
-                  (wb, tab.sheet_id, ident))
+        # compared only with a row that was reconciled: a row staged by a run that died before reconciling it is still new work
+        prev = q1(conn, "SELECT s.row_hash FROM staging_sheet_rows s JOIN staging_reconciled r ON r.staging_row_id = s.id "
+                        "WHERE s.workbook_id=%s AND s.sheet_id=%s AND s.row_identity=%s ORDER BY s.id DESC LIMIT 1", (wb, tab.sheet_id, ident))
         if prev and prev["row_hash"] == rh:
             unchanged += 1
             conn.execute("UPDATE account_source_links SET row_number=%s, observed_at=now() WHERE source_file_id=%s AND sheet_id=%s AND row_identity=%s",
