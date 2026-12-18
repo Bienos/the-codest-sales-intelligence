@@ -991,3 +991,27 @@ Commands and results:
   - `check:ui`: 116 screens passed.
   - Browser script on desktop and iPhone 13: rival link to `firms=stx-next` with STX Next picked; 5 evidence buttons; drawer "STX Next: Ownership" with 1 reading; Escape closes it and focus returns; picking Endava updates the URL to `firms=stx-next,endava`; no page errors.
 - Phase 7 is complete with this slice: Ask the Market (7.1), link guard (7.2), accessibility (7.3), read speed (7.4), evidence drawer and comparisons (7.5). Still open: reading the production slow-request log for cold `/api/competitors` reads, and screen-reader wording checked by a person.
+
+### 2026-12-18 — Speed, the morning email's competitor and market review, "the market right now", every-signal campaigns
+- Measured on production first (read-only: pg_stat_statements, the API's slow-request log, job and coverage counts):
+  - `GET /api/nav/counts` 17 to 49 s and `GET /api/today/brief` 16 to 49 s (15 to 17 Dec); `GET /api/buying-signals` 11 to 42 s.
+  - `UPDATE provider_budgets ... reserved` averaged 855 ms, peaked at 112 s: budget rows held across provider calls.
+  - The page-watch rotation stopped queueing from 10 to 18 Dec (December AI use passed 70% of the old 60M cap); 165 of 2,160 companies
+    with pages were read in the last 7 days; 2,583 companies have no website; the Global lead database was last imported on 6 Dec.
+  - Collection only began about 20 Nov, so a "last 14 days against the 14 before" comparison is still mostly the initial load.
+- Changes:
+  - Sidebar counts never block a page (cold read answers `{"pending": true}`, background read); `ri.page_cache.get_or_load`: stale while
+    refreshing (30 min), one shared read per key; Buying signals, the competitor tracker and Today use it. A change still empties the cache.
+  - Budget reservations commit before the provider call (champions, research planner, approved enrichment), as `jobs/modelcall.py` does.
+  - Forecast reads `RI_FORECAST_PIPELINE_ID` (10, New Business Pipeline); outreach deals stay on `RI_PIPEDRIVE_PIPELINE_ID`.
+  - Signal campaigns: "Every buying signal" (each company written to about its strongest live signal), baskets, strongest first past the
+    cap, signals re-read before approval. Lemlist push unchanged and off.
+  - Morning email: your deals (pipeline bars, what moved, stuck 30+ days), buying signals by basket, and "Competitors and market" (most
+    active rivals and themes, 30 days against 30; demand per market; Polish IT job market), with the market_pulse helpers the page uses.
+  - `ri/market_now.py`, `GET /api/market-now`, "The market right now" on Market trends: fixed rules (5 items, 25% move), plain words,
+    baseline guard (14 days after collection began) and collection guard (25% fewer pages read: falls hidden), refreshed under a data
+    fingerprint. Evidence only; no model call.
+  - Coverage: company facts 120 companies a day (`RI_COMPANY_FACTS_PER_DAY`); malformed links no longer fail a page scan.
+- Checks: targeted suites for every change passed (campaigns 67, email 33, Today/sidebar/cache 48, forecast 58, market now 6, facts and
+  scans 107); the full backend suite on 6e8a071 passed (3,060); `tsc` and `vite build` passed. Screens looked at with invented data only.
+- Still needs a person: upload the current Global lead database (.xlsx) in Admin > Imports; after deploy, re-read the slow-request log.
