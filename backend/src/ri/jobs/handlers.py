@@ -562,6 +562,7 @@ def _admin_ops_jobs() -> dict[str, Callable[[Conn, dict], dict]]:
     identity_autoresolve.own_transactions = True  # type: ignore[attr-defined]
     sources_validate_daily.own_transactions = True  # type: ignore[attr-defined]
     from ..enrichment import people_autosearch       # free Apollo people search for accounts with a core signal (never a reveal)
+    people_autosearch.job.own_transactions = True  # type: ignore[attr-defined]  # run() commits 'running' before the network call; inside a wrapping transaction psycopg refused it (40 dead jobs)
     return {"identity_autoresolve": identity_autoresolve, "sources_validate_daily": sources_validate_daily, "gmail_sync": gmail_sync, "lemlist_user_sync": lemlist_user_sync,
             people_autosearch.KIND: people_autosearch.job, "reply_sort": reply_sort,
             "meeting_drafts": meeting_drafts, "ai_visibility": ai_visibility, "geo_batch": geo_batch}

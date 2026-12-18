@@ -363,6 +363,7 @@ def recheck(conn: Conn, *, enabled: bool, cap: float, lookup: Lookup | None, now
         except budget.BudgetExceeded:
             out["stopped_by_cap"] = True
             break
+        conn.commit()          # release the budget row before the provider call (CLAUDE.md: no DB locks held across network calls)
         try:
             found = lookup(p)
         except budget.BudgetExceeded:                    # the Exa or AI monthly cap is used up: stop, nothing more was charged

@@ -195,7 +195,8 @@ def test_a_value_set_by_a_person_or_the_list_is_never_overwritten(conn, db_url):
     assert state(conn, o["id"]) == "target"
 
 
-def test_order_daily_limit_and_thirty_days(conn):
+def test_order_daily_limit_and_thirty_days(conn, monkeypatch):
+    monkeypatch.setattr(cf, "DAILY_LIMIT", 20)                   # the limit these numbers were written for
     caps(conn, exa=5.0)
     found = org(conn, "Found Savings Bank", country="DE", employees=None)
     eligible = org(conn, "Eligible Without Website", list_eligibility="Eligible")
@@ -250,7 +251,8 @@ def test_budgets_and_refusals_stop_cleanly_and_the_company_stays_due(conn):
     assert o["facts_status"] == "failed" and o["facts_checked_at"] is not None and o["company_ownership"] == "unknown"
 
 
-def test_schedule_runs_hourly_only_when_switched_on(conn):
+def test_schedule_runs_hourly_only_when_switched_on(conn, monkeypatch):
+    monkeypatch.setattr(cf, "DAILY_LIMIT", 20)                   # the limit these numbers were written for
     org(conn, "Harbour Mutual Bank", list_eligibility="Review")
     conn.commit()
     assert cf.schedule(conn) == 0                                     # no budgets saved by the worker: off
@@ -328,3 +330,12 @@ def test_targets_without_a_website_come_first_get_one_and_then_join_the_page_che
     budget.reserve(conn, "exa", "monthly", usage.period_now(), 3.6, key="sellers")      # 72% of Exa used: the 30% reserve holds
     conn.commit()
     assert cf.schedule(conn) == 0
+
+
+def test_the_daily_pace_defaults_to_120_and_follows_its_setting(monkeypatch):
+    import importlib
+    assert cf.DAILY_LIMIT == 120 or "RI_COMPANY_FACTS_PER_DAY" in __import__("os").environ
+    monkeypatch.setenv("RI_COMPANY_FACTS_PER_DAY", "40")
+    assert importlib.reload(cf).DAILY_LIMIT == 40
+    monkeypatch.delenv("RI_COMPANY_FACTS_PER_DAY")
+    assert importlib.reload(cf).DAILY_LIMIT == 120

@@ -161,11 +161,12 @@ def _http_error(req: RunRequest, status: int, data: dict[str, Any] | None, heade
     if 200 <= status < 300 and data is not None:
         return None
     msg = str((data or {}).get("error") or data or "")[:300]
-    if status == 429:
+    spend_cap = any(w in msg.lower() for w in ("spend_limit", "spend limit", "usage limit"))    # Anthropic: 400 own limit, 429 tier cap
+    if status == 429 and not spend_cap:
         cls = "rate_limited"
     elif status >= 500 or status == 529:
         cls = "retryable"
-    elif status in (400, 402, 403) and any(w in msg.lower() for w in ("credit", "billing", "quota", "insufficient", "payment")):
+    elif status in (400, 402, 403, 429) and (spend_cap or any(w in msg.lower() for w in ("credit", "billing", "quota", "insufficient", "payment"))):
         cls = "billing"
     else:
         cls = "permanent"

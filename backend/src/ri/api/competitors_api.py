@@ -133,13 +133,13 @@ def register(app: FastAPI) -> None:
         Returns a shallow copy: callers add top-level keys (``can``, ``waiting``) for one person."""
         from ..page_cache import cache
         key = ("competitors.tracker", scope, tuple(str(a) for a in args), lang)
-        data = cache.get(key)
-        response.headers["X-Page-Cache"] = "hit" if data is not None else "miss"
-        if data is None:
-            generation = cache.generation
-            with tx(request) as conn:
-                data = ct.tracker(conn, scope, args, lang=lang)
-            cache.put(key, data, generation)
+        db = request.app.state.db
+
+        def load() -> dict[str, Any]:
+            with db.tx() as conn:
+                return ct.tracker(conn, scope, args, lang=lang)
+        data, how = cache.get_or_load(key, load)          # older than two minutes: answered at once, read again in the background
+        response.headers["X-Page-Cache"] = how
         return dict(data)
 
     @app.get("/api/competitors")

@@ -35,6 +35,15 @@ PAGE_KINDS = ("careers", "newsroom", "blog", "investor")
 _TRACKING = re.compile(r"^(utm_\w+|fbclid|gclid|mc_cid|mc_eid|ref|ref_src|source|src|trk|_hs\w+|hsCtaTracking|igshid|si)$", re.I)
 
 
+def _parses(url: str) -> bool:
+    """A malformed link ("http://[broken") makes urlparse raise ValueError; it is skipped instead of failing the page."""
+    try:
+        urlparse(url)
+        return True
+    except ValueError:
+        return False
+
+
 def norm_url(url: str) -> str:
     """Lower-case scheme and host, no www., no fragment, no tracking parameters (the rest sorted), no trailing slash."""
     u = urlparse((url or "").strip())
@@ -151,7 +160,7 @@ class _Parser(HTMLParser):
             cur = self._block()
             if cur >= 0 and self.blocks[cur]["date"] is None:
                 self.blocks[cur]["date"] = parse_date(a.get("datetime") or "")
-        if tag == "a" and a.get("href"):
+        if tag == "a" and a.get("href") and _parses(a["href"]):
             self._a = {"href": a["href"], "text": [], "block": self._block(), "chrome": self._chrome > 0, "title": a.get("title") or a.get("aria-label")}
         if tag in _HEADINGS:
             self._h = []

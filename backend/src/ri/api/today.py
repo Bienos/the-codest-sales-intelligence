@@ -255,7 +255,7 @@ def _list_signals(conn: Conn, targets: dict[str, dict[str, Any]], today: date) -
     return [s for s in out if not s.get("superseded")]
 
 
-def _checked_signals(conn: Conn, p: Principal) -> dict[str, Any]:
+def _checked_signals(conn: Conn, p: Principal, db: Any = None) -> dict[str, Any]:
     """The platform's checked signals only: the lead list's own log is read by ``_list_signals`` with its own rules (tender deadlines, the
     opening question), so the Buying signals page's "your research" (and its dedupe against these signals) stays out of Today."""
     from contextlib import nullcontext
@@ -263,6 +263,11 @@ def _checked_signals(conn: Conn, p: Principal) -> dict[str, Any]:
     from .buying_signals import cached_buying_signals
     # The expensive read is kept in ri.page_cache (two minutes, cleared by any change), so Today and the sidebar's counts, which both
     # build this brief, read it once between them instead of once each.
+    # With the connection pool (``db``), an older read is answered at once and read again in the background, and the Today page and the
+    # sidebar's background read share one read of it (ri.page_cache.get_or_load).
+    if db is not None:
+        out, _ = cached_buying_signals(db.tx, p, days=NEWS_DAYS, research=False, pooled=True)
+        return out
     out, _ = cached_buying_signals(lambda: nullcontext(conn), p, days=NEWS_DAYS, research=False)
     return out
 
@@ -735,7 +740,8 @@ def _next_up(conn: Conn, targets: dict[str, dict[str, Any]], skip: set[str], con
 
 # ------------------------------------------------------------------ the brief
 
-def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: Any = None, conversations: bool = True, record_visit: bool = True) -> dict[str, Any]:
+def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: Any = None, conversations: bool = True, record_visit: bool = True,
+          db: Any = None) -> dict[str, Any]:
     from ..outbound.signal_campaigns import ANGLES, DEFAULT_ANGLE
 
     now = now or datetime.now(timezone.utc)
@@ -840,7 +846,7 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: An
                          "text": title, "deadline": deadline, "url": url})
 
     # 3. buying signals the platform checked (and tenders it found at target companies)
-    checked = _checked_signals(conn, p)
+    checked = _checked_signals(conn, p, db)
     who_by_rule = {k["rule_id"]: k.get("who_to_contact") for k in checked.get("kinds", [])}
     for c in checked.get("companies", []):
         org = c["organization"]
@@ -1163,7 +1169,7 @@ def _refresh_nav(db: Any, p: Principal, settings: Any, key: str) -> None:
     try:
         started = time.monotonic()
         with db.tx() as conn:
-            value = nav_counts(conn, p, settings)
+            value = nav_counts(conn, p, settings, db=db)
         with _nav_lock:
             prev = _nav_cache.get(key)
             if prev is None or prev[0] <= started:      # an item marked meanwhile cleared the entry: still store the fresher read
@@ -1175,12 +1181,12 @@ def _refresh_nav(db: Any, p: Principal, settings: Any, key: str) -> None:
             _nav_refreshing.discard(key)
 
 
-def nav_counts(conn: Conn, p: Principal, settings: Any = None) -> dict[str, Any]:
+def nav_counts(conn: Conn, p: Principal, settings: Any = None, db: Any = None) -> dict[str, Any]:
     """What the sidebar shows beside Today, Buying signals and Open tenders: the items left on today's list, the buying signals new since
     the last visit, and the tenders closing in the next two weeks. Read from the same brief the Today page shows, in a transaction that is
     rolled back, so asking does not count as a visit (which would move where "new" starts). Also how many of today's items are done and
     the name on the next one, for the sidebar's "Your day" ring."""
-    out = brief(conn, p, settings=settings, conversations=False)
+    out = brief(conn, p, settings=settings, conversations=False, db=db)
     conn.rollback()
     week = out.get("week") or {}
     actions = out.get("actions") or []
@@ -1194,7 +1200,7 @@ def register_today(app: FastAPI) -> None:
     @app.get("/api/nav/counts")
     def counts(request: Request, p: Principal = Depends(require("today.read"))):
         """The sidebar's counts, kept for two minutes per person (marking an item on Today clears them). Older counts (up to
-        NAV_STALE_S) are answered at once and read again in the background."""
+        NAV_STALE_S) are answered at once and read again in the background; with none kept, {"pending": true} at once and a background read."""
         key, now = str(p.user_id), time.monotonic()
         hit = _nav_cache.get(key)
         if hit and now - hit[0] < NAV_TTL_S:
@@ -1207,15 +1213,21 @@ def register_today(app: FastAPI) -> None:
                 threading.Thread(target=_refresh_nav, args=(request.app.state.db, p, request.app.state.settings, key),
                                  name="nav-counts", daemon=True).start()
             return hit[1]
-        with request.app.state.db.tx() as conn:
-            value = nav_counts(conn, p, request.app.state.settings)
-        _nav_cache[key] = (now, value)
-        return value
+        # Nothing kept (after a deploy or a restart, or more than NAV_STALE_S since the last read): the read is a whole Today brief, 17 to 49 s
+        # on production in December, and the Today page asks for its own brief at the same moment. Answer at once and read in the
+        # background; the sidebar asks again shortly when it gets {"pending": true}.
+        with _nav_lock:
+            start = key not in _nav_refreshing
+            _nav_refreshing.add(key)
+        if start:
+            threading.Thread(target=_refresh_nav, args=(request.app.state.db, p, request.app.state.settings, key),
+                             name="nav-counts", daemon=True).start()
+        return {"pending": True}
 
     @app.get("/api/today/brief")
     def today_brief(request: Request, p: Principal = Depends(require("today.read"))):
         with request.app.state.db.tx() as conn:
-            return brief(conn, p, settings=request.app.state.settings)
+            return brief(conn, p, settings=request.app.state.settings, db=request.app.state.db)
 
     @app.get("/api/today/sync")
     def today_sync_status(request: Request, p: Principal = Depends(require("today.read"))):

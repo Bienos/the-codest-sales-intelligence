@@ -68,3 +68,7 @@
   .main .cg-pchip { transition: none; }
   .main .cg-pchip:active { transform: none; }
 }
+/* "Signals I pick" or "Every buying signal" above the recipe; the basket mix of an every-signal preview */
+.cg-every { margin-block: 4px 12px; }
+.cg-baskets { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; padding: 0; list-style: none; }
+.cg-baskets b { font-variant-numeric: tabular-nums; }

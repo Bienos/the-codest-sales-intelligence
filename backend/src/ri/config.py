@@ -96,7 +96,8 @@ class Settings:
     pipedrive_write_token: str | None = field(default=None, repr=False)     # falls back to the API token: one key is enough to start
     pipedrive_domain: str | None = None                      # the part before .pipedrive.com (yours is shown in Pipedrive's address bar)
     public_url: str | None = None                            # where the app is reached from outside (Pipedrive sends its webhook here)
-    pipedrive_pipeline_id: int = 2                            # Business Pipeline
+    pipedrive_pipeline_id: int = 2                            # Business Pipeline: where new outreach deals are created
+    forecast_pipeline_id: int | None = None                   # RI_FORECAST_PIPELINE_ID: the pipeline the Forecast and client book read (10 = New Business Pipeline); unset: pipedrive_pipeline_id
     pipedrive_stage_id: int = 7                               # Discovery: where a deal starts when a prospect replies positively
     lemlist_api_key: str | None = field(default=None, repr=False)
     lemlist_webhook_secret: str | None = field(default=None, repr=False)
@@ -176,6 +177,7 @@ class Settings:
             pipedrive_domain=os.environ.get("PIPEDRIVE_DOMAIN") or None,
             public_url=(os.environ.get("RI_PUBLIC_URL") or os.environ.get("RI_BASE_URL") or os.environ.get("RENDER_EXTERNAL_URL") or "").rstrip("/") or None,
             pipedrive_pipeline_id=int(os.environ.get("RI_PIPEDRIVE_PIPELINE_ID") or 2),
+            forecast_pipeline_id=int(os.environ["RI_FORECAST_PIPELINE_ID"]) if os.environ.get("RI_FORECAST_PIPELINE_ID") else None,
             pipedrive_stage_id=int(os.environ.get("RI_PIPEDRIVE_STAGE_ID") or 7),
             lemlist_api_key=read_secret("LEMLIST_API_KEY"),
             lemlist_webhook_secret=read_secret("RI_LEMLIST_WEBHOOK_SECRET"),

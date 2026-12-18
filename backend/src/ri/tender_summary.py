@@ -34,10 +34,11 @@ SUMMARY_VERSION = 2        # 2: adds buyer_sector, buyer_note and the "is it wor
 DETAIL_VERSION = 2         # 2: adds procedure, framework, languages, place, award criteria, renewals, dates, contact (TED)
 BATCH = 6                  # notices per model call (8 in two languages ran into the 12,000-token limit 32 times in a week)
 RUN_CAP = 150              # notices per run: a run can never spend more than about 19 calls
-RESERVE_FRACTION = 0.3     # background work never uses the last 30% of the monthly model budget
+RESERVE_FRACTION = 0.1     # tender explanations feed the daily digest: they may use the budget up to 90% (other background work stops at 70%).
+                           # At 0.3 they stopped on 9 Dec 2026 at 71% of the token cap with hundreds of ICP notices waiting.
 MAX_TOKENS = 12000         # output room for a full batch in two languages
 RETRY_SKIPPED_DAYS = 7     # a notice the model gave no usable answer for is tried again (alone) after a week
-WAITING_JOB = ("scheduled", "claimed", "fetching", "parsing", "verifying", "committing", "retryable_failed")
+WAITING_JOB = ("scheduled", "claimed", "fetching", "parsing", "verifying", "committing")   # a retryable_failed run no longer holds new runs back
 WORK_TYPES = ("software_development", "maintenance_support", "consulting", "licences_products", "infrastructure_hardware", "data_ai", "testing_qa", "other")
 FIT_LEVELS = ("strong", "possible", "weak", "none")
 _WORK_ALIASES = {"development": "software_development", "software": "software_development", "maintenance": "maintenance_support",

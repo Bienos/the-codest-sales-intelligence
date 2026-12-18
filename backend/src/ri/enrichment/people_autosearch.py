@@ -39,6 +39,7 @@ PROVIDER = "apollo_search"
 KIND = "people_autosearch"
 PER_RUN = 5
 MAX_IN_FLIGHT = 10
+STALE_HOURS = 24          # a queued or running search older than this has lost its job: it is closed as failed
 SKIP_DAYS = 30
 ENOUGH_PEOPLE = 3
 MAX_TITLES = 10
@@ -208,6 +209,11 @@ def schedule(conn: Conn, now: datetime | None = None, settings: Any = None) -> d
     if not getattr(st, "apollo_api_key", None):
         out["held_by"] = "not_set_up"
         return out
+    # A search still 'queued' or 'running' after STALE_HOURS lost its job (until 18 Dec 2026 a commit bug rolled them back and left them
+    # queued for good, which filled MAX_IN_FLIGHT and held the lane as 'queue_busy'). Close them with a reason so the lane moves again.
+    out["stale_closed"] = conn.execute(
+        "UPDATE people_searches SET status='failed', error=%s, finished_at=now() WHERE requested_by=%s AND status IN ('queued','running') "
+        "AND created_at < %s", ("Closed: its background job ended without recording a result.", REQUESTED_BY, now - timedelta(hours=STALE_HOURS))).rowcount
     busy = int((q1(conn, "SELECT count(*) AS n FROM people_searches WHERE requested_by=%s AND status IN ('queued','running')", (REQUESTED_BY,)) or {"n": 0})["n"])
     room = min(PER_RUN, per_day - today, MAX_IN_FLIGHT - busy)
     if room <= 0:

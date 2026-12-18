@@ -1,0 +1,150 @@
+"""The morning email's deal recap (the pipeline the Forecast reads) and the week's buying signals by basket, as data and as email bars."""
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4
+
+from ri.config import Settings
+from ri.notify import daily_brief as db_
+from ri.notify.deals_recap import basket_week, deal_recap, html_baskets, html_deals, text_deals
+
+NOW = datetime(2026, 12, 18, 7, 0, tzinfo=timezone.utc)
+STAGES = [(81, "New", 1, 0), (73, "Discovery", 5, 20), (75, "Validation", 7, 60), (77, "Won", 9, 100), (82, "Lost", 10, 0)]
+S = Settings(pipedrive_pipeline_id=2, forecast_pipeline_id=10)
+
+
+def _pipeline(conn):
+    for sid, name, order, prob in STAGES:
+        conn.execute("INSERT INTO crm_stages(crm_id, pipeline_id, name, order_nr, deal_probability, is_deleted, synced_at) VALUES (%s,10,%s,%s,%s,false,now())",
+                     (sid, name, order, prob))
+    conn.execute("INSERT INTO crm_stages(crm_id, pipeline_id, name, order_nr, deal_probability, is_deleted, synced_at) VALUES (7,2,'DISCOVERY',3,25,false,now())")
+
+    def deal(i, title, stage, status, value, cur="EUR", owner=5, added=40, changed=40, won=None, lost=None, pipeline=10):
+        conn.execute("INSERT INTO crm_deals(crm_id, title, owner_id, stage_id, pipeline_id, status, value, currency, add_time, stage_change_time, won_time, lost_time) "
+                     "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                     (i, title, owner, stage, pipeline, status, value, cur, NOW - timedelta(days=added), NOW - timedelta(days=changed),
+                      NOW - timedelta(hours=won) if won else None, NOW - timedelta(hours=lost) if lost else None))
+    deal(1, "Acme core migration", 73, "open", 100000, changed=10)
+    deal(2, "Birch data team", 75, "open", 50000, changed=5 / 24)                       # moved to Validation 5 hours ago
+    deal(3, "Cedar QA", 81, "open", 10000, added=2 / 24, changed=2 / 24)                 # new 2 hours ago
+    deal(4, "Delta payments", 73, "open", 20000, "XYZ", changed=45)                       # no rate for XYZ; stuck 45 days
+    deal(5, "Echo platform", 77, "won", 80000, won=3)
+    deal(6, "Fox app", 82, "lost", 5000, lost=4)
+    deal(7, "Someone else's", 73, "open", 99000, owner=9)
+    deal(8, "Old pipeline deal", 7, "open", 1000000, pipeline=2)
+    conn.commit()
+
+
+def test_recap_reads_the_forecast_pipeline_and_this_sellers_deals(conn):
+    _pipeline(conn)
+    r = deal_recap(conn, S, 5, NOW, NOW - timedelta(days=1))
+    assert r["pipeline_id"] == 10 and r["scope"] == "yours"
+    assert [x["stage"] for x in r["stages"]] == ["New", "Discovery", "Validation"]                # Won and Lost are not where open work sits
+    assert {x["stage"]: x["deals"] for x in r["stages"]} == {"New": 1, "Discovery": 2, "Validation": 1}
+    assert r["open"] == 4 and r["value"] == 160000 and r["no_rate"] == 1                         # Delta (XYZ) counted, value left out
+    assert r["weighted"] == 0 + 20000 + 30000
+    moves = {m["title"]: m["what"] for m in r["moves"]}
+    assert moves == {"Birch data team": "moved to Validation", "Cedar QA": "new in New", "Echo platform": "won", "Fox app": "lost"}
+    assert [x["title"] for x in r["stuck"]] == ["Delta payments", "Acme core migration"] or [x["title"] for x in r["stuck"]] == ["Delta payments"]
+    assert all(x["days"] >= 30 for x in r["stuck"])
+    team = deal_recap(conn, S, None, NOW, NOW - timedelta(days=1))
+    assert team["scope"] == "team" and team["open"] == 5                                        # the other seller's deal too, never the old pipeline
+    assert deal_recap(conn, Settings(pipedrive_pipeline_id=99), 5, NOW, NOW) is None             # no stages synced: nothing to say
+
+
+def test_deal_bars_and_text_escape_and_show_every_stage(conn):
+    _pipeline(conn)
+    conn.execute("UPDATE crm_deals SET title='<b>Acme</b> & co' WHERE crm_id=2")
+    conn.commit()
+    r = deal_recap(conn, S, 5, NOW, NOW - timedelta(days=1))
+    style = {"e": db_._e, "NAVY": db_.NAVY, "PINK": db_.PINK, "PURPLE": db_.PURPLE, "LINE": db_.LINE, "TINT1": db_.TINT1, "MUTED": db_.MUTED,
+             "BODY": db_.BODY, "P": db_.P, "SMALL": db_.SMALL, "SANS": db_.SANS, "MONO": db_.MONO}
+    html = "".join(html_deals(r, "https://app", style))
+    assert "<b>Acme</b>" not in html and "&lt;b&gt;Acme&lt;/b&gt; &amp; co" in html
+    assert all(s in html for s in ("New", "Discovery", "Validation")) and "without a rate" in html
+    text = "\n".join(text_deals(r))
+    assert "4 open" in text and "<" not in text.replace("<b>Acme</b>", "")
+
+
+def test_baskets_count_this_week_against_the_last(conn):
+    def sig(rule, days):
+        ev = conn.execute("INSERT INTO events(event_key, event_type, summary, extraction_model_version) VALUES (%s,'programme_announced','x','t') RETURNING id", (uuid4().hex,)).fetchone()["id"]
+        when = NOW - timedelta(days=days)
+        conn.execute("INSERT INTO signals(event_id, rule_id, rule_version, strength, demand_tier, status, verification_status, effective_from, reason_code, created_at) "
+                     "VALUES (%s,%s,'1',2,'D3','active','verified',%s,'test',%s)", (ev, rule, when, when))
+    for rule, days in [("CAP-01", 1), ("CAP-02", 2), ("CAP-01", 9), ("COM-01", 3), ("PRG-01", 10), ("PRG-01", 11), ("NEG-01", 1), ("CAP-01", 30)]:
+        sig(rule, days)
+    conn.commit()
+    b = {x["basket"]: (x["count"], x["previous"]) for x in basket_week(conn, NOW)}
+    assert b == {"Hiring capacity": (2, 1), "Business change": (1, 0), "Programme": (0, 2)}
+    assert [x["basket"] for x in basket_week(conn, NOW)][0] == "Hiring capacity"
+    style = {"e": db_._e, "NAVY": db_.NAVY, "PINK": db_.PINK, "TINT1": db_.TINT1, "MUTED": db_.MUTED, "SMALL": db_.SMALL, "SANS": db_.SANS, "MONO": db_.MONO}
+    html = "".join(html_baskets(basket_week(conn, NOW), style))
+    assert "+1" in html and "-2" in html
+
+
+def test_the_email_carries_both_sections_and_a_broken_one_is_left_out(conn, monkeypatch):
+    from test_r54_gmail import mk_user
+    _pipeline(conn)
+    uid = mk_user(conn)
+    conn.execute("UPDATE users SET pipedrive_user_id=5 WHERE id=%s", (uid,))
+    conn.commit()
+    user = conn.execute("SELECT * FROM users WHERE id=%s", (uid,)).fetchone()
+    d = db_.compose(conn, S, user, now=NOW)
+    assert d["deals"] and d["deals"]["open"] == 4
+    out = db_.render(d, "https://app")
+    assert "Your deals" in out["html"] and "YOUR DEALS" in out["text"]
+    monkeypatch.setattr("ri.notify.deals_recap.deal_recap", lambda *a, **k: 1 / 0)
+    d2 = db_.compose(conn, S, user, now=NOW)
+    assert d2["deals"] is None and "Your deals" not in db_.render(d2, "https://app")["html"]
+
+
+def test_competitors_and_market_ranks_rivals_compares_themes_and_escapes(conn, monkeypatch):
+    from ri import market_pulse as mp
+    from ri.access import Principal
+    from ri.notify import market_review as mr
+
+    def mv(firm, key, days, kind, head, impact=2):
+        return {"competitor_key": key, "name": firm, "origin": "PL", "n": 100, "pl": True, "happened_on": (NOW - timedelta(days=days)).date().isoformat(),
+                "move_type": kind, "headline": head, "so_what": None, "source_url": f"https://{key}.example/news", "impact": impact}
+    moves = [mv("STX <Next>", "stx", 2, "offer", "Launches an AI <b>delivery</b> offer"), mv("STX <Next>", "stx", 10, "market", "Opens Nordics"),
+             mv("10Clouds", "tc", 5, "hiring", "Hires a CTO"), mv("Netguru", "ng", 40, "offer", "Older offer"), mv("Netguru", "ng", 45, "offer", "Older still")]
+    monkeypatch.setattr(mp, "recent_moves", lambda conn, now: moves)
+    monkeypatch.setattr(mp, "demand", lambda conn, p, now: {"days": 90, "regions": [{"key": "UK", "label": "UK", "now": 40, "before": 30, "pct": 33},
+                                                                                     {"key": "PL", "label": "Poland", "now": 0, "before": 0, "pct": None}]})
+    monkeypatch.setattr(mp, "job_market", lambda conn, now: {"offers": 12345, "change_4w": -4.2})
+    p = Principal("u", "a@x", "admin", "", None, frozenset({"competitors.read", "accounts.read"}))
+    r = mr.review(conn, p, NOW)
+    assert [a["firm"] for a in r["active"]] == ["STX <Next>", "10Clouds"] and r["active"][0]["moves"] == 2
+    assert (r["moves_now"], r["moves_before"]) == (3, 2)
+    offer = next(t for t in r["themes"] if t["key"] == "offer")
+    assert (offer["now"], offer["before"]) == (1, 2)
+    assert [x["label"] for x in r["demand"]] == ["UK"]                       # a region with nothing either side is not listed
+    style = {"e": db_._e, "NAVY": db_.NAVY, "PINK": db_.PINK, "PURPLE": db_.PURPLE, "TINT1": db_.TINT1, "MUTED": db_.MUTED, "BODY": db_.BODY,
+             "P": db_.P, "SMALL": db_.SMALL, "SANS": db_.SANS, "MONO": db_.MONO}
+    html = "".join(mr.html(r, "https://app", style))
+    assert "STX &lt;Next&gt;" in html and "<b>delivery</b>" not in html and "+33%" in html and "12,345 active offers" in html
+    assert "COMPETITORS AND MARKET" in "\n".join(mr.text(r))
+    # without the competitor permission, no rival is named
+    seller = Principal("u", "a@x", "bdm", "", None, frozenset({"accounts.read"}))
+    assert "active" not in mr.review(conn, seller, NOW)
+
+
+def test_the_email_has_the_competitors_and_market_card_and_survives_its_failure(conn, monkeypatch):
+    from test_r54_gmail import mk_user
+    from ri import market_pulse as mp
+    uid = mk_user(conn)
+    conn.execute("UPDATE users SET role='admin' WHERE id=%s", (uid,))
+    conn.commit()
+    user = conn.execute("SELECT * FROM users WHERE id=%s", (uid,)).fetchone()
+    monkeypatch.setattr(mp, "job_market", lambda conn, now: {"offers": 9000, "change_4w": 3})
+    d = db_.compose(conn, S, user, now=NOW)
+    assert d["market"] and "Competitors and market" in db_.render(d, "https://app")["html"]
+    monkeypatch.setattr(mp, "job_market", lambda conn, now: 1 / 0)
+    d2 = db_.compose(conn, S, user, now=NOW)
+    assert d2["market"] is None and "Good morning" in db_.render(d2, "https://app")["html"]
+
+
+def test_a_malformed_link_is_skipped_not_fatal():
+    from ri.sources.account_scan import parses
+    from ri.sources.page_items import _parses
+    assert not parses("http://[broken/path") and not _parses("https://[::1")
+    assert parses("https://bank.example/careers") and parses("/news")

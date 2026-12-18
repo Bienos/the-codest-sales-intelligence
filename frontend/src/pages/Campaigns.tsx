@@ -240,15 +240,18 @@ function WizardBar({ at, done, onGo }: { at: number; done: number; onGo?: (i: nu
 type Preview = { companies: number; reachable: number; people: number; left_out: number; capped: boolean;
   /* the recipe's live counts, the play and angle of each signal, and the first email drafted for the first company with someone to write to */
   people_on_file?: number; people_with_email?: number; people_in_campaign?: number; match?: "any" | "all";
+  /** companies with someone to write to, per basket of their leading signal */
+  baskets?: Record<string, number>;
   plays: { rule_id: string; angle: string; play: { id: string; name: string; primary_buyer?: string } | null }[];
   draft: { company: string; organization_id: string; day: number; subject: string; body: string } | null;
-  items: { organization_id: string; company: string; country: string | null; segment?: string | null; signal: { rule_id: string; name: string; date: string | null; source_url: string | null }; hook: string;
+  items: { organization_id: string; company: string; country: string | null; segment?: string | null; signal: { rule_id: string; name: string; basket?: string; date: string | null; source_url: string | null }; hook: string;
     rules?: string[]; family_counts?: Record<string, number>;
     /** ``relevant``: why one of the company's buying signals (checked or from your research) is relevant to this person, when one is. */
     people: { name: string; title: string | null; relevant?: (Relevance & { rule_id: string; name?: string | null; origin?: string | null }) | null }[]; reason: string | null }[] };
 
 /** What the recipe asks the server for: every "must" signal at the same company (and one of the "either" ones), or, with no "must", any one. */
-function recipeBody(must: string[], either: string[]) {
+function recipeBody(must: string[], either: string[], every = false) {
+  if (every) return { all_signals: true };
   return must.length ? { rule_ids: must, match: "all", any_rule_ids: either } : { rule_ids: either, match: "any" };
 }
 
@@ -269,6 +272,8 @@ export function NewCampaign() {
   const [initial] = useState(() => recipeFrom(params));
   const [must, setMust] = useState<string[]>(initial[0]);
   const [either, setEither] = useState<string[]>(initial[1]);
+  // "Every buying signal": every company with a live signal, each written to about its own strongest one (?every=1)
+  const [every, setEvery] = useState(params.get("every") === "1");
   const [slot, setSlot] = useState<"must" | "either">("must");
   const [region, setRegion] = useState("");
   const [per, setPer] = useState(2);
@@ -281,15 +286,16 @@ export function NewCampaign() {
   const [err, setErr] = useState<unknown>(null);
   const top = useRef<HTMLHeadingElement>(null);
   const picked = [...must, ...either];
+  const ready = every || picked.length > 0;
 
   useEffect(() => { setOpts(null); api(`/api/signal-campaigns/options?days=${days}`).then((d) => setOpts(d.items)).catch(setErr); }, [days]);
-  const key = `${must.join(",")}|${either.join(",")}|${days}|${region}|${per}`;
+  const key = `${every ? "every" : ""}|${must.join(",")}|${either.join(",")}|${days}|${region}|${per}`;
   useEffect(() => {
-    if (!picked.length) { setPv(null); return; }
+    if (!ready) { setPv(null); return; }
     const ctl = new AbortController();
     const t = window.setTimeout(() => {
       setPvBusy(true); setPvErr(null);
-      api<Preview>("/api/signal-campaigns/preview", { method: "POST", body: JSON.stringify({ ...recipeBody(must, either), days, region, per_account: per }), signal: ctl.signal })
+      api<Preview>("/api/signal-campaigns/preview", { method: "POST", body: JSON.stringify({ ...recipeBody(must, either, every), days, region, per_account: per }), signal: ctl.signal })
         .then(setPv).catch((e) => { if (!ctl.signal.aborted) setPvErr(e); }).finally(() => { if (!ctl.signal.aborted) setPvBusy(false); });
     }, 250);
     return () => { window.clearTimeout(t); ctl.abort(); };
@@ -307,15 +313,15 @@ export function NewCampaign() {
   const live = sorted.filter((o) => o.accounts > 0 || picked.includes(o.rule_id));
   const quiet = sorted.filter((o) => o.accounts === 0 && !picked.includes(o.rule_id));
   const families = FAMILIES.filter((f) => live.some((o) => familyOf(o.rule_id) === f));
-  const defaultName = must.length ? [must.map((id) => signalName(id)).join(` ${tr("and")} `), either.map((id) => signalName(id)).join(` ${tr("or")} `)].filter(Boolean).join(" + ")
+  const defaultName = every ? tr("Every buying signal") : must.length ? [must.map((id) => signalName(id)).join(` ${tr("and")} `), either.map((id) => signalName(id)).join(` ${tr("or")} `)].filter(Boolean).join(" + ")
     : either.map((id) => signalName(id)).join(" + ");
   const go = (i: number) => { setStep(i); window.setTimeout(() => top.current?.focus(), 0); };
   const create = async () => {
     setBusy(true); setErr(null);
-    try { const r = await post("/api/signal-campaigns", { ...recipeBody(must, either), days, region, per_account: per, name: name.trim() || undefined }); nav(`/campaigns/${r.id}#emails`); }
+    try { const r = await post("/api/signal-campaigns", { ...recipeBody(must, either, every), days, region, per_account: per, name: name.trim() || undefined }); nav(`/campaigns/${r.id}#emails`); }
     catch (e) { setErr(e); setBusy(false); }
   };
-  const reached = picked.length ? 2 : 0;
+  const reached = ready ? 2 : 0;
   const shownItems = (pv?.items ?? []).filter((i) => i.people.length);
   const leftOut = (pv?.items ?? []).filter((i) => !i.people.length);
   const recipeChip = (id: string, part: "must" | "either") => <li key={id} className="sgm-chip cg-rchip">
@@ -340,6 +346,13 @@ export function NewCampaign() {
           <label className="cg-inline">{tr("News from the last")}
             <select value={days} onChange={(e) => setDays(Number(e.target.value))}>{[30, 60, 90, 180].map((d) => <option key={d} value={d}>{tr("{} days", d)}</option>)}</select></label>
 
+          <div className="cg-seg cg-every" role="group" aria-label={tr("What the campaign is about")}>
+            <button type="button" aria-pressed={!every} onClick={() => setEvery(false)}>{tr("Signals I pick")}</button>
+            <button type="button" aria-pressed={every} onClick={() => setEvery(true)}>{tr("Every buying signal")}</button>
+          </div>
+          {every && <p className="cg-note">{tr("Every company with a live, checked buying signal, strongest first. Each email opens with that company's own strongest signal, so one campaign covers hiring, programmes, new leaders, funding and the rest. Signals about rivals are never used.")}</p>}
+
+          {!every && <>
           <div className="cg-recipe" aria-label={tr("The recipe")} role="group">
             <div className="cg-rrow">
               <span className="cg-rk">{tr("Must show")}</span>
@@ -376,10 +389,17 @@ export function NewCampaign() {
             </fieldset>)}</div>}
           {quiet.length > 0 && <details className="cg-quiet"><summary>{tr("Signals with no company right now: {}", quiet.length)}</summary>
             <p className="small muted">{tr("Nothing to write about for these in this window.")} {quiet.map((o) => signalName(o.rule_id, o.name)).join(", ")}</p></details>}
+          </>}
 
-          {picked.length > 0 && <div className={`cg-built${pvBusy ? " cg-loading" : ""}`}>
+          {ready && <div className={`cg-built${pvBusy ? " cg-loading" : ""}`}>
             <Err e={pvErr} />
             {pv && <>
+              {pv.baskets && Object.keys(pv.baskets).length > 0 && <section aria-labelledby="cg-b-h">
+                <h3 id="cg-b-h" className="cg-h3">{tr("Companies by basket")}</h3>
+                <ul className="cg-baskets">{Object.entries(pv.baskets).sort((a, b) => b[1] - a[1]).map(([b, n]) =>
+                  <li key={b} className="sgm-chip"><span>{tr(b)}</span> <b>{number(n)}</b></li>)}</ul>
+                <p className="xs muted">{tr("Each company counts once, in the basket of the signal its email opens with.")}</p>
+              </section>}
               <section aria-labelledby="cg-m-h">
                 <h3 id="cg-m-h" className="cg-h3">{pv.companies ? tr("First matches") : tr("No company matches this recipe yet")}</h3>
                 {pv.companies === 0 && must.length > 1 && <p className="small muted">{tr("No company shows all of these at once in this window. Move one to Either of, or pick a longer window.")}</p>}
@@ -409,8 +429,8 @@ export function NewCampaign() {
           </div>}
 
           <div className="cg-wiz-go">
-            <button type="button" className="primary" disabled={!picked.length} onClick={() => go(1)}>{tr("Next: which companies")} →</button>
-            {!picked.length && <span className="small muted">{tr("Pick at least one signal.")}</span>}
+            <button type="button" className="primary" disabled={!ready} onClick={() => go(1)}>{tr("Next: which companies")} →</button>
+            {!ready && <span className="small muted">{tr("Pick at least one signal.")}</span>}
           </div>
         </>}
 
@@ -456,7 +476,7 @@ export function NewCampaign() {
           <Err e={err} />
           <div className="cg-wiz-go">
             <button type="button" onClick={() => go(1)}>← {tr("Back")}</button>
-            <button type="button" className="primary" disabled={busy || !picked.length} onClick={create}>{busy ? tr("Saving the draft") : tr("Save as a draft and check the emails")} →</button>
+            <button type="button" className="primary" disabled={busy || !ready} onClick={create}>{busy ? tr("Saving the draft") : tr("Save as a draft and check the emails")} →</button>
           </div>
           <p className="small muted">{tr("Next you read the three emails and send the campaign for approval. Nothing is sent from this step.")}</p>
         </>}
@@ -464,7 +484,7 @@ export function NewCampaign() {
 
       <aside className="cg-sum" aria-label={tr("Your campaign so far")}>
         <div className="eyebrow">{tr("Your campaign")}</div>
-        <div className="cg-sum-sigs">{picked.length ? <>
+        <div className="cg-sum-sigs">{every ? <span className="sgm-chip"><span>{tr("Every buying signal")}</span></span> : picked.length ? <>
           {must.map((id, i) => <Fragment key={id}>{i > 0 && <span className="cg-sum-op">{tr("AND")}</span>}<SigChip id={id} /></Fragment>)}
           {either.length > 0 && <>{must.length > 0 && <span className="cg-sum-op">{tr("and one of")}</span>}
             {either.map((id, i) => <Fragment key={id}>{i > 0 && <span className="cg-sum-op">{tr("OR")}</span>}<SigChip id={id} /></Fragment>)}</>}

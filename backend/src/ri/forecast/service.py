@@ -24,9 +24,9 @@ DEFAULTS: dict[str, Any] = {
     "currency": None,                  # None: EUR
     "fx_to_eur": {"EUR": 1.0, "PLN": 0.235, "GBP": 1.17, "USD": 0.92},       # rough rates, edited on the page: 1 unit of the currency in EUR
     "target": 0,
-    "pipeline_id": None,               # None: RI_PIPEDRIVE_PIPELINE_ID
-    "parking_stage_names": ["Marketing Nurturing", "On-Hold", "Passive"],      # deals here are not moving through the funnel
-    "won_stage_names": ["Active Delivery"],
+    "pipeline_id": None,               # None: RI_FORECAST_PIPELINE_ID, else RI_PIPEDRIVE_PIPELINE_ID
+    "parking_stage_names": ["Marketing Nurturing", "On-Hold", "Passive", "Lost"],      # deals here are not moving through the funnel (names are matched inside the chosen pipeline)
+    "won_stage_names": ["Active Delivery", "Won"],
     "outbound_entry_stage_id": None,   # None: RI_PIPEDRIVE_STAGE_ID (where a positive reply starts a deal), else the first stage
     "inbound_entry_stage_id": None,    # None: the first stage
     "prior_strength": 20,
@@ -51,6 +51,13 @@ DEFAULTS: dict[str, Any] = {
 }
 RUNS = 1000
 SENS_STEP = 0.2
+
+
+def default_pipeline_id(s: dict[str, Any], app_settings: Any) -> int | None:
+    """The pipeline the Forecast reads: the one saved on the page, else RI_FORECAST_PIPELINE_ID, else the outreach pipeline."""
+    if s["pipeline_id"] is not None:
+        return s["pipeline_id"]
+    return getattr(app_settings, "forecast_pipeline_id", None) or getattr(app_settings, "pipedrive_pipeline_id", None)
 
 
 def load_settings(conn: Conn) -> dict[str, Any]:
@@ -128,7 +135,7 @@ def _open_months(conn: Conn, h: History, default: float) -> list[float]:
 
 def _resolve(conn: Conn, s: dict[str, Any], app_settings: Any, now: datetime) -> tuple[dict[str, Any], History, dict[str, Any]]:
     year = int(s["year"] or (now.year + 1 if now.month >= 10 else now.year))
-    pipeline_id = s["pipeline_id"] if s["pipeline_id"] is not None else getattr(app_settings, "pipedrive_pipeline_id", None)
+    pipeline_id = default_pipeline_id(s, app_settings)
     funnel = load_funnel(conn, pipeline_id, s["parking_stage_names"] or [], s["won_stage_names"] or [])
     currency = (s["currency"] or "EUR").upper()
     fx = {k.upper(): float(v) for k, v in (s["fx_to_eur"] or {}).items() if v}

@@ -13,6 +13,14 @@ How it stays correct:
 * a read that started before such a change is not stored (``generation``), so it cannot bring old data back;
 * entries are per person (role, team, CRM user, permissions): two people never share one, because who may see which account differs.
 
+Speed (``get_or_load``, December 2026): production reads of these pages took 11 to 49 s on a busy database, and nearly every visit was a
+miss. So:
+
+* an entry older than ``ttl`` but younger than ``stale`` is answered at once and read again in one background thread (stale while
+  refreshing); a change through the API still empties everything, so this never shows anyone data from before their own change;
+* people asking for the same key at the same moment (the Today page and the sidebar both build Buying signals) wait for one read
+  instead of starting one each.
+
 The API runs as one process (``ri.cli serve``), so one in-memory cache is enough. It lives only in memory and is empty after a restart.
 """
 from __future__ import annotations
@@ -24,16 +32,22 @@ from collections.abc import Callable, Hashable
 from typing import Any
 
 TTL_SECONDS = 120
+STALE_SECONDS = 30 * 60   # past TTL_SECONDS and inside this: answered at once and read again in the background
 MAX_ENTRIES = 64          # a few people x a few views; each entry is a few hundred KB at most, well inside the API's 512 MB
 
 
 class PageCache:
-    def __init__(self, ttl: float = TTL_SECONDS, max_entries: int = MAX_ENTRIES, clock: Callable[[], float] = time.monotonic):
+    def __init__(self, ttl: float = TTL_SECONDS, max_entries: int = MAX_ENTRIES, clock: Callable[[], float] = time.monotonic,
+                 stale: float = STALE_SECONDS, spawn: Callable[[Callable[[], None]], None] | None = None):
         self.ttl, self.max_entries, self._clock = ttl, max_entries, clock
-        self._data: OrderedDict[Hashable, tuple[float, Any]] = OrderedDict()
+        self.stale = max(stale, ttl)
+        self._data: OrderedDict[Hashable, tuple[float, Any]] = OrderedDict()     # key -> (expires at, value)
+        self._stored: dict[Hashable, float] = {}                                   # key -> when it was stored (for stale answers)
         self._lock = threading.Lock()
         self._generation = 0
-        self.hits = self.misses = 0
+        self._loading: dict[Hashable, threading.Event] = {}                        # key -> set when the read in flight finishes
+        self._spawn = spawn or (lambda fn: threading.Thread(target=fn, name="page-cache-refresh", daemon=True).start())
+        self.hits = self.misses = self.stale_hits = 0
 
     @property
     def generation(self) -> int:
@@ -42,16 +56,74 @@ class PageCache:
             return self._generation
 
     def get(self, key: Hashable) -> Any | None:
+        """The value while it is fresh (younger than ``ttl``), else None. A stale value is kept for ``get_or_load``."""
         with self._lock:
             item = self._data.get(key)
             if item is None or item[0] <= self._clock():
-                if item is not None:
-                    del self._data[key]
                 self.misses += 1
                 return None
             self._data.move_to_end(key)
             self.hits += 1
             return item[1]
+
+    def get_or_load(self, key: Hashable, load: Callable[[], Any], *, fresh: bool = False) -> tuple[Any, str]:
+        """The value for ``key`` and how it was answered: ``hit`` (fresh), ``stale`` (older than ``ttl``, younger than ``stale``: answered
+        now, read again in the background), ``wait`` (another request was reading it: its result) or ``miss`` (read here). ``fresh``
+        always reads (and still lets others wait for that read)."""
+        while True:
+            with self._lock:
+                now = self._clock()
+                item = self._data.get(key)
+                age = now - self._stored[key] if item is not None and key in self._stored else None
+                if not fresh and item is not None and item[0] > now:
+                    self._data.move_to_end(key)
+                    self.hits += 1
+                    return item[1], "hit"
+                if not fresh and item is not None and age is not None and age < self.stale:
+                    self.stale_hits += 1
+                    start = key not in self._loading
+                    if start:
+                        self._loading[key] = threading.Event()
+                    value = item[1]
+                    if start:
+                        generation = self._generation
+                        self._spawn(lambda g=generation: self._load_background(key, load, g))
+                    return value, "stale"
+                waiting = self._loading.get(key)
+                if waiting is None:
+                    self._loading[key] = threading.Event()
+                    generation = self._generation
+                    self.misses += 1
+                    break
+            waiting.wait(timeout=120)
+            with self._lock:
+                item = self._data.get(key)
+                if item is not None and item[0] > self._clock():
+                    self.hits += 1
+                    return item[1], "wait"
+            fresh = True                           # the read we waited for failed, timed out or was dropped by a change: read ourselves
+        return self._load_into(key, load, generation), "miss"
+
+    def _load_background(self, key: Hashable, load: Callable[[], Any], generation: int) -> None:
+        try:
+            self._load_into(key, load, generation)
+        except Exception:  # noqa: BLE001  (logged in _load_into; the stale value stays until it ages out)
+            pass
+
+    def _load_into(self, key: Hashable, load: Callable[[], Any], generation: int) -> Any:
+        try:
+            value = load()
+            self.put(key, value, generation)
+            return value
+        except Exception:
+            import logging
+            logging.getLogger("ri.page_cache").exception("page cache read failed for %s", key[0] if isinstance(key, tuple) and key else key)
+            raise
+        finally:
+            with self._lock:
+                ev = self._loading.pop(key, None)
+            if ev is not None:
+                ev.set()
 
     def put(self, key: Hashable, value: Any, generation: int) -> None:
         """Stores ``value`` unless the cache was cleared since ``generation`` was taken (the value may predate that change)."""
@@ -59,13 +131,16 @@ class PageCache:
             if generation != self._generation:
                 return
             self._data[key] = (self._clock() + self.ttl, value)
+            self._stored[key] = self._clock()
             self._data.move_to_end(key)
             while len(self._data) > self.max_entries:
-                self._data.popitem(last=False)
+                old, _ = self._data.popitem(last=False)
+                self._stored.pop(old, None)
 
     def clear(self) -> None:
         with self._lock:
             self._data.clear()
+            self._stored.clear()
             self._generation += 1
 
     def __len__(self) -> int:

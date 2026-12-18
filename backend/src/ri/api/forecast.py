@@ -93,9 +93,9 @@ def register(app: FastAPI) -> None:
 
     def _funnel(conn: Any, request: Request) -> tuple[Any, dict[str, Any]]:
         from ..forecast.history import load_funnel
-        from ..forecast.service import load_settings
+        from ..forecast.service import default_pipeline_id, load_settings
         st = load_settings(conn)
-        pid = st["pipeline_id"] if st["pipeline_id"] is not None else getattr(request.app.state.settings, "pipedrive_pipeline_id", None)
+        pid = default_pipeline_id(st, request.app.state.settings)
         return load_funnel(conn, pid, st["parking_stage_names"] or [], st["won_stage_names"] or []), st
 
     @app.get("/api/forecast/indicators")

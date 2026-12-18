@@ -30,7 +30,9 @@ _CRM_WORDS = re.compile(r"\s*\bin Pipedrive\b", re.I)
 
 
 class CreateIn(BaseModel):
-    rule_ids: list[str] = Field(min_length=1, max_length=8)
+    rule_ids: list[str] = Field(default_factory=list, max_length=8)
+    # every active outreach signal: each company is written to about its own strongest live signal (rule_ids are then ignored)
+    all_signals: bool = False
     name: str | None = Field(default=None, max_length=120)
     days: int = Field(default=90, ge=7, le=365)
     region: str = Field(default="", pattern="^(|uk|dach|nordics|poland|europe|us|other)$")
@@ -53,7 +55,8 @@ class StepsIn(BaseModel):
 
 
 class PreviewIn(BaseModel):
-    rule_ids: list[str] = Field(min_length=1, max_length=8)
+    rule_ids: list[str] = Field(default_factory=list, max_length=8)
+    all_signals: bool = False
     days: int = Field(default=90, ge=7, le=365)
     region: str = Field(default="", pattern="^(|uk|dach|nordics|poland|europe|us|other)$")
     per_account: int = Field(default=2, ge=1, le=5)
@@ -61,8 +64,13 @@ class PreviewIn(BaseModel):
     any_rule_ids: list[str] = Field(default_factory=list, max_length=8)
 
 
-def _recipe(body: CreateIn | PreviewIn) -> tuple[list[str], str, list[str]]:
-    """(must, match, either): either-of signals only count with "all"; a signal in both lists is a must."""
+def _recipe(body: CreateIn | PreviewIn, conn: Any = None) -> tuple[list[str], str, list[str]]:
+    """(must, match, either): either-of signals only count with "all"; a signal in both lists is a must. "Every buying signal": every
+    active outreach rule, any one is enough."""
+    if body.all_signals:
+        return sc.outreach_rule_ids(conn), "any", []
+    if not body.rule_ids:
+        raise HTTPException(422, "Pick at least one signal, or choose every buying signal.")
     if body.match != "all":
         return list(dict.fromkeys(body.rule_ids)), "any", []
     must = list(dict.fromkeys(body.rule_ids))
@@ -162,7 +170,7 @@ def plan_audience(conn, p: Principal, rule_ids: list[str], *, days: int, region:
     Lets the new-campaign form show the list before a draft exists, with live counts for the recipe: companies matching, people on file
     there, people who can be emailed, people already in a campaign; the play and angle of each signal; and the first email drafted for
     the first company with someone to write to. Names and titles only: no address leaves the server."""
-    accounts = sc.signal_accounts(conn, p, rule_ids, days=days, region=region, match=match, any_ids=any_ids)
+    accounts = sorted(sc.signal_accounts(conn, p, rule_ids, days=days, region=region, match=match, any_ids=any_ids), key=sc._best_first)
     fams = family_counts(conn, [a["organization_id"] for a in accounts[:sc.MAX_MEMBERS]], days)
     totals = {"on_file": 0, "with_email": 0, "in_campaign": 0}
     items: list[dict[str, Any]] = []
@@ -182,7 +190,8 @@ def plan_audience(conn, p: Principal, rule_ids: list[str], *, days: int, region:
         if not people and not reason:
             reason = sc.no_people_reason(plan)
         items.append({"organization_id": org, "company": a["display_name"], "country": a["country_code"], "segment": a.get("segment"),
-                      "signal": {"rule_id": a["rule_id"], "name": a["rule_name"], "date": a["date"].isoformat() if a["date"] else None,
+                      "signal": {"rule_id": a["rule_id"], "name": a["rule_name"], "basket": sc.basket_of(a["rule_id"]),
+                                 "date": a["date"].isoformat() if a["date"] else None,
                                  "summary": a["summary"], "source_url": a["source_url"]},
                       "rules": a.get("rules") or [a["rule_id"]], "family_counts": fams.get(org, {}),
                       "hook": sc.hook_for({"summary": a["summary"], "date": a["date"], "event_type": a.get("event_type"), "attrs": a.get("attrs")}, sc.short_company(a["display_name"])),
@@ -196,11 +205,16 @@ def plan_audience(conn, p: Principal, rule_ids: list[str], *, days: int, region:
                      **sc.signal_variables(first["signal"]["rule_id"], first["hook"])}
         draft = {"company": first["company"], "organization_id": first["organization_id"], **sc.preview(sc.DEFAULT_STEPS[:1], variables)[0]}
     picked = list(dict.fromkeys([*rule_ids, *(any_ids or [])]))
-    plays = [{"rule_id": r, "angle": sc.ANGLES.get(r, sc.DEFAULT_ANGLE), "play": sc.play_for(r)} for r in picked]
+    leading = {i["signal"]["rule_id"] for i in items}
+    plays = [{"rule_id": r, "angle": sc.ANGLES.get(r, sc.DEFAULT_ANGLE), "play": sc.play_for(r)} for r in picked if len(picked) <= 8 or r in leading]
+    baskets: dict[str, int] = {}
+    for i in items:
+        if i["people"]:
+            baskets[i["signal"]["basket"]] = baskets.get(i["signal"]["basket"], 0) + 1
     return {"companies": len(accounts), "capped": len(accounts) > sc.MAX_MEMBERS, "reachable": sum(1 for i in items if i["people"]),
             "people": sum(len(i["people"]) for i in items), "left_out": sum(1 for i in items if not i["people"]),
             "people_on_file": totals["on_file"], "people_with_email": totals["with_email"], "people_in_campaign": totals["in_campaign"],
-            "match": match, "plays": plays, "draft": draft, "items": items}
+            "match": match, "plays": plays, "baskets": baskets, "draft": draft, "items": items}
 
 
 def _mark_relevant(conn, p: Principal, items: list[dict[str, Any]]) -> None:
@@ -281,24 +295,26 @@ def register_campaigns(app: FastAPI, settings: Settings) -> None:
     @app.post("/api/signal-campaigns/preview")
     def preview_audience(body: PreviewIn, request: Request, p: Principal = Depends(require("draft.create"))):
         """The list a new campaign would start with. Saves nothing and calls nothing outside the database."""
-        must, match, either = _recipe(body)
         with tx(request) as conn:
+            must, match, either = _recipe(body, conn)
             check_rules(conn, [*must, *either])
             return plan_audience(conn, p, must, days=body.days, region=body.region, per_account=body.per_account, match=match, any_ids=either)
 
     @app.post("/api/signal-campaigns")
     def create(body: CreateIn, request: Request, p: Principal = Depends(require("draft.create"))):
-        must, match, either = _recipe(body)
-        rule_ids = [*must, *either]          # every signal the campaign is about, for its name, the list and the approval
         with tx(request) as conn:
+            must, match, either = _recipe(body, conn)
+            rule_ids = [*must, *either]          # every signal the campaign is about, for its name, the list and the approval
             check_rules(conn, rule_ids)
             names = {r["id"]: r["signal"] for r in qa(conn, "SELECT id, signal FROM legacy_signals WHERE id = ANY(%s)", (rule_ids,))}
             short = lambda label: re.split(r"\s*[(:;,]", label, maxsplit=1)[0].strip()      # noqa: E731  ("Funding round (Series B+ ...)" -> "Funding round")
             joined = " and ".join(short(names[r]) for r in must) if match == "all" else " + ".join(short(names[r]) for r in must)
             if either:
                 joined += " + " + " or ".join(short(names[r]) for r in either)
-            name = (body.name or "").strip() or joined
-            filters = {"days": body.days, "region": body.region, "per_account": body.per_account}
+            name = (body.name or "").strip() or (sc.ALL_SIGNALS_NAME if body.all_signals else joined)
+            filters: dict[str, Any] = {"days": body.days, "region": body.region, "per_account": body.per_account}
+            if body.all_signals:
+                filters["all_signals"] = True
             if match == "all":
                 filters.update({"match": "all", "all_rule_ids": must, "any_rule_ids": either})
             row = conn.execute("INSERT INTO signal_campaigns(name, rule_ids, filters, steps, created_by) VALUES (%s,%s,%s,%s,%s) RETURNING id",
@@ -307,7 +323,7 @@ def register_campaigns(app: FastAPI, settings: Settings) -> None:
             stats = sc.build_audience(conn, cid, p)
             sc.review_campaign(conn, cid)
             audit(conn, actor=p.email, operation="signal_campaign_created", record_type="signal_campaign", record_id=cid,
-                  detail={"rules": rule_ids, "match": match, **({"must": must, "either": either} if match == "all" else {}), **stats})
+                  detail={"rules": rule_ids, "match": match, "all_signals": body.all_signals, **({"must": must, "either": either} if match == "all" else {}), **stats})
             return {"id": cid, **stats}
 
     @app.get("/api/signal-campaigns/{cid}")

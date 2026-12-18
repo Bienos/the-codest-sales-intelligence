@@ -156,6 +156,8 @@ def _search_plan(conn: Conn, exa: ExaClient, p: dict, plan: SearchPlan, *, est: 
         conn.commit()
         if exc.error_class in {"auth", "access_denied"}:
             r["stop"] = f"Exa refused the request ({exc.error_class}); check the API key"
+        elif exc.error_class == "provider_billing":       # the account is out of credit: every further plan would hit the same 402
+            r["stop"] = "Exa account is out of credit (402); top up or raise the key budget in Exa"
         return r
     except Exception:
         conn.rollback()                              # the reservation is already committed: give it back rather than leave it held

@@ -13,7 +13,26 @@ from ..db import Conn, canonical_json, jb, q1
 
 LEASE_SECONDS = 300
 RETRYABLE = {"rate_limited", "transient_network", "server_error", "timeout"}
-PERMANENT = {"auth", "access_denied", "policy_block", "schema_drift", "not_found", "invalid_payload", "budget_exceeded", "tls_invalid"}
+PERMANENT = {"auth", "access_denied", "policy_block", "schema_drift", "not_found", "invalid_payload", "budget_exceeded", "tls_invalid", "code_error"}
+# A bug in our own code (bad SQL, a wrong attribute, a missing key) fails the same way every time: fail once and show it, never retry it as a network blip.
+_CODE_ERRORS: tuple[type[BaseException], ...] = (TypeError, AttributeError, NameError, KeyError, IndexError, AssertionError, ImportError, NotImplementedError)
+
+
+def error_class_of(exc: BaseException) -> str:
+    """The class a failure is filed under. Our own errors carry one; psycopg programming errors and Python bugs are ``code_error``
+    (permanent); anything else unknown is treated as passing (``transient_network``)."""
+    ec = getattr(exc, "error_class", None)
+    if ec:
+        return str(ec)
+    try:
+        import psycopg
+        if isinstance(exc, psycopg.ProgrammingError):
+            return "code_error"
+    except ImportError:  # pragma: no cover
+        pass
+    return "code_error" if isinstance(exc, _CODE_ERRORS) else "transient_network"
+
+
 RATE_LIMIT_GRACE = 3        # a 429 is the provider asking us to wait, not the work failing: it gets this many attempts beyond max_attempts
 RATE_LIMIT_BACKOFF_MAX = 3600
 
@@ -136,7 +155,7 @@ def fail(conn: Conn, job: dict[str, Any], exc: Exception) -> str:
 
     A 429 (rate_limited) waits as long as the provider asked (Retry-After), else a growing pause, and gets ``RATE_LIMIT_GRACE`` attempts
     more than the job's own limit: 21 jobs in a week were dead-lettered as "429 rate limited" after two or three quick tries."""
-    ec = getattr(exc, "error_class", "transient_network")
+    ec = error_class_of(exc)
     msg = f"{type(exc).__name__}: {exc}"[:2000]
     limit = job["max_attempts"] + (RATE_LIMIT_GRACE if ec == "rate_limited" else 0)
     if isinstance(exc, RequiresApproval):

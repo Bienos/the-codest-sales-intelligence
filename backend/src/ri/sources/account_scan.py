@@ -54,6 +54,16 @@ BOARD_HOST = {"greenhouse": "boards.greenhouse.io", "lever": "jobs.lever.co", "l
 UNREAD_NOTE = {"join": "job board on JOIN ({board}); JOIN has no public listing interface without an API key, so it is not read"}
 
 
+def parses(url: str) -> bool:
+    """Whether a link from a page can be read as an address at all. A malformed one ("http://[broken") made urlparse raise ValueError
+    ("Invalid IPv6 URL") and failed the whole company's scan; such a link is now skipped, like any other link that leads nowhere."""
+    try:
+        urlparse(url)
+        return True
+    except ValueError:
+        return False
+
+
 def board_url(provider: str, board: str) -> str:
     """The public page of a job board: what `account_endpoints.url` stores for it (unique per account)."""
     if provider in BOARD_HOST:
@@ -341,9 +351,11 @@ class _Links(HTMLParser):
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
         if tag == "link" and "alternate" in (a.get("rel") or "").lower() and any(t in (a.get("type") or "").lower() for t in ("rss", "atom")) and a.get("href"):
-            self.feeds.append(a["href"])
+            if parses(a["href"]):
+                self.feeds.append(a["href"])
         elif tag in ("a", "iframe", "script") and (a.get("href") or a.get("src")):
-            self.links.append(a.get("href") or a.get("src") or "")
+            if parses(a.get("href") or a.get("src") or ""):
+                self.links.append(a.get("href") or a.get("src") or "")
 
 
 def _same_site(host: str, base: str) -> bool:

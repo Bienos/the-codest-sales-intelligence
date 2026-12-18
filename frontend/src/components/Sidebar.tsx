@@ -120,13 +120,18 @@ function useCounts(enabled: boolean, path: string): Counts | null {
   const last = useRef(0);
   useEffect(() => {
     if (!enabled) return;
-    const read = () => { last.current = Date.now(); api<Counts>("/api/nav/counts").then(share).catch(() => undefined); };
+    let retry = 0, timer = 0;
+    // {"pending": true}: the server had no counts kept and is reading them in the background; ask again soon (a few times at most).
+    const read = () => { last.current = Date.now(); api<Counts & { pending?: boolean }>("/api/nav/counts").then((c) => {
+      if (c.pending) { if (retry++ < 6) timer = window.setTimeout(read, 10_000); return; }
+      retry = 0; share(c);
+    }).catch(() => undefined); };
     const tick = () => { if (document.visibilityState !== "hidden") read(); };
     const back = () => { if (document.visibilityState === "visible" && Date.now() - last.current > REFRESH_MS) read(); };
     if (Date.now() - last.current > 60_000) tick();
     const t = window.setInterval(tick, REFRESH_MS);
     document.addEventListener("visibilitychange", back);
-    return () => { window.clearInterval(t); document.removeEventListener("visibilitychange", back); };
+    return () => { window.clearInterval(t); window.clearTimeout(timer); document.removeEventListener("visibilitychange", back); };
   }, [enabled, path]);
   useEffect(() => {
     const got = (e: Event) => setN((e as CustomEvent<Counts>).detail);

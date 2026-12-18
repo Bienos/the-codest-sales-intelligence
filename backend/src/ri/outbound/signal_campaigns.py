@@ -37,6 +37,31 @@ NO_OUTREACH: frozenset[str] = frozenset({"SRC-08", "SRC-09",      # SRC-09: a ri
                                         # a cold sequence to their colleagues would be wrong, and the event itself is our own record, not news.
                                         "REL-02", "REL-07"})
 
+# The basket each signal falls in: its rule family (the letters before the dash), in words a seller uses.
+BASKETS: dict[str, str] = {"SRC": "Buying route", "CAP": "Hiring capacity", "PRG": "Programme", "MAN": "New leader", "COM": "Business change",
+                           "REL": "Relationship", "REG": "Deadline"}
+ALL_SIGNALS_NAME = "Every buying signal"
+
+
+def basket_of(rule_id: str | None) -> str:
+    return BASKETS.get((rule_id or "")[:3], "Other")
+
+
+def outreach_rule_ids(conn: Conn) -> list[str]:
+    """Every active signal rule that may be used for outreach, in the library's order: what an "every buying signal" campaign matches on."""
+    rows = qa(conn, "SELECT l.id FROM legacy_signals l JOIN signal_rule_versions v ON v.rule_id=l.id WHERE v.status='active' AND l.id NOT LIKE 'NEG-%%' "
+                    "ORDER BY l.ordinal")
+    return [r["id"] for r in rows if r["id"] not in NO_OUTREACH]
+
+
+def campaign_rules(conn: Conn, c: dict[str, Any]) -> tuple[list[str], str, list[str]]:
+    """The recipe of a saved campaign: every outreach rule for an "every buying signal" campaign (read now, so a rule added to the library
+    since counts too), else its stored recipe."""
+    if (c.get("filters") or {}).get("all_signals"):
+        return outreach_rule_ids(conn), "any", []
+    return recipe(c.get("filters"), list(c["rule_ids"]))
+
+
 # One plain sentence per signal: why this kind of news tends to mean engineering work. No numbers, no claims beyond the evidence.
 ANGLES: dict[str, str] = {
     "SRC-07": "If you are planning how to buy this work, I would like to understand the scope before the tender is written.",
@@ -417,13 +442,13 @@ def build_audience(conn: Conn, campaign_id: str, p: Principal) -> dict[str, int]
     per_account = max(1, min(int(f.get("per_account") or 2), 5))
     kept = {(str(r["organization_id"]), str(r["person_id"])): r["included"] for r in qa(conn, "SELECT organization_id, person_id, included FROM signal_campaign_members WHERE campaign_id=%s AND person_id IS NOT NULL", (campaign_id,))}
     conn.execute("DELETE FROM signal_campaign_members WHERE campaign_id=%s", (campaign_id,))
-    rules, match, either = recipe(f, list(c["rule_ids"]))
+    rules, match, either = campaign_rules(conn, c)
     accounts = signal_accounts(conn, p, rules, days=int(f.get("days") or 90), region=f.get("region") or "", match=match, any_ids=either)
-    stats = {"accounts": len(accounts), "included": 0, "excluded_accounts": 0}
-    for a in accounts[:MAX_MEMBERS]:
+    stats: dict[str, Any] = {"accounts": len(accounts), "included": 0, "excluded_accounts": 0, "baskets": {}}
+    # Past MAX_MEMBERS, the strongest and freshest signals are kept (not the first account ids).
+    for a in sorted(accounts, key=_best_first)[:MAX_MEMBERS]:
         org = a["organization_id"]
-        signal = {"rule_id": a["rule_id"], "name": a["rule_name"], "summary": a["summary"], "date": a["date"].isoformat() if a["date"] else None,
-                  "quote": (a["quote"] or "")[:300], "source_url": a["source_url"], "event_id": a["event_id"]}
+        signal = _signal_json(a)
         reason = None
         if a["stopped"]:
             reason = "This account has a stop signal (for example a hiring freeze or an exclusive supplier)."
@@ -449,8 +474,49 @@ def build_audience(conn: Conn, campaign_id: str, p: Principal) -> dict[str, int]
             conn.execute("INSERT INTO signal_campaign_members(campaign_id, organization_id, person_id, email, included, signal, variables) VALUES (%s,%s,%s,%s,%s,%s,%s)",
                          (campaign_id, org, person["id"], person["email"].lower(), included, jb(signal), jb(variables)))
             stats["included"] += 1 if included else 0
+        stats["baskets"][signal["basket"]] = stats["baskets"].get(signal["basket"], 0) + 1
     conn.execute("UPDATE signal_campaigns SET updated_at=now() WHERE id=%s", (campaign_id,))
     return stats
+
+
+def _signal_json(a: dict[str, Any]) -> dict[str, Any]:
+    """What a member keeps of its account's leading signal."""
+    return {"rule_id": a["rule_id"], "name": a["rule_name"], "basket": basket_of(a["rule_id"]), "summary": a["summary"],
+            "date": a["date"].isoformat() if a["date"] else None, "quote": (a["quote"] or "")[:300], "source_url": a["source_url"],
+            "event_id": a["event_id"]}
+
+
+def refresh_members(conn: Conn, campaign_id: str, p: Principal) -> dict[str, int]:
+    """Before approval: each included lead's signal read again. A company whose signal is no longer live is left out with the reason; one
+    whose leading signal changed (a stronger or newer one arrived) gets its signal and opening lines written again. Adds nobody: the
+    audience stays the one that was reviewed. A hook a person edited by hand is kept while the signal it was written for is still the lead."""
+    c = q1(conn, "SELECT * FROM signal_campaigns WHERE id=%s", (campaign_id,))
+    if not c:
+        raise CampaignError("campaign not found")
+    f = c["filters"] or {}
+    rules, match, either = campaign_rules(conn, c)
+    live = {a["organization_id"]: a for a in signal_accounts(conn, p, rules, days=int(f.get("days") or 90), region=f.get("region") or "",
+                                                              match=match, any_ids=either)}
+    out = {"kept": 0, "rewritten": 0, "dropped": 0}
+    for m in qa(conn, "SELECT id, organization_id::text AS org, signal, variables FROM signal_campaign_members WHERE campaign_id=%s AND included "
+                      "AND person_id IS NOT NULL", (campaign_id,)):
+        a = live.get(m["org"])
+        if a is None:
+            conn.execute("UPDATE signal_campaign_members SET included=false, exclusion=%s WHERE id=%s",
+                         ("Its buying signal is no longer live (expired, replaced or no longer verified).", m["id"]))
+            out["dropped"] += 1
+            continue
+        if (m["signal"] or {}).get("event_id") == a["event_id"]:
+            out["kept"] += 1
+            continue
+        signal = _signal_json(a)
+        hook = hook_for({**signal, "date": a["date"], "event_type": a["event_type"], "attrs": a["attrs"]}, short_company(a["display_name"]))
+        variables = {**(m["variables"] or {}), **signal_variables(a["rule_id"], hook)}
+        conn.execute("UPDATE signal_campaign_members SET signal=%s, variables=%s WHERE id=%s", (jb(signal), jb(variables), m["id"]))
+        out["rewritten"] += 1
+    if out["dropped"] or out["rewritten"]:
+        audit(conn, actor=p.email, operation="signal_campaign_refreshed", record_type="signal_campaign", record_id=campaign_id, detail=out)
+    return out
 
 
 # ------------------------------------------------------------------ copy
@@ -499,6 +565,7 @@ def request_push(conn: Conn, campaign_id: str, p: Principal, settings: Settings)
         raise CampaignError("campaign not found")
     if c["status"] != "draft":
         raise CampaignError(f"the campaign is {c['status'].replace('_', ' ')}")
+    refresh_members(conn, campaign_id, p)          # each lead's signal as it is now: openers rewritten, expired ones left out
     review = review_campaign(conn, campaign_id)
     if not review["passed"]:
         raise CampaignError("The copy does not pass the brand review yet. Fix the template or leave out the leads with issues.")
@@ -506,7 +573,12 @@ def request_push(conn: Conn, campaign_id: str, p: Principal, settings: Settings)
     if not payload["members"]:
         raise CampaignError("Nobody is included. Add contacts with email addresses to the accounts first.")
     orgs = len({m["organization_id"] for m in payload["members"]})
-    names = [r["signal"] for r in qa(conn, "SELECT signal FROM legacy_signals WHERE id = ANY(%s) ORDER BY ordinal", (list(c["rule_ids"]),))] or list(c["rule_ids"])
+    if (c["filters"] or {}).get("all_signals"):
+        baskets = sorted({(r["signal"] or {}).get("basket") or basket_of((r["signal"] or {}).get("rule_id")) for r in qa(
+            conn, "SELECT signal FROM signal_campaign_members WHERE campaign_id=%s AND included AND person_id IS NOT NULL", (campaign_id,))})
+        names = [f"each company's strongest live signal; baskets: {', '.join(baskets)}"]
+    else:
+        names = [r["signal"] for r in qa(conn, "SELECT signal FROM legacy_signals WHERE id = ANY(%s) ORDER BY ordinal", (list(c["rule_ids"]),))] or list(c["rule_ids"])
     a = appr.request(conn, kind=KIND, target_system=SYSTEM, target_id=campaign_id, operation=OP, payload=payload, requested_by=p.email,
                      justification=f"Create the Lemlist campaign '{c['name']}' for {len(payload['members'])} contact(s) at {orgs} account(s), each with a buying signal "
                                    f"({', '.join(names)}). It is created in Lemlist but not launched.",
