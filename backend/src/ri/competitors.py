@@ -508,7 +508,8 @@ def head_to_head(conn: Conn) -> dict[str, Any]:
 # ------------------------------------------------------------------ the whole tracker, as the page reads it
 def _move_out(m: dict[str, Any]) -> dict[str, Any]:
     return {"id": str(m["id"]), "date": m["happened_on"], "type": m["move_type"], "headline": m["headline"], "detail": m["detail"], "sowhat": m["so_what"],
-            "source": m["source_url"], "grade": m["grade"], "impact": m["impact"], "status": m["status"], "added_by": m["added_by"]}
+            "source": m["source_url"], "grade": m["grade"], "impact": m["impact"], "status": m["status"], "added_by": m["added_by"],
+            "auto": bool(m.get("reviewed_by") and str(m["reviewed_by"]).startswith("auto:"))}       # published by a fixed rule, not reviewed by a person
 
 
 # What each view of the tracker reads (frontend/src/pages/Competitors.tsx, CompetitorVisuals.tsx, CompetitorExtras.tsx), so a view is sent only

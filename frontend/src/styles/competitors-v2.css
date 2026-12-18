@@ -129,6 +129,7 @@
 .rp-tl li.imp2 > i { background: #6A3FC9; }
 .rp-tl-h { margin: 0; color: var(--navy); line-height: 1.45; }
 .rp-tl-h .ct-chip { vertical-align: 1px; }
+.ct-chip.ct-auto { background: transparent; border-style: dashed; color: var(--muted, inherit); font-weight: 500; }   /* published by a rule, not reviewed */
 .rp-tl-so { margin: 6px 0 4px; font-size: 14px; line-height: 1.5; color: var(--c2-body); }
 .rp-tl-so span { font-weight: 700; color: #6A3FC9; }
 .rp-intro { margin: 0; color: var(--c2-body); }

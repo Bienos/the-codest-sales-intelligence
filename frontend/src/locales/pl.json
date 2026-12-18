@@ -9847,5 +9847,7 @@
   "Findings Sales OS read and checked from news, company pages and job boards.": "Ustalenia przeczytane i sprawdzone przez Sales OS z wiadomości, stron firm i portali z ofertami pracy.",
   "The competitor tracker: moves confirmed by review, from rivals' own sites, press and company registers.": "Monitoring konkurencji: ruchy potwierdzone w przeglądzie, ze stron konkurentów, prasy i rejestrów firm.",
   "justjoin.it's public weekly count of active IT offers in Poland.": "Publiczna tygodniowa liczba aktywnych ofert IT w Polsce na justjoin.it.",
-  "Public tender notices from TED, e-Zamówienia (Poland), Find a Tender and Contracts Finder (UK) and the German federal notice service, counted when first seen.": "Ogłoszenia o przetargach publicznych z TED, e-Zamówień, Find a Tender i Contracts Finder (Wielka Brytania) oraz niemieckiego federalnego serwisu ogłoszeń, liczone od pierwszego pojawienia się."
+  "Public tender notices from TED, e-Zamówienia (Poland), Find a Tender and Contracts Finder (UK) and the German federal notice service, counted when first seen.": "Ogłoszenia o przetargach publicznych z TED, e-Zamówień, Find a Tender i Contracts Finder (Wielka Brytania) oraz niemieckiego federalnego serwisu ogłoszeń, liczone od pierwszego pojawienia się.",
+  "Automatic · not reviewed": "Automatycznie · niesprawdzone",
+  "Published by a fixed rule from an official source; nobody has reviewed it yet": "Opublikowane według stałej reguły z oficjalnego źródła; nikt jeszcze tego nie sprawdził"
 }

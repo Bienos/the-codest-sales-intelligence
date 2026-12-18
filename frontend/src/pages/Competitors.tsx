@@ -20,7 +20,7 @@ import { CertKey, CertTick, DealGaps, Duel, Momentum, ScoreGrid, StandGap, Stand
    and its grade (official, reported or our estimate). */
 
 type Fact = { value?: any; n?: number | null; source?: string; asOf?: string; grade?: string; trend?: string } | null | undefined;
-type Move = { id: string; date: string; type: string; headline: string; detail?: string; sowhat?: string; source: string; grade: string; impact: number; status?: string };
+type Move = { id: string; date: string; type: string; headline: string; detail?: string; sowhat?: string; source: string; grade: string; impact: number; status?: string; auto?: boolean };
 type Comp = any;
 
 const ORIGIN: Record<string, string> = { PL: "Poland", UA: "Ukraine", EU: "Rest of Europe", US: "US-headquartered" };
@@ -523,7 +523,8 @@ function RivalPage({ c, d, asOf, reload, fresh, refreshFresh }: Ctx & { c: Comp 
       {moves.length === 0 ? <p className="muted">{tr("No dated moves found in the last 18 months.")}</p>
         : <ol className="rp-tl">{moves.map((m) => <li key={m.id} className={`imp${m.impact}`}>
           <span className="rp-tl-when">{fmtD(m.date)}</span><i aria-hidden="true" />
-          <div><p className="rp-tl-h"><b>{m.headline}</b> <Imp n={m.impact} /> <span className="ct-chip">{tr(d.moveTypes[m.type]?.label || m.type)}</span></p>
+          <div><p className="rp-tl-h"><b>{m.headline}</b> <Imp n={m.impact} /> <span className="ct-chip">{tr(d.moveTypes[m.type]?.label || m.type)}</span>
+            {m.auto && <span className="ct-chip ct-auto" title={tr("Published by a fixed rule from an official source; nobody has reviewed it yet")}>{tr("Automatic · not reviewed")}</span>}</p>
             {m.sowhat && <p className="rp-tl-so"><span>{tr("For us:")}</span> {m.sowhat}</p>}
             {m.detail && <details className="ct-det"><summary>{tr("Details")}</summary><p className="small">{m.detail}</p></details>}
             <Src f={{ source: m.source, grade: m.grade }} asOf={asOf} /></div>

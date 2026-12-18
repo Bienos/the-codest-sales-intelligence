@@ -10,8 +10,14 @@ What it does, cheapest first:
 * NEWS (Exa, inside the monthly Exa budget): pages from the last weeks that name the firm. Each becomes a candidate move with a type guessed
   from its words; a person confirms, re-types or dismisses it in Review.
 
-Nothing found here is shown on the page until a person confirms it, except the open-role count. Every fetch goes through the public-address
-client (sources/safe.py). Each check remembers when it last ran per firm in ``competitor_watch``.
+What a collector finds waits as a candidate, then ``triage`` (after every check) sorts it by fixed rules, no model call:
+* PUBLISHED AT ONCE, marked automatic and not reviewed (``reviewed_by`` 'auto:<rule>'): low-impact facts that need no judgement - a public
+  contract a firm won (register), a hiring change between two complete job-system scans, a new case study, service or team page on the firm's
+  own site, a new homepage headline. Medium and high impact moves still wait: confirming those needs a person's "so what".
+* SET ASIDE: the firm's own blog posts (a feed item whose title announces nothing), and candidates nobody reviewed in CANDIDATE_DAYS.
+* LEFT FOR A PERSON: everything else (news found by search, higher-impact moves). Before 18 Dec 2026 every candidate waited for a person and
+  the queue stopped the Competitors page for weeks.
+Every fetch goes through the public-address client (sources/safe.py). Each check remembers when it last ran per firm in ``competitor_watch``.
 """
 from __future__ import annotations
 
@@ -189,6 +195,39 @@ def candidate(conn: Conn, key: str, *, day: str, kind: str, headline: str, sourc
                      "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'candidate',%s,%s) ON CONFLICT (competitor_key, happened_on, headline) DO NOTHING RETURNING id",
                      (key, day, kind, headline, detail, source, grade, impact, actor, jb(payload or {}))).fetchone()
     return bool(r)
+
+
+# ------------------------------------------------------------------ triage of candidates (fixed rules)
+CANDIDATE_DAYS = 30
+# rule -> (collector, move types) whose low-impact candidates are facts: published at once, marked automatic
+AUTO_PUBLISH: dict[str, tuple[str, tuple[str, ...]]] = {
+    "register": ("collector:awards", ("client",)),                                  # a contract award in a public register
+    "scan": ("collector:careers", ("hiring", "vertical", "market")),                 # two complete job-system scans compared
+    "own-site": ("collector:sitemap", ("client", "offer", "leadership")),            # a new case study, service or team page on their site
+    "headline": ("collector:homepage", ("positioning",)),                           # the first heading of their homepage changed
+}
+
+
+def is_auto(reviewed_by: str | None) -> bool:
+    return bool(reviewed_by and reviewed_by.startswith("auto:"))
+
+
+def triage(conn: Conn, now: datetime) -> dict[str, int]:
+    """Sort waiting candidates (see the module notes). Idempotent: a candidate is touched once, then it is no longer a candidate."""
+    out = {"auto_published": 0, "blog_posts_set_aside": 0, "expired": 0}
+    for rule, (actor, kinds) in AUTO_PUBLISH.items():
+        out["auto_published"] += conn.execute(
+            "UPDATE competitor_moves SET status='confirmed', reviewed_by=%s, reviewed_at=%s "
+            "WHERE status='candidate' AND impact=1 AND grade='official' AND added_by=%s AND move_type = ANY(%s)",
+            (f"auto:{rule}", now, actor, list(kinds))).rowcount
+    for m in qa(conn, "SELECT id, headline FROM competitor_moves WHERE status='candidate' AND (added_by='collector:feed' "
+                      "OR (added_by='collector:sitemap' AND move_type='content'))"):
+        if not announces(m["headline"].split(": ", 1)[-1]):           # the title announces nothing: an article, not a move
+            out["blog_posts_set_aside"] += conn.execute("UPDATE competitor_moves SET status='dismissed', reviewed_by='auto:blog-post', reviewed_at=%s "
+                                                        "WHERE id=%s AND status='candidate'", (now, m["id"])).rowcount
+    out["expired"] = conn.execute("UPDATE competitor_moves SET status='dismissed', reviewed_by='auto:expired', reviewed_at=%s "
+                                  "WHERE status='candidate' AND created_at < %s", (now, now - timedelta(days=CANDIDATE_DAYS))).rowcount
+    return out
 
 
 # Battlecard text no check reads. ``tracked(lean=True)`` leaves it in the database (Supabase bills every byte a query sends back): a daily
@@ -382,6 +421,22 @@ TYPE_WORDS: list[tuple[str, str]] = [
 ]
 
 
+# A post on a firm's own blog is a move only when its TITLE announces something; how-to articles, guides and lists that merely mention
+# partners, hiring or results are content (in the review queue of 18 Dec 2026 most feed candidates were such articles).
+ANNOUNCES = re.compile(r"\b(acquires|acquired|acquisition of|merges?|merged|appoints|appointed|joins as|welcomes|opens|opened|expands (to|into)|enters|"
+                       r"launches|launched|introduces|announces?|announced|partners with|partnership with|teams up|selected by|chosen by|wins|won|"
+                       r"awarded|achieves|achieved|earns|earned|receives|received|named|ranks|ranked|recogni[sz]ed|"
+                       # Polish and German: most tracked firms post in their own language
+                       r"dołącza|przejmuje|przejęci\w*|otwiera|otworzy\w*|uruchamia|wprowadza|ogłasza|nawiązuje|partnerem|wygrywa|wygrał\w*|zdobywa|"
+                       r"zdobył\w*|nagrod\w*|nominacj\w*|wyróżni\w*|w gronie|powołuje|prezesem|"
+                       r"übernimmt|eröffnet|startet|kooperiert|partnerschaft|gewinnt|ernennt|ausgezeichnet)\b", re.I)
+NOT_NEWS = re.compile(r"\b(how to|guide|checklist|tips|lessons|what is|why |vs\.?|top \d+|\d+ (ways|trends|steps|reasons))\b|\?\s*$", re.I)
+
+
+def announces(title: str) -> bool:
+    return bool(ANNOUNCES.search(title or "")) and not NOT_NEWS.search(title or "")
+
+
 STOP_CLASSES = {"budget_exceeded", "provider_billing", "auth", "access_denied", "rate_limited"}
 
 
@@ -467,6 +522,7 @@ def run(conn: Conn, *, fetch: Fetch, search: Callable[[str, dict[str, Any]], lis
     out.update(homepages(conn, comps, fetch, now))
     conn.commit()
     out.update(news(conn, comps, search, now))
+    out.update(triage(conn, now))
     conn.commit()
     return out
 
@@ -600,6 +656,7 @@ def run_check(conn: Conn, check: str, *, fetch: Fetch, post: Any = None, search:
         return {"check": check, "firms": 0}
     t0 = time.monotonic()
     out = {"check": check, "firms": len(comps), **steps[check](conn, comps, fetch, post, search, now, sleep or time.sleep)}
+    out.update(triage(conn, now))
     conn.commit()
     out["seconds"] = round(time.monotonic() - t0, 2)
     return out

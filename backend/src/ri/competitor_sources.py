@@ -248,7 +248,7 @@ def _date(s: str, now: datetime) -> str:
 
 
 def feeds(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetime) -> dict[str, int]:
-    from .competitor_watch import guess_type
+    from .competitor_watch import announces, guess_type
     done = made = failed = 0
     def wanted(c: dict[str, Any]) -> bool:              # a site found to have no feed is looked at again monthly, not weekly
         r = last_run(conn, c["key"], "feed")
@@ -272,8 +272,11 @@ def feeds(conn: Conn, comps: list[dict[str, Any]], fetch: Fetch, now: datetime) 
             for it in items:
                 if _h(it["link"]) in known:
                     continue
-                text = f"{it['title']} {it['summary']}"
-                kind = guess_type(text)
+                if not announces(it["title"]):             # an article on their own blog, not a move: judged by its title, whose body may mention
+                    continue                               # partners, hiring or results without announcing any
+                kind = guess_type(it["title"])
+                if kind == "content":
+                    kind = guess_type(f"{it['title']} {it['summary']}")
                 made += candidate(conn, c["key"], day=_date(it["date"], now), kind=kind, headline=it["title"], source=it["link"], grade="official",
                                   impact=1, actor="collector:feed", detail=it["summary"] or None)
         remember(conn, c["key"], "feed", {"feed": url, "seen": sorted(known | {_h(i["link"]) for i in items})[-400:]}, now)
