@@ -240,3 +240,25 @@ def test_account_list_filters_for_priority_email_and_verified_signal(world):
     assert rows[0][-4:] == ["List priority", "List score", "People", "People with email"]
     assert [r[0] for r in rows[1:]] == ["Quiet Bank", "Kestrel Pay"]
     assert rows[2][-4:] == ["P1", "96.0", "3", "1"]
+
+
+def test_every_company_stays_on_the_list_with_at_most_its_strongest_signals(world, conn, monkeypatch):
+    """The list is capped per company, not with one cut over all companies (600 rows before 18 Dec 2026 dropped whole companies)."""
+    from ri.api import buying_signals as bs
+    c, h, o = world["c"], world["h"], world["o"]
+    event(conn, o["kestrel"], "Kestrel Pay", "payments", days=2)                  # Kestrel now has two signals of two kinds
+    conn.commit()
+    count = lambda body: {x["organization"]["name"]: len(x["signals"]) for x in body["companies"]}  # noqa: E731
+    assert count(c.get("/api/buying-signals", headers=h("bdm")).json()) == {"Kestrel Pay": 2, "Fjord Bank": 1}
+    monkeypatch.setattr(bs, "PER_COMPANY", 1)
+    assert count(c.get("/api/buying-signals", headers=h("bdm")).json()) == {"Kestrel Pay": 1, "Fjord Bank": 1}   # its strongest, nobody dropped
+
+
+def test_a_cut_rule_never_counts_and_a_long_open_role_only_counts_next_to_another_kind():
+    from ri.api.buying_signals import worth_showing
+    rows = [{"organization_id": "a", "rule_id": "CAP-03"},                                    # a role open 30+ days, alone at company a
+            {"organization_id": "b", "rule_id": "CAP-03"}, {"organization_id": "b", "rule_id": "PRG-06"},   # next to a programme at b
+            {"organization_id": "c", "rule_id": "CAP-03"}, {"organization_id": "c", "rule_id": "CAP-01"},   # next to another hiring rule only
+            {"organization_id": "d", "rule_id": "COM-07"}]                                     # a partnership announcement: cut
+    kept = [(r["organization_id"], r["rule_id"]) for r in worth_showing(rows)]
+    assert kept == [("b", "CAP-03"), ("b", "PRG-06"), ("c", "CAP-01")]

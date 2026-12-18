@@ -107,6 +107,11 @@ HIGH_INTENT_RULES = (
     "COM-01", "COM-02",                                               # funding raised for a stated build, an acquisition with integration work
     "REL-01", "REL-03", "REL-05", "REL-07",                           # someone who knows us moves or asks
 )
+ALONGSIDE_ONLY = ("CAP-03",)       # counts only next to a signal of another family at the same company (its verdict note)
+# The list keeps every company: at most PER_COMPANY signals each, strongest first, MAX_ROWS in all. Before 18 Dec 2026 one cut at 600 rows
+# (strongest first over every company) dropped whole companies and made the per-kind counts too low once about 1,900 signals were live.
+PER_COMPANY = 12
+MAX_ROWS = 3000
 SORTS = ("strength", "newest", "priority", "heat")
 FAMILIES = ("SRC", "CAP", "PRG", "MAN", "COM", "REL")                 # the fixed order of the families on the page
 # Your research: a workbook signal whose kind maps to no rule family is "Other research" (ri.research_signals). It is listed after the six
@@ -283,8 +288,11 @@ def _signals(conn: Conn, p: Principal, *, days: int, q: str, org_ids: list[str] 
     companies, cargs = ("o.id = ANY(%s::uuid[])", [list(org_ids)]) if org_ids is not None else (target_sql(), [])
     terms = tokens(q) or ([q.strip()] if q.strip() else [])
     match, search_args = all_like("concat_ws(' ', o.display_name, o.canonical_domain, e.summary, l.signal)", terms) if terms else ("TRUE", [])
-    return qa(conn, f"""
+    rows = qa(conn, f"""
+      SELECT * FROM (
         SELECT s.id::text AS signal_id, s.rule_id, s.strength, s.demand_tier,
+               row_number() OVER (PARTITION BY o.id ORDER BY s.demand_tier, s.strength DESC,
+                   (CASE WHEN e.event_at > now() THEN s.effective_from ELSE coalesce(e.event_at, e.pub_at, s.effective_from) END) DESC, s.id) AS company_rank,
                l.signal AS rule_name, l.grp AS rule_group, l.ordinal, l.who_to_contact,
                e.id::text AS event_id, e.event_type, e.summary, e.attrs->'fit' AS fit,
                e.attrs->>'summary_en' AS summary_en, e.attrs->>'summary_pl' AS summary_pl,
@@ -322,9 +330,24 @@ def _signals(conn: Conn, p: Principal, *, days: int, q: str, org_ids: list[str] 
                    SELECT 1 FROM job_postings j WHERE j.provider=e.attrs->>'provider' AND j.board=e.attrs->>'board'
                    AND j.job_id=e.attrs->>'job_id' AND j.open_status='open'))))
           AND ({where}) AND {companies} AND ({match})
-        ORDER BY s.demand_tier, s.strength DESC, (CASE WHEN e.event_at > now() THEN s.effective_from ELSE coalesce(e.event_at, e.pub_at, s.effective_from) END) DESC, s.id
-        LIMIT 600
-        """, [list(HIGH_INTENT_RULES), days, non_engineering_title_sql_pattern(), *args, *cargs, *search_args])      # noqa: S608
+      ) ranked
+      WHERE company_rank <= %s
+      ORDER BY demand_tier, strength DESC, happened DESC, signal_id
+      LIMIT %s
+        """, [list(HIGH_INTENT_RULES), days, non_engineering_title_sql_pattern(), *args, *cargs, *search_args, PER_COMPANY, MAX_ROWS])      # noqa: S608
+    return worth_showing(rows)
+
+
+def worth_showing(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What the verdicts (rules/signal_verdicts.yaml) say must not stand as a buying signal on its own: a 'cut' rule never does, and CAP-03
+    (a role still open after 30 days, a third of all live signals in Dec 2026) counts only alongside a signal of another family at the same
+    company."""
+    from .. import signal_verdicts
+    rows = [r for r in rows if signal_verdicts.of(r["rule_id"])["verdict"] != "cut"]
+    families: dict[str, set[str]] = {}
+    for r in rows:
+        families.setdefault(r["organization_id"], set()).add(r["rule_id"][:3])
+    return [r for r in rows if r["rule_id"] not in ALONGSIDE_ONLY or len(families[r["organization_id"]]) > 1]
 
 
 def _notice_extras(conn: Conn, tenders: list[dict[str, Any]], now: datetime) -> dict[tuple[str, str], dict[str, Any]]:
