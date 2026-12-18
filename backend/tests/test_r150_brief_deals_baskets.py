@@ -148,3 +148,33 @@ def test_a_malformed_link_is_skipped_not_fatal():
     from ri.sources.page_items import _parses
     assert not parses("http://[broken/path") and not _parses("https://[::1")
     assert parses("https://bank.example/careers") and parses("/news")
+
+
+def test_every_new_section_names_its_source_and_the_email_says_how_to_read_it(conn):
+    _pipeline(conn)
+    from test_r54_gmail import mk_user
+    uid = mk_user(conn)
+    conn.execute("UPDATE users SET pipedrive_user_id=5 WHERE id=%s", (uid,))
+    conn.execute("UPDATE crm_deals SET synced_at=%s", (NOW,))
+    conn.commit()
+    user = conn.execute("SELECT * FROM users WHERE id=%s", (uid,)).fetchone()
+    d = db_.compose(conn, S, user, now=NOW)
+    d["baskets"] = [{"basket": "Hiring capacity", "count": 3, "previous": 1}]
+    out = db_.render(d, "https://app")
+    assert "Pipedrive, the pipeline the Forecast reads, last synced 18 Dec 07:00 UTC" in out["html"]
+    assert out["html"].count("Source:</b>") >= 2 and "How to read this email:" in out["html"]
+    assert "Source: Pipedrive" in out["text"] and "How to read this email:" in out["text"]
+
+
+def test_market_now_points_carry_their_source(conn, monkeypatch):
+    from ri import market_now as mn
+    from ri.access import Principal
+    monkeypatch.setattr(mn, "history", lambda conn: NOW - timedelta(days=25))
+    ev = conn.execute("INSERT INTO events(event_key, event_type, summary, extraction_model_version, proven, first_observed_at) VALUES (%s,'engineering_job_opened','x','t',true,%s) RETURNING id",
+                      (uuid4().hex, NOW - timedelta(days=2))).fetchone()["id"]
+    org = conn.execute("INSERT INTO organizations(display_name, country_code) VALUES ('Src Co','GB') RETURNING id").fetchone()["id"]
+    conn.execute("INSERT INTO signals(event_id, rule_id, rule_version, organization_id, strength, demand_tier, status, verification_status, effective_from, reason_code, created_at) "
+                 "VALUES (%s,'CAP-01','1',%s,2,'D3','active','verified',%s,'test',%s)", (ev, org, NOW - timedelta(days=2), NOW - timedelta(days=2)))
+    conn.commit()
+    r = mn.build(conn, Principal("u", "a@x", "admin", "", None, frozenset({"accounts.read", "competitors.read"})), NOW)
+    assert r["picture"] and all(x["source"]["t"] == mn.AREA_SOURCE[x["area"]] for x in r["picture"] + r["patterns"])
