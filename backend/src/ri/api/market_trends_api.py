@@ -18,3 +18,25 @@ def register_market_trends(app: FastAPI) -> None:
             raise HTTPException(403, "missing permission today.read")
         with request.app.state.db.tx() as conn:
             return build(conn, p)
+
+    @app.get("/api/market-now")
+    def market_now(request: Request, p: Principal = Depends(principal_dep)) -> dict[str, Any]:
+        """The market right now (ri.market_now): patterns found by fixed rules in our live data, in plain words. Kept per account scope and
+        permissions under a fingerprint of the newest data, so it is worked out again as soon as a new signal, move, tender or finding
+        arrives, and answered from memory until then."""
+        from ..access import org_scope_sql
+        from ..market_now import build, fingerprint
+        from ..page_cache import cache
+        if not p.can("today.read"):
+            raise HTTPException(403, "missing permission today.read")
+        db = request.app.state.db
+        with db.tx() as conn:
+            fp = fingerprint(conn)
+        scope, args = org_scope_sql(p, "o.id")
+        key = ("market_now", scope, tuple(str(a) for a in args), p.can("accounts.read"), p.can("competitors.read"), fp)
+
+        def load() -> dict[str, Any]:
+            with db.tx() as conn:
+                return build(conn, p)
+        data, how = cache.get_or_load(key, load)
+        return {**data, "cache": how}
