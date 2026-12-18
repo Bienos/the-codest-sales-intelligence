@@ -17,6 +17,7 @@ from ..sources.base import ConnectorError, SourceConnector, SourceDocumentDraft
 from ..sources.util import sha, utcnow
 
 DEGRADE_AFTER = 3          # consecutive failures before 'degraded' for transient classes
+DENIED_FAIL_AFTER = 7      # a 403 (access_denied) keeps the source running, degraded, until this many runs in a row were refused
 MAX_PAGES = 50
 ACTIVE_STATES = ("active", "degraded")
 
@@ -59,15 +60,21 @@ def upsert_notice(conn: Conn, source_id: str, rec: dict[str, Any], doc_id: str, 
     """Normalised tender record. A change in deadline/status/title updates the SAME notice (never a duplicate lead)."""
     # Only what the change check needs: the whole row carries the summary and the official extra fields (about 2 KB), read 40 thousand times
     # in ten days by the collectors re-reading notices they already have.
-    cur = q1(conn, "SELECT id, deadline_at, status, title, amended_at FROM procurement_notices WHERE source_id=%s AND notice_id=%s", (source_id, rec["notice_id"]))
+    cur = q1(conn, "SELECT id, deadline_at, deadline_tz, status, title, amended_at, "
+                   "EXISTS (SELECT 1 FROM procurement_notices c WHERE c.merged_into = n.id) AS changed_by_notice "
+                   "FROM procurement_notices n WHERE source_id=%s AND notice_id=%s", (source_id, rec["notice_id"]))
+    if cur and cur["changed_by_notice"]:
+        # a later change notice set this tender's deadline and status (link_change); re-reading the original must not undo it
+        rec = {**rec, "deadline_at": cur["deadline_at"], "deadline_tz": cur["deadline_tz"], "status": cur["status"], "amended_at": cur["amended_at"]}
     vals = (rec.get("buyer_name"), org_id, rec.get("title"), rec.get("scope"), rec.get("procedure"), rec.get("service_codes") or [], rec.get("country"),
             rec.get("published_at"), rec.get("amended_at"), rec.get("deadline_at"), rec.get("deadline_tz"), rec["status"], rec.get("official_url"),
             rec.get("value_if_reported"), doc_id)
     if not cur:
         row = conn.execute(
             "INSERT INTO procurement_notices(source_id, notice_id, buyer_name, buyer_org_id, title, scope, procedure, service_codes, country, published_at, "
-            "amended_at, deadline_at, deadline_tz, status, official_url, value_if_reported, document_id, last_status_check_at) "
-            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,now()) RETURNING id", (source_id, rec["notice_id"], *vals)).fetchone()
+            "amended_at, deadline_at, deadline_tz, status, official_url, value_if_reported, document_id, last_status_check_at, procedure_ref, source_detail) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,now(),%s,%s) RETURNING id",
+            (source_id, rec["notice_id"], *vals, rec.get("procedure_ref"), jb(rec["detail"]) if rec.get("detail") else None)).fetchone()
         return str(row["id"]), "new"  # type: ignore[index]
     changes = []
     if rec.get("deadline_at") != cur["deadline_at"]:
@@ -80,9 +87,37 @@ def upsert_notice(conn: Conn, source_id: str, rec: dict[str, Any], doc_id: str, 
     conn.execute(
         "UPDATE procurement_notices SET buyer_name=%s, buyer_org_id=COALESCE(%s,buyer_org_id), title=%s, scope=%s, procedure=%s, service_codes=%s, "
         "country=%s, published_at=COALESCE(published_at,%s), amended_at=%s, deadline_at=%s, deadline_tz=%s, status=%s, official_url=%s, "
-        "value_if_reported=%s, document_id=%s, last_status_check_at=now(), updated_at=now() WHERE id=%s",
-        (vals[0], vals[1], vals[2], vals[3], vals[4], vals[5], vals[6], vals[7], amended_at, vals[9], vals[10], vals[11], vals[12], vals[13], doc_id, cur["id"]))
+        "value_if_reported=%s, document_id=%s, last_status_check_at=now(), updated_at=now(), procedure_ref=COALESCE(%s, procedure_ref), "
+        "source_detail = CASE WHEN %s::jsonb IS NULL THEN source_detail ELSE coalesce(source_detail, '{}'::jsonb) || %s::jsonb END WHERE id=%s",
+        (vals[0], vals[1], vals[2], vals[3], vals[4], vals[5], vals[6], vals[7], amended_at, vals[9], vals[10], vals[11], vals[12], vals[13], doc_id,
+         rec.get("procedure_ref"), *([jb(rec["detail"])] * 2 if rec.get("detail") else [None, None]), cur["id"]))
     return str(cur["id"]), ("amended:" + ",".join(changes)) if changes else "unchanged"
+
+
+def link_change(conn: Conn, source_id: str, notice_row_id: str, rec: dict[str, Any], now) -> tuple[str, str] | None:
+    """A change notice (``rec['change_of']`` set, e.g. a TED corrigendum that extends the deadline) is applied to the original notice of the
+    same procedure, which stays THE tender (its id is what people, digests and decisions refer to); the change notice is kept as 'superseded'
+    and points at it. Returns (original id, change) for the event layer, or None when there is no original we hold (the change notice then
+    stands as a tender of its own). Only contract notices are merged: an award is a different stage of the procedure. Idempotent."""
+    from ..sources.procurement import derive_status
+    ref = rec.get("procedure_ref")
+    if not ref or not rec.get("change_of") or rec.get("notice_kind") != "contract_notice":
+        return None
+    orig = q1(conn, "SELECT id, deadline_at, deadline_tz, status FROM procurement_notices WHERE source_id=%s AND procedure_ref=%s AND id<>%s "
+                    "AND merged_into IS NULL AND status IN ('open','amended','expired','planning','unknown') "
+                    "AND published_at <= COALESCE(%s, now()) ORDER BY published_at, id LIMIT 1",
+              (source_id, ref, notice_row_id, rec.get("published_at")))
+    if not orig:
+        return None
+    deadline = rec.get("deadline_at") or orig["deadline_at"]
+    tz = rec.get("deadline_tz") if rec.get("deadline_at") else orig["deadline_tz"]
+    status = derive_status(now, kind="contract_notice", deadline=deadline, amended=True)
+    changes = [k for k, same in (("deadline", deadline == orig["deadline_at"]), ("status", status == orig["status"])) if not same]
+    if changes:
+        conn.execute("UPDATE procurement_notices SET deadline_at=%s, deadline_tz=%s, status=%s, amended_at=%s, updated_at=now() WHERE id=%s",
+                     (deadline, tz, status, rec.get("published_at") or now, orig["id"]))
+    conn.execute("UPDATE procurement_notices SET status='superseded', merged_into=%s, updated_at=now() WHERE id=%s", (orig["id"], notice_row_id))
+    return str(orig["id"]), ("amended:" + ",".join(changes)) if changes else "unchanged"
 
 
 def upsert_job(conn: Conn, rec: dict[str, Any], org_id: str | None, now) -> tuple[str, str]:
@@ -137,7 +172,12 @@ def _record_failure(conn: Conn, source_id: str, exc: ConnectorError | Exception,
     # human-action classes fail immediately; transient classes degrade after a threshold
     if type(exc).__name__ == "EgressBlocked":
         state = "blocked"            # environment/network policy, not a credential or provider fault
-    elif ec in {"auth", "access_denied", "policy_block", "schema_drift"}:
+    elif ec == "access_denied":
+        # A 403 from a public, keyless service is usually a firewall's verdict on one request pattern or address, and it passes: e-Zamówienia
+        # refused one endpoint from 1 Dec 2026 and the source then stayed 'failed' (every run skipped) for weeks. So the source keeps its
+        # schedule, degraded and visible, and needs a person only after DENIED_FAIL_AFTER refused runs in a row. A bad key is 'auth' (401).
+        state = "failed" if n >= DENIED_FAIL_AFTER else "degraded"
+    elif ec in {"auth", "policy_block", "schema_drift"}:
         state = "failed"
     else:
         state = "degraded" if n >= DEGRADE_AFTER else "healthy"
@@ -203,6 +243,9 @@ def run_source(conn: Conn, connector: SourceConnector, *, resolve_org=None, limi
                     if d.kind == "procurement_notice" and d.structured:
                         org = resolve_org(d.structured.get("buyer_name")) if resolve_org else None
                         nid, ch = upsert_notice(conn, desc.source_id, d.structured, doc_id, org)
+                        linked = link_change(conn, desc.source_id, nid, d.structured, now)
+                        if linked:                  # a change notice: the original tender changed, no second tender
+                            nid, ch = linked
                         if ch != "unchanged":
                             res.structured_changes.append(("procurement", nid, ch))
                     elif d.kind == "job_posting" and d.structured:

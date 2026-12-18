@@ -190,12 +190,86 @@ def test_egress_block_is_reported_as_blocked_not_failed_auth(conn, env):
     assert conn.execute("select state from source_health where source_id='procurement-ted'").fetchone()["state"] == "blocked"
 
 
+def test_a_refused_public_source_stays_scheduled_until_refused_seven_times_in_a_row(conn, env):
+    from ri.ingest.pipeline import DENIED_FAIL_AFTER
+    activate(conn, "procurement-ted")
+    refused = TedConnector(client(lambda r: httpx.Response(403, text="Forbidden")), query="x", now_fn=lambda: NOW)
+    for _ in range(DENIED_FAIL_AFTER - 1):
+        res = run_source(conn, refused)
+        assert res.error_class == "access_denied" and res.status == "failed"
+        assert conn.execute("select status from sources where source_id='procurement-ted'").fetchone()["status"] == "degraded"   # still runs on schedule
+    ok = TedConnector(client(lambda r: httpx.Response(200, json={"notices": [], "totalNoticeCount": 0})), query="x", now_fn=lambda: NOW)
+    assert run_source(conn, ok).status == "success"                                           # one good run: back to normal, the count starts again
+    assert conn.execute("select status from sources where source_id='procurement-ted'").fetchone()["status"] == "active"
+    for _ in range(DENIED_FAIL_AFTER):
+        run_source(conn, refused)
+    h = conn.execute("select state, consecutive_failures from source_health where source_id='procurement-ted'").fetchone()
+    assert (h["state"], h["consecutive_failures"]) == ("failed", DENIED_FAIL_AFTER)          # refused a week of runs in a row: a person looks
+    assert conn.execute("select status from sources where source_id='procurement-ted'").fetchone()["status"] == "failed"
+
+
+def test_migration_0138_brings_back_a_source_the_old_rule_stopped_after_one_refusal(conn, env):
+    from pathlib import Path
+    activate(conn, "procurement-ezamowienia")
+    conn.execute("update sources set status='failed' where source_id='procurement-ezamowienia'")
+    conn.execute("update source_health set state='failed', error_class='access_denied', consecutive_failures=2 where source_id='procurement-ezamowienia'")
+    conn.execute("update sources set status='failed' where source_id='procurement-ted'")            # a real key problem stays stopped
+    conn.execute("update source_health set state='failed', error_class='auth', consecutive_failures=1 where source_id='procurement-ted'")
+    sql = (Path(__file__).parents[1] / "migrations" / "0138_source_denied_recovery.sql").read_text()
+    for _ in range(2):                                                                     # re-runnable
+        conn.execute(sql)
+    bzp = conn.execute("select s.status, s.poll_interval_s, s.endpoint_template, h.state from sources s join source_health h using (source_id) "
+                       "where source_id='procurement-ezamowienia'").fetchone()
+    assert (bzp["status"], bzp["state"], bzp["poll_interval_s"]) == ("degraded", "degraded", 21600) and bzp["endpoint_template"].endswith("/notice")
+    assert conn.execute("select status from sources where source_id='procurement-ted'").fetchone()["status"] == "failed"
+
+
 def test_schema_drift_stops_collector(conn, env):
     activate(conn, "procurement-ted")
     c = TedConnector(client(lambda r: httpx.Response(200, json={"results": []})), query="x", now_fn=lambda: NOW)
     res = run_source(conn, c)
     assert res.error_class == "schema_drift"
     assert conn.execute("select state from source_health where source_id='procurement-ted'").fetchone()["state"] == "failed"
+
+
+def test_ted_change_notice_extends_the_original_tender_and_is_not_a_second_one(conn, env):
+    activate(conn, "procurement-ted")
+    original = {**ted_notice("100-2026", "2026-11-25+01:00"), "procedure-identifier": "proc-1", "notice-identifier": "nid-1"}
+    change = {**ted_notice("200-2026", "2026-12-20+01:00"), "procedure-identifier": "proc-1", "change-notice-version-identifier": "nid-1-01",
+              "publication-date": "2026-11-19+01:00"}
+    orphan = {**ted_notice("300-2026", "2026-12-22+01:00"), "procedure-identifier": "proc-9", "change-notice-version-identifier": "100-2025"}
+    pages = {"notices": [original]}
+    c = TedConnector(client(lambda r: httpx.Response(200, json={**pages, "totalNoticeCount": len(pages["notices"])})), query="x",
+                     now_fn=lambda: NOW + timedelta(days=6))                                           # 26 Nov: the first deadline has passed
+    resolver = lambda name: env["org"]   # noqa: E731
+    process_run(conn, run_source(conn, c, resolve_org=resolver), resolve_org=resolver, now=NOW)
+    row = lambda num: conn.execute("select id, status, deadline_at, merged_into from procurement_notices where notice_id=%s", (num,)).fetchone()  # noqa: E731
+    assert row("100-2026")["status"] == "expired"
+
+    pages["notices"] = [change, original, orphan]          # the change comes first, and the original is read again after it, as TED re-reads 30 days
+    res = run_source(conn, c, resolve_org=resolver)
+    out = process_run(conn, res, resolve_org=resolver, now=NOW)
+    o, ch = row("100-2026"), row("200-2026")
+    assert o["status"] == "amended" and o["deadline_at"].isoformat().startswith("2026-12-19T23:00")    # re-opened with the new deadline, not undone
+    assert ch["status"] == "superseded" and ch["merged_into"] == o["id"]
+    assert row("300-2026")["status"] == "open" and row("300-2026")["merged_into"] is None               # no original held: stands alone
+    types = [r["event_type"] for r in conn.execute("select event_type from events where attrs->>'notice_id' in ('100-2026','200-2026')")]
+    assert "procurement_amended" in types and types.count("procurement_published") == 1                 # the change made no tender of its own
+    open_ids = [r["notice_id"] for r in conn.execute("select notice_id from procurement_notices where status in ('open','amended')")]
+    assert sorted(open_ids) == ["100-2026", "300-2026"]
+
+    again = run_source(conn, c, resolve_org=resolver)                                                 # idempotent
+    assert row("100-2026")["deadline_at"] == o["deadline_at"] and row("200-2026")["status"] == "superseded"
+    assert not [x for x in again.structured_changes if x[1] in (str(o["id"]), str(ch["id"])) and x[2] != "unchanged"]
+
+
+def test_ted_estimated_value_is_kept_at_intake(conn, env):
+    from ri.tenders import notice_value
+    activate(conn, "procurement-ted")
+    n = {**ted_notice("400-2026"), "estimated-value-proc": "1600000", "estimated-value-cur-proc": "EUR"}
+    run_source(conn, TedConnector(client(lambda r: httpx.Response(200, json={"notices": [n], "totalNoticeCount": 1})), query="x", now_fn=lambda: NOW))
+    r = conn.execute("select source_id, value_if_reported, source_detail from procurement_notices where notice_id='400-2026'").fetchone()
+    assert notice_value(r["source_id"], r["value_if_reported"], r["source_detail"]) == (1600000.0, "EUR", "estimated")
 
 
 # ------------------------------------------------------------------- UK FTS (OCDS)

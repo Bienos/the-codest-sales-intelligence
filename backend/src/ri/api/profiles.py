@@ -644,7 +644,7 @@ def register_profiles(app: FastAPI) -> None:
         with tx(request) as conn:
             o = _visible_org(conn, p, oid)
             notices = qa(conn, "SELECT id, source_id, notice_id, title, status, procedure, country, published_at, deadline_at, official_url, value_if_reported "
-                               "FROM procurement_notices WHERE buyer_org_id=%s ORDER BY coalesce(deadline_at, published_at) DESC NULLS LAST LIMIT 30", (o["id"],))
+                               "FROM procurement_notices WHERE buyer_org_id=%s AND status <> 'superseded' ORDER BY coalesce(deadline_at, published_at) DESC NULLS LAST LIMIT 30", (o["id"],))
             awards = qa(conn, "SELECT notice_id, title, winners, awarded_on, expected_end, end_basis, official_url FROM awarded_contracts "
                               "WHERE buyer_org_id=%s ORDER BY awarded_on DESC NULLS LAST LIMIT 20", (o["id"],))
             return {"notices": [dict(n, id=str(n["id"]), value_if_reported=float(n["value_if_reported"]) if n["value_if_reported"] is not None else None) for n in notices],

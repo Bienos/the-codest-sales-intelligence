@@ -188,31 +188,74 @@ def test_bzp_relevance_uses_cpv_codes_and_polish_wording():
     assert not is_bzp_software({"cpvCode": "15100000-9 (Mięso)", "orderObject": "Dostawa mięsa"})
 
 
-def test_bzp_connector_reads_pages_filters_and_canonicalises_recorded_notices():
+def test_bzp_connector_reads_both_kinds_filters_and_canonicalises_recorded_notices():
     import asyncio
     from datetime import datetime, timezone
     import httpx
     from ri.sources.procurement import PolishBzpConnector
     sample = _bzp_sample()
-    notices = [n for n in sample if n["noticeType"] == "ContractNotice"]
+    notices = [{**n, "htmlBody": "<p>" + "x" * 1000 + "</p>"} for n in sample if n["noticeType"] == "ContractNotice"]
     results = [n for n in sample if n["noticeType"] == "TenderResultNotice"]
     seen = []
 
     def handler(req):
         q = dict(req.url.params)
-        seen.append((q["NoticeType"], q.get("PageNumber")))
-        if q["NoticeType"] == "ContractNotice":
-            return httpx.Response(200, json=notices if q["PageNumber"] == "1" else [])
-        return httpx.Response(200, json=results if q["PageNumber"] == "1" else [])
+        assert req.url.path == "/mo-board/api/v1/notice" and q["PublicationDateTo"] == "2026-11-22T00:00:00" and q["PageSize"] == "100"
+        seen.append((q["NoticeType"], q["PublicationDateFrom"]))
+        return httpx.Response(200, json=notices if q["NoticeType"] == "ContractNotice" else results)
     now = datetime(2026, 11, 21, 12, tzinfo=timezone.utc)
-    c = PolishBzpConnector(httpx.AsyncClient(transport=httpx.MockTransport(handler)), now_fn=lambda: now)
+    c = PolishBzpConnector(httpx.AsyncClient(transport=httpx.MockTransport(handler)), now_fn=lambda: now, sleep=lambda s: asyncio.sleep(0))
     batch = asyncio.run(c.fetch(None, 100))
-    assert [k for k, _ in seen] == ["ContractNotice", "TenderResultNotice"]         # short page ends the kind; both kinds are read
+    assert seen == [("ContractNotice", "2026-11-18T12:00:00Z"), ("TenderResultNotice", "2026-11-18T12:00:00Z")]     # a short answer ends the kind; both kinds read
     assert len(batch.items) == 2 and all(i.payload["cpvCode"].startswith("48") for i in batch.items)          # the software work of the five notices (a licence renewal is not)
-    assert batch.next_cursor.startswith("from=2026-11-21T12:00:00Z") and not batch.has_more
+    assert all("htmlBody" not in i.payload for i in batch.items)                                            # the full HTML body is not kept
+    assert batch.next_cursor == "from=2026-11-21T12:00:00Z;kind=ContractNotice;at=2026-11-21T12:00:00Z" and not batch.has_more
     d = c.canonicalize(batch.items[0])
     assert d.kind == "procurement_notice" and d.canonical_url.startswith("https://ezamowienia.gov.pl/mo-client-board/bzp/notice-details/id/2026%2FBZP%20")
     assert d.structured["country"] == "PL" and d.structured["service_codes"][0].startswith("48") and d.structured["notice_kind"] == "contract_notice"
+
+
+def _bzp_page(start: int, n: int, kind: str = "ContractNotice") -> list[dict]:
+    """n notices published one second apart from `start` seconds after midnight on 16 Dec."""
+    return [{"noticeNumber": f"2026/BZP {kind[0]}{start + i}/01", "noticeType": kind, "cpvCode": "72000000-5 (IT)", "orderObject": "Wdrożenie systemu",
+             "publicationDate": f"2026-12-16T{(start + i) // 3600:02d}:{(start + i) // 60 % 60:02d}:{(start + i) % 60:02d}.1234567Z"} for i in range(n)]
+
+
+def test_bzp_reads_by_time_because_the_api_ignores_page_numbers():
+    import asyncio
+    from datetime import datetime, timezone
+    import httpx
+    from ri.sources.procurement import BZP_PAGE, PolishBzpConnector
+    pages = {"2026-12-16T00:00:00Z": _bzp_page(0, BZP_PAGE), "2026-12-16T00:01:39.1234567Z": _bzp_page(99, 30)}     # the boundary notice comes back first
+    asked = []
+
+    def handler(req):
+        q = dict(req.url.params)
+        asked.append((q["NoticeType"], q["PublicationDateFrom"]))
+        return httpx.Response(200, json=pages.get(q["PublicationDateFrom"], []) if q["NoticeType"] == "ContractNotice" else [])
+    c = PolishBzpConnector(httpx.AsyncClient(transport=httpx.MockTransport(handler)), now_fn=lambda: datetime(2026, 12, 18, 6, tzinfo=timezone.utc),
+                           sleep=lambda s: asyncio.sleep(0))
+    b = asyncio.run(c.fetch("from=2026-12-16T00:00:00Z;kind=ContractNotice;at=2026-12-16T00:00:00Z", 100))
+    assert asked == [("ContractNotice", "2026-12-16T00:00:00Z"), ("ContractNotice", "2026-12-16T00:01:39.1234567Z"), ("TenderResultNotice", "2026-12-16T00:00:00Z")]
+    ids = [i.external_id for i in b.items]
+    assert len(ids) == len(set(ids)) == BZP_PAGE + 29                     # every notice once, the boundary one not twice
+    assert not b.has_more and b.next_cursor.startswith("from=2026-12-18T06:00:00Z;kind=ContractNotice")
+
+
+def test_bzp_old_board_cursor_rereads_its_window_from_contract_notices():
+    import asyncio
+    from datetime import datetime, timezone
+    import httpx
+    from ri.sources.procurement import PolishBzpConnector
+    asked = []
+
+    def handler(req):
+        asked.append((req.url.params["NoticeType"], req.url.params["PublicationDateFrom"]))
+        return httpx.Response(200, json=[])
+    c = PolishBzpConnector(httpx.AsyncClient(transport=httpx.MockTransport(handler)), now_fn=lambda: datetime(2026, 12, 18, tzinfo=timezone.utc),
+                           sleep=lambda s: asyncio.sleep(0))
+    asyncio.run(c.fetch("from=2026-12-01T02:05:02Z;kind=TenderResultNotice;page=31", 100))      # the cursor production was stuck on
+    assert asked[0] == ("ContractNotice", "2026-12-01T02:05:02Z")          # contract notices since 1 Dec are not skipped
 
 
 def test_bzp_results_are_awarded_only_when_a_contract_was_concluded_and_never_open():
@@ -225,21 +268,39 @@ def test_bzp_results_are_awarded_only_when_a_contract_was_concluded_and_never_op
             "submittingOffersDate": None, "organizationName": "X", "contractors": [{"contractorName": "Vendor sp. z o.o."}]}
     won = c.canonicalize(RawItem("a", None, {**base, "procedureResult": "zawarcieUmowy"}))
     assert won.structured["status"] == "awarded" and won.structured["awarded_to"] == ["Vendor sp. z o.o."]
+    assert won.structured["detail"] == {"awarded_to": ["Vendor sp. z o.o."]}                    # kept with the notice, not dropped by the store
     annulled = c.canonicalize(RawItem("b", None, {**base, "procedureResult": "uniewaznienie", "contractors": None}))
     assert annulled.structured["status"] == "cancelled" and annulled.structured["awarded_to"] == []
 
 
-def test_bzp_schema_drift_and_resume_cursor():
+def test_bzp_schema_drift_time_limit_and_resume_cursor():
     import asyncio
+    from datetime import datetime, timezone
     import httpx
     import pytest
     from ri.sources.base import SchemaDrift
-    from ri.sources.procurement import BZP_PAGE, PolishBzpConnector
-    full = [{"noticeNumber": f"n{i}", "cpvCode": "15100000-9 (x)", "orderObject": "y"} for i in range(BZP_PAGE)]
-    c = PolishBzpConnector(httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, json=full))))
-    b = asyncio.run(c.fetch("from=2026-11-20T00:00:00Z;kind=ContractNotice;page=1", 100))
-    assert b.has_more and b.next_cursor == "from=2026-11-20T00:00:00Z;kind=ContractNotice;page=41"          # full pages forever: stop after the per-run limit and resume
-    bad = PolishBzpConnector(httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"oops": 1}))))
+    from ri.sources.procurement import BZP_PAGE, BZP_REQUESTS_PER_RUN, BZP_RUN_SECONDS, PolishBzpConnector
+    now = datetime(2026, 12, 18, tzinfo=timezone.utc)
+    no_sleep = lambda s: asyncio.sleep(0)   # noqa: E731
+
+    def endless(req):                       # always a full page, always later: stop after the per-call limit and resume where it stopped
+        start = req.url.params["PublicationDateFrom"]
+        sec = 0 if start.startswith("2026-11") else int(start[11:13]) * 3600 + int(start[14:16]) * 60 + int(start[17:19]) + 1
+        return httpx.Response(200, json=_bzp_page(sec, BZP_PAGE))
+    c = PolishBzpConnector(httpx.AsyncClient(transport=httpx.MockTransport(endless)), now_fn=lambda: now, sleep=no_sleep)
+    b = asyncio.run(c.fetch("from=2026-11-20T00:00:00Z;kind=ContractNotice;at=2026-11-20T00:00:00Z", 100))
+    assert b.has_more and b.quota_usage["requests"] == BZP_REQUESTS_PER_RUN and b.next_cursor.startswith("from=2026-11-20T00:00:00Z;kind=ContractNotice;at=2026-12-16T")
+
+    ticks = iter([0, 0, 0, BZP_RUN_SECONDS + 1])                    # the run's time is up after two requests: stop, keep the place
+    timed = PolishBzpConnector(httpx.AsyncClient(transport=httpx.MockTransport(endless)), now_fn=lambda: now, sleep=no_sleep, clock=lambda: next(ticks))
+    t = asyncio.run(timed.fetch("from=2026-11-20T00:00:00Z;kind=ContractNotice;at=2026-11-20T00:00:00Z", 100))
+    assert not t.has_more and t.quota_usage["requests"] == 2 and "at=2026-12-16T" in t.next_cursor
+
+    stuck = PolishBzpConnector(httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, json=_bzp_page(0, BZP_PAGE)))),
+                               now_fn=lambda: now, sleep=no_sleep)
+    with pytest.raises(SchemaDrift):        # the same notices again: no progress is a fault, never an endless loop
+        asyncio.run(stuck.fetch("from=2026-12-16T05:00:00Z;kind=ContractNotice;at=2026-12-16T05:00:00Z", 100))
+    bad = PolishBzpConnector(httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"oops": 1}))), sleep=no_sleep)
     with pytest.raises(SchemaDrift):
         asyncio.run(bad.fetch(None, 10))
 

@@ -267,7 +267,7 @@ def build(conn: Conn, p: Principal, now: datetime | None = None) -> dict[str, An
                              "score": _score(top["moves"], 0) / 2})
     # public tenders in our sectors, 30 days against 30
     t = q1(conn, """SELECT count(*) FILTER (WHERE first_seen_at > %s) AS a, count(*) FILTER (WHERE first_seen_at <= %s) AS b
-                    FROM procurement_notices WHERE first_seen_at > %s AND buyer_sector = ANY(%s)""",
+                    FROM procurement_notices WHERE first_seen_at > %s AND buyer_sector = ANY(%s) AND status <> 'superseded'""",
            (now - timedelta(days=30), now - timedelta(days=30), now - timedelta(days=60), list(ICP_SECTORS))) or {}
     a, b = int(t.get("a") or 0), int(t.get("b") or 0)
     up = a > b

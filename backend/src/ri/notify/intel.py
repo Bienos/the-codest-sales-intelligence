@@ -176,7 +176,7 @@ def pulse(conn: Conn, now: datetime) -> list[dict[str, Any]]:
         FROM events WHERE proven AND NOT is_historical_replay AND first_observed_at > %s AND event_type = ANY(%s)
         GROUP BY event_type""", (now - timedelta(days=7), now - timedelta(days=7), now - timedelta(days=14), list(EVENT_LABEL)))
     t = q1(conn, """SELECT count(*) FILTER (WHERE first_seen_at > %s) AS this_week, count(*) FILTER (WHERE first_seen_at <= %s) AS last_week
-                    FROM procurement_notices WHERE first_seen_at > %s AND buyer_sector = ANY(%s)""",
+                    FROM procurement_notices WHERE first_seen_at > %s AND buyer_sector = ANY(%s) AND status <> 'superseded'""",
            (now - timedelta(days=7), now - timedelta(days=7), now - timedelta(days=14), list(ICP_SECTORS))) or {}
     items = [(EVENT_LABEL[r["event_type"]], int(r["this_week"]), int(r["last_week"])) for r in rows]
     items.append(("ICP tenders published", int(t.get("this_week") or 0), int(t.get("last_week") or 0)))

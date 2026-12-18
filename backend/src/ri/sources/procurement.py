@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import time
 from datetime import timedelta
 from urllib.parse import quote
 
@@ -27,7 +28,9 @@ FTS_URL = "https://www.find-tender.service.gov.uk/api/1.0/ocdsReleasePackages"
 FTS_TAGS = {"planning", "planningUpdate", "tender", "tenderUpdate", "tenderAmendment", "tenderCancellation", "award", "awardUpdate"}
 TED_NOTICE_PAGE = re.compile(r"^https://ted\.europa\.eu/[a-z]{2}/notice/")
 TED_FIELDS = ["publication-number", "notice-title", "buyer-name", "buyer-country", "notice-type", "publication-date",
-              "deadline-receipt-tender-date-lot", "classification-cpv", "procedure-type", "links"]
+              "deadline-receipt-tender-date-lot", "classification-cpv", "procedure-type", "links",
+              "procedure-identifier", "change-notice-version-identifier",          # a change notice names the notice it changes (eForms)
+              "estimated-value-proc", "estimated-value-cur-proc"]                  # the procedure's estimated value, when the buyer gives one
 
 
 def derive_status(now: datetime, *, kind: str, deadline: datetime | None, amended: bool = False, cancelled: bool = False) -> str:
@@ -110,10 +113,23 @@ class TedConnector:
         rec = {"notice_id": item.external_id, "buyer_name": first_text(n.get("buyer-name")), "title": title,
                "procedure": first_text(n.get("procedure-type")), "service_codes": [str(c) for c in (n.get("classification-cpv") or [])],
                "country": first_text(n.get("buyer-country")), "published_at": pub, "deadline_at": deadline,
-               "deadline_tz": tz_of(raw_deadline), "status": status, "official_url": url, "notice_kind": kind}
+               "deadline_tz": tz_of(raw_deadline), "status": status, "official_url": url, "notice_kind": kind,
+               "procedure_ref": first_text(n.get("procedure-identifier")), "change_of": first_text(n.get("change-notice-version-identifier"))}
+        value = _number(first_text(n.get("estimated-value-proc")))
+        currency = first_text(n.get("estimated-value-cur-proc"))
+        if value is not None and value >= 100 and currency and re.fullmatch(r"[A-Z]{3}", currency):
+            # read at intake, so the value filter and sort see TED notices before (or without) an AI summary; the summary's richer reading replaces it
+            rec["detail"] = {"value": value, "currency": currency, "value_basis": "estimated"}
         vkey = sha(item.external_id, raw_deadline, first_text(n.get("notice-type")), title)
         return SourceDocumentDraft(item.external_id, vkey, url, title, pub, None, excerpt(title), raw_meta={"notice_type": first_text(n.get("notice-type"))},
                                    structured=rec, kind="procurement_notice")
+
+
+def _number(text: str | None) -> float | None:
+    try:
+        return float(str(text).replace(",", ".")) if text not in (None, "") else None
+    except ValueError:
+        return None
 
 
 def official_notice_url(release: dict, host: str) -> str | None:
@@ -260,9 +276,16 @@ class ContractsFinderConnector(FindTenderConnector):
         return d
 
 
-BZP_URL = "https://ezamowienia.gov.pl/mo-board/api/v1/Board/Search"
-BZP_PAGE = 10                    # the service returns at most 10 notices per page whatever PageSize says (checked against the live service)
-BZP_PAGES_PER_RUN = 40
+# /notice, not /Board/Search: from 1 Dec 2026 the production worker got "403 forbidden" from /Board/Search on every run while /notice on the
+# same host kept answering it (the competitor award check reads it daily). Checked against the live service on 18 Dec 2026: /notice ignores
+# PageNumber (every page is the first), needs PublicationDateTo (compared by date, so the whole end day is included), returns notices oldest
+# first, and honours PublicationDateFrom to the second. So a window is read by time: ask again from the last notice's publication time.
+BZP_URL = "https://ezamowienia.gov.pl/mo-board/api/v1/notice"
+BZP_PAGE = 100                   # notices per request; each carries its full HTML body (about 35 KB), which is dropped on arrival
+BZP_REQUESTS_PER_RUN = 30
+BZP_PAUSE_S = 0.5                # between requests: a public service, read politely
+BZP_RUN_SECONDS = 150            # one run reads for at most this long (the job lease is 300 s); the cursor resumes the window at the next run
+BZP_KINDS = ("ContractNotice", "TenderResultNotice")
 _BZP_CODE = re.compile(r"\b(\d{8})-\d\b")
 _BZP_WORDS = re.compile(r"(oprogramowani|system\w* informatyczn|informatyk|aplikacj|licencj|wdro[zż]eni\w* system|rozw[oó]j system|chmur|cyberbezpiecz|"
                         r"integracj\w* system|hosting|us[lł]ug\w* it\b|portal|platform\w* (cyfrow|internet|e-))", re.I)
@@ -286,52 +309,84 @@ def is_bzp_software(n: dict) -> bool:
 
 
 class PolishBzpConnector:
-    """Polish Biuletyn Zamówień Publicznych via the open e-Zamówienia board API. Public, no key. Contract notices and tender results.
-    Verified against the live service: GET /Board/Search with NoticeType, PublicationDateFrom/To, PageNumber (max 10 per page); an empty page ends the window."""
+    """Polish Biuletyn Zamówień Publicznych via the open e-Zamówienia notice API. Public, no key. Contract notices and tender results.
+    A window (from the start of the previous run to now) is read kind by kind, oldest first, BZP_PAGE notices a request, each request starting
+    at the publication time of the last notice of the one before (the API has no working page number)."""
 
-    def __init__(self, client: httpx.AsyncClient, *, source_id: str = "procurement-ezamowienia", now_fn=utcnow, backfill_days: int = 3):
+    def __init__(self, client: httpx.AsyncClient, *, source_id: str = "procurement-ezamowienia", now_fn=utcnow, backfill_days: int = 3, sleep=None,
+                 clock=None):
         self.client, self.source_id, self.now, self.backfill = client, source_id, now_fn, backfill_days
+        self.sleep = sleep or asyncio.sleep
+        self.clock = clock or time.monotonic
+        self._run_started: float | None = None          # the pipeline calls fetch repeatedly in one run; the time limit spans all of them
 
     def describe(self) -> SourceDescriptor:
         return SourceDescriptor(self.source_id, "e-Zamówienia (BZP)", "official_api", "S1", "v1")
 
+    def _params(self, kind: str, since: str, now: datetime) -> dict[str, Any]:
+        return {"NoticeType": kind, "PublicationDateFrom": since, "PublicationDateTo": (now + timedelta(days=1)).strftime("%Y-%m-%dT00:00:00"),
+                "PageSize": BZP_PAGE}
+
     async def health_check(self) -> HealthCheck:
         try:
-            data = await request_json(self.client, "GET", BZP_URL, params={"NoticeType": "ContractNotice", "PageSize": 1}, retries=0)
+            now = self.now()
+            data = await request_json(self.client, "GET", BZP_URL, params={**self._params("ContractNotice", (now - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ"), now),
+                                                                            "PageSize": 1}, retries=0)
             if not isinstance(data, list):
-                raise SchemaDrift("BZP search did not return a list")
+                raise SchemaDrift("BZP notice search did not return a list")
             return HealthCheck(True)
         except Exception as exc:  # noqa: BLE001
             return HealthCheck(False, str(exc), getattr(exc, "error_class", "transient_network"))
 
     async def fetch(self, cursor: str | None, limit: int) -> FetchBatch:
-        """Cursor is 'from=<iso>;kind=<ContractNotice|TenderResultNotice>;page=<n>'. A finished window restarts from the time it began."""
+        """Cursor 'from=<window start>;kind=<ContractNotice|TenderResultNotice>;at=<publication time to resume from>'. The older form with
+        ';page=<n>' (the /Board/Search reader) resumes at its window start. A finished window starts the next one at the time this one began."""
         started = self.now()
         st = dict(p.split("=", 1) for p in (cursor or "").split(";") if "=" in p)
-        since = st.get("from") or (started - timedelta(days=self.backfill)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        kind, page = st.get("kind", "ContractNotice"), int(st.get("page", 1))
+        window = st.get("from") or (started - timedelta(days=self.backfill)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        kind = st.get("kind") if st.get("kind") in BZP_KINDS and "page" not in st else BZP_KINDS[0]   # an old /Board/Search cursor re-reads its whole window
+        at = st.get("at") or window
         items: list[RawItem] = []
+        seen: set[str] = set()
         done_window = False
-        for _ in range(BZP_PAGES_PER_RUN):
-            data = await request_json(self.client, "GET", BZP_URL, params={"NoticeType": kind, "PageSize": BZP_PAGE, "PageNumber": page, "PublicationDateFrom": since})
+        requests = 0
+        if self._run_started is None:
+            self._run_started = self.clock()
+        out_of_time = False
+        for _ in range(BZP_REQUESTS_PER_RUN):
+            if self.clock() - self._run_started >= BZP_RUN_SECONDS:
+                out_of_time = True                  # stop this run here; the cursor below resumes the window at the next one
+                break
+            if requests:
+                await self.sleep(BZP_PAUSE_S)
+            requests += 1
+            data = await request_json(self.client, "GET", BZP_URL, params=self._params(kind, at, started))
             if not isinstance(data, list):
-                raise SchemaDrift("BZP search did not return a list")
+                raise SchemaDrift("BZP notice search did not return a list")
             if data and "noticeNumber" not in data[0]:
                 raise SchemaDrift("BZP notice has no noticeNumber")
-            items += [RawItem(external_id=str(n["noticeNumber"]), version=str(n.get("publicationDate")), payload=n) for n in data if n.get("noticeNumber") and is_bzp_software(n)]
-            if len(data) < BZP_PAGE:
-                if kind == "ContractNotice":
-                    kind, page = "TenderResultNotice", 1
-                else:
-                    done_window = True
-                    break
-            else:
-                page += 1
+            for n in data:
+                num = n.get("noticeNumber")
+                if not num or num in seen:          # the notice at the boundary time comes back at the top of the next request
+                    continue
+                seen.add(num)
+                if is_bzp_software(n):
+                    items.append(RawItem(external_id=str(num), version=str(n.get("publicationDate")), payload={k: v for k, v in n.items() if k != "htmlBody"}))
+            if len(data) < BZP_PAGE:                    # the rest of this kind's window fitted: next kind, or the window is done
+                if kind == BZP_KINDS[0]:
+                    kind, at = BZP_KINDS[1], window
+                    continue
+                done_window = True
+                break
+            last = str(data[-1].get("publicationDate") or "")
+            if not last or not parse_dt(last) or parse_dt(last) <= parse_dt(at):
+                raise SchemaDrift(f"BZP notices did not move past {at}: more than {BZP_PAGE} notices published at one instant, or the order changed")
+            at = last
         if done_window:
-            nxt = f"from={started.strftime('%Y-%m-%dT%H:%M:%SZ')};kind=ContractNotice;page=1"
+            nxt = f"from={started.strftime('%Y-%m-%dT%H:%M:%SZ')};kind={BZP_KINDS[0]};at={started.strftime('%Y-%m-%dT%H:%M:%SZ')}"
         else:
-            nxt = f"from={since};kind={kind};page={page}"
-        return FetchBatch(items, nxt, not done_window, started, "v1", quota_usage={"requests": 1})
+            nxt = f"from={window};kind={kind};at={at}"
+        return FetchBatch(items, nxt, not (done_window or out_of_time), started, "v1", quota_usage={"requests": requests})
 
     def canonicalize(self, item: RawItem) -> SourceDocumentDraft:
         n = item.payload
@@ -350,5 +405,10 @@ class PolishBzpConnector:
                "country": n.get("organizationCountry") or "PL", "published_at": pub, "deadline_at": deadline, "deadline_tz": tz_of(deadline_raw), "status": status,
                "official_url": url, "notice_kind": kind, "below_eu_threshold": n.get("isTenderAmountBelowEU"), "order_type": n.get("orderType"),
                "awarded_to": [c.get("contractorName") for c in (n.get("contractors") or []) if c.get("contractorName")] if kind == "award" else []}
+        # kept with the notice (source_detail): before 18 Dec 2026 these were read and then dropped by the store
+        rec["detail"] = {k: v for k, v in (("below_eu_threshold", rec["below_eu_threshold"]), ("order_type", rec["order_type"]),
+                                           ("awarded_to", rec["awarded_to"] or None),
+                                           ("awarded_to_ids", [c.get("contractorNationalId") for c in (n.get("contractors") or []) if c.get("contractorNationalId")]
+                                            if kind == "award" else None)) if v not in (None, [])}
         vkey = sha(num, str(n.get("publicationDate")), deadline_raw, status)
         return SourceDocumentDraft(num, vkey, url, title, pub, None, excerpt(title), raw_meta={"notice_type": n.get("noticeType")}, structured=rec, kind="procurement_notice")
