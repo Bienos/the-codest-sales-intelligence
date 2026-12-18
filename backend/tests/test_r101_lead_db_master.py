@@ -21,7 +21,7 @@ from test_r4_crm_notify import mk_user
 from test_r14_outbound import STEPS, seed
 from test_r94_lead_db_workbooks import ACCOUNTS, SIGNALS, _import, existing, make_c, n  # noqa: F401  (existing is a fixture)
 
-LEADS_NEW = ("Send to Clay", "Clay status", "Sent to Clay at", "Email confidence", "Pipedrive owner")
+LEADS_NEW = ("Send to Clay", "Clay status", "Sent to Clay at", "Email confidence", "Pipedrive owner", "Email verification (auto)")
 
 
 def lead(cid, first, email=None, **kw):

@@ -180,7 +180,7 @@ CONTRACTS += [
 # Account ID. Its Account IDs are read only inside workbook C (they look like workbook A's, so they never go into list_account_id).
 # START & COVERAGE, LEAD FINDER, ACCOUNT FINDER, ENRICHMENT QUEUE, TAXONOMY and MARKET COVERAGE are working tabs: reported, not imported.
 # Added by 4 Dec 2026 (last columns): "Email domain" on ACCOUNTS; the Clay email workflow ("Send to Clay", "Clay status", "Sent to Clay at",
-# "Email confidence") and "Pipedrive owner" on LEADS. The lead database is the master list (owner's decision of 4 Dec 2026).
+# "Email confidence") and "Pipedrive owner" on LEADS; "Email verification (auto)" (last column of LEADS) by 18 Dec 2026, read as part of the layout but not imported. The lead database is the master list (owner's decision of 4 Dec 2026).
 CONTRACTS += [
     _c("C", "ACCOUNTS", "lead_db_account", tuple([
         "Account ID", "Company", "Website / domain", "Country", "Region (auto)", "Sector", "Full research notes (archive)", "Employees",
@@ -195,7 +195,7 @@ CONTRACTS += [
         "LinkedIn URL", "Work email", "Email status", "Business phone", "Source URL", "Last verified", "Research status",
         "Outreach permission", "Outreach status", "Campaign", "Owner", "Last contacted", "CRM person ID", "Account eligibility (auto)",
         "Duplicate / link check (auto)", "Readiness (auto)", "Research notes", "Send to Clay", "Clay status", "Sent to Clay at",
-        "Email confidence", "Pipedrive owner"]),
+        "Email confidence", "Pipedrive owner", "Email verification (auto)"]),
        company="Company (auto)", identity=("Contact ID",), identity_fallback=("Account ID", "First name", "Last name", "Work email"),
        country="Account country (auto)", person="Last name", order=40),
     _c("C", "BUYING SIGNALS", "lead_db_signal", tuple([
