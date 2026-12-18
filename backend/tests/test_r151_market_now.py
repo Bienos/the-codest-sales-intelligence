@@ -40,8 +40,8 @@ def test_rules_need_evidence_and_a_real_move_and_speak_plainly(conn, monkeypatch
     assert cap["title"] == {"t": "More {} signals", "a": ["hiring capacity"]}
     assert "team extension" in cap["meaning"]["t"] and "{} new checked buying signals" in cap["basis"]["t"]
     assert "basket:Programme" not in keys                                               # 2 against 1: not enough to call it
-    assert any(s["title"]["a"] == ["programme"] for s in r["steady"]) or all(p["key"] != "basket:Programme" for p in r["patterns"])
-    assert keys["news:engineering_job_opened"]["direction"] == "up"
+    assert any(s["label"] == "Programme" for s in r["steady"]) or all(p["key"] != "basket:Programme" for p in r["patterns"])
+    assert "news:engineering_job_opened" not in keys                                  # the hiring basket already says it
     assert r["patterns"] == sorted(r["patterns"], key=lambda p: -p["score"])
     seller = Principal("u", "a@x", "bdm", "", None, frozenset({"today.read"}))
     assert all(p["area"] not in ("demand", "signals", "rivals") for p in mn.build(conn, seller, NOW)["patterns"])     # what they may not read
@@ -98,3 +98,14 @@ def test_a_fall_while_we_read_less_is_not_called_market_news(conn, monkeypatch):
     r = mn.build(conn, ALL, NOW)
     assert "basket:Hiring capacity" not in {p["key"] for p in r["patterns"]}
     assert r["collection"]["dropped"] and r["collection"]["hidden_falls"] >= 1
+
+
+def test_a_news_kind_is_not_repeated_when_its_basket_already_says_it(conn, monkeypatch):
+    monkeypatch.setattr(mn, "history", lambda conn: NOW - timedelta(days=200))
+    for i in range(9):
+        _signal(conn, _org(conn, "GB"), "CAP-01", 2 + i % 10)
+    for i in range(3):
+        _signal(conn, _org(conn, "GB"), "CAP-01", 16 + i)
+    conn.commit()
+    keys = {p["key"] for p in mn.build(conn, ALL, NOW)["patterns"]}
+    assert "basket:Hiring capacity" in keys and "news:engineering_job_opened" not in keys

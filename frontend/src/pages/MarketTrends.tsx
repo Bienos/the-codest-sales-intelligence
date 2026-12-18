@@ -7,6 +7,7 @@ import { signalName } from "../components/Signals";
 import { Decisions, Demand, ListedFirms, RivalFocus, RivalGroups, type Pulse, type Research } from "./MarketPulse";
 import { Explorer, NewSince, SourceChip, Trends, type Deadline, type NewItem, type Trend } from "./MarketBrief";
 import { Decision, type DecisionPage } from "./MarketDecision";
+import { MarketNow } from "./MarketNow";
 import "../styles/market-trends.css";
 
 /* Market trends (backend: ri/market_trends.py, GET /api/market-trends). How much banks and insurers spend on technology, where that money
@@ -48,7 +49,7 @@ type Data = {
 type View = "brief" | "all" | "sources" | "decision";
 const VIEWS: [View, string][] = [["brief", "Brief"], ["all", "All trends and signals"], ["sources", "Sources"]];
 // sections of the old single page (and of links to it) and the view that now holds each
-const HOME: Record<string, View> = { short: "brief", trends: "brief", signals: "brief", demand: "brief", live: "brief",
+const HOME: Record<string, View> = { now: "brief", short: "brief", trends: "brief", signals: "brief", demand: "brief", live: "brief",
   markets: "all", decide: "all", money: "all", where: "all", who: "all", rivals: "all", moves: "all", buyers: "all", fintech: "all", actions: "all",
   reports: "sources", patterns: "sources", "ai-search": "sources" };
 
@@ -313,6 +314,8 @@ export default function MarketTrends({ canCompetitors, canGeo = false }: { canCo
     </header>
     {!d ? <Skeleton rows={8} /> : view === "decision" ? <Decision key={params.get("d") ?? ""} r={d.research} p={d.pulse} pages={d.decision_pages ?? {}} dkey={params.get("d") ?? ""} onAll={() => go("all")} />
       : view === "brief" ? <>
+      <MarketNow />
+      <h2 className="mn-after">{tr("Background: what the published research says")}</h2>
       <NewSince items={d.new} checked={d.checked} />
       <Trends trends={d.trends} deadlines={d.deadlines.items as Deadline[]} />
       {(d.signals || d.pulse.demand) && <section id="live" className="mk-live" aria-labelledby="mk-h-live">

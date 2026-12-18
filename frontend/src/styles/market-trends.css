@@ -494,3 +494,40 @@ a.mk-d-sig:hover { background: #EDE3FF; }
 }
 @media (prefers-reduced-motion: reduce) { .mk-d-sure-bar i, .mk .mk-d-dot { animation: none; } }
 @media print { .mk-d-pn, .mk-crumbs { display: none; } .mk-d-act { position: static; } }
+
+/* The market right now (MarketNow.tsx): pattern cards from live data, the current picture when there is no baseline yet */
+.mn { display: grid; gap: 14px; scroll-margin-top: 20px; }
+.mn-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 13px; color: var(--mk-soft); }
+.mn-lede { margin: 0; max-width: 72ch; font-size: 15px; line-height: 1.55; color: var(--mk-soft); }
+.mn-note { margin: 0; padding: 12px 16px; border-left: 3px solid #B87DFF; background: #F6F1FB; border-radius: 0 10px 10px 0; font-size: 14px; line-height: 1.5; color: var(--navy); }
+.mn-note.is-warn { border-left-color: #FF584D; background: #FFF2F1; }
+.mn-sub { margin-top: 6px; }
+.mn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.mn-card { display: flex; flex-direction: column; gap: 10px; background: #fff; border: 1px solid var(--mk-line); border-top: 4px solid #B87DFF; border-radius: 16px; padding: 16px 18px 18px; box-shadow: var(--mk-shadow); }
+.mn-card.is-up { border-top-color: #0E7C4A; }
+.mn-card.is-down { border-top-color: #F2096E; }
+.mn-card h3 { font-size: 22px; line-height: 1.15; }
+.mn-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.mn-tag { font: 600 11px/1 "JetBrains Mono", monospace; letter-spacing: .12em; text-transform: uppercase; color: var(--mk-soft); }
+.mn-ch { font: 700 13px/1 "JetBrains Mono", monospace; color: var(--navy); }
+.mn-ch.is-up { color: #0E7C4A; }
+.mn-ch.is-down { color: #C8085A; }
+.mn-pair, .mn-bars { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.mn-pair > div, .mn-bars > li { display: grid; grid-template-columns: 64px 1fr auto; align-items: center; gap: 8px; font-size: 12px; color: var(--mk-soft); }
+.mn-bars > li { grid-template-columns: minmax(90px, 40%) 1fr auto; color: var(--navy); font-size: 13px; }
+.mn-pair i, .mn-bars i { display: block; height: 10px; border-radius: 5px; background: #DEE1F2; }
+.mn-pair i.is-now { background: var(--navy); }
+.mn-bars i { background: #B87DFF; }
+.mn-pair b, .mn-bars b { font: 700 12px/1 "JetBrains Mono", monospace; color: var(--navy); text-align: right; }
+.mn-bars small { font-weight: 400; color: var(--mk-soft); }
+.mn-mean { margin: 0; padding: 10px 12px; background: #F6F7FF; border-radius: 10px; font-size: 14px; line-height: 1.5; color: var(--navy); }
+.mn-mean b { display: block; font: 600 11px/1.4 "JetBrains Mono", monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--mk-soft); margin-bottom: 2px; }
+.mn-basis { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--mk-soft); }
+.mn-link { margin-top: auto; font-size: 13px; font-weight: 600; color: var(--navy); text-decoration: none; }
+.mn-link:hover, .mn-link:focus-visible { text-decoration: underline; }
+.mn-steady, .mn-rule { margin: 0; font-size: 13px; line-height: 1.5; color: var(--mk-soft); }
+.mn-steady b { color: var(--navy); }
+.mn-after { margin-top: 10px; font-size: 26px !important; }
+.mn .mn-card a.mn-link { color: var(--navy); }
+.mn-short { margin: 0; padding: 14px 18px; background: var(--navy); color: #fff; border-radius: 14px; font-size: 16px; line-height: 1.5; }
+.mn-short b { color: #B87DFF; font-weight: 600; }

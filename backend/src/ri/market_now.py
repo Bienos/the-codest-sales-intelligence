@@ -81,6 +81,12 @@ NEWS_MEANING = {
     "product_launch": "More product launches: teams are stretched after a launch.",
 }
 
+# The basket each kind of finding feeds (a news point is not shown when its basket already moved the same way).
+NEWS_BASKET = {"engineering_job_opened": "Hiring capacity", "contractor_job_opened": "Hiring capacity", "job_hard_to_fill": "Hiring capacity",
+               "programme_announced": "Programme", "vendor_selected": "Programme", "implementation_launched": "Programme",
+               "funding_announced": "Business change", "acquisition_announced": "Business change", "product_launch": "Business change",
+               "technology_leader_appointed": "New leader"}
+
 
 def _change(now: int, before: int) -> float | None:
     return None if before == 0 else (now - before) / before
@@ -147,11 +153,11 @@ def build(conn: Conn, p: Principal, now: datetime | None = None) -> dict[str, An
     coll = {14: collection(conn, 14, now), 30: collection(conn, 30, now)}
     hidden_falls = 0
 
-    def add(area: str, key: str, now_n: int, before_n: int, title: dict, meaning: dict, basis: dict, link: str | None, days: int) -> None:
+    def add(area: str, key: str, now_n: int, before_n: int, title: dict, meaning: dict, basis: dict, link: str | None, days: int, label: str) -> None:
         nonlocal hidden_falls
         item = {"area": area, "key": key, "now": now_n, "before": before_n, "pct": _pct(now_n, before_n),
                 "direction": "up" if now_n > before_n else "down", "title": title, "meaning": meaning, "basis": basis, "link": link,
-                "score": _score(now_n, before_n)}
+                "score": _score(now_n, before_n), "label": label}
         if not _moved(now_n, before_n):
             steady.append(item)
         elif item["direction"] == "down" and coll.get(days, {}).get("dropped"):
@@ -178,7 +184,7 @@ def build(conn: Conn, p: Principal, now: datetime | None = None) -> dict[str, An
                 _t("Demand is rising in {}" if up else "Demand is falling in {}", r["label"]),
                 _t(REGION_MEANING[0] if up else REGION_MEANING[1], r["label"]),
                 _t("{} companies with a buying signal in the last {} days, {} in the {} days before.", r["now"], d["days"], r["before"], d["days"]),
-                "/signals?days=90", d["days"])
+                "/signals?days=90", d["days"], r["label"])
         # signal baskets, 14 days against 14
         where, args = org_scope_sql(p, "s.organization_id")
         counts: dict[str, list[int]] = {}
@@ -204,7 +210,7 @@ def build(conn: Conn, p: Principal, now: datetime | None = None) -> dict[str, An
                 _t("More {} signals" if up else "Fewer {} signals", basket.lower()),
                 _t(meaning[0] if up else meaning[1]),
                 _t("{} new checked buying signals in the last 14 days, {} in the 14 days before.", a, b),
-                "/signals", 14)
+                "/signals", 14, basket)
     # news: findings per kind, 14 days against 14
     news_rows = qa(conn, """SELECT event_type, count(*) FILTER (WHERE first_observed_at > %s) AS a, count(*) FILTER (WHERE first_observed_at <= %s) AS b
                          FROM events WHERE proven AND NOT is_historical_replay AND first_observed_at > %s AND event_type = ANY(%s) GROUP BY 1""",
@@ -216,14 +222,18 @@ def build(conn: Conn, p: Principal, now: datetime | None = None) -> dict[str, An
                             "items": [{"label": EVENT_LABEL.get(r["event_type"], r["event_type"]), "n": int(r["a"])} for r in ranked[:6]],
                             "basis": _t("Checked findings in the last 14 days, per kind."), "link": None})
         news_rows = []
+    # a basket already shown moving the same way says the same thing (each buying signal comes from one of these findings)
+    shown_baskets = {(x["key"].split(":", 1)[1], x["direction"]) for x in patterns if x["area"] == "signals"}
     for r in news_rows:
         a, b = int(r["a"]), int(r["b"])
         up = a > b
+        if (NEWS_BASKET.get(r["event_type"]), "up" if up else "down") in shown_baskets:
+            continue
         label = EVENT_LABEL.get(r["event_type"], r["event_type"])
         add("news", f"news:{r['event_type']}", a, b,
             _t("{}: picking up" if up else "{}: slowing down", label),
             _t(NEWS_MEANING[r["event_type"]] if up else "Fewer of these in the news than two weeks ago."),
-            _t("{} checked findings in the last 14 days, {} in the 14 days before.", a, b), None, 14)
+            _t("{} checked findings in the last 14 days, {} in the 14 days before.", a, b), None, 14, label)
     # rivals
     rivals = None
     if p.can("competitors.read"):
@@ -260,7 +270,8 @@ def build(conn: Conn, p: Principal, now: datetime | None = None) -> dict[str, An
         add("tenders", "tenders:icp", a, b,
             _t("More public tenders in our sectors" if up else "Fewer public tenders in our sectors"),
             _t("Check the tender list weekly: there is more to bid on." if up else "Fewer tenders to bid on: direct outreach matters more this month."),
-            _t("{} tenders from banks, financial services and other ICP buyers in the last 30 days, {} in the 30 days before.", a, b), "/tenders", 30)
+            _t("{} tenders from banks, financial services and other ICP buyers in the last 30 days, {} in the 30 days before.", a, b), "/tenders", 30,
+            "Public tenders in our sectors")
     # talent: IT job offers in Poland
     j = job_market(conn, now)
     if j and isinstance(j.get("change_4w"), (int, float)) and abs(j["change_4w"]) >= 3:
@@ -279,7 +290,7 @@ def build(conn: Conn, p: Principal, now: datetime | None = None) -> dict[str, An
                         "comparable": comparable(start, 14, now)},
             "collection": {"pages_14d": coll[14]["now"], "pages_before": coll[14]["before"], "dropped": coll[14]["dropped"] or coll[30]["dropped"],
                            "hidden_falls": hidden_falls},
-            "steady": [{"area": s["area"], "title": s["title"], "now": s["now"], "before": s["before"]} for s in steady[:6]],
+            "steady": [{"area": s["area"], "label": s["label"], "now": s["now"], "before": s["before"]} for s in steady[:6]],
             "thin": thin, "rivals": rivals, "rules": {"min_evidence": MIN_EVIDENCE, "min_move_pct": round(MIN_MOVE * 100)}}
 
 
