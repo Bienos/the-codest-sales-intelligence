@@ -40,3 +40,20 @@ def register_market_trends(app: FastAPI) -> None:
                 return build(conn, p)
         data, how = cache.get_or_load(key, load)
         return {**data, "cache": how}
+
+
+def register_market_live(app: FastAPI) -> None:
+    @app.get("/api/market/live")
+    def market_live(request: Request, p: Principal = Depends(principal_dep)) -> dict[str, Any]:
+        """The Market page's charts (ri/market_live.py): 12 weeks of findings and ICP tenders, tenders by country, competitor moves and the
+        forecast pipeline. Reads only what we collected; no search or model call."""
+        from datetime import datetime, timezone
+
+        from ..market_live import build
+        if not p.can("today.read"):
+            raise HTTPException(403, "missing permission today.read")
+        with request.app.state.db.tx() as conn:
+            out = build(conn, datetime.now(timezone.utc), settings=request.app.state.settings, with_competitors=p.can("competitors.read"))
+            if not p.can("forecast.read"):
+                out["pipeline"] = None
+            return out

@@ -18,6 +18,7 @@ import "../styles/market-trends.css";
    Live parts carry a "Live data" chip; every chart is one measure on one axis and labels its own values. */
 
 const Patterns = lazy(() => import("./CompetitorExtras"));
+const MarketLive = lazy(() => import("./MarketLive"));
 const AiVisibility = lazy(() => import("./AiVisibility"));
 
 type Src = { src?: string; url?: string | null };
@@ -315,6 +316,7 @@ export default function MarketTrends({ canCompetitors, canGeo = false }: { canCo
     {!d ? <Skeleton rows={8} /> : view === "decision" ? <Decision key={params.get("d") ?? ""} r={d.research} p={d.pulse} pages={d.decision_pages ?? {}} dkey={params.get("d") ?? ""} onAll={() => go("all")} />
       : view === "brief" ? <>
       <MarketNow />
+      <Suspense fallback={<Skeleton rows={6} />}><MarketLive /></Suspense>
       <h2 className="mn-after">{tr("Background: what the published research says")}</h2>
       <NewSince items={d.new} checked={d.checked} />
       <Trends trends={d.trends} deadlines={d.deadlines.items as Deadline[]} />
