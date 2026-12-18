@@ -9712,5 +9712,15 @@
   "Review the moves waiting: {}": "Przejrzyj ruchy czekające na przegląd: {}",
   "on {}, opens in a new tab": "na {}, otwiera się w nowej karcie",
   "Every reading of this fact, newest first: the date the source gives, when we read it, the source and its grade. A partial reading is marked and never counted as a fall.": "Każdy odczyt tego faktu, od najnowszego: data podana przez źródło, kiedy go odczytaliśmy, źródło i jego ocena. Niepełny odczyt jest oznaczony i nigdy nie liczy się jako spadek.",
-  "No dated readings: this value was entered by hand or before readings were kept. Check its source.": "Brak datowanych odczytów: tę wartość wpisano ręcznie albo zanim zaczęliśmy zapisywać odczyty. Sprawdź jej źródło."
+  "No dated readings: this value was entered by hand or before readings were kept. Check its source.": "Brak datowanych odczytów: tę wartość wpisano ręcznie albo zanim zaczęliśmy zapisywać odczyty. Sprawdź jej źródło.",
+  "Every buying signal": "Każdy sygnał zakupowy",
+  "Signals I pick": "Sygnały, które wybiorę",
+  "What the campaign is about": "Czego dotyczy kampania",
+  "Every company with a live, checked buying signal, strongest first. Each email opens with that company's own strongest signal, so one campaign covers hiring, programmes, new leaders, funding and the rest. Signals about rivals are never used.": "Każda firma z aktualnym, sprawdzonym sygnałem zakupowym, od najsilniejszego. Każdy e-mail zaczyna się od najsilniejszego sygnału tej firmy, więc jedna kampania obejmuje rekrutacje, programy, nowych liderów, finansowanie i resztę. Sygnały o konkurencji nigdy nie są używane.",
+  "Companies by basket": "Firmy według koszyka",
+  "Each company counts once, in the basket of the signal its email opens with.": "Każda firma liczy się raz, w koszyku sygnału, od którego zaczyna się jej e-mail.",
+  "Buying route": "Ścieżka zakupu",
+  "Hiring capacity": "Rekrutacje",
+  "New leader": "Nowy lider",
+  "Business change": "Zmiana w firmie"
 }
