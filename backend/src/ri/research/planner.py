@@ -93,6 +93,7 @@ def execute(conn: Conn, hyp_id: str, step: Step, runner: Callable[[Step], dict[s
         conn.execute("UPDATE research_tasks SET status='budget_exceeded', stop_reason='budget', finished_at=now() WHERE id=%s", (task["id"],))
         return {"skipped": True, "reason": "budget_exceeded"}
     conn.execute("UPDATE research_tasks SET status='running' WHERE id=%s", (task["id"],))
+    conn.commit()              # release the budget row before the provider call (no DB locks held across network calls)
     try:
         out = runner(step)
     except Exception as exc:  # noqa: BLE001

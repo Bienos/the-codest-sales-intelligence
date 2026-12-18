@@ -1194,7 +1194,7 @@ def register_today(app: FastAPI) -> None:
     @app.get("/api/nav/counts")
     def counts(request: Request, p: Principal = Depends(require("today.read"))):
         """The sidebar's counts, kept for two minutes per person (marking an item on Today clears them). Older counts (up to
-        NAV_STALE_S) are answered at once and read again in the background."""
+        NAV_STALE_S) are answered at once and read again in the background; with none kept, {"pending": true} at once and a background read."""
         key, now = str(p.user_id), time.monotonic()
         hit = _nav_cache.get(key)
         if hit and now - hit[0] < NAV_TTL_S:
@@ -1207,10 +1207,16 @@ def register_today(app: FastAPI) -> None:
                 threading.Thread(target=_refresh_nav, args=(request.app.state.db, p, request.app.state.settings, key),
                                  name="nav-counts", daemon=True).start()
             return hit[1]
-        with request.app.state.db.tx() as conn:
-            value = nav_counts(conn, p, request.app.state.settings)
-        _nav_cache[key] = (now, value)
-        return value
+        # Nothing kept (after a deploy or a restart, or more than NAV_STALE_S since the last read): the read is a whole Today brief, 17 to 49 s
+        # on production in December, and the Today page asks for its own brief at the same moment. Answer at once and read in the
+        # background; the sidebar asks again shortly when it gets {"pending": true}.
+        with _nav_lock:
+            start = key not in _nav_refreshing
+            _nav_refreshing.add(key)
+        if start:
+            threading.Thread(target=_refresh_nav, args=(request.app.state.db, p, request.app.state.settings, key),
+                             name="nav-counts", daemon=True).start()
+        return {"pending": True}
 
     @app.get("/api/today/brief")
     def today_brief(request: Request, p: Principal = Depends(require("today.read"))):

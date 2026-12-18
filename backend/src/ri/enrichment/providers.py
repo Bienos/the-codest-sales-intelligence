@@ -122,6 +122,7 @@ def enrich_person_with_approval(conn: Conn, provider: EnrichmentProvider, *, per
                            operation="enrich_person", payload=payload)
     mark_executing(conn, approval_id, key)                      # single-use: a second call with the same approval fails
     reserve(conn, provider.provider_id, "contact_enrichment", period, est.credits, key=f"enrich:{key}", ref_type="person", ref_id=person_id, purpose="approved contact enrichment")
+    conn.commit()              # the approval is marked executing and the credits reserved before the provider call; no lock held across it
     try:
         result = asyncio.run(provider.enrich_person(person_external_id))
     except Exception as exc:  # noqa: BLE001
