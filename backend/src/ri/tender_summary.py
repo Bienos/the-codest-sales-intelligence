@@ -38,7 +38,7 @@ RESERVE_FRACTION = 0.1     # tender explanations feed the daily digest: they may
                            # At 0.3 they stopped on 9 Dec 2026 at 71% of the token cap with hundreds of ICP notices waiting.
 MAX_TOKENS = 12000         # output room for a full batch in two languages
 RETRY_SKIPPED_DAYS = 7     # a notice the model gave no usable answer for is tried again (alone) after a week
-WAITING_JOB = ("scheduled", "claimed", "fetching", "parsing", "verifying", "committing", "retryable_failed")
+WAITING_JOB = ("scheduled", "claimed", "fetching", "parsing", "verifying", "committing")   # a retryable_failed run no longer holds new runs back
 WORK_TYPES = ("software_development", "maintenance_support", "consulting", "licences_products", "infrastructure_hardware", "data_ai", "testing_qa", "other")
 FIT_LEVELS = ("strong", "possible", "weak", "none")
 _WORK_ALIASES = {"development": "software_development", "software": "software_development", "maintenance": "maintenance_support",

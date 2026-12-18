@@ -349,3 +349,40 @@ def test_test_send_uses_their_gmail_without_smtp(app_world, conn, monkeypatch):
     monkeypatch.setattr(gmail_send.GmailApiSink, "send_message", lambda self, *a: sends.append(a))
     r = w["c"].post("/api/me/daily-brief/send", headers=w["h"])
     assert r.status_code == 200 and sends and sends[0][0] == OWN
+
+
+class DisconnectingSink(Sink):
+    """Fails like the scheduler's SMTP did on 14 Dec 2026, then works."""
+
+    def __init__(self, failures: int):
+        super().__init__()
+        self.failures = failures
+
+    def send_message(self, to, subject, text, html=None):
+        if self.failures > 0:
+            self.failures -= 1
+            import smtplib
+            raise smtplib.SMTPServerDisconnected("Connection unexpectedly closed")
+        return super().send_message(to, subject, text, html)
+
+
+def test_a_send_that_never_left_is_tried_again_on_later_ticks_at_most_three_times(conn, monkeypatch):
+    mk_user(conn)
+    conn.commit()
+    monkeypatch.setattr(db_, "is_quiet", lambda d: False)
+    sink = DisconnectingSink(failures=1)
+    assert db_.step(conn, settings(), sink, now=TUE_0800, cfg=CFG) == {"daily_brief_failed": 1}
+    assert db_.step(conn, settings(), sink, now=TUE_0800 + timedelta(minutes=5), cfg=CFG) == {"daily_brief_sent": 1}
+    assert len(sink.sent) == 1 and q1(conn, "SELECT status FROM notifications_sent WHERE kind='daily_brief'")["status"] == "sent"
+    assert db_.step(conn, settings(), sink, now=TUE_0800 + timedelta(minutes=10), cfg=CFG) == {}          # sent: never twice
+
+
+def test_retries_stop_after_three_attempts_and_an_ambiguous_failure_is_not_retried(conn, monkeypatch):
+    mk_user(conn)
+    conn.commit()
+    monkeypatch.setattr(db_, "is_quiet", lambda d: False)
+    sink = DisconnectingSink(failures=10)
+    for i in range(5):
+        db_.step(conn, settings(), sink, now=TUE_0800 + timedelta(minutes=5 * i), cfg=CFG)
+    assert sink.failures == 10 - db_.MAX_SEND_ATTEMPTS                   # three tries in all, then it waits for tomorrow
+    assert not db_.not_delivered("RuntimeError: 500 from the server") and db_.not_delivered("SMTPServerDisconnected: closed")

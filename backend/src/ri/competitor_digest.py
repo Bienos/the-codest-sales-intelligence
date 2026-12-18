@@ -47,11 +47,20 @@ class SmtpSink:
             s.send_message(msg)
 
 
-def email_sink(subject: str = "Competitor digest") -> SmtpSink | None:
+def smtp_sink(subject: str = "Competitor digest") -> SmtpSink | None:
     host, sender = os.environ.get("RI_SMTP_HOST"), os.environ.get("RI_SMTP_FROM")
     if not host or not sender:
         return None
     return SmtpSink(host, int(os.environ.get("RI_SMTP_PORT") or 587), os.environ.get("RI_SMTP_USER") or None, read_secret("RI_SMTP_PASSWORD"), sender, subject)
+
+
+def email_sink(subject: str = "Competitor digest") -> Any:
+    """The HTTP email API (RESEND_API_KEY) first, the server's SMTP as the fallback; None when neither is set up."""
+    from .notify.email_api import FallbackSink, api_sink
+    api, smtp = api_sink(subject), smtp_sink(subject)
+    if api and smtp:
+        return FallbackSink(api, smtp)
+    return api or smtp
 
 
 def build(conn: Conn, now: datetime) -> dict[str, Any]:

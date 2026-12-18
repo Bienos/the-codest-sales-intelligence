@@ -33,6 +33,7 @@ DEFAULT_MINUTES = 15
 PLAN_SHOWN = 7
 NEWS_SHOWN = 6
 MOVES_SHOWN = 4
+MAX_SEND_ATTEMPTS = 3        # a failed send is tried again on the next ticks, at most this many times a day
 FREE_MAIL = {"gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "yahoo.com", "icloud.com", "wp.pl", "o2.pl", "onet.pl",
              "interia.pl", "proton.me", "protonmail.com"}
 OWN_DOMAIN = "thecodest.co"
@@ -442,8 +443,11 @@ def _key(day: date, email: str) -> str:
 
 def _record(conn: Conn, key: str, email: str, status: str, d: dict[str, Any] | None, err: str | None = None) -> None:
     summary = {"plan": len(d["plan"]), "meetings": len(d["calendar"]["events"]) + len(d["pipedrive"]), "deadlines": len(d["deadlines"])} if d else {}
+    # A failed send is retried on later ticks (MAX_SEND_ATTEMPTS); each try overwrites the failed row and counts the attempt.
     conn.execute("INSERT INTO notifications_sent(dedup_key, recipient, kind, channel, payload_summary, status, error) VALUES (%s,%s,%s,'email',%s,%s,%s) "
-                 "ON CONFLICT (dedup_key) DO NOTHING", (key, email, KIND, jb(summary), status, (err or "")[:200] or None))
+                 "ON CONFLICT (dedup_key) DO UPDATE SET status=EXCLUDED.status, error=EXCLUDED.error, payload_summary=EXCLUDED.payload_summary "
+                 "|| jsonb_build_object('attempts', coalesce((notifications_sent.payload_summary->>'attempts')::int, 1) + 1) "
+                 "WHERE notifications_sent.status='failed'", (key, email, KIND, jb(summary), status, (err or "")[:200] or None))
 
 
 def deliver(conn: Conn, settings: Any, user: dict[str, Any], sink: Any, *, now: datetime | None = None, cfg: Config | None = None,
@@ -470,6 +474,16 @@ def deliver(conn: Conn, settings: Any, user: dict[str, Any], sink: Any, *, now: 
     return status
 
 
+# Failures that prove the message never left: only these are tried again, so a brief never goes out twice (a 5xx after the request
+# was sent may still have delivered it).
+_NOT_DELIVERED = ("SMTPServerDisconnected", "SMTPConnectError", "ConnectError", "ConnectTimeout", "ConnectionRefusedError",
+                  "EmailSendError: email API answered 4")
+
+
+def not_delivered(error: str | None) -> bool:
+    return bool(error) and str(error).startswith(_NOT_DELIVERED)
+
+
 def due(cfg: Config, now: datetime) -> bool:
     local = now.astimezone(cfg.tz)
     return local.weekday() in cfg.days and local.time() >= cfg.at
@@ -488,8 +502,10 @@ def step(conn: Conn, settings: Any, sink: Any, now: datetime | None = None, cfg:
     if len(users) < len(cfg.to):
         out["daily_brief_not_users"] = len(cfg.to) - len(users)
     for u in users:
-        if q1(conn, "SELECT 1 FROM notifications_sent WHERE dedup_key=%s", (_key(day, u["email"]),)):
-            continue
+        prev = q1(conn, "SELECT status, error, coalesce((payload_summary->>'attempts')::int, 1) AS attempts FROM notifications_sent WHERE dedup_key=%s",
+                  (_key(day, u["email"]),))
+        if prev and not (prev["status"] == "failed" and int(prev["attempts"]) < MAX_SEND_ATTEMPTS and not_delivered(prev["error"])):
+            continue                                       # sent, skipped, blocked, may have gone out, or failed MAX_SEND_ATTEMPTS times
         own = gmail_send.sink_for(conn, settings, u)      # their own Gmail (API over HTTPS) first; the server's SMTP otherwise
         if (own or sink) is None:
             out["daily_brief_no_sender"] = out.get("daily_brief_no_sender", 0) + 1
@@ -503,4 +519,7 @@ def step(conn: Conn, settings: Any, sink: Any, now: datetime | None = None, cfg:
             status = "failed"
         conn.commit()
         out[f"daily_brief_{status}"] = out.get(f"daily_brief_{status}", 0) + 1
+    if out.get("daily_brief_sent") and os.environ.get("RI_DIGEST_HEARTBEAT_URL"):
+        from .email_api import ping_heartbeat
+        out["daily_brief_heartbeat"] = ping_heartbeat()     # only after a sender accepted it: a silent morning alerts from outside the worker
     return out

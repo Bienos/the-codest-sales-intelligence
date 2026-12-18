@@ -43,6 +43,8 @@ def run_checks(conn: Conn) -> list[dict[str, str]]:
     check("worker_lost_jobs", not lost, f"{lost} job(s) were ended because the worker vanished while running them (likely out of memory) in the last 24 hours. Look at the worker's events on Render.")
     billing = q1(conn, "SELECT count(*) AS n FROM jobs WHERE last_error_class='provider_billing' AND status IN ('retryable_failed','permanent_failed') AND updated_at > now() - interval '12 hours'")["n"]  # type: ignore[index]
     legacy = q1(conn, "SELECT count(*) AS n FROM dead_letters WHERE replayed_at IS NULL AND error ILIKE '%%credit balance%%' AND created_at > now() - interval '7 days'")["n"]  # type: ignore[index]
+    # calls refused for credit are recorded on provider_usage, not only on jobs: Exa's 402s from 11 Dec 2026 showed only there
+    billing += q1(conn, "SELECT count(*) AS n FROM provider_usage WHERE status LIKE 'error:provider_billing%%' AND at > now() - interval '12 hours'")["n"]  # type: ignore[index]
     check("provider_billing", not (billing or legacy), "A provider account is out of credit (Anthropic: 'credit balance is too low'). Reading and extraction are stalled until it is topped up; failed work retries by itself or can be replayed.")
     from .recall import coverage_grid, source_yield_drops
     ran = q1(conn, "SELECT count(*) AS n FROM monitoring_runs m JOIN sources s ON s.source_id = m.source_id WHERE s.source_family = 'procurement' AND m.status = 'success'")["n"]  # type: ignore[index]

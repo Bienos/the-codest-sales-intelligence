@@ -24,6 +24,9 @@ envVarGroups:
       - {key: RI_SMTP_USER, sync: false}                 # the mailbox that sends, e.g. sales-os@thecodest.co
       - {key: RI_SMTP_FROM, sync: false}                 # the From line, e.g. "Sales OS <sales-os@thecodest.co>"
       - {key: RI_DAILY_BRIEF_TO, sync: false}            # who gets the daily brief email: comma-separated addresses of app users; empty = nobody
+      - {key: RESEND_API_KEY, sync: false}               # HTTP email API for the daily brief and digests (SMTP becomes the fallback); needs a verified sending domain
+      - {key: RI_EMAIL_FROM, sync: false}                # the From line for the email API, e.g. "Sales OS <sales-os@thecodest.co>"; defaults to RI_SMTP_FROM
+      - {key: RI_DIGEST_HEARTBEAT_URL, sync: false}      # dead-man's switch ping (e.g. a Healthchecks.io check) sent only after a brief was accepted for delivery
 services:
   - type: web
     name: ri-api
