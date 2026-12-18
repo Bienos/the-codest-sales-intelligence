@@ -217,12 +217,26 @@ def compose(conn: Conn, settings: Any, user: dict[str, Any], now: datetime | Non
         "moves": market_moves(conn, now, 7 if monday else 1),
         "glance": b.get("glance") or {},
         "notes": data_notes(conn, now),
+        "intel": _intel(conn, now, user["email"], local.date(), monday),
     }
+
+
+def _intel(conn: Conn, now: datetime, email: str, day: date, monday: bool) -> dict[str, Any] | None:
+    """The intelligence digest (notify/intel.py). Its failure must never stop the brief: the email then goes without it."""
+    from .intel import build
+    try:
+        with conn.transaction():
+            return build(conn, now, email, day, monday)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("daily brief: intelligence digest left out (%s: %s)", type(exc).__name__, str(exc)[:160])
+        return None
 
 
 def is_quiet(d: dict[str, Any]) -> bool:
     """Nothing to do and nothing new: no email (Monday always goes, it opens the week)."""
-    return not (d["monday"] or d["plan"] or d["calendar"]["events"] or d["pipedrive"] or d["deadlines"] or d["new_tenders"] or d["news"] or d["moves"])
+    from .intel import has_news
+    return not (d["monday"] or d["plan"] or d["calendar"]["events"] or d["pipedrive"] or d["deadlines"] or d["new_tenders"] or d["news"] or d["moves"]
+                or has_news(d.get("intel")))
 
 
 # ------------------------------------------------------------------ rendering
@@ -242,6 +256,10 @@ def subject(d: dict[str, Any]) -> str:
         bits.append(f"{meetings} in your calendar")
     if d["deadlines"]:
         bits.append(f"{len(d['deadlines'])} tender{'s' if len(d['deadlines']) != 1 else ''} closing")
+    from .intel import count_items
+    found = count_items(d.get("intel"))
+    if found:
+        bits.append(f"{found} new finding{'s' if found != 1 else ''}")
     return f"Your day, {d['weekday'][:3]} {d['date'].day} {d['date'].strftime('%b')}: " + ", ".join(bits)
 
 
@@ -282,18 +300,23 @@ def render_text(d: dict[str, Any], base: str, tz: ZoneInfo) -> str:
         if not d["calendar"]["connected"]:
             out.append(f" Connect Google Calendar to see your meetings here: {base}/connections")
         out.append("")
-    if d["deadlines"] or d["new_tenders"]:
+    intel = d.get("intel")
+    if intel:
+        from .intel_render import text_sections
+        out += text_sections(intel, base)
+    new_tenders = [] if intel else d["new_tenders"]
+    if d["deadlines"] or new_tenders:
         out.append("TENDERS")
         for t in d["deadlines"]:
             out.append(f" Closes {t['date']:%a %d %b}: {t['name']}" + (f" - {t['title']}" if t.get("title") else ""))
-        for t in d["new_tenders"]:
+        for t in new_tenders:
             out.append(f" New: {t['name']}" + (f" - {t['text']}" if t.get("text") else ""))
         out += [f" All tenders: {base}/tenders", ""]
     if d["news"]:
         out.append("YOUR ACCOUNTS: WHAT CHANGED")
         out += [f" - {n['name']}: {n['text'] or ''}".rstrip(": ") for n in d["news"]]
         out.append("")
-    if d["moves"]:
+    if d["moves"] and not intel:
         out.append("MARKET" + (" THIS WEEK" if d["monday"] else ""))
         for m in d["moves"]:
             out.append(f" - {m['name']}: {m['headline']}" + (f" So what: {m['so_what']}" if m.get("so_what") else ""))
@@ -345,6 +368,11 @@ def _chip(text: str, fg: str = NAVY, bg: str = TINT1) -> str:
     return f'<span style="display:inline-block;{LABEL};letter-spacing:.06em;font-size:11px;color:{fg};background:{bg};padding:3px 7px">{_e(text)}</span>'
 
 
+def _found(d: dict[str, Any]) -> int:
+    from .intel import count_items
+    return count_items(d.get("intel"))
+
+
 def render_html(d: dict[str, Any], base: str, tz: ZoneInfo) -> str:
     """The brief as a branded, inline-styled email (tables for layout, as email clients need); every value is escaped."""
     meet = _meetings(d, tz)
@@ -360,12 +388,15 @@ def render_html(d: dict[str, Any], base: str, tz: ZoneInfo) -> str:
            f'<h1 style="font:600 30px/1.15 {SANS};color:#FFFFFF;margin:8px 0 8px;letter-spacing:-.01em">{hello}</h1>'
            f'<p style="font:16px/1.5 {SANS};color:{ON_NAVY};margin:0">Here is your {_e(d["weekday"])}. {_e(lead)}</p></td></tr>']
     # the day in numbers
-    stats = [(len(d["plan"]), "Actions"), (len(meet), "Meetings"), (len(d["deadlines"]), "Tenders closing"), (len(d["news"]) + len(d["moves"]), "Changes")]
+    stats = [(len(d["plan"]), "Actions"), (len(meet), "Meetings"), (len(d["deadlines"]), "Tenders closing"), (len(d["news"]) + len(d["moves"]) + _found(d), "New findings")]
     cells = "".join(f'<td width="25%" valign="top" style="padding:16px 8px 16px 20px;{"border-left:1px solid " + LINE + ";" if i else ""}">'
                     f'<div style="font:600 28px/1 {SANS};color:{PINK if n and i == 0 else NAVY}">{n}</div>'
                     f'<div style="{LABEL};font-size:10px;color:{MUTED};margin-top:6px">{_e(lab)}</div></td>' for i, (n, lab) in enumerate(stats))
     out.append(f'<tr><td style="padding:0 0 16px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
                f'style="background:#FFFFFF;border:1px solid {LINE};border-top:0"><tr>{cells}</tr></table></td></tr>')
+    if d.get("intel"):
+        from .intel_render import html_banner
+        out.append(html_banner(d["intel"]))
     if d["plan"]:
         rows = []
         for i, x in enumerate(d["plan"], 1):
@@ -389,20 +420,25 @@ def render_html(d: dict[str, Any], base: str, tz: ZoneInfo) -> str:
             rows.append(f'<p {SMALL}>{_e(d["calendar"]["error"])}</p>')
         foot = "" if d["calendar"]["connected"] else _more(base + "/connections", "Connect Google Calendar to see your meetings")
         out.append(_card("In your calendar", rows, foot))
-    if d["deadlines"] or d["new_tenders"]:
+    intel = d.get("intel")
+    if intel:
+        from .intel_render import html_sections
+        out += html_sections(intel, base)
+    new_tenders = [] if intel else d["new_tenders"]
+    if d["deadlines"] or new_tenders:
         rows = []
         for t in d["deadlines"]:
             label = f"{t['name']}" + (f" - {t['title']}" if t.get("title") else "")
             rows.append(f'<p style="margin:0 0 6px">{_chip("Closes " + t["date"].strftime("%a %d %b"), "#FFFFFF", PINK_SOLID)}</p>'
                         f'<p {P}>{_a(t["url"], label, bold=True) if t.get("url") else "<b style=" + chr(39) + "color:" + NAVY + chr(39) + ">" + _e(label) + "</b>"}</p>')
-        for t in d["new_tenders"]:
+        for t in new_tenders:
             rows.append(f'<p style="margin:0 0 6px">{_chip("New")}</p><p {P}><b style="color:{NAVY}">{_e(t["name"])}</b></p>'
                         + (f'<p {SMALL}>{_e(t["text"])}</p>' if t.get("text") else ""))
         out.append(_card("Tenders", rows, _more(base + "/tenders", "All tenders")))
     if d["news"]:
         rows = [f'<p {P}>{_a(base + n["path"], n["name"], bold=True)}</p>' + (f'<p {SMALL}>{_e(n["text"])}</p>' if n.get("text") else "") for n in d["news"]]
         out.append(_card("Your accounts: what changed", rows))
-    if d["moves"]:
+    if d["moves"] and not intel:
         rows = [f'<p {P}><b style="color:{NAVY}">{_e(m["name"])}</b> {_e(m["headline"])}</p>'
                 + (f'<p style="font:13px/1.5 {SANS};color:{BODY};background:{TINT2};border-left:3px solid {PURPLE};padding:8px 12px;margin:8px 0 0">'
                    f'<b style="color:{NAVY}">So what:</b> {_e(m["so_what"])}</p>' if m.get("so_what") else "") for m in d["moves"]]
@@ -471,6 +507,13 @@ def deliver(conn: Conn, settings: Any, user: dict[str, Any], sink: Any, *, now: 
         log.warning("daily brief: not sent (%s)", type(exc).__name__)
     if not force:
         _record(conn, key, user["email"], status, d, err)
+        if status == "sent" and d.get("intel"):
+            from .intel import record_shown
+            try:
+                with conn.transaction():
+                    record_shown(conn, user["email"], d["date"], d["intel"])
+            except Exception as exc:  # noqa: BLE001 - tomorrow may repeat an item; the email itself went
+                log.warning("daily brief: shown items not recorded (%s)", type(exc).__name__)
     return status
 
 
