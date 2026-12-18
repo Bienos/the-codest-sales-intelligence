@@ -298,8 +298,19 @@ def xlsx_client(workbook_key: str, workbook_id: str, data: bytes) -> XlsxSheetsC
     return XlsxValuesClient(workbook_id, io.BytesIO(data), {ct.title for ct in cts})
 
 
-MAX_XLSX_BYTES = 25 * 1024 * 1024
-MAX_XLSX_UNCOMPRESSED = 120 * 1024 * 1024        # full (not read-only) loading is needed for cell hyperlinks, and it costs several times this in memory
+def _mb_from_env(name: str, default_mb: int) -> int:
+    import os
+
+    try:
+        return max(1, int(os.environ.get(name, default_mb))) * 1024 * 1024
+    except ValueError:
+        return default_mb * 1024 * 1024
+
+
+# An upload is held whole in memory, stored in import_uploads.content (bytea) until the worker has imported it, and then loaded by openpyxl.
+# The caps protect the API and worker processes, not the database. Raise them with RI_MAX_XLSX_MB / RI_MAX_XLSX_UNCOMPRESSED_MB if the instance has the memory.
+MAX_XLSX_BYTES = _mb_from_env("RI_MAX_XLSX_MB", 100)
+MAX_XLSX_UNCOMPRESSED = _mb_from_env("RI_MAX_XLSX_UNCOMPRESSED_MB", 400)   # full (not read-only) loading is needed for cell hyperlinks, and it costs several times this in memory
 
 
 def detect_workbook(data: bytes) -> str:
@@ -308,7 +319,7 @@ def detect_workbook(data: bytes) -> str:
     import zipfile
 
     if len(data) > MAX_XLSX_BYTES:
-        raise ValueError("file is larger than 25 MB")
+        raise ValueError(f"file is larger than {MAX_XLSX_BYTES // (1024 * 1024)} MB")
     if data[:4] != b"PK\x03\x04":
         raise ValueError("not an .xlsx file (export the sheet as Microsoft Excel .xlsx)")
     try:
