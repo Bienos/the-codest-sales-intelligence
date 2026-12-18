@@ -221,12 +221,18 @@ def compose(conn: Conn, settings: Any, user: dict[str, Any], now: datetime | Non
         # since the last working morning: Friday's for a Monday email
         "deals": _guarded(conn, "deal recap", lambda: _deals(conn, settings, user, now, now - timedelta(days=3 if monday else 1))),
         "baskets": _guarded(conn, "signal baskets", lambda: _baskets(conn, now)) or [],
+        "market": _guarded(conn, "competitors and market", lambda: _market(conn, p, now)),
     }
 
 
 def _deals(conn: Conn, settings: Any, user: dict[str, Any], now: datetime, since: datetime) -> dict[str, Any] | None:
     from .deals_recap import deal_recap
     return deal_recap(conn, settings, user.get("pipedrive_user_id"), now, since)
+
+
+def _market(conn: Conn, p: Any, now: datetime) -> dict[str, Any] | None:
+    from .market_review import review
+    return review(conn, p, now)
 
 
 def _baskets(conn: Conn, now: datetime) -> list[dict[str, Any]]:
@@ -330,6 +336,9 @@ def render_text(d: dict[str, Any], base: str, tz: ZoneInfo) -> str:
     if d.get("baskets"):
         from .deals_recap import text_baskets
         out += text_baskets(d["baskets"]) + [f" Buying signals: {base}/signals", ""]
+    if d.get("market"):
+        from .market_review import text as market_text
+        out += market_text(d["market"]) + [f" Market trends: {base}/market", ""]
     intel = d.get("intel")
     if intel:
         from .intel_render import text_sections
@@ -460,6 +469,9 @@ def render_html(d: dict[str, Any], base: str, tz: ZoneInfo) -> str:
     if d.get("baskets"):
         from .deals_recap import html_baskets
         out.append(_card("Buying signals this week, by basket", html_baskets(d["baskets"], style), _more(base + "/signals", "All buying signals")))
+    if d.get("market"):
+        from .market_review import html as market_html
+        out.append(_card("Competitors and market", market_html(d["market"], base, style), _more(base + "/market", "Open market trends")))
     intel = d.get("intel")
     if intel:
         from .intel_render import html_sections

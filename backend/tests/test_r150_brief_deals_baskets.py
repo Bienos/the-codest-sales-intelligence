@@ -95,3 +95,49 @@ def test_the_email_carries_both_sections_and_a_broken_one_is_left_out(conn, monk
     monkeypatch.setattr("ri.notify.deals_recap.deal_recap", lambda *a, **k: 1 / 0)
     d2 = db_.compose(conn, S, user, now=NOW)
     assert d2["deals"] is None and "Your deals" not in db_.render(d2, "https://app")["html"]
+
+
+def test_competitors_and_market_ranks_rivals_compares_themes_and_escapes(conn, monkeypatch):
+    from ri import market_pulse as mp
+    from ri.access import Principal
+    from ri.notify import market_review as mr
+
+    def mv(firm, key, days, kind, head, impact=2):
+        return {"competitor_key": key, "name": firm, "origin": "PL", "n": 100, "pl": True, "happened_on": (NOW - timedelta(days=days)).date().isoformat(),
+                "move_type": kind, "headline": head, "so_what": None, "source_url": f"https://{key}.example/news", "impact": impact}
+    moves = [mv("STX <Next>", "stx", 2, "offer", "Launches an AI <b>delivery</b> offer"), mv("STX <Next>", "stx", 10, "market", "Opens Nordics"),
+             mv("10Clouds", "tc", 5, "hiring", "Hires a CTO"), mv("Netguru", "ng", 40, "offer", "Older offer"), mv("Netguru", "ng", 45, "offer", "Older still")]
+    monkeypatch.setattr(mp, "recent_moves", lambda conn, now: moves)
+    monkeypatch.setattr(mp, "demand", lambda conn, p, now: {"days": 90, "regions": [{"key": "UK", "label": "UK", "now": 40, "before": 30, "pct": 33},
+                                                                                     {"key": "PL", "label": "Poland", "now": 0, "before": 0, "pct": None}]})
+    monkeypatch.setattr(mp, "job_market", lambda conn, now: {"offers": 12345, "change_4w": -4.2})
+    p = Principal("u", "a@x", "admin", "", None, frozenset({"competitors.read", "accounts.read"}))
+    r = mr.review(conn, p, NOW)
+    assert [a["firm"] for a in r["active"]] == ["STX <Next>", "10Clouds"] and r["active"][0]["moves"] == 2
+    assert (r["moves_now"], r["moves_before"]) == (3, 2)
+    offer = next(t for t in r["themes"] if t["key"] == "offer")
+    assert (offer["now"], offer["before"]) == (1, 2)
+    assert [x["label"] for x in r["demand"]] == ["UK"]                       # a region with nothing either side is not listed
+    style = {"e": db_._e, "NAVY": db_.NAVY, "PINK": db_.PINK, "PURPLE": db_.PURPLE, "TINT1": db_.TINT1, "MUTED": db_.MUTED, "BODY": db_.BODY,
+             "P": db_.P, "SMALL": db_.SMALL, "SANS": db_.SANS, "MONO": db_.MONO}
+    html = "".join(mr.html(r, "https://app", style))
+    assert "STX &lt;Next&gt;" in html and "<b>delivery</b>" not in html and "+33%" in html and "12,345 active offers" in html
+    assert "COMPETITORS AND MARKET" in "\n".join(mr.text(r))
+    # without the competitor permission, no rival is named
+    seller = Principal("u", "a@x", "bdm", "", None, frozenset({"accounts.read"}))
+    assert "active" not in mr.review(conn, seller, NOW)
+
+
+def test_the_email_has_the_competitors_and_market_card_and_survives_its_failure(conn, monkeypatch):
+    from test_r54_gmail import mk_user
+    from ri import market_pulse as mp
+    uid = mk_user(conn)
+    conn.execute("UPDATE users SET role='admin' WHERE id=%s", (uid,))
+    conn.commit()
+    user = conn.execute("SELECT * FROM users WHERE id=%s", (uid,)).fetchone()
+    monkeypatch.setattr(mp, "job_market", lambda conn, now: {"offers": 9000, "change_4w": 3})
+    d = db_.compose(conn, S, user, now=NOW)
+    assert d["market"] and "Competitors and market" in db_.render(d, "https://app")["html"]
+    monkeypatch.setattr(mp, "job_market", lambda conn, now: 1 / 0)
+    d2 = db_.compose(conn, S, user, now=NOW)
+    assert d2["market"] is None and "Good morning" in db_.render(d2, "https://app")["html"]
