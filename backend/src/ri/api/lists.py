@@ -8,6 +8,7 @@ from datetime import date, datetime, timezone
 from typing import Any
 
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from ..access import Principal, org_scope_sql
@@ -183,22 +184,28 @@ def register(app: FastAPI) -> None:
     async def upload(request: Request, file: UploadFile = File(...), dry_run: bool = Query(False), p: Principal = Depends(require("admin.sources"))):
         """Queue an uploaded export for import. With dry_run the worker reads and matches it in full, keeps only the summary and changes nothing."""
         data = await file.read(MAX_XLSX_BYTES + 1)
-        try:
-            key = detect_workbook(data)
-        except ValueError as exc:
-            raise HTTPException(400, str(exc)) from exc
-        sha = hashlib.sha256(data).hexdigest()
         name = re.sub(r"[^\w .()\-]", "_", file.filename or "workbook.xlsx")[:120]
-        with tx(request) as conn:
-            # The database's default statement timeout is too short to store a large workbook in one INSERT; allow it for this transaction only.
-            conn.execute("SET LOCAL statement_timeout = '90s'")
-            up = conn.execute("INSERT INTO import_uploads(workbook_key, filename, sha256, size_bytes, content, uploaded_by, dry_run) VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id",
-                              (key, name, sha, len(data), data, p.email, dry_run)).fetchone()
-            jid, _ = enqueue(conn, "sheet_import_xlsx", {"upload_id": str(up["id"]), "dry_run": dry_run}, idempotency_key=f"xlsx-upload:{up['id']}", max_attempts=1)
-            conn.execute("UPDATE import_uploads SET job_id=%s WHERE id=%s", (jid, up["id"]))
-            audit(conn, actor=p.email, operation="sheet_upload", record_type="import_upload", record_id=str(up["id"]),
-                  detail={"workbook": key, "bytes": len(data), "sha256": sha, "dry_run": dry_run})
-            return {"upload_id": str(up["id"]), "workbook": key, "workbook_name": WORKBOOK_NAMES.get(key, key), "status": "queued", "bytes": len(data), "dry_run": dry_run}
+
+        def store() -> dict[str, Any]:
+            # Everything here blocks (zip and openpyxl checks, hashing, one large INSERT). It runs in a worker thread: done on the event loop it
+            # stalled the health check, and the platform restarted the API in the middle of the upload.
+            try:
+                key = detect_workbook(data)
+            except ValueError as exc:
+                raise HTTPException(400, str(exc)) from exc
+            sha = hashlib.sha256(data).hexdigest()
+            with tx(request) as conn:
+                # The database's default statement timeout is too short to store a large workbook in one INSERT; allow it for this transaction only.
+                conn.execute("SET LOCAL statement_timeout = '90s'")
+                up = conn.execute("INSERT INTO import_uploads(workbook_key, filename, sha256, size_bytes, content, uploaded_by, dry_run) VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id",
+                                  (key, name, sha, len(data), data, p.email, dry_run)).fetchone()
+                jid, _ = enqueue(conn, "sheet_import_xlsx", {"upload_id": str(up["id"]), "dry_run": dry_run}, idempotency_key=f"xlsx-upload:{up['id']}", max_attempts=1)
+                conn.execute("UPDATE import_uploads SET job_id=%s WHERE id=%s", (jid, up["id"]))
+                audit(conn, actor=p.email, operation="sheet_upload", record_type="import_upload", record_id=str(up["id"]),
+                      detail={"workbook": key, "bytes": len(data), "sha256": sha, "dry_run": dry_run})
+                return {"upload_id": str(up["id"]), "workbook": key, "workbook_name": WORKBOOK_NAMES.get(key, key), "status": "queued", "bytes": len(data), "dry_run": dry_run}
+
+        return await run_in_threadpool(store)
 
     @app.post("/api/admin/import/sync")
     def sync_from_google(request: Request, workbook: str = Query(..., pattern="^[ABCD]$"), p: Principal = Depends(require("admin.sources"))):
