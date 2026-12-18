@@ -190,6 +190,8 @@ def register(app: FastAPI) -> None:
         sha = hashlib.sha256(data).hexdigest()
         name = re.sub(r"[^\w .()\-]", "_", file.filename or "workbook.xlsx")[:120]
         with tx(request) as conn:
+            # The database's default statement timeout is too short to store a large workbook in one INSERT; allow it for this transaction only.
+            conn.execute("SET LOCAL statement_timeout = '90s'")
             up = conn.execute("INSERT INTO import_uploads(workbook_key, filename, sha256, size_bytes, content, uploaded_by, dry_run) VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id",
                               (key, name, sha, len(data), data, p.email, dry_run)).fetchone()
             jid, _ = enqueue(conn, "sheet_import_xlsx", {"upload_id": str(up["id"]), "dry_run": dry_run}, idempotency_key=f"xlsx-upload:{up['id']}", max_attempts=1)
