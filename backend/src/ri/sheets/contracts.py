@@ -181,7 +181,8 @@ CONTRACTS += [
 # START & COVERAGE, LEAD FINDER, ACCOUNT FINDER, ENRICHMENT QUEUE, TAXONOMY and MARKET COVERAGE are working tabs: reported, not imported.
 # Added by 4 Dec 2026 (last columns): "Email domain" on ACCOUNTS; the Clay email workflow ("Send to Clay", "Clay status", "Sent to Clay at",
 # "Email confidence") and "Pipedrive owner" on LEADS. The lead database is the master list (owner's decision of 4 Dec 2026).
-# Added by 18 Dec 2026 (last column of LEADS): "Email verification (auto)", the sheet's own summary of the Clay check.
+# Added by 18 Dec 2026 (last column of LEADS): "Email verification (auto)", the sheet's own summary of the Clay check; read by
+# lead_db.lead_email_status ("Clay: do not send" makes the address unusable; it fills an empty "Email status").
 CONTRACTS += [
     _c("C", "ACCOUNTS", "lead_db_account", tuple([
         "Account ID", "Company", "Website / domain", "Country", "Region (auto)", "Sector", "Full research notes (archive)", "Employees",
