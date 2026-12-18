@@ -53,8 +53,10 @@ def test_detect_workbook_validates_and_identifies():
     wb.save(buf)
     with pytest.raises(ValueError, match="unrecognised"):
         detect_workbook(buf.getvalue())
-    with pytest.raises(ValueError, match="25 MB"):
-        detect_workbook(b"PK\x03\x04" + b"0" * (26 * 1024 * 1024))
+    from ri.sheets.client import MAX_XLSX_BYTES
+
+    with pytest.raises(ValueError, match=f"{MAX_XLSX_BYTES // (1024 * 1024)} MB"):
+        detect_workbook(b"PK\x03\x04" + b"0" * (MAX_XLSX_BYTES + 1))
 
 
 def test_xlsx_import_is_idempotent_and_imports_dates_as_text(conn):
