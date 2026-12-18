@@ -87,6 +87,16 @@ NEWS_BASKET = {"engineering_job_opened": "Hiring capacity", "contractor_job_open
                "funding_announced": "Business change", "acquisition_announced": "Business change", "product_launch": "Business change",
                "technology_leader_appointed": "New leader"}
 
+# Where each kind of point comes from, shown under it ("Source: ..."), so a reader can judge it.
+AREA_SOURCE = {
+    "demand": "Our checked buying signals, counted per company and market.",
+    "signals": "Buying signals Sales OS found and checked on companies' own pages, job boards, news and public registers.",
+    "news": "Findings Sales OS read and checked from news, company pages and job boards.",
+    "rivals": "The competitor tracker: moves confirmed by review, from rivals' own sites, press and company registers.",
+    "tenders": "Public tender notices from TED, e-Zamówienia (Poland), Find a Tender and Contracts Finder (UK) and the German federal notice service, counted when first seen.",
+    "talent": "justjoin.it's public weekly count of active IT offers in Poland.",
+}
+
 
 def _change(now: int, before: int) -> float | None:
     return None if before == 0 else (now - before) / before
@@ -282,6 +292,8 @@ def build(conn: Conn, p: Principal, now: datetime | None = None) -> dict[str, An
                                        else "Clients find engineers more easily: lead with expertise and speed, not only capacity."),
                          "basis": _t("{} active offers on justjoin.it, {}% in 4 weeks.", j["offers"], round(j["change_4w"], 1)), "link": None,
                          "score": abs(j["change_4w"]) / 10})
+    for x in (*patterns, *picture):
+        x["source"] = _t(AREA_SOURCE[x["area"]])
     patterns.sort(key=lambda x: -x["score"])
     steady.sort(key=lambda x: -max(x["now"], x["before"]))
     trends_from = (start + timedelta(days=WARMUP_DAYS + 28)).date().isoformat() if start else None

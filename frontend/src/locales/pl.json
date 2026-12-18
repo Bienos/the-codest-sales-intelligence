@@ -9841,5 +9841,11 @@
   "Not enough new data yet to say what is changing.": "Za mało nowych danych, by powiedzieć, co się zmienia.",
   "Steady": "Bez zmian",
   "How a change is called: at least {} items on one side and a move of {}% or more, against the same length of time just before.": "Kiedy mówimy o zmianie: co najmniej {} pozycji po jednej stronie i ruch o {}% lub więcej, w porównaniu z takim samym okresem tuż wcześniej.",
-  "Background: what the published research says": "Tło: co mówią opublikowane badania"
+  "Background: what the published research says": "Tło: co mówią opublikowane badania",
+  "Our checked buying signals, counted per company and market.": "Nasze sprawdzone sygnały zakupowe, liczone według firmy i rynku.",
+  "Buying signals Sales OS found and checked on companies' own pages, job boards, news and public registers.": "Sygnały zakupowe znalezione i sprawdzone przez Sales OS na stronach firm, portalach z ofertami pracy, w wiadomościach i rejestrach publicznych.",
+  "Findings Sales OS read and checked from news, company pages and job boards.": "Ustalenia przeczytane i sprawdzone przez Sales OS z wiadomości, stron firm i portali z ofertami pracy.",
+  "The competitor tracker: moves confirmed by review, from rivals' own sites, press and company registers.": "Monitoring konkurencji: ruchy potwierdzone w przeglądzie, ze stron konkurentów, prasy i rejestrów firm.",
+  "justjoin.it's public weekly count of active IT offers in Poland.": "Publiczna tygodniowa liczba aktywnych ofert IT w Polsce na justjoin.it.",
+  "Public tender notices from TED, e-Zamówienia (Poland), Find a Tender and Contracts Finder (UK) and the German federal notice service, counted when first seen.": "Ogłoszenia o przetargach publicznych z TED, e-Zamówień, Find a Tender i Contracts Finder (Wielka Brytania) oraz niemieckiego federalnego serwisu ogłoszeń, liczone od pierwszego pojawienia się."
 }

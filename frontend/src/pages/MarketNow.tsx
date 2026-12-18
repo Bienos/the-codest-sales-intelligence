@@ -11,8 +11,8 @@ import { SourceChip } from "./MarketBrief";
 
 type Text = { t: string; a: (string | number)[] };
 type Pattern = { area: Area; key: string; now: number; before: number | null; pct: number | null; direction: "up" | "down";
-  title: Text; meaning: Text; basis: Text; link: string | null };
-type Picture = { area: Area; title: Text; items: { label: string; n: number; share?: number | null }[]; basis: Text; link: string | null };
+  title: Text; meaning: Text; basis: Text; link: string | null; source?: Text };
+type Picture = { area: Area; title: Text; items: { label: string; n: number; share?: number | null }[]; basis: Text; link: string | null; source?: Text };
 type Area = "demand" | "signals" | "news" | "rivals" | "tenders" | "talent";
 export type MarketNowData = {
   as_of: string; patterns: Pattern[]; more: number; picture: Picture[];
@@ -46,6 +46,7 @@ function PatternCard({ p }: { p: Pattern }) {
     {p.before != null && <Pair now={p.now} before={p.before} />}
     {p.meaning.t && <p className="mn-mean"><b>{tr("What it means for us")}</b> {say(p.meaning)}</p>}
     <p className="mn-basis">{say(p.basis)}</p>
+    {p.source && <p className="mn-src"><b>{tr("Source")}:</b> {say(p.source)}</p>}
     {p.link && <Link className="mn-link" to={p.link}>{tr("See the evidence")} →</Link>}
   </li>;
 }
@@ -59,6 +60,7 @@ function PictureCard({ x }: { x: Picture }) {
       <span>{tr(i.label)}</span><i style={{ width: `${Math.max(3, (i.n / top) * 100)}%` }} /><b>{number(i.n)}{i.share != null ? <small> · {i.share}%</small> : null}</b>
     </li>)}</ul>}
     <p className="mn-basis">{say(x.basis)}</p>
+    {x.source && <p className="mn-src"><b>{tr("Source")}:</b> {say(x.source)}</p>}
     {x.link && <Link className="mn-link" to={x.link}>{tr("See the evidence")} →</Link>}
   </li>;
 }

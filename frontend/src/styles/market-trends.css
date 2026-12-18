@@ -531,3 +531,4 @@ a.mk-d-sig:hover { background: #EDE3FF; }
 .mn .mn-card a.mn-link { color: var(--navy); }
 .mn-short { margin: 0; padding: 14px 18px; background: var(--navy); color: #fff; border-radius: 14px; font-size: 16px; line-height: 1.5; }
 .mn-short b { color: #B87DFF; font-weight: 600; }
+.mn-src { margin: 0; font-size: 12px; line-height: 1.45; color: var(--mk-soft); } .mn-src b { color: var(--navy); font-weight: 600; }

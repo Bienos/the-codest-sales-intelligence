@@ -14,6 +14,8 @@ from ..access import Principal
 from ..db import Conn
 
 WINDOW_DAYS = 30
+SOURCE = ("Competitor moves from the competitor tracker, confirmed by review only (rivals' own sites, press, company registers), each "
+          "with its source on the Competitors screen; demand from our checked buying signals; job offers from justjoin.it's public count.")
 ACTIVE_SHOWN = 5
 
 
@@ -86,10 +88,13 @@ def html(r: dict[str, Any], base: str, style: dict[str, Any]) -> list[str]:
                     f'(a change shows once there are enough companies behind it).</p>')
     j = r.get("jobs")
     if j:
+        week = j.get("week")
         ch = j.get("change_4w")
         trend = f', {"+" if ch > 0 else ""}{ch}% in 4 weeks' if isinstance(ch, (int, float)) else ""
         rows.append(head("IT job market in Poland") + f'<p {style["P"]}>{j["offers"]:,} active offers{trend}.</p>'
-                    f'<p {style["SMALL"]}>Weekly count on justjoin.it: fewer offers usually means easier hiring for clients, more means engineers are scarce.</p>')
+                    f'<p {style["SMALL"]}>Weekly count on justjoin.it' + (f' (week of {e(str(week))})' if week else '') + ': fewer offers usually means easier hiring for clients, more means engineers are scarce.</p>')
+    from .deals_recap import source_line
+    rows.append(source_line(SOURCE, style))
     return rows
 
 
@@ -111,4 +116,5 @@ def text(r: dict[str, Any]) -> list[str]:
         out.append(f"  Demand - {x['label']}: {x['now']}" + (f" ({x['pct']:+d}%)" if x["pct"] is not None else ""))
     if r.get("jobs"):
         out.append(f"  IT job offers in Poland: {r['jobs']['offers']}")
+    out.append(f"  Source: {SOURCE}")
     return out

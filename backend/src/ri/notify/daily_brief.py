@@ -240,6 +240,11 @@ def _baskets(conn: Conn, now: datetime) -> list[dict[str, Any]]:
     return basket_week(conn, now)
 
 
+TRUST_NOTE = ("Every figure is counted from data Sales OS collected or synced, not estimated, and each section names its source. "
+              "Items link to their source, or to the Sales OS page that holds it. Competitor moves are counted only once a person confirmed them; unreviewed ones are marked. "
+              "A quiet section can mean missing data, not a quiet market: the collection line shows what was read.")
+
+
 def _guarded(conn: Conn, what: str, fn: Any) -> Any:
     """A section of the email that must never stop it: read in a savepoint, left out (with a log line) when it fails."""
     try:
@@ -332,10 +337,12 @@ def render_text(d: dict[str, Any], base: str, tz: ZoneInfo) -> str:
         out.append("")
     if d.get("deals"):
         from .deals_recap import text_deals
-        out += text_deals(d["deals"]) + [f" Forecast: {base}/forecast", ""]
+        from .deals_recap import deals_source
+        out += text_deals(d["deals"]) + [f" Source: {deals_source(d['deals'])}", f" Forecast: {base}/forecast", ""]
     if d.get("baskets"):
         from .deals_recap import text_baskets
-        out += text_baskets(d["baskets"]) + [f" Buying signals: {base}/signals", ""]
+        from .deals_recap import BASKETS_SOURCE
+        out += text_baskets(d["baskets"]) + [f" Source: {BASKETS_SOURCE}", f" Buying signals: {base}/signals", ""]
     if d.get("market"):
         from .market_review import text as market_text
         out += market_text(d["market"]) + [f" Market trends: {base}/market", ""]
@@ -362,6 +369,7 @@ def render_text(d: dict[str, Any], base: str, tz: ZoneInfo) -> str:
         out += [f" Competitors: {base}/competitors/moves", ""]
     if d["notes"]:
         out += ["Data note: " + "; ".join(d["notes"]) + ". A quiet list may mean missing data, not a quiet market.", ""]
+    out += [f"How to read this email: {TRUST_NOTE}", ""]
     out.append(f"Open Today: {base}/today")
     return "\n".join(out).rstrip() + "\n"
 
@@ -465,10 +473,13 @@ def render_html(d: dict[str, Any], base: str, tz: ZoneInfo) -> str:
         from .deals_recap import html_deals
         r = d["deals"]
         title = "Your deals" if r["scope"] == "yours" else "The pipeline"
-        out.append(_card(title, html_deals(r, base, style), _more(base + "/forecast", "Open the forecast")))
+        from .deals_recap import deals_source, source_line
+        out.append(_card(title, [*html_deals(r, base, style), source_line(deals_source(r), style)], _more(base + "/forecast", "Open the forecast")))
     if d.get("baskets"):
         from .deals_recap import html_baskets
-        out.append(_card("Buying signals this week, by basket", html_baskets(d["baskets"], style), _more(base + "/signals", "All buying signals")))
+        from .deals_recap import BASKETS_SOURCE, source_line
+        out.append(_card("Buying signals this week, by basket", [*html_baskets(d["baskets"], style), source_line(BASKETS_SOURCE, style)],
+                         _more(base + "/signals", "All buying signals")))
     if d.get("market"):
         from .market_review import html as market_html
         out.append(_card("Competitors and market", market_html(d["market"], base, style), _more(base + "/market", "Open market trends")))
@@ -499,6 +510,9 @@ def render_html(d: dict[str, Any], base: str, tz: ZoneInfo) -> str:
         out.append(f'<tr><td style="padding:0 0 16px"><p style="font:13px/1.5 {SANS};color:{BODY};background:{TINT3};border-left:3px solid {ORANGE};'
                    f'padding:12px 16px;margin:0"><b style="color:{NAVY}">Data note:</b> {_e("; ".join(d["notes"]))}. '
                    f'A quiet list may mean missing data, not a quiet market.</p></td></tr>')
+    # how to read it: where the figures come from (each section names its own source)
+    out.append(f'<tr><td style="padding:0 0 16px"><p style="font:12px/1.6 {SANS};color:{MUTED};margin:0;padding:12px 16px;border:1px solid {LINE};background:#FFFFFF">'
+               f'<b style="color:{NAVY}">How to read this email:</b> {_e(TRUST_NOTE)}</p></td></tr>')
     # one action: open Today (pink, square, with the brand's offset outline)
     out.append(f'<tr><td align="center" style="padding:12px 0 28px"><table role="presentation" cellpadding="0" cellspacing="0"><tr>'
                f'<td style="background:{PINK_SOLID};border:2px solid {NAVY};box-shadow:4px 4px 0 {PURPLE}">'

@@ -37,7 +37,7 @@ def deal_recap(conn: Conn, settings: Any, owner_id: int | None, now: datetime, s
     park_names = {n.strip().lower() for n in s.get("parking_stage_names") or []}
     mine = "AND owner_id=%s" if owner_id else ""
     args: list[Any] = [pipeline_id, *([owner_id] if owner_id else [])]
-    deals = qa(conn, f"SELECT crm_id, title, stage_id, status, value, currency, add_time, stage_change_time, won_time, lost_time FROM crm_deals "
+    deals = qa(conn, f"SELECT crm_id, title, stage_id, status, value, currency, add_time, stage_change_time, won_time, lost_time, synced_at FROM crm_deals "
                      f"WHERE pipeline_id=%s {mine}", args)          # noqa: S608
     open_ = [d for d in deals if d["status"] == "open"]
     by_stage: dict[int, list[dict[str, Any]]] = {}
@@ -77,7 +77,8 @@ def deal_recap(conn: Conn, settings: Any, owner_id: int | None, now: datetime, s
         if last and (now - last).days >= STUCK_DAYS and stage_names.get(d["stage_id"], "").lower() not in park_names:
             stuck.append({"title": d["title"], "stage": stage_names.get(d["stage_id"], ""), "days": (now - last).days})
     stuck.sort(key=lambda x: -x["days"])
-    return {"pipeline_id": pipeline_id, "currency": currency, "scope": "yours" if owner_id else "team", "stages": rows,
+    synced = max((d["synced_at"] for d in deals if d.get("synced_at")), default=None)
+    return {"pipeline_id": pipeline_id, "currency": currency, "scope": "yours" if owner_id else "team", "stages": rows, "synced_at": synced,
             "open": len(open_), "value": sum(r["value"] for r in rows), "weighted": sum(r["weighted"] for r in rows), "no_rate": no_rate,
             "moves": moves[:MOVES_SHOWN], "more_moves": max(0, len(moves) - MOVES_SHOWN), "stuck": stuck[:STUCK_SHOWN],
             "more_stuck": max(0, len(stuck) - STUCK_SHOWN), "stuck_days": STUCK_DAYS}
@@ -146,6 +147,22 @@ def html_deals(r: dict[str, Any], base: str, style: dict[str, str]) -> list[str]
         rows.append(f'<p style="font:600 13px/1.5 {style["SANS"]};color:{style["NAVY"]};margin:14px 0 4px">Not moved for {r["stuck_days"]}+ days</p>'
                     f'<ul style="font:14px/1.5 {style["SANS"]};color:{style["BODY"]};margin:0;padding-left:18px">{items}{more}</ul>')
     return rows
+
+
+def source_line(text: str, style: dict[str, Any]) -> str:
+    """The small "Source:" line under a section: where its figures come from, so a reader can judge them."""
+    return (f'<p style="font:12px/1.5 {style["SANS"]};color:{style["MUTED"]};margin:0">'
+            f'<b style="color:{style["NAVY"]}">Source:</b> {style["e"](text)}</p>')
+
+
+def deals_source(r: dict[str, Any]) -> str:
+    when = r.get("synced_at")
+    return ("Pipedrive, the pipeline the Forecast reads" + (f", last synced {when:%d %b %H:%M} UTC" if when else "")
+            + ". Weighted value uses each stage's probability in Pipedrive.")
+
+
+BASKETS_SOURCE = ("Buying signals Sales OS found and checked on companies' own pages, job boards, news and public registers; "
+                  "each signal links to its page on the Buying signals screen.")
 
 
 def html_baskets(rows_in: list[dict[str, Any]], style: dict[str, str]) -> list[str]:
