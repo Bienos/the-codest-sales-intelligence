@@ -70,7 +70,15 @@ type Brief = {
   next_up: { organization: Org; next_step: string | null; signal: string | null }[];
   sync?: SyncStatus | null;
   conversations?: Conversations | null;
+  hub?: Hub | null;
+  tender_reminders?: TenderReminder[];
 };
+type RivalMove = { id: string; firm: string; firm_key: string; date: string; headline: string; so_what: string | null; source: string | null; impact: number; by_rule: boolean;
+  accounts: { id: string; name: string }[]; more_accounts: number };
+type MarketItem = { title: string; meaning?: string | null; basis?: string | null; link?: string | null };
+type Hub = { rival_moves: RivalMove[] | null; market: { kind: "patterns" | "picture" | "none" | "pending"; items: MarketItem[]; more: number } | null;
+  review: { waiting: number; link: string } | null; move_days: number };
+type TenderReminder = { id: string; title: string | null; buyer: string | null; deadline: string; days_left: number; step: number; stage: string; url: string | null };
 type Mark = "done" | "later" | "dismissed" | "bid" | "no_bid";
 type Slot = "today" | "next";
 type Why = "reply" | "deadline" | "strong" | "signal" | "follow_up";
@@ -407,6 +415,43 @@ function Deadlines({ d, onPick }: { d: Brief; onPick: (key: string, slot: Slot) 
       </ol>}
     {list.length > DEADLINES_SHOWN && <Link className="td-rl-all" to="/tenders">{tr("See all {} open tenders", number(list.length))} →</Link>}
   </section>;
+}
+
+/** The rest of "what should I do today": the tenders this person is working on and their deadlines, rivals' moves at their accounts, the market's
+ *  biggest change, and (for reviewers) the moves waiting. Each part appears only when it has something. */
+function Hub({ d }: { d: Brief }) {
+  const rem = d.tender_reminders ?? [];
+  const moves = d.hub?.rival_moves ?? [];
+  const market = d.hub?.market;
+  const review = d.hub?.review;
+  if (!rem.length && !moves.length && !market?.items.length && market?.kind !== "pending" && !review) return null;
+  return <>
+    {rem.length > 0 && <section className="td-rl" aria-labelledby="td-rl-rem">
+      <h2 id="td-rl-rem">{tr("Your tender deadlines")}</h2>
+      <ol className="td-rl-dls">{rem.map((r) => <li key={r.id}>
+        <Link className="td-rl-dl" to={`/tenders?notice=${r.id}`}>
+          <span className={`td-rl-day${r.days_left <= 7 ? " is-soon" : ""}`} aria-hidden="true"><small>{tr("days")}</small><b>{r.days_left}</b></span>
+          <span className="td-rl-t"><b>{r.buyer ?? tr("Unknown buyer")}</b>{r.title && <span>{r.title}</span>}
+            <small>{r.stage === "bidding" ? tr("You are bidding") : tr("You are considering it")} · {inDays(r.days_left)}</small></span>
+        </Link></li>)}</ol>
+    </section>}
+    {moves.length > 0 && <section className="td-rl" aria-labelledby="td-rl-rv">
+      <h2 id="td-rl-rv">{tr("Rivals at your accounts, last {} days", d.hub?.move_days ?? 14)}</h2>
+      <ol className="td-rl-dls">{moves.map((m) => <li key={m.id} className="td-rv">
+        <span className="td-rl-t"><b>{m.firm}</b><span>{m.headline}</span>
+          <small>{day(m.date)} · {m.by_rule ? tr("Published by a rule, not reviewed") : tr("Confirmed")}{m.source && <> · <a href={m.source} target="_blank" rel="noreferrer noopener">{tr("Source")} ↗</a></>}</small>
+          <small>{tr("At")} {m.accounts.map((a, i) => <span key={a.id}>{i > 0 && ", "}<Link to={`/accounts/${a.id}`}>{a.name}</Link></span>)}{m.more_accounts > 0 && ` +${m.more_accounts}`}</small>
+          {m.so_what && <small>{tr("For us:")} {m.so_what}</small>}</span></li>)}</ol>
+      <Link className="td-rl-all" to="/competitors/changed">{tr("All competitor moves")} →</Link>
+    </section>}
+    {(market?.items.length || market?.kind === "pending") && <section className="td-rl" aria-labelledby="td-rl-mk">
+      <h2 id="td-rl-mk">{tr("The market this week")}</h2>
+      {market?.kind === "pending" ? <p className="td-note">{tr("The market view is being prepared. It appears here the next time you open Today.")}</p>
+        : <ol className="td-rl-dls">{market!.items.map((m, i) => <li key={i}><span className="td-rl-t"><b>{m.title}</b>{m.meaning && <span>{m.meaning}</span>}{m.basis && <small>{m.basis}</small>}</span></li>)}</ol>}
+      <Link className="td-rl-all" to="/market">{tr("Market trends")} →</Link>
+    </section>}
+    {review && <p className="td-note"><Link to={review.link}>{tr("{} competitor moves wait for your review", number(review.waiting))} →</Link></p>}
+  </>;
 }
 
 /** What came in since the last visit, as counts; each opens the list of those items above the cards. */
@@ -1124,6 +1169,7 @@ export default function Today({ canCampaign = false, canNote = false }: { canRev
 
           <aside className="td-rail" aria-label={tr("This week")}>
             <Deadlines d={d} onPick={pick} />
+            <Hub d={d} />
             <NewSince d={d} sinceLabel={sinceLabel} openKind={newKind} onKind={(k) => setNewKind((v) => (v === k ? null : k))} />
             {d.conversations && <ConvMini c={d.conversations} open={allConv} onToggle={() => setAllConv((v) => !v)} />}
           </aside>

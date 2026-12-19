@@ -132,6 +132,14 @@ def fingerprint(conn: Conn) -> str:
     return "|".join(str(r.get(k) or "") for k in ("s", "m", "n", "e", "j"))
 
 
+def cache_key(conn: Conn, p: Any) -> tuple:
+    """The page-cache key of one person's "market right now": their account scope and permissions, and the fingerprint of the newest data
+    (so it is worked out again as soon as a signal, move, tender or finding arrives). The Market trends page and Today share it."""
+    from .access import org_scope_sql
+    scope, args = org_scope_sql(p, "o.id")
+    return ("market_now", scope, tuple(str(a) for a in args), p.can("accounts.read"), p.can("competitors.read"), fingerprint(conn))
+
+
 def history(conn: Conn) -> datetime | None:
     """When collection began: the first page we read."""
     r = q1(conn, "SELECT min(fetched_at) AS t FROM source_documents")

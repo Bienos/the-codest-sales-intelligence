@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { api, fmtDate, fmtDateTime, post } from "../api";
+import { api, fmtDate, fmtDateTime, post, put } from "../api";
 import { counted, number, tr, useLanguage } from "../locale";
 import { Empty, Err, PageHeader, Skeleton, safeHref } from "../components/ui";
 import { countryName } from "./targetMarket";
@@ -30,7 +30,18 @@ type Tender = {
   value: number | null; currency?: string | null; value_eur?: number | null; value_basis?: string | null;
   checked_at: string | null; check_is_old: boolean; published?: string | null;
   summary?: Summary | null; summary_state?: "written" | "waiting" | "skipped" | "not_needed"; worth?: Worth;
+  decision?: Decision | null; reminder?: { days_before: number; at: string } | null; usual_winner?: UsualWinner | null;
 };
+type Decision = { stage: Stage; owner: { id: string; name: string } | null; reason: string | null; reason_note: string | null; notes: string | null; via: string;
+  decided_by: string; decided_at: string };
+type Stage = "considering" | "bidding" | "no_bid" | "submitted" | "won" | "lost";
+type UsualWinner = { basis: "account" | "name" | null; winners: { name: string; awards: number; latest: string | null; ends: string | null }[]; more?: number };
+type DecisionForm = { decision: Decision | null; history: { by: string; at: string; what: string; after: { stage?: Stage; reason?: string | null } | null; via: string | null }[];
+  owners: { id: string; name: string; email: string }[]; stages: Stage[]; reasons: string[] };
+const STAGE_LABEL: Record<Stage, string> = { considering: "Considering", bidding: "Bidding", no_bid: "No bid", submitted: "Bid submitted", won: "Won", lost: "Lost" };
+const REASON_LABEL: Record<string, string> = { not_our_work: "Not our kind of work", cannot_qualify: "We cannot meet the requirements", no_capacity: "No capacity",
+  deadline_too_close: "Deadline too close", incumbent_strong: "A strong incumbent", price_only: "Decided on price only", value_too_low: "Value too low", other: "Other",
+  wrong_company: "Wrong company", out_of_date: "Out of date", no_real_need: "No real need behind it", already_talking: "Already talking to them", not_stated: "Reason not recorded" };
 type Facets = {
   groups: Record<Who, number>; region: Record<string, number>; country: Record<string, number>; value: Record<string, number>;
   within: Record<string, number>; status: Record<string, number>; fit: Record<string, number>; work_type: Record<string, number>;
@@ -338,6 +349,7 @@ function TenderCard({ t, language, phone }: { t: Tender; language: string; phone
       <span>{tr("Notice {}", t.notice_id)}</span>
       <span className={t.check_is_old ? "warnline" : undefined}>{t.checked_at ? tr("Status checked {}", fmtDate(t.checked_at)) : tr("Status not rechecked")}</span>
     </p>
+    <TenderDecision t={t} />
   </div>;
   const side = <aside className="tn-side">
     <div className="tn-closes">
@@ -379,6 +391,71 @@ function TenderCard({ t, language, phone }: { t: Tender; language: string; phone
     </div>
     {!phone && side}
   </li>;
+}
+
+/** Where the team stands on one tender (bid or no bid, who owns it, why not), and who usually wins this buyer's contracts. The form loads its
+ *  owners and reasons only when opened; saving changes the record at once and nothing leaves this app (no CRM). */
+function TenderDecision({ t }: { t: Tender }) {
+  const [dec, setDec] = useState<Decision | null>(t.decision ?? null);
+  const [form, setForm] = useState<DecisionForm | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<{ stage: Stage; owner_id: string; reason: string; reason_note: string; notes: string }>({ stage: "considering", owner_id: "", reason: "", reason_note: "", notes: "" });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const w = t.usual_winner;
+  const open = async () => {
+    setEditing(true); setErr(null);
+    try {
+      const f = await api<DecisionForm>(`/api/tenders/${t.id}/decision`);
+      setForm(f);
+      setDraft({ stage: f.decision?.stage ?? "considering", owner_id: f.decision?.owner?.id ?? "", reason: f.decision?.reason ?? "", reason_note: f.decision?.reason_note ?? "", notes: f.decision?.notes ?? "" });
+    } catch (e) { setErr(e); }
+  };
+  const save = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const r = await put<{ decision: Decision | null }>(`/api/tenders/${t.id}/decision`, { stage: draft.stage, owner_id: draft.owner_id || undefined,
+        reason: draft.stage === "no_bid" || draft.stage === "lost" ? draft.reason || undefined : undefined, reason_note: draft.reason_note || undefined, notes: draft.notes || undefined });
+      setDec(r.decision); setEditing(false);
+    } catch (e) { setErr(e); } finally { setBusy(false); }
+  };
+  const needsReason = draft.stage === "no_bid";
+  return <div className="tn-decide">
+    <p className="tn-winner">
+      <span className="tn-k">{tr("Usual winners")}</span>{" "}
+      {w && w.winners.length > 0
+        ? <>{w.winners.map((x) => `${x.name} (${tr("{} contracts", x.awards)})`).join(", ")}{w.more ? ` +${w.more}` : ""}
+          <span className="tn-muted"> · {w.basis === "account" ? tr("from this buyer's earlier awards") : tr("matched by the buyer's name, check it is the same body")}</span></>
+        : <span className="tn-muted">{tr("No award history for this buyer")}</span>}
+    </p>
+    <p className="tn-state">
+      <span className="tn-k">{tr("Our decision")}</span>{" "}
+      {dec ? <><b>{tr(STAGE_LABEL[dec.stage])}</b>{dec.owner && <> · {tr("owner")} {dec.owner.name}</>}
+        {dec.reason && <> · {tr(REASON_LABEL[dec.reason] ?? dec.reason)}</>}{dec.notes && <> · {dec.notes}</>}
+        {t.reminder && <span className="tn-badge"> · {tr("reminded at {} days", t.reminder.days_before)}</span>}</>
+        : <span className="tn-muted">{tr("Nobody has decided yet")}</span>}
+      {!editing && <button className="link" onClick={open}>{dec ? tr("Change") : tr("Decide")}</button>}
+    </p>
+    {editing && <div className="tn-decide-form">
+      {!form && !err && <Skeleton rows={1} label={tr("Loading")} />}
+      {form && <>
+        <label>{tr("Stage")} <select value={draft.stage} onChange={(e) => setDraft({ ...draft, stage: e.target.value as Stage })}>
+          {form.stages.map((x) => <option key={x} value={x}>{tr(STAGE_LABEL[x])}</option>)}</select></label>
+        <label>{tr("Owner")} <select value={draft.owner_id} onChange={(e) => setDraft({ ...draft, owner_id: e.target.value })}>
+          <option value="">{tr("Me")}</option>{form.owners.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
+        {(needsReason || draft.stage === "lost") && <label>{needsReason ? tr("Why not") : tr("Why lost (optional)")} <select value={draft.reason} onChange={(e) => setDraft({ ...draft, reason: e.target.value })}>
+          <option value="">{tr("Choose")}</option>{form.reasons.map((x) => <option key={x} value={x}>{tr(REASON_LABEL[x] ?? x)}</option>)}</select></label>}
+        <label>{tr("Notes")} <textarea rows={2} maxLength={4000} value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} /></label>
+        <div className="row">
+          <button className="primary" disabled={busy || (needsReason && !draft.reason)} onClick={save}>{tr("Save")}</button>
+          <button className="link" onClick={() => setEditing(false)}>{tr("Cancel")}</button>
+        </div>
+        {form.history.length > 0 && <details className="tn-hist"><summary>{tr("History")}</summary><ul>{form.history.map((h, i) => <li key={i}>
+          {fmtDateTime(h.at)} · {h.by} · {h.after?.stage ? tr(STAGE_LABEL[h.after.stage]) : h.what}{h.via === "today" ? ` (${tr("from Today")})` : ""}</li>)}</ul></details>}
+      </>}
+      <Err e={err} />
+    </div>}
+  </div>;
 }
 
 /** Arrow keys move between the rows of the compact list, Enter or Space opens one. */
@@ -438,6 +515,7 @@ function TenderRow({ t, language, open, onToggle }: { t: Tender; language: strin
         <div><dt>{tr("Source")}</dt><dd>{t.source}, {tr("Notice {}", t.notice_id)}</dd></div>
         <div className="tn-li-link tn-dup"><OfficialLink t={t} language={language} /></div>
       </dl>
+      <TenderDecision t={t} />
     </div>}
   </li>;
 }

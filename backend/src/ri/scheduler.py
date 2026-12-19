@@ -162,6 +162,8 @@ LANES: tuple[Lane, ...] = (
          "so the signal appears on that day.", 86400, can_pause=True),
     Lane("initiatives", "Programme deadlines", "Moves programmes on when their next milestone date has passed."),
     Lane("relinked_events", "Match findings to new accounts", "Re-matches findings about unknown companies when new accounts appear.", adjustable=True),
+    Lane("tender_reminders", "Tender deadline reminders", "Every hour, makes the in-app reminder for the owner of each tender the team is considering or bidding on "
+         "when 14, 7 and 2 days are left before its deadline (once per step and deadline). Nothing is sent outside the app.", HOUR, can_pause=True),
     Lane("hypotheses_built", "Opportunity cards", "Every hour, builds the opportunity card for any programme that has none.", HOUR, adjustable=True),   # was every tick: 5,808 runs by 17 Dec 2026
     Lane("verifications_requeued", "Stuck page checks", "Retries a page check whose job stopped answering (at most twice)."),
     Lane("billing_jobs_recovered", "Work stopped by AI credit", "Re-queues page checks that stopped when the AI account ran out of credit, once it works again."),
@@ -536,6 +538,8 @@ def run_maintenance(conn: Conn, now: datetime | None = None) -> dict:
     step("tenders_expired", lambda: expire_past_tenders(conn, now))
     step("fit_queued", lambda: schedule_fit(conn, now))
     from .tender_summary import schedule as schedule_tender_summaries
+    from .tender_decisions import schedule as schedule_tender_reminders
+    step("tender_reminders", lambda: schedule_tender_reminders(conn, now))                  # hourly: in-app reminders 14, 7 and 2 days before a deadline
     step("tender_summaries_queued", lambda: schedule_tender_summaries(conn, now))     # every two hours while tenders wait for a summary
     from .renewals import schedule_recent
     step("renewals_refreshed", lambda: schedule_recent(conn, now))

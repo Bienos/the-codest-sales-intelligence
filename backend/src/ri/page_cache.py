@@ -66,6 +66,19 @@ class PageCache:
             self.hits += 1
             return item[1]
 
+    def peek(self, key: Hashable) -> tuple[Any, bool] | None:
+        """What is kept for ``key`` without reading anything: ``(value, fresh)`` while the entry is younger than ``ttl`` (fresh) or than
+        ``stale`` (not fresh: usable while a new read runs), else None. For callers that must never wait for a read (Today)."""
+        with self._lock:
+            item = self._data.get(key)
+            if item is None:
+                return None
+            now = self._clock()
+            if item[0] > now:
+                return item[1], True
+            stored = self._stored.get(key)
+            return (item[1], False) if stored is not None and now - stored < self.stale else None
+
     def get_or_load(self, key: Hashable, load: Callable[[], Any], *, fresh: bool = False) -> tuple[Any, str]:
         """The value for ``key`` and how it was answered: ``hit`` (fresh), ``stale`` (older than ``ttl``, younger than ``stale``: answered
         now, read again in the background), ``wait`` (another request was reading it: its result) or ``miss`` (read here). ``fresh``

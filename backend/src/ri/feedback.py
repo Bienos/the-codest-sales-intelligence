@@ -95,6 +95,9 @@ def vote(conn: Conn, p: Principal, key: str, *, useful: bool, reason: str | None
             rule_id=EXCLUDED.rule_id, rule_version=EXCLUDED.rule_version, model_version=EXCLUDED.model_version, updated_at=now()""",
                  (p.user_id, key, t["kind"], t["organization_id"], t["signal_id"], t["event_id"], t["rule_id"], t["rule_version"], t["model_version"],
                   useful, reason, note, shown_on))
+    if not useful and t["kind"] == "tender":
+        from .tender_decisions import reason_from_feedback
+        reason_from_feedback(conn, p, key, reason)
     conn.execute("INSERT INTO product_events(user_id, event, organization_id, rule_version, detail) VALUES (%s,'signal_feedback',%s,%s,%s)",
                  (p.user_id, t["organization_id"], t["rule_version"], jb({"key": key, "useful": useful, "reason": reason, "rule_id": t["rule_id"], "shown_on": shown_on})))
     return {"key": key, "useful": useful, "reason": reason}

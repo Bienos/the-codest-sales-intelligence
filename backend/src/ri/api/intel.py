@@ -505,6 +505,15 @@ def finding_kinds(conn, p: Principal, *, days: int, region: str, qualification: 
     return [{"rule_id": r["rule_id"], "name": r["name"], "findings": r["findings"], "latest": r["latest"]} for r in rows]
 
 
+class TenderDecisionIn(BaseModel):
+    """The body of PUT /api/tenders/{id}/decision (a module-level model: FastAPI cannot resolve one defined inside register_feed)."""
+    stage: str = Field(pattern="^(considering|bidding|no_bid|submitted|won|lost)$")
+    owner_id: str | None = Field(default=None, pattern=r"^[0-9a-fA-F-]{36}$")
+    reason: str | None = Field(default=None, max_length=40)
+    reason_note: str | None = Field(default=None, max_length=500)
+    notes: str | None = Field(default=None, max_length=4000)
+
+
 def register_feed(app: FastAPI) -> None:
     from .. import feed as fd
     from ..icp import filter_sql as icp_filter_sql
@@ -638,6 +647,8 @@ def register_feed(app: FastAPI) -> None:
             else:
                 out = open_tenders(conn, p, q=q, region=region, buyer=buyer, min_days=min_days, limit=limit, offset=(page - 1) * limit,
                                    fit=fit, work_type=work_type, max_days=max_days, min_value=min_value, sort=sort, sector=sector)
+            from ..tender_decisions import annotate
+            annotate(conn, out["items"])         # the team's decision, its deadline reminder and the buyer's usual winner (three reads for the page)
             summaries = {"waiting": count_pending(conn), "running": job_waiting(conn)}
             sources = qa(conn, "SELECT s.source_id, s.display_name, s.status, h.last_success_at, coalesce(h.state, 'unconfigured') AS health FROM sources s LEFT JOIN source_health h USING (source_id) "
                                "WHERE s.source_family='procurement' AND s.collection_method='official_api' AND s.source_id = ANY(%s) ORDER BY s.display_name",
@@ -665,9 +676,42 @@ def register_feed(app: FastAPI) -> None:
             raise HTTPException(403, "missing permission today.read")
         with tx(request) as conn:
             item = one_notice(conn, p, str(nid))
+            if item is not None:
+                from ..tender_decisions import annotate
+                annotate(conn, [item])
         if item is None:
             raise HTTPException(404, "not found")
         return item
+
+    @app.get("/api/tenders/mine")
+    def tenders_mine(request: Request, p: Principal = Depends(require("today.read"))):
+        """The tenders this person owns (their bid decisions), open deadlines first."""
+        from ..tender_decisions import mine
+        with tx(request) as conn:
+            return mine(conn, p)
+
+    @app.get("/api/tenders/{nid}/decision")
+    def tender_decision(nid: UUID, request: Request, p: Principal = Depends(require("today.read"))):
+        """The team's decision on one tender, who can own it, the reasons offered for a no bid, and the last changes."""
+        from ..tender_decisions import NO_BID_REASONS, STAGES, decisions, history, owners, visible_notice
+        with tx(request) as conn:
+            if not visible_notice(conn, p, str(nid)):
+                raise HTTPException(404, "not found")
+            return {"decision": decisions(conn, [str(nid)]).get(str(nid)), "history": history(conn, str(nid)), "owners": owners(conn),
+                    "stages": list(STAGES), "reasons": list(NO_BID_REASONS)}
+
+    @app.put("/api/tenders/{nid}/decision")
+    def set_tender_decision(nid: UUID, body: TenderDecisionIn, request: Request, p: Principal = Depends(require("today.read"))):
+        """Set where the team stands on one tender: stage, owner, reason (required for a no bid), notes. Audited; nothing goes to a CRM."""
+        from ..tender_decisions import DecisionError, history, set_decision, visible_notice
+        with tx(request) as conn:
+            if not visible_notice(conn, p, str(nid)):
+                raise HTTPException(404, "not found")
+            try:
+                res = set_decision(conn, p, str(nid), stage=body.stage, owner_id=body.owner_id, reason=body.reason, reason_note=body.reason_note, notes=body.notes)
+            except DecisionError as e:
+                raise HTTPException(422, str(e)) from e
+            return {**res, "history": history(conn, str(nid))}
 
     @app.post("/api/tenders/summarise")
     def summarise_tenders(request: Request, p: Principal = Depends(require("admin.sources"))):

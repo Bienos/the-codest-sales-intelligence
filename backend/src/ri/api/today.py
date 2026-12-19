@@ -1071,11 +1071,21 @@ def brief(conn: Conn, p: Principal, *, now: datetime | None = None, settings: An
               "accounts_with_email": sum(1 for o in targets.values() if o["people_with_email"]) if contacts else None,
               "campaigns_live": _live_campaigns(conn, p), "open_tenders": tender_count}
 
+    from .. import tender_decisions, today_hub
+    hub = today_hub.hub(conn, p, targets, now=now, db=db)           # rival moves at our accounts, the market shift, the review queue
+    try:
+        with conn.transaction():
+            tender_reminders = tender_decisions.my_reminders(conn, p, now)
+    except Exception:  # noqa: BLE001  (a broken reminder list never takes Today down)
+        log.exception("Today: tender reminders failed")
+        tender_reminders = []
+
     shown = _clean((q1(conn, "SELECT display_name FROM users WHERE id=%s", (p.user_id,)) or {}).get("display_name"))
     first = shown.split(" ")[0] if shown and "@" not in shown and shown.lower() != p.email.split("@")[0].lower() else None
     return {"generated_at": now, "name": first or None, "since": since, "last_visit": last_visit,
             "actions": actions, "done_today": done_today, "queue": queue, "more_actions": len(rest), "hidden": len(hidden),
             "week": week, "new": fresh[:NEW_LIMIT], "new_total": len(fresh),
+            "hub": hub, "tender_reminders": tender_reminders,
             "glance": glance, "next_up": _next_up(conn, targets, companies, contacts) if len(actions) < 3 else [],
             "conversations": _conversations(conn, p, now) if contacts and conversations else None,
             "sync": sync_status(conn, p, settings, now) if settings is not None else None}
@@ -1259,5 +1269,10 @@ def register_today(app: FastAPI) -> None:
                                                                                     ("kind", body.kind), ("slot", body.slot)) if v}}
             conn.execute("INSERT INTO product_events(user_id, event, organization_id, detail) VALUES (%s,'today_item',%s,%s)",
                          (p.user_id, org, jb(detail)))
+            if body.outcome in ("bid", "no_bid", "undo"):
+                from .. import tender_decisions
+                nid = tender_decisions.notice_id_of(body.key)
+                if nid and tender_decisions.visible_notice(conn, p, nid):          # only a tender this person may see
+                    tender_decisions.from_today(conn, p, body.key, body.outcome)
             _nav_cache.pop(str(p.user_id), None)
             return {"ok": True, "key": body.key, "outcome": body.outcome}
