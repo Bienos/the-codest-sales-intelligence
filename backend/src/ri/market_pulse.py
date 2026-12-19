@@ -141,7 +141,61 @@ def snapshot(conn: Conn, now: datetime | None = None) -> dict[str, int]:
     n = 0
     for row in rows:
         n += conn.execute("INSERT INTO market_metrics(metric, subject, period, value, source_url) VALUES (%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING", row).rowcount
-    return {"stored": n}
+    return {"stored": n, **skill_snapshot(conn, now)}
+
+
+SKILL_MIN_ADS = 200           # a week's technology snapshot is stored only when at least this many open ads were read (never from a thin sample)
+SKILL_MIN_TECH = 5            # a technology is stored when at least this many of those ads name it
+SKILL_FRESH_DAYS = 14         # an ad counts while a scan has seen it this recently
+SKILL_SHOWN = 15
+SKILL_MOVE_PTS = 1.0          # "rising" or "falling": the share moved by at least this many points ...
+SKILL_MOVE_REL = 0.2          # ... and by at least this share of where it was
+
+
+def skill_snapshot(conn: Conn, now: datetime) -> dict[str, int]:
+    """This ISO week's demand for technologies, from the open engineering ads our scans read: for each technology named in at least
+    SKILL_MIN_TECH ads, how many ads name it (``skill.ads``), and how many open ads with any technology were read in all (``skill.sample``,
+    the denominator). Ads of tracked rivals are left out (that is rival hiring, not what buyers ask for). Once per week, first reading kept;
+    nothing is stored from fewer than SKILL_MIN_ADS ads."""
+    wk = week_of(now)
+    since = now - timedelta(days=SKILL_FRESH_DAYS)
+    total = int(conn.execute("SELECT count(*) AS n FROM job_postings WHERE open_status='open' AND competitor_key IS NULL AND cardinality(tech_keywords) > 0 "
+                             "AND last_seen_at > %s", (since,)).fetchone()["n"])
+    if total < SKILL_MIN_ADS:
+        return {"skills_skipped_ads": total}
+    rows = qa(conn, "SELECT k AS tech, count(*) AS n FROM job_postings, unnest(tech_keywords) AS k WHERE open_status='open' AND competitor_key IS NULL "
+                    "AND last_seen_at > %s GROUP BY k HAVING count(*) >= %s", (since, SKILL_MIN_TECH))
+    stored = conn.execute("INSERT INTO market_metrics(metric, subject, period, value) VALUES ('skill.sample','all',%s,%s) ON CONFLICT DO NOTHING", (wk, total)).rowcount
+    for r in rows:
+        stored += conn.execute("INSERT INTO market_metrics(metric, subject, period, value) VALUES ('skill.ads',%s,%s,%s) ON CONFLICT DO NOTHING",
+                               (str(r["tech"])[:80], wk, r["n"])).rowcount
+    return {"skills_stored": stored}
+
+
+def skills(conn: Conn, now: datetime) -> dict[str, Any] | None:
+    """The technology demand read from the weekly snapshots: the most named technologies as a share of the ads read, and, once a snapshot from
+    about four weeks back exists, how each share moved. No baseline, no trend: ``change_pts`` stays None and ``weeks`` says how much history there is."""
+    sample = _history(conn, "skill.sample").get("all") or []
+    if not sample:
+        return None
+    period, total = sample[-1]
+    then_total = _then(sample, 4, now)
+    rows: list[dict[str, Any]] = []
+    for tech, series in _history(conn, "skill.ads").items():
+        here = dict(series).get(period)
+        if here is None:
+            continue
+        old = _then(series, 4, now)
+        share = 100 * here / total
+        before = 100 * old / then_total if old is not None and then_total else None
+        rows.append({"tech": tech, "ads": int(here), "share": round(share, 1), "share_then": round(before, 1) if before is not None else None,
+                     "change_pts": round(share - before, 1) if before is not None else None})
+    rows.sort(key=lambda r: (-r["ads"], r["tech"]))
+    moved = [r for r in rows if r["change_pts"] is not None and abs(r["change_pts"]) >= SKILL_MOVE_PTS and r["share_then"]
+             and abs(r["change_pts"]) >= SKILL_MOVE_REL * r["share_then"]]
+    return {"as_of": period, "sample": int(total), "weeks": len(sample), "top": rows[:SKILL_SHOWN],
+            "rising": sorted((r for r in moved if r["change_pts"] > 0), key=lambda r: -r["change_pts"])[:5],
+            "falling": sorted((r for r in moved if r["change_pts"] < 0), key=lambda r: r["change_pts"])[:5]}
 
 
 def record_job_market(conn: Conn, offers: int, source: str, now: datetime) -> None:
@@ -471,7 +525,8 @@ def pulse(conn: Conn, p: Principal, now: datetime | None = None) -> dict[str, An
     now = now or datetime.now(timezone.utc)
     out: dict[str, Any] = {"listed": listed(conn), "jobs_market": job_market(conn, now),
                            "demand": demand(conn, p, now) if p.can("accounts.read") else None,
-                           "billing": billing(conn, now) if p.can("forecast.read") else None}
+                           "billing": billing(conn, now) if p.can("forecast.read") else None,
+                           "skills": skills(conn, now) if p.can("today.read") else None}
     if p.can("competitors.read"):
         firms = _firms(conn)
         moves = recent_moves(conn, now)

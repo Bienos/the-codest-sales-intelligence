@@ -4,7 +4,7 @@ import { api } from "../api";
 import { getLanguage, number, tr } from "../locale";
 import { Err, Skeleton } from "../components/ui";
 import { signalName } from "../components/Signals";
-import { Decisions, Demand, ListedFirms, RivalFocus, RivalGroups, type Pulse, type Research } from "./MarketPulse";
+import { Decisions, Demand, Skills, ListedFirms, RivalFocus, RivalGroups, type Pulse, type Research } from "./MarketPulse";
 import { Explorer, NewSince, SourceChip, Trends, type Deadline, type NewItem, type Trend } from "./MarketBrief";
 import { Decision, type DecisionPage } from "./MarketDecision";
 import { MarketNow } from "./MarketNow";
@@ -323,6 +323,7 @@ export default function MarketTrends({ canCompetitors, canGeo = false }: { canCo
         <div className="mk-two is-top">
           {d.signals && <OurSignals s={d.signals} />}
           <Demand p={d.pulse} />
+          <Skills p={d.pulse} />
         </div>
       </section>}
       <p className="mk-more"><a href="/market?view=all" onClick={(e) => { e.preventDefault(); go("all"); }}>{tr("See all {} findings, decisions, rivals and buyers", d.research.items.length)} →</a></p>

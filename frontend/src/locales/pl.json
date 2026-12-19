@@ -9914,5 +9914,13 @@
   "A company wrote to us": "Firma napisała do nas",
   "New tender in our sectors": "Nowy przetarg w naszych sektorach",
   "A competitor in trouble at one of our accounts": "Konkurent w kłopotach u jednego z naszych klientów",
-  "A public contract ending within 12 months at an account": "Umowa publiczna kończąca się w ciągu 12 miesięcy u klienta"
+  "A public contract ending within 12 months at an account": "Umowa publiczna kończąca się w ciągu 12 miesięcy u klienta",
+  "Technologies in demand": "Technologie w cenie",
+  "pts": "pkt",
+  "Share of the {} open engineering ads we read (week {}) that name each technology. Our own scans of company career pages and job boards; rivals' own ads are left out.": "Odsetek z {} otwartych ogłoszeń inżynierskich, które przeczytaliśmy (tydzień {}), wymieniających daną technologię. To nasze własne skany stron kariery firm i portali pracy; ogłoszenia samych konkurentów pominięto.",
+  "{}: {} ads, {}% of ads": "{}: {} ogłoszeń, {}% ogłoszeń",
+  "No trend yet: {} weekly readings so far. The change against four weeks ago appears once there is one.": "Na razie bez trendu: odczytów tygodniowych dotąd {}. Zmiana względem sprzed czterech tygodni pojawi się, gdy będzie z czym porównać.",
+  "Rising": "Rosną",
+  "Falling": "Spadają",
+  "A technology counts as moving when its share changed by at least a point and a fifth.": "Technologia „rusza się”, gdy jej udział zmienił się o co najmniej punkt i o jedną piątą."
 }

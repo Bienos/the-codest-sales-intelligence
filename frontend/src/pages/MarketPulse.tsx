@@ -18,11 +18,14 @@ type Mover = { firm: string; key: string; segment: string; tier: number | null; 
 type Listed = { ticker: string; name: string; key: string | null; quarter_end: string; pct: number; revenue_m: number; url: string; trend: number[] };
 type Region = { key: string; label: string; now: number; before: number; pct: number | null };
 type BillingPeriod = { won: number; known: number; fixed: number; share: number | null };
+type Skill = { tech: string; ads: number; share: number; share_then: number | null; change_pts: number | null };
+type Skills = { as_of: string; sample: number; weeks: number; top: Skill[]; rising: Skill[]; falling: Skill[] };
 export type Pulse = {
   listed: Listed[];
   jobs_market: { offers: number; week: string; change_4w: number | null; change_13w: number | null; weeks: number; source: string } | null;
   demand: { days: number; regions: Region[] } | null;
   billing?: { days: number; now: BillingPeriod; before: BillingPeriod } | null;
+  skills?: Skills | null;
   segments?: Segment[]; focus?: { key: string; label: string; n: number; firms: number; latest: Move[] }[];
   movers?: { up: Mover[]; down: Mover[] }; latest_moves?: Move[]; moves_total?: number; firms_total?: number; history_weeks?: number;
 };
@@ -179,6 +182,31 @@ function Spark({ values }: { values: number[] }) {
     <polyline className="mk-spark-l" points={values.map((v, i) => `${x(i)},${y(v)}`).join(" ")} fill="none" stroke="#4B55C8" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
     <circle cx={x(values.length - 1)} cy={y(last)} r="3" fill={last < 0 ? "#D2452E" : "#4B55C8"} />
   </svg>;
+}
+
+/** Which technologies the open engineering ads name, as a share of the ads our scans read (rival firms' own ads left out). The change is shown
+ *  only once a snapshot from about four weeks back exists: until then the page says how much history there is and claims no trend. */
+export function Skills({ p }: { p: Pulse }) {
+  const k = p.skills;
+  if (!k || k.top.length === 0) return null;
+  const max = Math.max(1, ...k.top.map((r) => r.share));
+  const pts = (n: number | null) => n == null ? "—" : `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toFixed(1)} ${tr("pts")}`;
+  return <section id="skills" className="mk-card mk-sec-card" aria-labelledby="mk-h-skills">
+    <h2 id="mk-h-skills">{tr("Technologies in demand")}</h2>
+    <p className="mk-sub">{tr("Share of the {} open engineering ads we read (week {}) that name each technology. Our own scans of company career pages and job boards; rivals' own ads are left out.", number(k.sample), k.as_of)}</p>
+    <div className="mk-p-dem">
+      {k.top.map((r) => <div key={r.tech} className="mk-p-dem-row" aria-label={tr("{}: {} ads, {}% of ads", r.tech, r.ads, r.share)}>
+        <span className="mk-hb-l">{r.tech}</span>
+        <span className="mk-p-dem-bars"><i className="is-now" style={{ width: `${(r.share / max) * 100}%` }} /></span>
+        <b>{r.share}%</b>
+        <span className={r.change_pts == null ? "mk-p-na" : r.change_pts < 0 ? "is-down" : "is-up"}>{pts(r.change_pts)}</span>
+      </div>)}
+    </div>
+    {k.weeks < 5
+      ? <p className="mk-note">{tr("No trend yet: {} weekly readings so far. The change against four weeks ago appears once there is one.", k.weeks)}</p>
+      : <p className="mk-note">{k.rising.length > 0 && <>{tr("Rising")}: {k.rising.map((r) => r.tech).join(", ")}. </>}{k.falling.length > 0 && <>{tr("Falling")}: {k.falling.map((r) => r.tech).join(", ")}. </>}
+        {tr("A technology counts as moving when its share changed by at least a point and a fifth.")}</p>}
+  </section>;
 }
 
 export function Demand({ p }: { p: Pulse }) {
