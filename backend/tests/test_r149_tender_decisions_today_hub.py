@@ -148,3 +148,32 @@ def test_peek_reads_what_is_kept_without_waiting_for_a_read():
     assert cache.peek("k") == ("v", False)                          # past its time to live, still usable while a new read runs
     now[0] = 100
     assert cache.peek("k") is None                                  # too old to show
+
+
+def test_migration_0142_copies_earlier_today_answers_once_and_only_for_real_tenders(world):
+    """The copy runs on the production database at deploy: the latest answer per tender, the reason the seller gave beside it, and nothing for
+    undone answers, other items, tenders that no longer exist or a second run."""
+    from pathlib import Path
+    sql = (Path(__file__).parents[1] / "migrations" / "0142_tender_decisions.sql").read_text()
+    with world["app"].state.db.tx() as conn:
+        n1, n2, n3 = _tender(conn, "M-1"), _tender(conn, "M-2"), _tender(conn, "M-3")
+        uid = _user(conn, "bdm@x")
+        ev = lambda key, outcome, minutes: conn.execute(   # noqa: E731
+            "INSERT INTO product_events(user_id, event, detail, at) VALUES (%s,'today_item',%s::jsonb, now() - make_interval(mins => %s))",
+            (uid, f'{{"key": "{key}", "outcome": "{outcome}"}}', minutes))
+        ev(f"tender:{n1}", "bid", 30)
+        ev(f"tender:{n1}", "no_bid", 10)                       # the latest answer wins
+        ev(f"tender:{n2}", "bid", 20)
+        ev(f"tender:{n3}", "no_bid", 5)
+        ev("signal:00000000-0000-0000-0000-000000000000:00000000-0000-0000-0000-000000000001", "done", 5)          # not a tender
+        ev("tender:00000000-0000-0000-0000-0000000000aa", "bid", 5)                                               # a tender that does not exist
+        conn.execute("INSERT INTO signal_feedback(user_id, item_key, item_kind, useful, reason, shown_on) VALUES (%s,%s,'tender',false,'ghost_job','today')",
+                     (uid, f"tender:{n1}"))
+        conn.execute("DROP TABLE tender_reminders; DROP TABLE tender_decisions;")                                  # as before the migration
+        conn.execute(sql)
+        conn.execute(sql)                                                                                          # re-runnable
+        got = {r["notice_id"]: r for r in conn.execute("SELECT notice_id::text, stage, reason, via, decided_by FROM tender_decisions").fetchall()}
+    assert set(got) == {n1, n2, n3}
+    assert (got[n1]["stage"], got[n1]["reason"], got[n1]["via"], got[n1]["decided_by"]) == ("no_bid", "other", "backfill", "bdm@x")   # ghost job is filed under other
+    assert got[n2]["stage"] == "bidding" and got[n2]["reason"] is None
+    assert got[n3]["stage"] == "no_bid" and got[n3]["reason"] == "not_stated"                                       # a no bid with no reason on record

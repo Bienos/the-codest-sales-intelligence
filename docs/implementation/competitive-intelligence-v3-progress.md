@@ -1065,3 +1065,49 @@ Commands and results:
   - full backend suite (`pytest backend`) → 3104 passed.
 - Needs a person: deploy (migrations 0138/0139 run on start); confirm `RI_CLAUDE_SEARCH_MONTHLY_CAP_USD` covers the added searches
   (each about $0.01–0.03); decide whether to activate the lemlist watch lists (they spend lemlist credits) or top up Exa for people search.
+
+### 2026-12-19 — Phase 2 (one place to act) and the first part of Phase 3 (migrations 0140–0143)
+- How it was built: seven parallel workers were tried first and stopped on the usage limit with only scaffolding; their unreviewed files were
+  read, and what was kept was tested before use. Three things in them did not exist and were fixed (a market cache key and `PageCache.peek`,
+  an `awards=False` argument of `competitors.presence`, a request model that clashed in name with another). Everything below was then
+  built and tested here.
+- **One search** (0140). `/api/search` also finds public tenders (open first; superseded change notices never), relevant awarded contracts,
+  tracked rivals and their confirmed moves, live buying signals and people by name, with the scope and permissions of the pages each hit
+  opens; when nothing matches it offers close company and rival names (trigram word similarity; one misspelt word is found, two typos in
+  short words are not). Trigram indexes sit on exactly the searched expressions (checked with `EXPLAIN` with sequential scans off on a fresh
+  migrated database). `GET /api/tenders/notice/{id}` and a "the tender you searched for" card; the Search page's target-market restriction
+  is now a switch; event hits open the account, not the retired explorer page.
+- **Bid / no bid** (0142). One audited decision per tender (stage, owner, reason required for a no bid, notes); a Today answer lands in it
+  with the reason given there, and undo puts back what was before (a later change stands). Hourly lane `tender_reminders`: in-app reminders
+  14, 7 and 2 days before a deadline, once per step and deadline. Tenders show the decision, the reminder and the buyer's usual winners from
+  earlier awards (or "no award history"). No CRM write anywhere.
+- **Today** now also shows: your tender deadlines, rivals' moves at your accounts (a move published by a fixed rule is marked), the market's
+  top changes (read from the cache the Market page uses; Today never waits for it), and the review queue for reviewers.
+- **Saved searches and alerts** (0141). Save the filters of Tenders or Buying signals, follow a rival, or switch on one of four ready-made
+  alerts; matching runs the pages' own code as that person. The first check is the starting point; an item is alerted at most once (claimed
+  before the send); a send that provably never left is retried three times, any other failure is recorded and not repeated. Email or Slack
+  direct message, only to the person; the daily brief now also goes to people who switched it on (My alerts under Connections).
+- **Awards**. `renewals.link_buyers` now uses the shared company matcher (auto_link only), remembers names that matched nothing for 30 days
+  (0143); more linked buyers widen the Renewals page, the "contract ending" alert and "usual winners".
+- **Competitor news**: six kinds of question per firm in rotation, Polish wording for Polish firms; same number of searches per run.
+- **Signals**: COM-01 (funding) 1.1.0 counts any classified round, still weak alone.
+- **Market trends**: technology demand index (weekly, share of the ads read, no trend before a baseline; nothing stored from under 200 ads).
+- Checked, not built: Doffin (official API needs a free key; the site's internal interface is not used) and simap.ch (public JSON API found,
+  terms unreadable from here) — see the source registry.
+- **Not done** (each is a separate piece): the Swiss connector (terms to be read first); Hilma, Udbud, platformazakupowa (not checked); UK award
+  winners into `awarded_contracts`; signal rules CAP-09, MAN-02/03 and broader MAN-01 roles (the AI extractor's vocabulary must change too),
+  regulation (KSeF, NIS2, CRA, DORA register) and stop signals; discovery beyond finance; job readers for Traffit, BambooHR, Breezy and No Fluff
+  Jobs advert history; competitor case-study rotation; the salary index and competitors' share of public wins; reading lemlist watch-list
+  signals (the team's lists are drafts or out of credit, so there is nothing to read yet); merging Feed, Insights and Market now into one view.
+- Commands and results (actual):
+  - `pytest tests/test_r148_unified_search.py` + existing search tests → 31 passed.
+  - `pytest tests/test_r149_tender_decisions_today_hub.py` → 7 passed; Today, market, page cache, feedback, scheduler set → 445 passed.
+  - `pytest tests/test_r150_saved_search_alerts.py` → 9 passed (includes a smoke run of every kind through the pages' own code).
+  - `pytest tests/test_r151_award_buyer_links.py` + renewal/award set → 36 passed; `test_r152_competitor_news_families.py` + competitor set → 285 passed.
+  - COM-01: rule/fixture/signal set → 1226 passed, then 2 deliberate updates (the fixture-coverage gate needs 3 negatives; the weak-alone test pins
+    versions) → 453 passed.
+  - `pytest tests/test_r153_skill_demand.py` + pulse tests → 21 passed.
+  - `tsc --noEmit`, `vite build`, `STATIC_ONLY=1 npm run check:links` → passed after each frontend change. `npm run check:ui` and `check:a11y`
+    (they need a running server and a seeded database) were NOT run.
+  - Full backend suite (`pytest backend`) → 3139 passed in 24 min (started before the last test below was added).
+  - `test_r149` migration test (0142 copies earlier Today answers once, re-runnable) → passed on its own.
