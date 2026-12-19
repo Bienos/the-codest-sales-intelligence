@@ -474,23 +474,41 @@ def arrange(items: list[dict[str, Any]], *, view: str = "icp", region: str = "co
     return shown, counts, facets
 
 
-def icp_view(conn: Any, p: Any, *, q: str = "", view: str = "icp", region: str = "core", country: str = "", min_days: int = 3, max_days: int = 0,
-             min_value: float = 0, fit: str = "", work_type: str = "", status: str = "", sort: str = "fit", page: int = 1,
-             limit: int = 30) -> dict[str, Any]:
-    """The open tenders list by buyer chip (GET /api/tenders?group=...): every open software notice the person may see, matching the search
-    (words in the notice and its summary, or a CPV code), then `arrange`d. Each item also says its `group`, whether it `is_new` and its CPV codes."""
-    from .tenders import hydrate, open_tenders
+def _arranged(conn: Any, p: Any, *, q: str, view: str, region: str, country: str, min_days: int, max_days: int, min_value: float, fit: str,
+              work_type: str, status: str, sort: str) -> tuple[list[str], list[str], list[dict[str, Any]], dict[str, Any], dict[str, Any], dict[str, Any]]:
+    """The list behind ``icp_view`` before a page is cut and hydrated: (search words, CPV prefixes, shown notices, counts, facets, euro rates)."""
+    from .tenders import open_tenders
     words, prefixes = split_search(q)
-    # Every open notice, light (no summaries yet) and with its CPV codes: only the page shown below is hydrated with its summary and facts.
+    # Every open notice, light (no summaries yet) and with its CPV codes: only the page shown is hydrated with its summary and facts.
     out = open_tenders(conn, p, q=words, region="", min_days=0, limit=100_000, offset=0, sort="deadline", sector="", hydrated=False, cpv=True)
     items = out["items"]
     if prefixes:
         items = [i for i in items if any(c.startswith(pre) for c in i["cpv"] for pre in prefixes)]
     shown, counts, facets = arrange(items, view=view, region=region, country=country, min_days=min_days, max_days=max_days, min_value=min_value,
                                     fit=fit, work_type=work_type, status=status, sort=sort)
+    return words, prefixes, shown, counts, facets, out["eur_rates"]
+
+
+def icp_matches(conn: Any, p: Any, *, q: str = "", view: str = "icp", region: str = "core", country: str = "", min_days: int = 3, max_days: int = 0,
+                min_value: float = 0, fit: str = "", work_type: str = "", status: str = "", sort: str = "fit") -> list[dict[str, Any]]:
+    """Every notice ``icp_view`` would list with these filters, light (not hydrated) and unpaged: what a saved search on Tenders matches
+    (ri.saved_searches), from the same code as the page."""
+    return _arranged(conn, p, q=q, view=view, region=region, country=country, min_days=min_days, max_days=max_days, min_value=min_value, fit=fit,
+                     work_type=work_type, status=status, sort=sort)[2]
+
+
+def icp_view(conn: Any, p: Any, *, q: str = "", view: str = "icp", region: str = "core", country: str = "", min_days: int = 3, max_days: int = 0,
+             min_value: float = 0, fit: str = "", work_type: str = "", status: str = "", sort: str = "fit", page: int = 1,
+             limit: int = 30) -> dict[str, Any]:
+    """The open tenders list by buyer chip (GET /api/tenders?group=...): every open software notice the person may see, matching the search
+    (words in the notice and its summary, or a CPV code), then `arrange`d. Each item also says its `group`, whether it `is_new` and its CPV codes."""
+    from .tenders import hydrate
+    words, prefixes, shown, counts, facets, rates = _arranged(conn, p, q=q, view=view, region=region, country=country, min_days=min_days,
+                                                              max_days=max_days, min_value=min_value, fit=fit, work_type=work_type, status=status,
+                                                              sort=sort)
     start = (page - 1) * limit
     rows = hydrate(conn, shown[start: start + limit])
     for i in rows:
         i["cpv"] = i["cpv"][:4]
     return {"items": rows, "has_more": start + limit < len(shown), "counts": counts, "facets": facets, "groups": facets["groups"], "view": view,
-            "search": {"words": words, "cpv": prefixes}, "eur_rates": out["eur_rates"]}
+            "search": {"words": words, "cpv": prefixes}, "eur_rates": rates}

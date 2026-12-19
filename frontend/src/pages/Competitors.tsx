@@ -1,3 +1,4 @@
+import { FollowRival } from "../components/SavedSearches";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, patch, post, put } from "../api";
@@ -498,6 +499,7 @@ function RivalPage({ c, d, asOf, reload, fresh, refreshFresh }: Ctx & { c: Comp 
   const chips = [city(c.hq), tr(TIER[c.tier] || ""), (c.markets || []).join(" · "), ...(c.certs || []).slice(0, 2)].filter(Boolean) as string[];
   return <article className="rp">
     <Link to="/competitors/rivals" className="rp-back">← {tr("Competitors")}</Link>
+    {!isUs && <FollowRival firm={c.key} name={c.name} />}
     <header className="rp-head">
       <div className="rp-id">
         <span className="rp-eyebrow">{isUs ? tr("Us") : tr("Rival")}{c.archetype ? ` · ${c.archetype}` : ""}</span>

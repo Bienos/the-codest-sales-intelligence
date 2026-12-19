@@ -424,3 +424,12 @@ a.tn-official:focus-visible, .tn-li-what > button:focus-visible, .tn-col-sort:fo
 .tn-decide-form label { display: grid; gap: 2px; }
 .tn-decide-form .row { display: flex; gap: 12px; align-items: center; }
 .tn-hist ul { margin: 4px 0 0; padding-left: 18px; }
+
+/* saved searches and alerts (components/SavedSearches.tsx) */
+.ss-save { margin: 8px 0; font-size: var(--fs-sm); }
+.ss-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.ss-form label { display: grid; gap: 2px; }
+.ss-follow { display: inline-block; margin: 4px 0 8px 12px; }
+.ss-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ss-list li { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: baseline; }
+.ss-row { display: inline-flex; gap: 6px; align-items: center; }

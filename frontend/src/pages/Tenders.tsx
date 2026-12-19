@@ -4,6 +4,7 @@ import { api, fmtDate, fmtDateTime, post, put } from "../api";
 import { counted, number, tr, useLanguage } from "../locale";
 import { Empty, Err, PageHeader, Skeleton, safeHref } from "../components/ui";
 import { countryName } from "./targetMarket";
+import { SaveSearch } from "../components/SavedSearches";
 import "../styles/tenders.css";
 
 type FitLevel = "strong" | "possible" | "weak" | "none";
@@ -748,6 +749,7 @@ export default function Tenders({ canRefresh = false }: { canRefresh?: boolean }
       ? tr("Writing summaries for up to {} tenders now. They appear here as each batch finishes.", number(Math.min(writing.done.cap, writing.done.waiting)))
       : writing.done.already_running ? tr("Summaries are already being written. They appear here as each batch finishes.")
         : tr("Every open tender worth bidding for already has a summary.")}</div>}
+    <SaveSearch kind="tenders" query={qs} name={tr("Open tenders")} />
     {params.get("notice") && <OpenedNotice id={params.get("notice")!} language={language} phone={phone}
       onClose={() => { const n = new URLSearchParams(params); n.delete("notice"); setParams(n, { replace: true }); }} />}
     <Err e={refresh.err} />

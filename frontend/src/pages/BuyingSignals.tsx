@@ -1,3 +1,4 @@
+import { SaveSearch } from "../components/SavedSearches";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { OfferLine, type Offer } from "../components/OfferLine";
 import { Link, useSearchParams } from "react-router-dom";
@@ -417,6 +418,7 @@ export default function BuyingSignals({ canCampaign = false, canPeople = false }
       <Link to="/library?tab=signals">{tr("Signal library")}</Link>
       <Link to="/competitors/clients">{tr("Competitors' clients")}</Link>
     </nav>
+    <SaveSearch kind="signals" query={query} name={tr("Buying signals")} />
 
     {data?.pulse ? <SignalPulse pulse={data.pulse} family={family} onFamily={(f) => update({ family: f === family ? "" : f, rule: "" })} />
       : !data && !error ? <div className="bs-pulse2 is-empty" aria-hidden="true" /> : null}

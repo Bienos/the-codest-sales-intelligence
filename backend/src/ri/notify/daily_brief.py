@@ -66,10 +66,10 @@ def config(env: dict[str, str] | None = None) -> Config:
 
 
 def recipients(conn: Conn, cfg: Config) -> list[dict[str, Any]]:
-    """Active users whose address is on the list. Anyone else on the list is ignored (and said so in the step's result)."""
-    if not cfg.to:
-        return []
-    return qa(conn, "SELECT * FROM users WHERE active AND lower(email) = ANY(%s) ORDER BY email", (list(cfg.to),))
+    """Active users whose address is on the list, and active users who switched the brief on themselves (My alerts). Anyone else on the list
+    is ignored (and said so in the step's result). Each person once."""
+    return qa(conn, "SELECT * FROM users WHERE active AND (lower(email) = ANY(%s) OR id IN (SELECT user_id FROM daily_brief_subscriptions)) ORDER BY email",
+              (list(cfg.to),))
 
 
 # ------------------------------------------------------------------ the parts
@@ -692,14 +692,15 @@ def step(conn: Conn, settings: Any, sink: Any, now: datetime | None = None, cfg:
     """Called on every scheduler tick. Sends each listed person's brief once, from the send time on, on working days."""
     cfg = cfg or config()
     now = now or datetime.now(timezone.utc)
-    if not cfg.to or not due(cfg, now):
+    if not due(cfg, now):
         return {}
     from ..connections import gmail_send
     day = now.astimezone(cfg.tz).date()
     out: dict[str, Any] = {}
     users = recipients(conn, cfg)
-    if len(users) < len(cfg.to):
-        out["daily_brief_not_users"] = len(cfg.to) - len(users)
+    listed = {u["email"].lower() for u in users}
+    if len([a for a in cfg.to if a in listed]) < len(cfg.to):
+        out["daily_brief_not_users"] = len([a for a in cfg.to if a not in listed])
     for u in users:
         prev = q1(conn, "SELECT status, error, coalesce((payload_summary->>'attempts')::int, 1) AS attempts FROM notifications_sent WHERE dedup_key=%s",
                   (_key(day, u["email"]),))

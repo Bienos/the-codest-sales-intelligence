@@ -1,3 +1,4 @@
+import { MyAlerts } from "../components/SavedSearches";
 import { FormEvent, ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, api, fmtDateTime, patch, post } from "../api";
@@ -150,6 +151,7 @@ export default function Connections() {
         <GcalCard c={get("gcal")} vault={vault} ready={d.gmail_ready} reload={load} />
       </div>
       <DailyBriefSection sender={get("gmail_send")} usable={vault && d.gmail_ready} reload={load} />
+      <MyAlerts />
       <SignatureSection />
     </>}
     <AiSection />

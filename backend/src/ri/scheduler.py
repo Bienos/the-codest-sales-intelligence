@@ -162,6 +162,8 @@ LANES: tuple[Lane, ...] = (
          "so the signal appears on that day.", 86400, can_pause=True),
     Lane("initiatives", "Programme deadlines", "Moves programmes on when their next milestone date has passed."),
     Lane("relinked_events", "Match findings to new accounts", "Re-matches findings about unknown companies when new accounts appear.", adjustable=True),
+    Lane("saved_search_alerts", "Saved search alerts", "Every tick, finds what is new for each person's saved searches (Tenders, Buying signals, followed rivals, built-in "
+         "alerts) and tells that person, by email or Slack, once per item. Only people who saved a search with alerts on are ever written to.", can_pause=True),
     Lane("tender_reminders", "Tender deadline reminders", "Every hour, makes the in-app reminder for the owner of each tender the team is considering or bidding on "
          "when 14, 7 and 2 days are left before its deadline (once per step and deadline). Nothing is sent outside the app.", HOUR, can_pause=True),
     Lane("hypotheses_built", "Opportunity cards", "Every hour, builds the opportunity card for any programme that has none.", HOUR, adjustable=True),   # was every tick: 5,808 runs by 17 Dec 2026

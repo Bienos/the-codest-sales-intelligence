@@ -512,6 +512,14 @@ def _move_out(m: dict[str, Any]) -> dict[str, Any]:
             "auto": bool(m.get("reviewed_by") and str(m["reviewed_by"]).startswith("auto:"))}       # published by a fixed rule, not reviewed by a person
 
 
+def confirmed_moves(conn: Conn, key: str) -> list[dict[str, Any]]:
+    """One firm's confirmed moves as its page lists them (the same rows as ``tracker``: confirmed, newest first, shaped by ``_move_out``), with
+    who confirmed each: ``auto`` means a rule published it (reviewed_by 'auto:...') and no person reviewed it. Used by a followed competitor
+    (ri.saved_searches)."""
+    rows = qa(conn, "SELECT * FROM competitor_moves WHERE status='confirmed' AND competitor_key=%s ORDER BY happened_on DESC, created_at DESC", (key,))
+    return [_move_out(m) for m in rows]            # "auto": a rule published it, no person reviewed it
+
+
 # What each view of the tracker reads (frontend/src/pages/Competitors.tsx, CompetitorVisuals.tsx, CompetitorExtras.tsx), so a view is sent only
 # that: the same build as GET /api/competitors, with the top-level lists it uses and every firm cut to its fields (ours is sent whole).
 # SELLER is what the Competitors page header reads for every view (homeFromTracker); the parts shown elsewhere (Market trends' patterns,

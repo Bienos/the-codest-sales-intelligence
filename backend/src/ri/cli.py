@@ -203,6 +203,15 @@ def main(argv: list[str] | None = None) -> int:
                     res["company_facts_queued"] = schedule_company_facts(conn)
             except Exception as exc:  # noqa: BLE001  (never stops scheduling)
                 res["company_facts_error"] = f"{type(exc).__name__}: {exc}"[:200]
+            try:      # saved searches: find what is new for each person and tell them (email or Slack), once per item
+                from .competitor_digest import email_sink as alerts_sink
+                from .notify.digest import SlackWebhookSink  # noqa: F401  (the Slack alerts are direct messages from the bot, below)
+                from .saved_searches import SlackDmSink, step as saved_search_step
+                res.update(saved_search_step(conn, s, email=alerts_sink("Your alerts"), slack=SlackDmSink(s.slack_bot_token) if s.slack_bot_token else None))
+                conn.commit()
+            except Exception as exc:  # noqa: BLE001  (a notification failure must never stop scheduling)
+                conn.rollback()
+                res["saved_search_alerts_error"] = f"{type(exc).__name__}: {exc}"[:200]
             res.update(crm_sync_step(conn, s))
             res.update(lemlist_sync_step(conn, s))
             res.update(sheet_writeback_step(conn, s))
