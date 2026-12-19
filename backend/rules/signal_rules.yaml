@@ -409,13 +409,16 @@ rules:
     negative_rules: []
   # ---------------------------------------------------------------- negatives
   - id: COM-01
-    version: 1.0.0
+    version: 1.1.0
     status: active
     kind: signal
     required_event_types: [funding_announced]
     source_tiers: [S1, S2, S3, S4]
     required_fields: []
-    match: {all: [{attr: funding_stage, in: [series_b, series_c_plus, growth_equity, growth_debt]}, {attr: funding_use_stated, is_true: true}]}
+    # 1.1.0 (19 Dec 2026): any disclosed round counts, seed and Series A included, and the text no longer has to say what the money is for. Before,
+    # only Series B or later with a stated use fired, so a freshly funded company (the one hiring its first engineers) never showed. It stays a
+    # weak signal on its own (strength 1, weak_alone): it counts alongside another family. "other" (an unclassified round) still does not fire.
+    match: {attr: funding_stage, in: [seed, series_a, series_b, series_c_plus, growth_equity, growth_debt]}
     exclusions: []
     demand_tier: D4
     strength: 1

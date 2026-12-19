@@ -332,11 +332,14 @@
     - {kind: positive, name: positive_1, set: {"funding_stage": "series_c_plus"}, expect: match, tier: D4}
     - {kind: positive, name: positive_2, set: {"funding_stage": "growth_equity", "funding_use_stated": true}, expect: match, tier: D4}
     - {kind: positive, name: positive_3, set: {"funding_stage": "growth_debt"}, expect: match, tier: D4}
-    - {kind: negative, name: negative_1, set: {"funding_stage": "seed"}, expect: none, trace: positive_pattern_not_matched}
-    - {kind: negative, name: negative_2, set: {"funding_use_stated": false}, expect: none, trace: positive_pattern_not_matched}
-    - {kind: negative, name: negative_3, set: {"funding_stage": "other"}, expect: none, trace: positive_pattern_not_matched}
+    - {kind: positive, name: seed_round_counts, set: {"funding_stage": "seed"}, expect: match, tier: D4}
+    - {kind: positive, name: series_a_without_a_stated_use_counts, set: {"funding_stage": "series_a", "funding_use_stated": false}, expect: match, tier: D4}
+    - {kind: positive, name: use_not_stated_at_all, drop: [funding_use_stated], expect: match, tier: D4}
+    - {kind: negative, name: negative_1, set: {"funding_stage": "other"}, expect: none, trace: positive_pattern_not_matched}
+    - {kind: negative, name: negative_2, set: {"funding_stage": "pre_seed_angel"}, expect: none, trace: positive_pattern_not_matched}
+    - {kind: negative, name: negative_3, set: {"funding_stage": "grant"}, expect: none, trace: positive_pattern_not_matched}
     - {kind: ambiguous, name: unverified, top: {verified: false}, expect: none}
-    - {kind: ambiguous, name: funding_use_stated_missing, drop: [funding_use_stated], expect: none}
+    - {kind: ambiguous, name: stage_missing, drop: [funding_stage], expect: none}
     - {kind: expiry, name: older_than_90_days, top: {days_ago: 115}, expect: none, trace: expired}
 - rule: COM-02
   base: {event_type: acquisition_announced, source_tier: S2, days_ago: 10, attrs: {"integration_or_tsa_stated": true, "deal_status": "completed"}}

@@ -23,7 +23,8 @@ def test_the_weak_rules_are_marked_in_the_rule_file_and_keep_their_names_and_ver
     rules = {r["id"]: r for r in load_rules()}
     assert weak_alone_rules() == WEAK
     for rid in WEAK:                                                     # marked, still active, still version 1.0.0: nothing is re-judged
-        assert rules[rid]["status"] == "active" and rules[rid]["version"] == "1.0.0" and rules[rid]["kind"] == "signal"
+        # (COM-01 is 1.1.0 since 19 Dec 2026: it now accepts any disclosed round, a change of its match, not of its weak-alone mark)
+        assert rules[rid]["status"] == "active" and rules[rid]["version"] == ("1.1.0" if rid == "COM-01" else "1.0.0") and rules[rid]["kind"] == "signal"
     assert rules["COM-01"]["reason_code"] == "funding_for_build" and rules["COM-08"]["reason_code"] == "cost_programme_with_tech_scope"
     assert not any(r.get("weak_alone") for r in rules.values() if r["id"] not in WEAK)
 
