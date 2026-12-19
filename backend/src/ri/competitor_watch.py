@@ -454,6 +454,27 @@ def guess_type(text: str) -> str:
     return "content"
 
 
+# One search per firm per check, as before; WHICH search rotates through these families, so over six checks a firm is asked about each kind of
+# news and the monthly spend does not rise. A firm from Poland is also asked in Polish (its own press writes Polish). The headline must still
+# name the firm and carry its own date (see news()).
+NEWS_FAMILIES: list[tuple[str, str, str]] = [
+    ("clients", "new client OR contract OR customer OR won", "nowy klient OR umowa OR kontrakt OR wygrał"),
+    ("partners", "partnership OR partner OR alliance announced", "partnerstwo OR partner OR współpraca"),
+    ("investment", "acquisition OR acquires OR investment OR funding", "przejęcie OR przejmuje OR inwestycja OR finansowanie"),
+    ("leadership", "appoints OR new CEO OR new CTO OR managing director", "nowy prezes OR nowy dyrektor OR powołanie zarząd"),
+    ("markets", "opens office OR expands OR new market OR launches", "nowe biuro OR ekspansja OR rynek OR uruchamia"),
+    ("trouble", "layoffs OR redundancies OR restructuring OR insolvency OR investigation", "zwolnienia OR restrukturyzacja OR upadłość OR postępowanie"),
+]
+
+
+def news_query(c: dict[str, Any], n: int) -> tuple[str, int]:
+    """(the query, its family number) for the n-th news check of this firm: the family after the last one asked."""
+    i = n % len(NEWS_FAMILIES)
+    _, en, pl = NEWS_FAMILIES[i]
+    words = f"{en} OR {pl}" if (c.get("origin") or "") == "PL" else en
+    return f"\"{c['name']}\" {words}", i
+
+
 def news(conn: Conn, comps: list[dict[str, Any]], search: Callable[[str, dict[str, Any]], list[dict[str, Any]]] | None, now: datetime) -> dict[str, int]:
     if search is None:
         return {"news_searches": 0}
@@ -466,7 +487,9 @@ def news(conn: Conn, comps: list[dict[str, Any]], search: Callable[[str, dict[st
         if not days or done >= SEARCHES_PER_RUN or not due(conn, c["key"], "news", days, now):
             continue
         done += 1
-        body = {"query": f"{c['name']} software company news", "type": "auto", "numResults": 8, "startPublishedDate": since(days + 3, now),
+        last = (last_run(conn, c["key"], "news") or {}).get("last_value") or {}
+        query, family = news_query(c, int(last.get("family", -1)) + 1 if isinstance(last, dict) else 0)
+        body = {"query": query, "type": "auto", "numResults": 8, "startPublishedDate": since(days + 3, now),
                 "contents": text_contents(1500)}
         try:
             pages = search(f"competitor_news:{c['key']}", body)
@@ -497,7 +520,7 @@ def news(conn: Conn, comps: list[dict[str, Any]], search: Callable[[str, dict[st
                             impact=1, actor="collector:news", detail=(p.get("text") or "")[:400] or None)
             made += got
             kept += got
-        remember(conn, c["key"], "news", {"pages": len(pages)}, now)
+        remember(conn, c["key"], "news", {"pages": len(pages), "family": family}, now)
     return {"news_searches": done, "news_candidates": made, "news_failed": failed, **({"news_stopped": stopped} if stopped else {})}
 
 
