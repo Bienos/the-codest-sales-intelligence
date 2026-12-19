@@ -2,6 +2,7 @@
 sources and feeds, events, fetched documents, verification claims and the two knowledge-base documents."""
 from __future__ import annotations
 
+import logging
 import re
 from typing import Any
 from urllib.parse import quote
@@ -16,6 +17,8 @@ from ..access import Principal, org_scope_sql
 from ..db import qa
 from ..target_market import target_sql
 from .auth import principal_dep, require
+
+log = logging.getLogger(__name__)
 
 
 # The searched text of a company, a fetched page and a claim. Each is EXACTLY the expression a trigram index in migration 0094 covers
@@ -62,6 +65,127 @@ def snippet(text: str, toks: list[str], width: int = 230) -> str:
     return ("…" if a else "") + text[a:a + width] + ("…" if a + width < len(text) else "")
 
 
+# Tenders, competitor moves, award notices and people are searched on the expressions migration 0140 indexes (trigram and full text, inside
+# ri_fold): change the migration and these together.
+TENDER_SEARCH_TEXT = ("(coalesce(n.title, '') || ' ' || coalesce(n.buyer_name, '') || ' ' || coalesce(n.notice_id, '') || ' ' || "
+                      "coalesce(n.summary->>'title_en', '') || ' ' || coalesce(n.summary->>'title_pl', ''))")
+MOVE_SEARCH_TEXT = "(m.headline || ' ' || coalesce(m.detail, '') || ' ' || coalesce(m.so_what, ''))"
+AWARD_SEARCH_TEXT = "(coalesce(a.title, '') || ' ' || coalesce(a.buyer_name, ''))"
+PERSON_SEARCH_TEXT = "coalesce(pe.full_name, '')"
+FIRM_SEARCH_TEXT = "(c.name || ' ' || c.key)"
+
+
+def _tenders(conn: Any, p: Principal, toks: list[str]) -> dict[str, Any]:
+    """Public tenders by title, buyer, notice number or summary title: open ones first, then newest. A notice a later change notice was
+    applied to ('superseded') is never listed."""
+    from ..market import alpha2
+    where, wargs = org_scope_sql(p, "o.id")
+    mw, mp = all_like(TENDER_SEARCH_TEXT, toks)
+    rows = qa(conn, f"""
+        SELECT n.id, n.title, n.buyer_name, n.country, n.status, n.deadline_at,
+               (n.status IN ('open', 'amended') AND n.deadline_at > now()) AS is_open
+        FROM procurement_notices n LEFT JOIN organizations o ON o.id = n.buyer_org_id
+        WHERE n.status <> 'superseded' AND ({mw}) AND (n.buyer_org_id IS NULL OR ({where}))
+        ORDER BY is_open DESC, coalesce(n.published_at, n.first_seen_at) DESC LIMIT 10""", [*mp, *wargs])      # noqa: S608
+    items = []
+    for r in rows:
+        state = ("open until " + r["deadline_at"].strftime("%-d %b %Y")) if r["is_open"] else (r["status"] if r["status"] != "amended" else "open")
+        items.append({"title": r["title"] or r["buyer_name"] or "Public tender", "meta": " · ".join(x for x in (r["buyer_name"], alpha2(r["country"]), state) if x),
+                      "snippet": "", "link": f"/tenders?notice={r['id']}"})
+    return {"key": "tenders", "label": "Public tenders", "items": items}
+
+
+def _awards(conn: Any, toks: list[str]) -> dict[str, Any]:
+    """Public contracts already awarded (the relevant ones), by title or buyer, newest first; the winner and the notice are shown."""
+    mw, mp = all_like(AWARD_SEARCH_TEXT, toks)
+    rows = qa(conn, f"""
+        SELECT a.title, a.buyer_name, a.buyer_country, a.winners, a.awarded_on, a.official_url
+        FROM awarded_contracts a WHERE a.relevant AND ({mw}) ORDER BY a.awarded_on DESC NULLS LAST LIMIT 8""", mp)      # noqa: S608
+    items = []
+    for r in rows:
+        won = ", ".join((r["winners"] or [])[:2])
+        items.append({"title": r["title"] or r["buyer_name"] or "Awarded contract",
+                      "meta": " · ".join(x for x in (r["buyer_name"], r["buyer_country"], ("won by " + won) if won else None,
+                                                     ("awarded " + r["awarded_on"].isoformat()) if r["awarded_on"] else None) if x),
+                      "snippet": "", **({"url": r["official_url"]} if r["official_url"] else {"link": "/renewals"})})
+    return {"key": "awards", "label": "Awarded public contracts", "items": items}
+
+
+def _competitors(conn: Any, toks: list[str]) -> list[dict[str, Any]]:
+    """Tracked firms by name, and their confirmed moves (what a collector found and a person or a fixed rule published)."""
+    fw, fp = all_like(FIRM_SEARCH_TEXT, toks)
+    firms = qa(conn, f"SELECT c.key, c.name, c.origin FROM competitors c WHERE c.retired_at IS NULL AND NOT c.is_us AND ({fw}) ORDER BY c.name LIMIT 8", fp)      # noqa: S608
+    mw, mp = all_like(MOVE_SEARCH_TEXT, toks)
+    moves = qa(conn, f"""
+        SELECT m.competitor_key, c.name, m.headline, m.happened_on, m.move_type
+        FROM competitor_moves m JOIN competitors c ON c.key = m.competitor_key
+        WHERE m.status = 'confirmed' AND c.retired_at IS NULL AND ({mw}) ORDER BY m.happened_on DESC LIMIT 10""", mp)      # noqa: S608
+    return [{"key": "competitors", "label": "Competitors", "items": [{"title": f["name"], "meta": f"{f['origin']} · tracked rival", "snippet": "",
+                                                                      "link": f"/competitors/rival/{f['key']}"} for f in firms]},
+            {"key": "moves", "label": "Competitor moves", "items": [{"title": m["headline"], "meta": f"{m['name']} · {m['move_type']} · {m['happened_on']}", "snippet": "",
+                                                                      "link": f"/competitors/rival/{m['competitor_key']}?tab=moves"} for m in moves]}]
+
+
+def _live_signals(conn: Any, p: Principal, toks: list[str], focus: str) -> dict[str, Any]:
+    """Buying signals that are live now (active, verified, not expired) at accounts the person may see; weak or cut rules are left out the
+    same way the Buying signals page leaves them out."""
+    from .buying_signals import worth_showing
+    where, wargs = org_scope_sql(p, "o.id")
+    mw, mp = all_like("concat_ws(' ', o.display_name, e.summary, l.signal)", toks)
+    rows = qa(conn, f"""
+        SELECT s.rule_id, s.strength, o.id::text AS organization_id, o.display_name, e.summary, l.signal,
+               coalesce(e.event_at, e.pub_at, s.effective_from) AS at
+        FROM signals s JOIN events e ON e.id = s.event_id AND e.subject_org_id = s.organization_id
+        JOIN organizations o ON o.id = s.organization_id JOIN legacy_signals l ON l.id = s.rule_id
+        WHERE s.status = 'active' AND s.verification_status = 'verified' AND (s.expires_at IS NULL OR s.expires_at > now())
+          AND e.verification_status = 'verified' AND e.lifecycle_status = 'active' AND NOT e.is_historical_replay
+          AND e.lane IS DISTINCT FROM 'public' AND s.rule_id NOT LIKE 'NEG-%%' AND ({where}) AND {focus} AND ({mw})
+        ORDER BY s.strength DESC, at DESC LIMIT 30""", [*wargs, *mp])      # noqa: S608
+    items = [{"title": r["display_name"], "meta": f"{r['rule_id']} {r['signal']} · strength {r['strength']}", "snippet": snippet(r["summary"] or "", toks),
+              "link": f"/accounts/{r['organization_id']}"} for r in worth_showing(rows)[:10]]
+    return {"key": "live_signals", "label": "Buying signals now", "items": items}
+
+
+def _people(conn: Any, p: Principal, toks: list[str]) -> dict[str, Any]:
+    """People by name, with their current job; suppressed and erased people are never listed here."""
+    from ..people import current_person_sql
+    where, wargs = org_scope_sql(p, "o.id")
+    mw, mp = all_like(PERSON_SEARCH_TEXT, toks)
+    rows = qa(conn, f"""
+        SELECT pe.id, pe.full_name, e.title, o.display_name
+        FROM people pe
+        JOIN LATERAL (SELECT * FROM employment e WHERE e.person_id = pe.id ORDER BY (e.valid_to IS NULL) DESC, e.observed_at DESC NULLS LAST LIMIT 1) e ON TRUE
+        JOIN organizations o ON o.id = e.organization_id
+        WHERE ({mw}) AND pe.erased_at IS NULL AND NOT pe.suppressed AND {current_person_sql("pe")} AND ({where})
+        ORDER BY pe.full_name LIMIT 10""", [*mp, *wargs])      # noqa: S608
+    return {"key": "people", "label": "People", "items": [{"title": r["full_name"], "meta": " · ".join(x for x in (r["title"], r["display_name"]) if x), "snippet": "",
+                                                          "link": f"/people/{r['id']}"} for r in rows]}
+
+
+def _similar(conn: Any, p: Principal, toks: list[str], focus: str) -> dict[str, Any]:
+    """Only when nothing matched: company and rival names that are close to what was typed (trigram word similarity), so a misspelt name
+    still finds its record. Never fails the search: without pg_trgm the group is simply empty."""
+    whole = fold(" ".join(toks))
+    items: list[dict[str, Any]] = []
+    try:
+        with conn.transaction():
+            conn.execute("SET LOCAL pg_trgm.word_similarity_threshold = 0.45")
+            where, wargs = org_scope_sql(p, "o.id")
+            if p.can("accounts.read"):
+                for r in qa(conn, f"""SELECT o.id, o.display_name, o.country_code, word_similarity(%s, ri_fold({ORG_SEARCH_TEXT})) AS sim
+                                      FROM organizations o WHERE %s <%% ri_fold({ORG_SEARCH_TEXT}) AND ({where}) AND {focus}
+                                      ORDER BY sim DESC, o.display_name LIMIT 6""", [whole, whole, *wargs]):      # noqa: S608
+                    items.append({"title": r["display_name"], "meta": r["country_code"] or "", "snippet": "", "link": f"/accounts/{r['id']}"})
+            if p.can("competitors.read"):
+                for r in qa(conn, f"""SELECT c.key, c.name, word_similarity(%s, ri_fold({FIRM_SEARCH_TEXT})) AS sim FROM competitors c
+                                      WHERE c.retired_at IS NULL AND NOT c.is_us AND %s <%% ri_fold({FIRM_SEARCH_TEXT}) ORDER BY sim DESC LIMIT 4""", [whole, whole]):      # noqa: S608
+                    items.append({"title": r["name"], "meta": "tracked rival", "snippet": "", "link": f"/competitors/rival/{r['key']}"})
+    except Exception:  # noqa: BLE001
+        log.warning("close-name search failed", exc_info=True)
+        return {"key": "similar", "label": "Did you mean", "items": []}
+    return {"key": "similar", "label": "Did you mean", "items": items}
+
+
 def register(app: FastAPI) -> None:
     def tx(request: Request):
         return request.app.state.db.tx()
@@ -104,13 +228,23 @@ def register(app: FastAPI) -> None:
                 groups.append({"key": "accounts", "label": "Accounts and what your sheets say", "items": items})
                 ev_w, ev_p = all_like("e.summary", toks)
                 ew, ep = org_scope_sql(p, "e.subject_org_id")
-                evs = qa(conn, f"SELECT e.id, e.summary, e.event_type, coalesce(e.event_at, e.pub_at) AS at, o.display_name FROM events e LEFT JOIN organizations o ON o.id=e.subject_org_id "    # noqa: S608
+                evs = qa(conn, f"SELECT e.id, e.summary, e.event_type, e.subject_org_id, coalesce(e.event_at, e.pub_at) AS at, o.display_name FROM events e LEFT JOIN organizations o ON o.id=e.subject_org_id "    # noqa: S608
                               f"WHERE {ev_w} AND {focus} AND (e.subject_org_id IS NULL OR ({ew})) AND (NOT %s OR (e.lane <> 'public' AND e.verification_status = 'verified')) ORDER BY at DESC NULLS LAST LIMIT 10", [*ev_p, *ep, target])
-                groups.append({"key": "events", "label": "Verified events", "items": [{"title": e["summary"], "meta": f"{e['event_type']} · {e['display_name'] or 'unmatched'}", "snippet": "", "link": "/explorer?q=" + quote(" ".join(toks))} for e in evs]})
+                groups.append({"key": "events", "label": "Verified events", "items": [{"title": e["summary"], "meta": f"{e['event_type']} · {e['display_name'] or 'unmatched'}", "snippet": "", "link": f"/accounts/{e['subject_org_id']}" if e["subject_org_id"] else "/feed?q=" + quote(" ".join(toks))} for e in evs]})
                 if not target:
                     dw, dp = all_like(DOC_SEARCH_TEXT, toks)
                     docs = qa(conn, f"SELECT d.title, d.canonical_url, d.fetched_at, s.display_name FROM source_documents d JOIN sources s USING (source_id) WHERE {dw} ORDER BY d.fetched_at DESC LIMIT 10", dp)   # noqa: S608
                     groups.append({"key": "documents", "label": "Pages the platform has read", "items": [{"title": d["title"] or d["canonical_url"], "meta": d["display_name"], "snippet": "", "url": d["canonical_url"]} for d in docs]})
+            if p.can("today.read") or p.can("explorer.read"):
+                groups += [_tenders(conn, p, toks), _awards(conn, toks)]
+            if p.can("accounts.read"):
+                groups.append(_live_signals(conn, p, toks, focus))
+            if p.can("competitors.read"):
+                groups += _competitors(conn, toks)
+            if p.can("contacts.read"):
+                groups.append(_people(conn, p, toks))
+            if not any(g["items"] for g in groups):
+                groups.append(_similar(conn, p, toks, focus))
             if not target and (p.can("sources.read") or p.can("research.request")):
                 vw, vp = all_like(CLAIM_SEARCH_TEXT, toks)
                 if p.can("sources.read"):

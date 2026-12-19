@@ -5,7 +5,9 @@ import { api } from "../api";
 import { Badge, Err, LABELS, Skeleton, TIER, humanize } from "../components/ui";
 import { CompanyAvatar } from "../components/Findings";
 
-const GROUP_LABEL: Record<string, string> = { accounts: "Accounts", events: "Findings", signals: "Signals", sources: "Sources and feeds", documents: "Pages we have read", verifications: "Pages being checked", kb: "Knowledge base" };
+const GROUP_LABEL: Record<string, string> = { accounts: "Accounts", events: "Findings", tenders: "Public tenders", awards: "Awarded public contracts", live_signals: "Buying signals now",
+  competitors: "Competitors", moves: "Competitor moves", people: "People", similar: "Did you mean", signals: "Signal rules", sources: "Sources and feeds",
+  documents: "Pages we have read", verifications: "Pages being checked", kb: "Knowledge base" };
 const STATUS_WORD: Record<string, string> = { pending_connector_validation: "not set up yet", active: "live", paused: "paused" };
 /** The search API joins codes into its meta line; turn them into words. */
 const plainMeta = (m: string) => m.replace(/\b[a-z]+(?:_[a-z]+)+\b/g, (t) => (LABELS.event as Record<string, string>)[t] ?? STATUS_WORD[t] ?? humanize(t).toLowerCase()).replace(/\bS[1-5]\b/g, (t) => TIER[t] ?? t)
@@ -31,6 +33,7 @@ function Hit({ it, company = false }: { it: any; company?: boolean }) {
 export default function Search() {
   const [sp, setSp] = useSearchParams();
   const q = sp.get("q") ?? "";
+  const everywhere = sp.get("scope") === "all";          // off: the target market only, as before; on: every company, page and claim we hold
   const [text, setText] = useState(q);
   const [d, setD] = useState<any>(null);
   const [err, setErr] = useState<unknown>(null);
@@ -40,18 +43,20 @@ export default function Search() {
     setD(null); setErr(null);
     if (q.trim().length < 2) return;
     const request = new AbortController();
-    api(`/api/search?target=true&q=${encodeURIComponent(q)}`, { signal: request.signal })
+    api(`/api/search?target=${everywhere ? "false" : "true"}&q=${encodeURIComponent(q)}`, { signal: request.signal })
       .then(setD).catch((error) => { if (!request.signal.aborted) setErr(error); });
     return () => request.abort();
-  }, [q, retry]);
+  }, [q, retry, everywhere]);
+  const keep = (extra: Record<string, string>) => ({ ...(q ? { q } : {}), ...(everywhere ? { scope: "all" } : {}), ...extra });
   return (
     <>
       <div className="page-head"><div className="eyebrow">{tr("Find anything")}</div><h1>{tr("Search")}</h1></div>
-      <form onSubmit={(e) => { e.preventDefault(); setSp(text.trim() ? { q: text.trim() } : {}); }} className="searchbar" role="search" aria-label={tr("Search page")}>
+      <form onSubmit={(e) => { e.preventDefault(); setSp(text.trim() ? { q: text.trim(), ...(everywhere ? { scope: "all" } : {}) } : {}); }} className="searchbar" role="search" aria-label={tr("Search page")}>
         <input autoFocus aria-label={tr("Search everything")} placeholder={tr("A company, a keyword, a signal, a source or a URL")} value={text} onChange={(e) => setText(e.target.value)} />
         <button className="primary" type="submit">{tr("Search")}</button>
       </form>
-      <p className="small muted mt-0">{tr("Searches accounts, signals, sources, findings and the knowledge base. Every word you type must match.")}</p>
+      <p className="small muted mt-0">{tr("Searches accounts, tenders, awarded contracts, buying signals, competitors, people, sources and the knowledge base. Every word you type must match.")}</p>
+      <label className="small search-scope"><input type="checkbox" checked={everywhere} onChange={(e) => setSp(keep({ scope: e.target.checked ? "all" : "" }))} /> {tr("Search every company, page and claim, not only our target market")}</label>
       <Err e={err} onRetry={() => setRetry((n) => n + 1)} />
       {q.trim().length >= 2 && !d && !err && <Skeleton label="Searching" />}
       {!q && <div className="card"><div className="eyebrow">{tr("Try one of these")}</div><div className="chips">{EXAMPLES.map((x) => <button key={x} className="chip" onClick={() => setSp({ q: x })}>{x}</button>)}</div></div>}

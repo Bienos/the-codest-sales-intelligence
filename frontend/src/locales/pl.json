@@ -9849,5 +9849,15 @@
   "justjoin.it's public weekly count of active IT offers in Poland.": "Publiczna tygodniowa liczba aktywnych ofert IT w Polsce na justjoin.it.",
   "Public tender notices from TED, e-Zamówienia (Poland), Find a Tender and Contracts Finder (UK) and the German federal notice service, counted when first seen.": "Ogłoszenia o przetargach publicznych z TED, e-Zamówień, Find a Tender i Contracts Finder (Wielka Brytania) oraz niemieckiego federalnego serwisu ogłoszeń, liczone od pierwszego pojawienia się.",
   "Automatic · not reviewed": "Automatycznie · niesprawdzone",
-  "Published by a fixed rule from an official source; nobody has reviewed it yet": "Opublikowane według stałej reguły z oficjalnego źródła; nikt jeszcze tego nie sprawdził"
+  "Published by a fixed rule from an official source; nobody has reviewed it yet": "Opublikowane według stałej reguły z oficjalnego źródła; nikt jeszcze tego nie sprawdził",
+  "The tender you searched for": "Przetarg, którego szukasz",
+  "Tender from search": "Przetarg z wyszukiwania",
+  "Loading tender": "Ładowanie przetargu",
+  "This tender is no longer listed, or you do not have access to its buyer.": "Tego przetargu nie ma już na liście albo nie masz dostępu do jego zamawiającego.",
+  "Awarded public contracts": "Udzielone zamówienia publiczne",
+  "Buying signals now": "Aktualne sygnały zakupowe",
+  "Did you mean": "Czy chodziło o",
+  "Signal rules": "Reguły sygnałów",
+  "Searches accounts, tenders, awarded contracts, buying signals, competitors, people, sources and the knowledge base. Every word you type must match.": "Przeszukuje konta, przetargi, udzielone zamówienia, sygnały zakupowe, konkurentów, osoby, źródła i bazę wiedzy. Każde wpisane słowo musi pasować.",
+  "Search every company, page and claim, not only our target market": "Szukaj we wszystkich firmach, stronach i twierdzeniach, nie tylko w rynku docelowym"
 }

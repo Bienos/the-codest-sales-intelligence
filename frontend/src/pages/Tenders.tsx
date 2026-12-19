@@ -503,6 +503,23 @@ function PlannedTenders() {
   </details>;
 }
 
+/** The one notice a search hit opened (`?notice=<id>`): shown above the list whatever its status, with a way back to the full list. */
+function OpenedNotice({ id, language, phone, onClose }: { id: string; language: string; phone: boolean; onClose: () => void }) {
+  const [t, setT] = useState<Tender | null | "missing">(null);
+  useEffect(() => {
+    const request = new AbortController();
+    setT(null);
+    api<Tender>(`/api/tenders/notice/${encodeURIComponent(id)}`, { signal: request.signal }).then(setT).catch((e) => { if (!request.signal.aborted) setT(e?.status === 404 || e?.status === 403 ? "missing" : "missing"); });
+    return () => request.abort();
+  }, [id]);
+  return <section className="card tn-opened" aria-label={tr("Tender from search")}>
+    <div className="row-between"><div className="eyebrow">{tr("The tender you searched for")}</div><button className="link" onClick={onClose}>{tr("Close")}</button></div>
+    {t === null ? <Skeleton rows={2} label={tr("Loading tender")} />
+      : t === "missing" ? <p className="muted">{tr("This tender is no longer listed, or you do not have access to its buyer.")}</p>
+        : <TenderCard t={t} language={language} phone={phone} />}
+  </section>;
+}
+
 export default function Tenders({ canRefresh = false }: { canRefresh?: boolean }) {
   const language = useLanguage();
   const phone = usePhone();
@@ -653,6 +670,8 @@ export default function Tenders({ canRefresh = false }: { canRefresh?: boolean }
       ? tr("Writing summaries for up to {} tenders now. They appear here as each batch finishes.", number(Math.min(writing.done.cap, writing.done.waiting)))
       : writing.done.already_running ? tr("Summaries are already being written. They appear here as each batch finishes.")
         : tr("Every open tender worth bidding for already has a summary.")}</div>}
+    {params.get("notice") && <OpenedNotice id={params.get("notice")!} language={language} phone={phone}
+      onClose={() => { const n = new URLSearchParams(params); n.delete("notice"); setParams(n, { replace: true }); }} />}
     <Err e={refresh.err} />
     <Err e={writing.err} />
 

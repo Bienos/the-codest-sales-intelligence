@@ -115,6 +115,44 @@ def planned(conn: Conn, p: Principal, *, limit: int = 40) -> dict[str, Any]:
             "days": PLANNED_DAYS}
 
 
+def one_notice(conn: Conn, p: Principal, notice: str) -> dict[str, Any] | None:
+    """One notice by its id, in the shape of an open_tenders item, whatever its status (search links here: GET /api/tenders/notice/{id}).
+    None when there is no such notice, it was superseded, or its buyer is an account the person may not see. Nothing is computed that the
+    notice does not say: a missing deadline stays None, never "0 days left"."""
+    from .tender_sector import group_of
+    where, wargs = org_scope_sql(p, "o.id")
+    rows = qa(conn, f"""
+        SELECT n.*, o.id AS org_id, o.display_name AS org_name
+        FROM procurement_notices n LEFT JOIN organizations o ON o.id = n.buyer_org_id
+        WHERE n.id::text = %s AND n.status <> 'superseded' AND (n.buyer_org_id IS NULL OR ({where}))""", [notice, *wargs])      # noqa: S608
+    if not rows:
+        return None
+    r = rows[0]
+    now = datetime.now(timezone.utc)
+    country = alpha2(r["country"])
+    sec = r["buyer_sector"] or "not_icp"
+    detail = r["source_detail"] if isinstance(r["source_detail"], dict) else {}
+    summary = public_summary(r["summary"])
+    value, currency, basis = notice_value(r["source_id"], r["value_if_reported"], detail)
+    own, category = split_title(r["title"])
+    checked = r["last_status_check_at"]
+    deadline = r["deadline_at"]
+    return {"id": str(r["id"]), "notice_id": r["notice_id"], "title": own, "category": category, "buyer": r["buyer_name"],
+            "buyer_kind": "finance" if sec in ("banking", "financial_services") else "public", "sector": sec, "sector_kind": r["buyer_kind"],
+            "sector_public": bool(r["buyer_public"]), "sector_sure": r["sector_sure"] is not False, "sector_source": r["sector_source"],
+            "group": group_of(sec, r["buyer_kind"]), "is_new": False,
+            "account": {"id": str(r["org_id"]), "name": r["org_name"]} if r["org_id"] else None,
+            "country": country, "region": region_for(country), "deadline": deadline, "deadline_tz": r["deadline_tz"],
+            "days_left": max(0, int((deadline - now).total_seconds() // 86400)) if deadline else None,
+            "is_open": r["status"] in ("open", "amended") and bool(deadline and deadline > now),
+            "status": r["status"], "url": r["official_url"], "source": SOURCE_LABEL.get(r["source_id"], r["source_id"]),
+            "scope": ((r["scope"] or detail.get("description") or "")[:400]) or None,
+            "value": value, "currency": currency, "value_eur": value_eur(value, currency), "value_basis": basis,
+            "published": r["published_at"], "checked_at": checked, "check_is_old": bool(checked and (now - checked).total_seconds() > 3 * 86400),
+            "summary": summary, "summary_at": r["summary_at"] if summary else None, "summary_state": "written" if summary else "skipped",
+            "lots": detail.get("lot_count"), "duration": detail.get("duration"), "worth": worth({"procedure": r["procedure"]}, detail, summary)}
+
+
 def notice_value(source_id: str, value_if_reported: Any, detail: dict[str, Any] | None) -> tuple[float | None, str | None, str | None]:
     """The value the notice gives, its currency when known, and what it is (estimated, lots_total, framework_estimate, framework_max, reported).
     UK notices are in pounds; TED's values come from the extra fields read for the summary."""

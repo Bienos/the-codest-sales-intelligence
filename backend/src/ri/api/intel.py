@@ -657,6 +657,18 @@ def register_feed(app: FastAPI) -> None:
         with tx(request) as conn:
             return planned(conn, p, limit=limit)
 
+    @app.get("/api/tenders/notice/{nid}")
+    def tender_notice(nid: UUID, request: Request, p: Principal = Depends(principal_dep)):
+        """One notice, whatever its status, in the shape of a list item (ri.tenders.one_notice): what a search hit opens on the Tenders page."""
+        from ..tenders import one_notice
+        if not (p.can("today.read") or p.can("explorer.read")):
+            raise HTTPException(403, "missing permission today.read")
+        with tx(request) as conn:
+            item = one_notice(conn, p, str(nid))
+        if item is None:
+            raise HTTPException(404, "not found")
+        return item
+
     @app.post("/api/tenders/summarise")
     def summarise_tenders(request: Request, p: Principal = Depends(require("admin.sources"))):
         """Write the plain-language summaries for waiting tenders now instead of waiting for the two-hourly run. The run is capped and
