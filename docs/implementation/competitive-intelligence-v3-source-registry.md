@@ -59,3 +59,17 @@ Per-firm status of each source (active / missing / not_applicable / blocked / un
     fetch nothing and the source plan shows them blocked with the reason), and either ask Clutch for an API order and AWS for written consent,
     or retire them.
 - Exa Contents / Deep Search / Monitors — gated lanes, off until budgeted; verify current API docs and pricing before use.
+
+## Tender portals checked on 19 Dec 2026 (read from this environment; not legal advice)
+
+- **Doffin (Norway), doffin.no.** `robots.txt` allows everything. The site's own search backend answers without a key, but that is the website's
+  internal interface; the **official public API (`api.doffin.no/public/v2`) answers 401 without a free subscription key**. Not built: the
+  response shape of the official API is not verified without a key, and the internal interface is not used. To build: register for a key, then a
+  connector gated on it (like Companies House).
+- **simap.ch (Switzerland).** A public JSON API answers without a key: list `GET /api/publications/v2/project/project-search` (keyset cursor
+  `pagination.lastItem`; `pubType` tender, advance_notice, award, direct_award, revocation, abandonment; no deadline or CPV in the list) and
+  detail `GET /api/publications/v1/project/{projectId}/publication-details/{publicationId}` (CPV `procurement.cpvCode.code`, deadline
+  `dates.offerDeadline`, buyer `project-info.procOfficeAddress.name`, award vendors and price in `decision.vendors`). There is no `robots.txt`
+  (404). Its documentation page (`/api-doc/`) is rendered by JavaScript and its terms of use could not be read here. **Not built yet:** the owner
+  should read the terms at www.simap.ch before a connector is certified; the human-facing project link pattern is also unverified.
+- **Hilma (Finland), Udbud (Denmark), platformazakupowa.pl:** not checked (no time); still listed as missing in the plan.

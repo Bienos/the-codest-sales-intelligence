@@ -97,11 +97,36 @@ def upsert(conn: Conn, rows: list[dict[str, Any]]) -> int:
     return len(rows)
 
 
-def link_buyers(conn: Conn) -> int:
-    """Attach the buyer to a known account when the name matches exactly (case-insensitive). Never a fuzzy guess."""
-    return conn.execute(
+RESOLVE_PER_RUN = 600           # distinct buyer names put to the matcher in one run
+RESOLVE_SECONDS = 90            # and at most this long (the job is leased for five minutes)
+RETRY_AFTER_DAYS = 30           # a name that matched no account is tried again after this long
+
+
+def link_buyers(conn: Conn, *, now: float | None = None) -> int:
+    """Attach each relevant award's buyer to a known account. First by exact name (case-insensitive); then, for names not yet tried (or tried
+    over RETRY_AFTER_DAYS ago), by the shared company matcher (ri.identity.resolver) -- only when it says ``auto_link``, never a fuzzy guess
+    and never a new account. Returns how many awards were linked."""
+    import time
+
+    from .identity.resolver import resolve
+    linked = conn.execute(
         "UPDATE awarded_contracts a SET buyer_org_id = o.id FROM organizations o WHERE a.buyer_org_id IS NULL AND a.buyer_name IS NOT NULL "
         "AND lower(o.display_name) = lower(a.buyer_name)").rowcount
+    started = time.monotonic()
+    names = qa(conn, """SELECT buyer_name, (array_agg(buyer_country ORDER BY awarded_on DESC NULLS LAST))[1] AS country, count(*) AS n
+                        FROM awarded_contracts WHERE relevant AND buyer_org_id IS NULL AND buyer_name IS NOT NULL AND btrim(buyer_name) <> ''
+                          AND (buyer_checked_at IS NULL OR buyer_checked_at < now() - make_interval(days => %s))
+                        GROUP BY buyer_name ORDER BY count(*) DESC, buyer_name LIMIT %s""", (RETRY_AFTER_DAYS, RESOLVE_PER_RUN))
+    for r in names:
+        if time.monotonic() - started > RESOLVE_SECONDS:
+            break                                                     # the rest wait for the next run
+        d = resolve(conn, name=r["buyer_name"], country=r["country"], allow_create=False)
+        if d.action == "auto_link" and d.org_id:
+            linked += conn.execute("UPDATE awarded_contracts SET buyer_org_id=%s, buyer_checked_at=now() WHERE buyer_name=%s AND buyer_org_id IS NULL",
+                                   (d.org_id, r["buyer_name"])).rowcount
+        else:
+            conn.execute("UPDATE awarded_contracts SET buyer_checked_at=now() WHERE buyer_name=%s AND buyer_org_id IS NULL", (r["buyer_name"],))
+    return linked
 
 
 async def fetch_window(client: httpx.AsyncClient, conn: Conn, start: date, end: date, *, pause: float = 1.5, max_pages: int = 80) -> dict[str, int]:
